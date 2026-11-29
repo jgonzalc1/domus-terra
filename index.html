@@ -901,6 +901,75 @@
     </div>
   </div>
 
+  <!-- MODAL ASIENTO CONTABLE -->
+  <div class="modal-overlay" id="modal-asiento">
+    <div class="modal" style="width:640px;max-width:98vw;">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-asiento-title">📒 Nuevo Asiento Contable</span>
+        <button class="modal-close" onclick="cerrarModal('modal-asiento')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="asiento-id">
+        <div class="form-row">
+          <div class="form-group" style="flex:0 0 150px;">
+            <label>Fecha *</label>
+            <input type="date" id="asiento-fecha">
+          </div>
+          <div class="form-group">
+            <label>Descripción / Concepto *</label>
+            <input type="text" id="asiento-descripcion" placeholder="Ej: Cobro anticipo cliente Juan Pérez">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Cuenta Débito * <span style="font-size:11px;color:var(--gris);">(cargo)</span></label>
+            <select id="asiento-debito" class="search-bar" style="width:100%;">
+              <option value="">Seleccione cuenta...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Cuenta Crédito * <span style="font-size:11px;color:var(--gris);">(abono)</span></label>
+            <select id="asiento-credito" class="search-bar" style="width:100%;">
+              <option value="">Seleccione cuenta...</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:0 0 180px;">
+            <label>Monto (Q) *</label>
+            <input type="number" id="asiento-monto" placeholder="0.00" min="0.01" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Referencia / No. Documento</label>
+            <input type="text" id="asiento-referencia" placeholder="Factura, recibo, No. cotización...">
+          </div>
+        </div>
+        <!-- Resumen partida doble -->
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 16px;margin-top:4px;font-size:13px;">
+          <div style="font-weight:600;color:#0369a1;margin-bottom:8px;">Vista previa del asiento:</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">DÉBITO (Cargo)</div>
+              <div id="preview-debito" style="font-weight:600;color:#1e40af;">—</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">CRÉDITO (Abono)</div>
+              <div id="preview-credito" style="font-weight:600;color:#166534;">—</div>
+            </div>
+          </div>
+          <div style="border-top:1px dashed #bae6fd;margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;">
+            <span style="color:#0369a1;">Monto:</span>
+            <span id="preview-monto" style="font-weight:700;color:#0369a1;">Q 0.00</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-asiento')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarAsiento()">💾 Registrar Asiento</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL CUENTA CONTABLE -->
   <div class="modal-overlay" id="modal-cuenta">
     <div class="modal" style="width:480px;max-width:98vw;">
@@ -1035,9 +1104,34 @@
     <!-- Panel: Diario General -->
     <div id="conta-panel-diario" style="display:none;">
       <div id="conta-diario-content">
-        <div style="text-align:center;padding:60px;color:var(--gris);">
-          <div style="font-size:48px;margin-bottom:16px;">📒</div>
-          <div style="font-size:14px;">Próximamente: Diario General</div>
+        <!-- Toolbar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="diario-buscar" placeholder="Buscar descripción..." class="search-bar" style="width:200px;" oninput="renderDiario()">
+            <input type="month" id="diario-mes" class="search-bar" style="width:150px;" onchange="renderDiario()">
+          </div>
+          <button class="btn btn-primary" onclick="abrirModalAsiento()">+ Nuevo Asiento</button>
+        </div>
+        <!-- Resumen del mes -->
+        <div id="diario-resumen-mes" style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;"></div>
+        <!-- Tabla -->
+        <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
+          <table class="table" style="margin:0;">
+            <thead>
+              <tr>
+                <th style="width:40px;">#</th>
+                <th style="width:90px;">Fecha</th>
+                <th>Descripción</th>
+                <th style="width:180px;">Cuenta Débito</th>
+                <th style="width:180px;">Cuenta Crédito</th>
+                <th style="width:110px;text-align:right;">Monto</th>
+                <th style="width:70px;text-align:center;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="diario-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--gris);">No hay asientos registrados.</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -2258,6 +2352,15 @@ function showContaTab(tab) {
     }
   });
   if (tab === 'cuentas') renderCatalogoCuentas();
+  if (tab === 'diario')  {
+    // Inicializar mes actual si no hay filtro
+    const mesInput = document.getElementById('diario-mes');
+    if (mesInput && !mesInput.value) {
+      const hoy = new Date();
+      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    renderDiario();
+  }
 }
 
 // --- Catálogo de cuentas ---
@@ -2393,6 +2496,200 @@ function renderCatalogoCuentas() {
       </td>
     </tr>`;
   }).join('');
+}
+
+// --- Diario General ---
+const DIARIO_KEY = 'dt_conta_diario';
+
+function getAsientos() {
+  try { return JSON.parse(localStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
+}
+function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); }
+
+function poblarSelectsCuentas() {
+  initCuentasIfEmpty();
+  const cuentas = getCuentas().filter(c => !c.grupo && c.activa !== false);
+  cuentas.sort((a,b) => a.codigo.localeCompare(b.codigo));
+  const opts = `<option value="">Seleccione cuenta...</option>` +
+    cuentas.map(c => `<option value="${c.id}">${c.codigo} — ${c.nombre}</option>`).join('');
+  const selD = document.getElementById('asiento-debito');
+  const selC = document.getElementById('asiento-credito');
+  if (selD) selD.innerHTML = opts;
+  if (selC) selC.innerHTML = opts;
+  // listeners para preview
+  if (selD) selD.onchange = actualizarPreviewAsiento;
+  if (selC) selC.onchange = actualizarPreviewAsiento;
+  const montoEl = document.getElementById('asiento-monto');
+  if (montoEl) montoEl.oninput = actualizarPreviewAsiento;
+}
+
+function actualizarPreviewAsiento() {
+  const cuentas = getCuentas();
+  const dId  = document.getElementById('asiento-debito')?.value;
+  const cId  = document.getElementById('asiento-credito')?.value;
+  const monto = parseFloat(document.getElementById('asiento-monto')?.value) || 0;
+  const cD = cuentas.find(x => x.id === dId);
+  const cC = cuentas.find(x => x.id === cId);
+  document.getElementById('preview-debito').textContent  = cD ? `${cD.codigo} ${cD.nombre}` : '—';
+  document.getElementById('preview-credito').textContent = cC ? `${cC.codigo} ${cC.nombre}` : '—';
+  document.getElementById('preview-monto').textContent   = `Q ${fmt(monto)}`;
+}
+
+function abrirModalAsiento(id) {
+  poblarSelectsCuentas();
+  const hoy = new Date().toISOString().split('T')[0];
+  document.getElementById('asiento-id').value          = '';
+  document.getElementById('asiento-fecha').value       = hoy;
+  document.getElementById('asiento-descripcion').value = '';
+  document.getElementById('asiento-debito').value      = '';
+  document.getElementById('asiento-credito').value     = '';
+  document.getElementById('asiento-monto').value       = '';
+  document.getElementById('asiento-referencia').value  = '';
+  document.getElementById('preview-debito').textContent  = '—';
+  document.getElementById('preview-credito').textContent = '—';
+  document.getElementById('preview-monto').textContent   = 'Q 0.00';
+  document.getElementById('modal-asiento-title').textContent = '📒 Nuevo Asiento Contable';
+
+  if (id) {
+    const a = getAsientos().find(x => x.id === id);
+    if (a) {
+      document.getElementById('asiento-id').value          = a.id;
+      document.getElementById('asiento-fecha').value       = a.fecha;
+      document.getElementById('asiento-descripcion').value = a.descripcion;
+      document.getElementById('asiento-debito').value      = a.debitoId;
+      document.getElementById('asiento-credito').value     = a.creditoId;
+      document.getElementById('asiento-monto').value       = a.monto;
+      document.getElementById('asiento-referencia').value  = a.referencia || '';
+      document.getElementById('modal-asiento-title').textContent = '✏️ Editar Asiento';
+      actualizarPreviewAsiento();
+    }
+  }
+  abrirModal('modal-asiento');
+}
+
+function guardarAsiento() {
+  const id          = document.getElementById('asiento-id').value.trim();
+  const fecha       = document.getElementById('asiento-fecha').value;
+  const descripcion = document.getElementById('asiento-descripcion').value.trim();
+  const debitoId    = document.getElementById('asiento-debito').value;
+  const creditoId   = document.getElementById('asiento-credito').value;
+  const monto       = parseFloat(document.getElementById('asiento-monto').value);
+  const referencia  = document.getElementById('asiento-referencia').value.trim();
+
+  if (!fecha)       { mostrarToast('⚠️ La fecha es obligatoria', 'warning'); return; }
+  if (!descripcion) { mostrarToast('⚠️ La descripción es obligatoria', 'warning'); return; }
+  if (!debitoId)    { mostrarToast('⚠️ Seleccione la cuenta de débito', 'warning'); return; }
+  if (!creditoId)   { mostrarToast('⚠️ Seleccione la cuenta de crédito', 'warning'); return; }
+  if (debitoId === creditoId) { mostrarToast('⚠️ Débito y Crédito no pueden ser la misma cuenta', 'warning'); return; }
+  if (!monto || monto <= 0)   { mostrarToast('⚠️ El monto debe ser mayor a cero', 'warning'); return; }
+
+  const cuentas = getCuentas();
+  const cD = cuentas.find(x => x.id === debitoId);
+  const cC = cuentas.find(x => x.id === creditoId);
+
+  const asientos = getAsientos();
+  if (id) {
+    const idx = asientos.findIndex(a => a.id === id);
+    if (idx !== -1) {
+      asientos[idx] = { ...asientos[idx], fecha, descripcion, debitoId, debitoNombre: `${cD.codigo} ${cD.nombre}`,
+        creditoId, creditoNombre: `${cC.codigo} ${cC.nombre}`, monto, referencia };
+    }
+    mostrarToast('✅ Asiento actualizado', 'success');
+  } else {
+    const nuevo = {
+      id: 'asi_' + Date.now(),
+      numero: asientos.length + 1,
+      fecha, descripcion,
+      debitoId,  debitoNombre:  `${cD.codigo} ${cD.nombre}`,
+      creditoId, creditoNombre: `${cC.codigo} ${cC.nombre}`,
+      monto, referencia,
+      creadoEn: new Date().toISOString()
+    };
+    asientos.push(nuevo);
+    mostrarToast('✅ Asiento registrado correctamente', 'success');
+  }
+
+  setAsientos(asientos);
+  cerrarModal('modal-asiento');
+  renderDiario();
+}
+
+function eliminarAsiento(id) {
+  if (!confirm('¿Eliminar este asiento del diario?\nEsta acción no se puede deshacer.')) return;
+  setAsientos(getAsientos().filter(a => a.id !== id));
+  renderDiario();
+  mostrarToast('🗑 Asiento eliminado', 'success');
+}
+
+function renderDiario() {
+  initCuentasIfEmpty();
+  const asientos = getAsientos();
+  const buscar = (document.getElementById('diario-buscar')?.value || '').toLowerCase();
+  const mes    = document.getElementById('diario-mes')?.value || '';
+
+  let filtrados = asientos.filter(a => {
+    const matchB = !buscar || a.descripcion.toLowerCase().includes(buscar) ||
+                   a.debitoNombre.toLowerCase().includes(buscar) ||
+                   a.creditoNombre.toLowerCase().includes(buscar) ||
+                   (a.referencia||'').toLowerCase().includes(buscar);
+    const matchM = !mes || a.fecha.startsWith(mes);
+    return matchB && matchM;
+  });
+
+  // Ordenar por fecha desc
+  filtrados.sort((a,b) => b.fecha.localeCompare(a.fecha));
+
+  // Resumen del mes
+  const resumenEl = document.getElementById('diario-resumen-mes');
+  if (resumenEl) {
+    const totalMes   = filtrados.reduce((s,a) => s + a.monto, 0);
+    const countMes   = filtrados.length;
+    resumenEl.innerHTML = `
+      <div style="background:#fff;border:1px solid var(--borde);border-radius:8px;padding:12px 20px;min-width:140px;">
+        <div style="font-size:11px;color:var(--gris);margin-bottom:4px;">ASIENTOS</div>
+        <div style="font-size:22px;font-weight:700;color:var(--azul);">${countMes}</div>
+      </div>
+      <div style="background:#fff;border:1px solid var(--borde);border-radius:8px;padding:12px 20px;min-width:180px;">
+        <div style="font-size:11px;color:var(--gris);margin-bottom:4px;">TOTAL MOVIDO</div>
+        <div style="font-size:22px;font-weight:700;color:#1e40af;">Q ${fmt(totalMes)}</div>
+      </div>`;
+  }
+
+  const tbody = document.getElementById('diario-tbody');
+  if (!tbody) return;
+
+  if (filtrados.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--gris);">
+      <div style="font-size:36px;margin-bottom:12px;">📒</div>
+      No hay asientos registrados${mes ? ' para este período' : ''}.<br>
+      <small>Use el botón "+ Nuevo Asiento" para comenzar.</small>
+    </td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtrados.map((a, i) => `
+    <tr>
+      <td style="font-size:11px;color:var(--gris);font-family:monospace;">${asientos.indexOf(a)+1}</td>
+      <td style="font-size:12px;white-space:nowrap;">${formatearFechaCorta(a.fecha)}</td>
+      <td>
+        <div style="font-weight:500;">${a.descripcion}</div>
+        ${a.referencia ? `<div style="font-size:11px;color:var(--gris);">Ref: ${a.referencia}</div>` : ''}
+      </td>
+      <td style="font-size:12px;color:#1e40af;">${a.debitoNombre}</td>
+      <td style="font-size:12px;color:#166534;">${a.creditoNombre}</td>
+      <td style="text-align:right;font-weight:600;">Q ${fmt(a.monto)}</td>
+      <td style="text-align:center;white-space:nowrap;">
+        <button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>
+        <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="eliminarAsiento('${a.id}')" title="Eliminar">🗑</button>
+      </td>
+    </tr>`).join('');
+}
+
+function formatearFechaCorta(fecha) {
+  if (!fecha) return '—';
+  const [y,m,d] = fecha.split('-');
+  const meses = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  return `${d} ${meses[parseInt(m)]} ${y}`;
 }
 
 function autoNaturaleza() {
