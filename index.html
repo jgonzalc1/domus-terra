@@ -437,6 +437,26 @@
       </div>
     </div>
 
+    <!-- Filtro de fechas -->
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="panel-body" style="padding:14px 20px;">
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+          <span style="font-size:12px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;">Período:</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="font-size:12px;color:var(--gris);">Desde</label>
+            <input type="date" id="filtro-desde" style="padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;color:var(--oscuro);">
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="font-size:12px;color:var(--gris);">Hasta</label>
+            <input type="date" id="filtro-hasta" style="padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;color:var(--oscuro);">
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="aplicarFiltroDashboard()" style="padding:5px 16px;">Aplicar</button>
+          <button class="btn btn-secondary btn-sm" onclick="limpiarFiltroDashboard()" style="padding:5px 16px;">Ver todo</button>
+          <span id="filtro-label" style="font-size:11px;color:var(--azul);font-style:italic;"></span>
+        </div>
+      </div>
+    </div>
+
     <div class="cards-row">
       <div class="stat-card">
         <div class="stat-label">Clientes Activos</div>
@@ -500,6 +520,34 @@
         </thead>
         <tbody id="dashboard-clientes-tabla"></tbody>
       </table>
+    </div>
+
+    <!-- Panel cotizaciones -->
+    <div class="panel" style="margin-top:16px;">
+      <div class="panel-header">
+        <span class="panel-title">Cotizaciones Emitidas</span>
+        <span id="dash-cot-resumen" style="font-size:12px;color:var(--gris);"></span>
+      </div>
+      <div class="panel-body">
+        <div id="dash-cot-empty" style="display:none;text-align:center;color:var(--gris);padding:30px;font-size:13px;">Sin cotizaciones en el período seleccionado</div>
+        <div class="chart-container" style="height:260px;" id="dash-cot-chart-wrap">
+          <canvas id="chart-cotizaciones"></canvas>
+        </div>
+        <div style="overflow-x:auto;margin-top:16px;">
+          <table class="table" id="dash-cot-tabla" style="font-size:12px;">
+            <thead>
+              <tr>
+                <th>N° Cotización</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Proyecto</th>
+                <th style="text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody id="dash-cot-tbody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -943,7 +991,51 @@ function showView(id) {
 }
 
 // ========== DASHBOARD ==========
-let chartEjecucion, chartDistribucion;
+let chartEjecucion, chartDistribucion, chartCotizaciones;
+let dashFiltroDesde = null, dashFiltroHasta = null;
+
+function aplicarFiltroDashboard() {
+  const d = document.getElementById('filtro-desde').value;
+  const h = document.getElementById('filtro-hasta').value;
+  dashFiltroDesde = d ? new Date(d + 'T00:00:00') : null;
+  dashFiltroHasta = h ? new Date(h + 'T23:59:59') : null;
+  const lbl = document.getElementById('filtro-label');
+  if (d || h) {
+    lbl.textContent = 'Filtro activo: ' + (d||'inicio') + ' → ' + (h||'hoy');
+  } else {
+    lbl.textContent = '';
+  }
+  renderDashboard();
+}
+
+function limpiarFiltroDashboard() {
+  dashFiltroDesde = null; dashFiltroHasta = null;
+  document.getElementById('filtro-desde').value = '';
+  document.getElementById('filtro-hasta').value = '';
+  document.getElementById('filtro-label').textContent = '';
+  renderDashboard();
+}
+
+function todasLasCotizaciones() {
+  const clientes = getClientes();
+  const all = [];
+  clientes.forEach(c => {
+    const key = 'dt_cotizaciones_' + c.id;
+    const cots = JSON.parse(localStorage.getItem(key) || '[]');
+    cots.forEach(cot => all.push(cot));
+  });
+  all.sort((a,b) => new Date(a.fecha) - new Date(b.fecha));
+  return all;
+}
+
+function filtrarPorFecha(lista, campofecha) {
+  return lista.filter(item => {
+    const f = new Date(item[campofecha] + 'T00:00:00');
+    if (dashFiltroDesde && f < dashFiltroDesde) return false;
+    if (dashFiltroHasta && f > dashFiltroHasta) return false;
+    return true;
+  });
+}
 
 function renderDashboard() {
   const clientes = getClientes();
@@ -985,7 +1077,7 @@ function renderDashboard() {
     }).join('');
   }
 
-  // Charts
+  // Charts ejecución y distribución
   const labels = clientes.map(c => c.nombre.split(' ')[0]);
   const dataPres = clientes.map(c => getMateriales(c.id).reduce((s,m)=>s+(parseFloat(m.presupuesto)||0),0));
   const dataUsado = clientes.map(c => getMateriales(c.id).reduce((s,m)=>s+(parseFloat(m.usado)||0),0));
@@ -1016,6 +1108,88 @@ function renderDashboard() {
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } } }
   });
+
+  // ---- Gráfica de cotizaciones ----
+  let cots = todasLasCotizaciones();
+  cots = filtrarPorFecha(cots, 'fecha');
+
+  const cotEmpty = document.getElementById('dash-cot-empty');
+  const cotChartWrap = document.getElementById('dash-cot-chart-wrap');
+  const cotTabla = document.getElementById('dash-cot-tabla');
+  const cotResumen = document.getElementById('dash-cot-resumen');
+
+  if (!cots.length) {
+    cotEmpty.style.display = 'block';
+    cotChartWrap.style.display = 'none';
+    cotTabla.style.display = 'none';
+    cotResumen.textContent = '';
+    if (chartCotizaciones) { chartCotizaciones.destroy(); chartCotizaciones = null; }
+  } else {
+    cotEmpty.style.display = 'none';
+    cotChartWrap.style.display = 'block';
+    cotTabla.style.display = '';
+
+    const totalCots = cots.reduce((s,c)=>s+(parseFloat(c.totalTotal)||0),0);
+    cotResumen.textContent = cots.length + ' cotización(es) · Total: Q' + fmt(totalCots);
+
+    // Agrupar por cliente para la gráfica
+    const porCliente = {};
+    cots.forEach(c => {
+      const nombre = c.clienteNombre || c.clienteId;
+      porCliente[nombre] = (porCliente[nombre]||0) + (parseFloat(c.totalTotal)||0);
+    });
+    const cotLabels = Object.keys(porCliente);
+    const cotData = Object.values(porCliente);
+    const cotColors = ['#2C4A6E','#C9A97A','#4A6741','#8A8178','#7A9E72','#3D2B1F','#1A56DB','#C97A7A'];
+
+    if (chartCotizaciones) chartCotizaciones.destroy();
+    const ctx3 = document.getElementById('chart-cotizaciones').getContext('2d');
+    chartCotizaciones = new Chart(ctx3, {
+      type: 'bar',
+      data: {
+        labels: cotLabels,
+        datasets: [{
+          label: 'Total cotizado (Q)',
+          data: cotData,
+          backgroundColor: cotColors.slice(0, cotLabels.length).map(c => c + 'CC'),
+          borderColor: cotColors.slice(0, cotLabels.length),
+          borderWidth: 1.5,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => 'Q' + fmt(ctx.parsed.y),
+              afterLabel: ctx => {
+                const cliente = ctx.label;
+                const clienteCots = cots.filter(c => (c.clienteNombre||c.clienteId) === cliente);
+                return clienteCots.map(c => '  ' + c.numero + ' · ' + c.fecha).join('\n');
+              }
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { callback: v => 'Q' + fmt(v) } },
+          x: { ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+
+    // Tabla detalle
+    document.getElementById('dash-cot-tbody').innerHTML = cots.slice().reverse().map(c => `
+      <tr>
+        <td style="font-weight:600;color:var(--azul);">${c.numero||'—'}</td>
+        <td>${c.fecha||'—'}</td>
+        <td>${c.clienteNombre||'—'}</td>
+        <td style="color:var(--gris);">${c.proyecto||'—'}</td>
+        <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(c.totalTotal)||0)}</td>
+      </tr>`).join('');
+  }
 }
 
 // ========== CLIENTES ==========
