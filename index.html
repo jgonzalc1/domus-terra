@@ -1060,6 +1060,7 @@ function renderClientes(filtro='') {
         <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verPresupuesto('${c.id}')">Presupuesto</button>
         <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verSeguimiento('${c.id}')">Seguimiento</button>
         <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirCotizacion('${c.id}')">Cotizar</button>
+        <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verCotizaciones('${c.id}')">📋 Cotizaciones</button>
         <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="event.stopPropagation();eliminarCliente('${c.id}')">🗑</button>
       </div>
     </div>`;
@@ -1748,10 +1749,161 @@ function imprimirCotizacion() {
 </body>
 </html>`;
 
+  // Guardar cotización en historial
+  const itemsCot = [];
+  document.querySelectorAll('#cot-tbody tr').forEach(tr => {
+    const inputs = tr.querySelectorAll('input');
+    const titulo = inputs[0]?.value||'';
+    const cantidad = inputs[1]?.value||'1';
+    const desc = inputs[2]?.value||'';
+    const sub = parseFloat(inputs[3]?.value)||0;
+    if (!titulo && !sub) return;
+    itemsCot.push({ titulo, cantidad, desc, sub });
+  });
+  const cotData = {
+    id: 'cot_' + Date.now(),
+    numero: numeroCot,
+    fecha: fechaCot,
+    clienteId: cotClienteId,
+    clienteNombre: nombre,
+    proyecto,
+    email,
+    tel,
+    notas,
+    totalSub,
+    totalIva,
+    totalTotal,
+    items: itemsCot
+  };
+  const keyCots = 'dt_cotizaciones_' + cotClienteId;
+  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+  historial.unshift(cotData);
+  localStorage.setItem(keyCots, JSON.stringify(historial));
+
   const win = window.open('','_blank');
   if (!win) { alert('Por favor permite ventanas emergentes para imprimir.'); return; }
   win.document.write(html);
   win.document.close();
+}
+
+// ========== HISTORIAL COTIZACIONES ==========
+function verCotizaciones(clienteId) {
+  const c = getClientes().find(x=>x.id===clienteId);
+  if (!c) return;
+  const keyCots = 'dt_cotizaciones_' + clienteId;
+  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay open';
+  modal.id = 'modal-hist-cot';
+  modal.innerHTML = `
+    <div class="modal" style="width:720px;max-width:98vw;">
+      <div class="modal-header">
+        <span class="modal-title">📋 Cotizaciones — ${c.nombre}</span>
+        <button class="modal-close" onclick="document.getElementById('modal-hist-cot').remove()">✕</button>
+      </div>
+      <div class="modal-body" style="padding:0;">
+        ${historial.length === 0
+          ? `<div style="padding:40px;text-align:center;color:var(--gris);">
+               <div style="font-size:36px;margin-bottom:12px;">📄</div>
+               <div>No hay cotizaciones registradas para este cliente.</div>
+             </div>`
+          : `<table class="table" style="margin:0;border-radius:0;">
+              <thead>
+                <tr>
+                  <th>N° Cotización</th>
+                  <th>Fecha</th>
+                  <th>Proyecto</th>
+                  <th style="text-align:right;">Total</th>
+                  <th style="text-align:center;">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${historial.map(cot => `
+                  <tr>
+                    <td><span style="font-weight:600;color:#1A56DB;">${cot.numero}</span></td>
+                    <td style="font-size:12px;color:var(--gris);">${cot.fecha}</td>
+                    <td style="font-size:12px;">${cot.proyecto||'—'}</td>
+                    <td style="text-align:right;font-weight:600;">${cot.totalTotal}</td>
+                    <td style="text-align:center;">
+                      <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
+                      <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')">🗑</button>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+             </table>`}
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="document.getElementById('modal-hist-cot').remove()">Cerrar</button>
+        <button class="btn btn-primary" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacion('${clienteId}')">+ Nueva Cotización</button>
+      </div>
+    </div>`;
+  modal.addEventListener('click', e => { if(e.target===modal) modal.remove(); });
+  document.body.appendChild(modal);
+}
+
+function eliminarCotizacion(clienteId, cotId) {
+  if (!confirm('¿Eliminar esta cotización del historial?')) return;
+  const key = 'dt_cotizaciones_' + clienteId;
+  const historial = JSON.parse(localStorage.getItem(key) || '[]').filter(c => c.id !== cotId);
+  localStorage.setItem(key, JSON.stringify(historial));
+  document.getElementById('modal-hist-cot')?.remove();
+  verCotizaciones(clienteId);
+}
+
+function reimprimirCotizacion(clienteId, cotId) {
+  const key = 'dt_cotizaciones_' + clienteId;
+  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const cot = historial.find(c => c.id === cotId);
+  if (!cot) return;
+
+  let filasHtml = '';
+  cot.items.forEach((item, i) => {
+    const bg = i % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+    const ivaVal = item.sub * item.cantidad * 0.12;
+    const totalVal = item.sub * item.cantidad * 1.12;
+    filasHtml += `<tr style="background:${bg};">
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${item.titulo}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:center;font-size:13px;">${item.cantidad}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:12px;color:#64748B;">${item.desc}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;">Q${parseFloat(item.sub).toFixed(2)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;color:#64748B;">Q${ivaVal.toFixed(2)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;font-weight:600;color:#0F1623;">Q${totalVal.toFixed(2)}</td>
+    </tr>`;
+  });
+
+  // Reusar la misma plantilla de impresión (llamar con datos del historial)
+  cotClienteId = clienteId;
+  document.getElementById('cot-numero').dataset.numero = cot.numero;
+  document.getElementById('cot-numero').dataset.fecha = cot.fecha;
+  document.getElementById('cot-numero').textContent = cot.numero;
+  document.getElementById('cot-fecha-display').textContent = cot.fecha;
+  document.getElementById('cot-nombre').textContent = cot.clienteNombre;
+  document.getElementById('cot-proyecto').textContent = cot.proyecto;
+  document.getElementById('cot-email').textContent = cot.email;
+  document.getElementById('cot-tel').textContent = cot.tel;
+  document.getElementById('cot-notas').value = cot.notas || '';
+  document.getElementById('cot-total-sub').textContent = cot.totalSub;
+  document.getElementById('cot-total-iva').textContent = cot.totalIva;
+  document.getElementById('cot-total-total').textContent = cot.totalTotal;
+  // Reconstruir tbody para que imprimirCotizacion lo lea
+  const tbody = document.getElementById('cot-tbody');
+  tbody.innerHTML = '';
+  cot.items.forEach(item => {
+    const tr = document.createElement('tr');
+    const ivaV = (item.sub * item.cantidad * 0.12).toFixed(2);
+    const totV = (item.sub * item.cantidad * 1.12).toFixed(2);
+    tr.innerHTML = `
+      <td><input type="text" value="${item.titulo}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
+      <td><input type="number" value="${item.cantidad}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:center;"></td>
+      <td><input type="text" value="${item.desc}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
+      <td><input type="number" value="${item.sub}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:right;"></td>
+      <td style="text-align:right;font-size:12px;padding:8px;font-weight:500;" class="cot-iva-cell">Q${ivaV}</td>
+      <td style="text-align:right;font-size:12px;padding:8px;font-weight:600;color:#1A56DB;" class="cot-total-cell">Q${totV}</td>
+      <td></td>`;
+    tbody.appendChild(tr);
+  });
+  imprimirCotizacion();
 }
 
 // INIT
