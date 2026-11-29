@@ -430,7 +430,6 @@
   .crm-etapa-ganado      { border-left-color: #22c55e; }
   .crm-etapa-perdido     { border-left-color: #ef4444; opacity: 0.65; }
   .crm-col-prospecto   .crm-col-header { background: rgba(148,163,184,0.08); }
-  .crm-col-contactado  .crm-col-header { background: rgba(59,130,246,0.08); }
   .crm-col-cotizado    .crm-col-header { background: rgba(245,158,11,0.08); }
   .crm-col-negociacion .crm-col-header { background: rgba(139,92,246,0.08); }
   .crm-col-ganado      .crm-col-header { background: rgba(34,197,94,0.08); }
@@ -903,12 +902,11 @@
         <div class="form-group">
           <label>Etapa</label>
           <select id="lead-etapa">
-            <option value="prospecto">Prospecto</option>
-            <option value="contactado">Contactado</option>
-            <option value="cotizado">Cotizado</option>
-            <option value="negociacion">En negociación</option>
-            <option value="ganado">Ganado ✅</option>
-            <option value="perdido">Perdido ❌</option>
+            <option value="prospecto">🔍 Prospecto</option>
+            <option value="cotizado">📄 Cotizado</option>
+            <option value="negociacion">🤝 En negociación</option>
+            <option value="ganado">✅ Ganado</option>
+            <option value="perdido">❌ Perdido</option>
           </select>
         </div>
       </div>
@@ -2315,6 +2313,25 @@ function imprimirCotizacion() {
   }
   localStorage.setItem(keyCots, JSON.stringify(historial));
 
+  // Auto-avance CRM: si hay un lead en "prospecto" con mismo email o nombre → mover a "cotizado"
+  if (!cotEditandoId) {
+    const leads = getLeads();
+    const emailCot = (email||'').toLowerCase().trim();
+    const nombreCot = (nombre||'').toLowerCase().trim();
+    let avanzado = false;
+    leads.forEach(l => {
+      if (l.etapa === 'prospecto') {
+        const matchEmail = emailCot && l.email && l.email.toLowerCase().trim() === emailCot;
+        const matchNombre = nombreCot && l.nombre && l.nombre.toLowerCase().trim() === nombreCot;
+        if (matchEmail || matchNombre) { l.etapa = 'cotizado'; avanzado = true; }
+      }
+    });
+    if (avanzado) {
+      setLeads(leads);
+      mostrarToast('📄 Lead CRM avanzado a "Cotizado" automáticamente', 'success');
+    }
+  }
+
   const win = window.open('','_blank');
   if (!win) { alert('Por favor permite ventanas emergentes para imprimir.'); return; }
   win.document.write(html);
@@ -2571,7 +2588,6 @@ www.domusterra.net`
 // ========== CRM ==========
 const CRM_ETAPAS = [
   { id: 'prospecto',   label: 'Prospecto',      icon: '🔍', color: '#94a3b8' },
-  { id: 'contactado',  label: 'Contactado',     icon: '📞', color: '#3b82f6' },
   { id: 'cotizado',    label: 'Cotizado',        icon: '📄', color: '#f59e0b' },
   { id: 'negociacion', label: 'En negociación',  icon: '🤝', color: '#8b5cf6' },
   { id: 'ganado',      label: 'Ganado',          icon: '✅', color: '#22c55e' },
