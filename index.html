@@ -1613,7 +1613,11 @@ function imprimirCotizacion() {
   @media print {
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .page { padding: 24px 32px; }
+    @page { margin: 0; }
   }
+  /* Ocultar encabezado y pie de página del navegador (URL, fecha, nombre del sitio) */
+  @page { margin: 1cm; size: A4; }
+  head { display: none; }
 </style>
 </head>
 <body>
@@ -1730,12 +1734,12 @@ function imprimirCotizacion() {
   <!-- PIE DE PÁGINA -->
   <div class="footer">
     <div class="footer-left">
-      Domus Terra · Guatemala, C.A.<br>
-      info@consultoriastecnicas.com
+      <strong style="color:#0F1623;font-size:11px;">Domus Terra</strong> · Guatemala, C.A.<br>
+      info@domusterragt.com · www.domusterragt.com
     </div>
     <div class="footer-right">
-      <div>${numeroCot}</div>
-      <div class="validity-badge">✓ Válida hasta 30 días desde emisión</div>
+      <div style="color:#64748B;">${numeroCot}</div>
+      <div class="validity-badge">✓ Válida por 30 días desde la fecha de emisión</div>
     </div>
   </div>
 
