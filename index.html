@@ -1139,9 +1139,39 @@
     <!-- Panel: Mayor Contable -->
     <div id="conta-panel-mayor" style="display:none;">
       <div id="conta-mayor-content">
-        <div style="text-align:center;padding:60px;color:var(--gris);">
-          <div style="font-size:48px;margin-bottom:16px;">📖</div>
-          <div style="font-size:14px;">Próximamente: Mayor Contable</div>
+        <!-- Toolbar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="mayor-cuenta-sel" class="search-bar" style="width:280px;" onchange="renderMayor()">
+              <option value="">— Todas las cuentas con movimiento —</option>
+            </select>
+            <input type="month" id="mayor-mes" class="search-bar" style="width:150px;" onchange="renderMayor()">
+          </div>
+          <div style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</div>
+        </div>
+        <!-- Tarjetas resumen de cuentas con saldo -->
+        <div id="mayor-cards" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;"></div>
+        <!-- Detalle de cuenta seleccionada -->
+        <div id="mayor-detalle" style="display:none;">
+          <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
+            <div id="mayor-detalle-header" style="padding:14px 20px;background:#1A56DB;color:#fff;font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;">
+              <span id="mayor-detalle-titulo">—</span>
+              <button onclick="cerrarDetalleMayor()" style="background:none;border:none;color:#fff;cursor:pointer;font-size:18px;">✕</button>
+            </div>
+            <table class="table" style="margin:0;">
+              <thead>
+                <tr>
+                  <th style="width:100px;">Fecha</th>
+                  <th>Descripción</th>
+                  <th style="width:120px;text-align:right;">Débito</th>
+                  <th style="width:120px;text-align:right;">Crédito</th>
+                  <th style="width:120px;text-align:right;">Saldo</th>
+                </tr>
+              </thead>
+              <tbody id="mayor-detalle-tbody"></tbody>
+              <tfoot id="mayor-detalle-tfoot"></tfoot>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -2352,14 +2382,21 @@ function showContaTab(tab) {
     }
   });
   if (tab === 'cuentas') renderCatalogoCuentas();
-  if (tab === 'diario')  {
-    // Inicializar mes actual si no hay filtro
+  if (tab === 'diario') {
     const mesInput = document.getElementById('diario-mes');
     if (mesInput && !mesInput.value) {
       const hoy = new Date();
       mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
     }
     renderDiario();
+  }
+  if (tab === 'mayor') {
+    const mesInput = document.getElementById('mayor-mes');
+    if (mesInput && !mesInput.value) {
+      const hoy = new Date();
+      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    renderMayor();
   }
 }
 
@@ -2683,6 +2720,184 @@ function renderDiario() {
         <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="eliminarAsiento('${a.id}')" title="Eliminar">🗑</button>
       </td>
     </tr>`).join('');
+}
+
+// --- Mayor Contable ---
+function renderMayor() {
+  initCuentasIfEmpty();
+  const cuentas  = getCuentas().filter(c => !c.grupo);
+  const asientos = getAsientos();
+  const mes      = document.getElementById('mayor-mes')?.value || '';
+  const cuentaSel = document.getElementById('mayor-cuenta-sel')?.value || '';
+
+  // Poblar select si está vacío
+  const sel = document.getElementById('mayor-cuenta-sel');
+  if (sel && sel.options.length <= 1) {
+    cuentas.sort((a,b) => a.codigo.localeCompare(b.codigo));
+    cuentas.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = `${c.codigo} — ${c.nombre}`;
+      sel.appendChild(opt);
+    });
+  }
+
+  // Filtrar asientos por mes
+  const aFiltrados = mes ? asientos.filter(a => a.fecha.startsWith(mes)) : asientos;
+
+  // Calcular saldos por cuenta
+  const saldos = {};
+  cuentas.forEach(c => {
+    saldos[c.id] = { cuenta: c, debitos: 0, creditos: 0, movimientos: [] };
+  });
+
+  aFiltrados.forEach(a => {
+    if (saldos[a.debitoId]) {
+      saldos[a.debitoId].debitos += a.monto;
+      saldos[a.debitoId].movimientos.push({ ...a, lado: 'debito' });
+    }
+    if (saldos[a.creditoId]) {
+      saldos[a.creditoId].creditos += a.monto;
+      saldos[a.creditoId].movimientos.push({ ...a, lado: 'credito' });
+    }
+  });
+
+  // Solo cuentas con movimiento (o la seleccionada)
+  const conMovimiento = Object.values(saldos).filter(s =>
+    s.debitos > 0 || s.creditos > 0 || s.cuenta.id === cuentaSel
+  );
+
+  // Renderizar tarjetas
+  const cardsEl = document.getElementById('mayor-cards');
+  if (cardsEl) {
+    if (conMovimiento.length === 0) {
+      cardsEl.innerHTML = `<div style="width:100%;text-align:center;padding:40px;color:var(--gris);">
+        <div style="font-size:36px;margin-bottom:12px;">📖</div>
+        <div>No hay movimientos registrados${mes ? ' en este período' : ''}.</div>
+        <div style="font-size:12px;margin-top:8px;">Registre asientos en el Diario General para ver el Mayor.</div>
+      </div>`;
+    } else {
+      cardsEl.innerHTML = conMovimiento
+        .sort((a,b) => a.cuenta.codigo.localeCompare(b.cuenta.codigo))
+        .map(s => {
+          const saldo = s.cuenta.naturaleza === 'deudora'
+            ? s.debitos - s.creditos
+            : s.creditos - s.debitos;
+          const color = TIPO_COLOR[s.cuenta.tipo] || '#64748b';
+          const saldoColor = saldo >= 0 ? '#166534' : '#991b1b';
+          const activo = cuentaSel === s.cuenta.id;
+          return `<div onclick="verDetalleMayor('${s.cuenta.id}')"
+            style="background:#fff;border:2px solid ${activo ? '#1A56DB' : 'var(--borde)'};border-radius:10px;
+                   padding:14px 18px;min-width:200px;cursor:pointer;transition:box-shadow .2s;
+                   box-shadow:${activo ? '0 0 0 3px #1A56DB33' : 'none'};"
+            onmouseover="this.style.boxShadow='0 2px 12px rgba(0,0,0,.1)'"
+            onmouseout="this.style.boxShadow='${activo ? '0 0 0 3px #1A56DB33' : 'none'}'">
+            <div style="font-size:11px;font-weight:700;color:${color};margin-bottom:4px;">${s.cuenta.codigo}</div>
+            <div style="font-size:13px;font-weight:600;margin-bottom:10px;line-height:1.3;">${s.cuenta.nombre}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;color:var(--gris);margin-bottom:8px;">
+              <div>Débitos<br><span style="color:#1e40af;font-weight:600;font-size:12px;">Q ${fmt(s.debitos)}</span></div>
+              <div style="text-align:right;">Créditos<br><span style="color:#166534;font-weight:600;font-size:12px;">Q ${fmt(s.creditos)}</span></div>
+            </div>
+            <div style="border-top:1px solid var(--borde);padding-top:8px;display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:11px;color:var(--gris);">Saldo</span>
+              <span style="font-weight:700;font-size:14px;color:${saldoColor};">Q ${fmt(Math.abs(saldo))} ${saldo < 0 ? '▼' : '▲'}</span>
+            </div>
+          </div>`;
+        }).join('');
+    }
+  }
+
+  // Si hay cuenta seleccionada, mostrar detalle
+  if (cuentaSel && saldos[cuentaSel]) {
+    verDetalleMayor(cuentaSel, saldos[cuentaSel]);
+  } else {
+    document.getElementById('mayor-detalle').style.display = 'none';
+  }
+}
+
+function verDetalleMayor(cuentaId, saldoData) {
+  initCuentasIfEmpty();
+  const sel = document.getElementById('mayor-cuenta-sel');
+  if (sel) sel.value = cuentaId;
+
+  const data = saldoData || (() => {
+    const cuentas  = getCuentas().filter(c => !c.grupo);
+    const asientos = getAsientos();
+    const mes      = document.getElementById('mayor-mes')?.value || '';
+    const aFiltrados = mes ? asientos.filter(a => a.fecha.startsWith(mes)) : asientos;
+    const c = cuentas.find(x => x.id === cuentaId);
+    if (!c) return null;
+    const s = { cuenta: c, debitos: 0, creditos: 0, movimientos: [] };
+    aFiltrados.forEach(a => {
+      if (a.debitoId === cuentaId)  { s.debitos  += a.monto; s.movimientos.push({ ...a, lado: 'debito' }); }
+      if (a.creditoId === cuentaId) { s.creditos += a.monto; s.movimientos.push({ ...a, lado: 'credito' }); }
+    });
+    return s;
+  })();
+
+  if (!data) return;
+
+  const detalle = document.getElementById('mayor-detalle');
+  detalle.style.display = 'block';
+  detalle.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  const color = TIPO_COLOR[data.cuenta.tipo] || '#1A56DB';
+  document.getElementById('mayor-detalle-header').style.background = color;
+  document.getElementById('mayor-detalle-titulo').textContent =
+    `${data.cuenta.codigo} — ${data.cuenta.nombre}  |  Naturaleza: ${data.cuenta.naturaleza}`;
+
+  // Ordenar movimientos por fecha
+  const movs = [...data.movimientos].sort((a,b) => a.fecha.localeCompare(b.fecha));
+
+  let saldoAcum = 0;
+  const filas = movs.map(m => {
+    const esDebito = m.lado === 'debito';
+    if (data.cuenta.naturaleza === 'deudora') {
+      saldoAcum += esDebito ? m.monto : -m.monto;
+    } else {
+      saldoAcum += esDebito ? -m.monto : m.monto;
+    }
+    const saldoColor = saldoAcum >= 0 ? '#166534' : '#991b1b';
+    return `<tr>
+      <td style="font-size:12px;white-space:nowrap;">${formatearFechaCorta(m.fecha)}</td>
+      <td>
+        <div style="font-size:13px;">${m.descripcion}</div>
+        ${m.referencia ? `<div style="font-size:11px;color:var(--gris);">Ref: ${m.referencia}</div>` : ''}
+      </td>
+      <td style="text-align:right;color:#1e40af;font-weight:${esDebito?'600':'400'};">
+        ${esDebito ? `Q ${fmt(m.monto)}` : '—'}
+      </td>
+      <td style="text-align:right;color:#166534;font-weight:${!esDebito?'600':'400'};">
+        ${!esDebito ? `Q ${fmt(m.monto)}` : '—'}
+      </td>
+      <td style="text-align:right;font-weight:700;color:${saldoColor};">Q ${fmt(Math.abs(saldoAcum))}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('mayor-detalle-tbody').innerHTML = filas ||
+    `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--gris);">Sin movimientos en este período.</td></tr>`;
+
+  const saldoFinal = data.cuenta.naturaleza === 'deudora'
+    ? data.debitos - data.creditos
+    : data.creditos - data.debitos;
+  document.getElementById('mayor-detalle-tfoot').innerHTML = `
+    <tr style="background:#f8fafc;font-weight:700;">
+      <td colspan="2" style="padding:10px 12px;">TOTALES</td>
+      <td style="text-align:right;color:#1e40af;">Q ${fmt(data.debitos)}</td>
+      <td style="text-align:right;color:#166534;">Q ${fmt(data.creditos)}</td>
+      <td style="text-align:right;color:${saldoFinal>=0?'#166534':'#991b1b'};">
+        Q ${fmt(Math.abs(saldoFinal))} ${saldoFinal < 0 ? '(CR)' : data.cuenta.naturaleza==='deudora' ? '(DB)' : '(CR)'}
+      </td>
+    </tr>`;
+
+  // Re-renderizar tarjetas para marcar la activa
+  renderMayor();
+}
+
+function cerrarDetalleMayor() {
+  document.getElementById('mayor-detalle').style.display = 'none';
+  const sel = document.getElementById('mayor-cuenta-sel');
+  if (sel) sel.value = '';
 }
 
 function formatearFechaCorta(fecha) {
