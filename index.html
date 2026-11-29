@@ -435,6 +435,23 @@
   .crm-col-ganado      .crm-col-header { background: rgba(34,197,94,0.08); }
   .crm-col-perdido     .crm-col-header { background: rgba(239,68,68,0.08); }
   .crm-fuente-badge { font-size: 10px; background: rgba(44,74,110,0.1); color: var(--azul); border-radius: 4px; padding: 1px 6px; display: inline-block; }
+
+  /* CONECTORES */
+  .conectores-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .conector-card {
+    background: var(--panel); border: 1px solid var(--borde); border-radius: 12px;
+    padding: 20px; cursor: pointer; text-decoration: none; color: inherit;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+    transition: box-shadow 0.15s, transform 0.1s; position: relative; overflow: hidden;
+  }
+  .conector-card:hover { box-shadow: 0 4px 18px rgba(0,0,0,0.12); transform: translateY(-2px); }
+  .conector-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:12px 12px 0 0; }
+  .conector-icon { font-size: 32px; line-height: 1; }
+  .conector-nombre { font-size: 14px; font-weight: 700; }
+  .conector-desc { font-size: 12px; color: var(--gris); line-height: 1.4; }
+  .conector-badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 600; align-self: flex-start; }
+  .conector-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--gris); margin: 24px 0 10px; }
+  .conector-section-title:first-child { margin-top: 0; }
 </style>
 </head>
 <body>
@@ -467,6 +484,10 @@
     </div>
     <div class="nav-item" onclick="showView('seguimiento')">
       <span class="nav-icon">◎</span> Seguimiento
+    </div>
+    <div class="nav-label" style="margin-top:16px;">Conectores</div>
+    <div class="nav-item" onclick="showView('conectores')">
+      <span class="nav-icon">⬡</span> Mis Herramientas
     </div>
   </div>
 </nav>
@@ -748,6 +769,132 @@
 
     <!-- KANBAN -->
     <div id="crm-kanban" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;"></div>
+  </div>
+
+  <!-- CONECTORES -->
+  <div id="view-conectores" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">Mis Herramientas</div>
+        <div class="page-subtitle">Acceso rápido a todas sus plataformas externas</div>
+      </div>
+    </div>
+    <div style="padding: 0 4px;">
+
+      <div class="conector-section-title">💼 Contabilidad y Finanzas</div>
+      <div class="conectores-grid">
+        <a class="conector-card" href="https://app.qbo.intuit.com" target="_blank" style="--c:#2CA01C;">
+          <style>.conector-card:nth-child(1)::before{background:#2CA01C;}</style>
+          <span class="conector-icon">📗</span>
+          <div>
+            <div class="conector-nombre">QuickBooks</div>
+            <div class="conector-desc">Contabilidad, facturación, gastos e informes financieros</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(44,160,28,0.12);color:#2CA01C;">Intuit</span>
+        </a>
+        <a class="conector-card" href="https://bibanking.bired.com.gt" target="_blank">
+          <span class="conector-icon">🏦</span>
+          <div>
+            <div class="conector-nombre">Bi Banking</div>
+            <div class="conector-desc">Banca en línea Banco Industrial — transferencias, saldos y pagos</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,82,165,0.12);color:#0052A5;">Banco Industrial</span>
+        </a>
+      </div>
+
+      <div class="conector-section-title">📧 Microsoft 365</div>
+      <div class="conectores-grid">
+        <a class="conector-card" href="https://outlook.office.com/mail" target="_blank">
+          <span class="conector-icon">📨</span>
+          <div>
+            <div class="conector-nombre">Outlook Mail</div>
+            <div class="conector-desc">Correo corporativo y bandeja de entrada</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
+        </a>
+        <a class="conector-card" href="https://outlook.office.com/calendar" target="_blank">
+          <span class="conector-icon">📅</span>
+          <div>
+            <div class="conector-nombre">Outlook Calendar</div>
+            <div class="conector-desc">Reuniones, citas y agenda de proyectos</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
+        </a>
+        <a class="conector-card" href="https://teams.microsoft.com" target="_blank">
+          <span class="conector-icon">💬</span>
+          <div>
+            <div class="conector-nombre">Microsoft Teams</div>
+            <div class="conector-desc">Comunicación interna y videoconferencias</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
+        </a>
+        <a class="conector-card" href="https://consultoriastecnicas.sharepoint.com" target="_blank">
+          <span class="conector-icon">📁</span>
+          <div>
+            <div class="conector-nombre">SharePoint</div>
+            <div class="conector-desc">Carpetas de clientes y documentos del proyecto</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
+        </a>
+      </div>
+
+      <div class="conector-section-title">📱 Redes Sociales</div>
+      <div class="conectores-grid">
+        <a class="conector-card" href="https://www.instagram.com/" target="_blank">
+          <span class="conector-icon">📸</span>
+          <div>
+            <div class="conector-nombre">Instagram</div>
+            <div class="conector-desc">Portafolio de proyectos y presencia de marca</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(225,48,108,0.12);color:#E1306C;">Instagram</span>
+        </a>
+        <a class="conector-card" href="https://www.facebook.com/" target="_blank">
+          <span class="conector-icon">👥</span>
+          <div>
+            <div class="conector-nombre">Facebook</div>
+            <div class="conector-desc">Página empresarial y comunidad Domus Terra</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(24,119,242,0.12);color:#1877F2;">Facebook</span>
+        </a>
+        <a class="conector-card" href="https://www.linkedin.com/" target="_blank">
+          <span class="conector-icon">💼</span>
+          <div>
+            <div class="conector-nombre">LinkedIn</div>
+            <div class="conector-desc">Red profesional y posicionamiento B2B</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(10,102,194,0.12);color:#0A66C2;">LinkedIn</span>
+        </a>
+        <a class="conector-card" href="https://wa.me" target="_blank">
+          <span class="conector-icon">💚</span>
+          <div>
+            <div class="conector-nombre">WhatsApp Business</div>
+            <div class="conector-desc">Comunicación directa con clientes y prospectos</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(37,211,102,0.12);color:#25D366;">WhatsApp</span>
+        </a>
+      </div>
+
+      <div class="conector-section-title">🎨 Diseño y Productividad</div>
+      <div class="conectores-grid">
+        <a class="conector-card" href="https://www.canva.com" target="_blank">
+          <span class="conector-icon">🎨</span>
+          <div>
+            <div class="conector-nombre">Canva</div>
+            <div class="conector-desc">Presentaciones, propuestas visuales y materiales de marketing</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(0,195,180,0.12);color:#00C3B4;">Canva</span>
+        </a>
+        <a class="conector-card" href="https://drive.google.com" target="_blank">
+          <span class="conector-icon">📂</span>
+          <div>
+            <div class="conector-nombre">Google Drive</div>
+            <div class="conector-desc">Almacenamiento y colaboración en documentos</div>
+          </div>
+          <span class="conector-badge" style="background:rgba(66,133,244,0.12);color:#4285F4;">Google</span>
+        </a>
+      </div>
+
+    </div>
   </div>
 
   <!-- SEGUIMIENTO -->
@@ -1216,6 +1363,7 @@ function showView(id) {
   if (id === 'seguimiento') poblarSelectClientes('select-cliente-seg');
   if (id === 'materiales') renderAllMateriales();
   if (id === 'crm') renderCRM();
+  if (id === 'conectores') renderConectores();
 }
 
 // ========== DASHBOARD ==========
@@ -2739,6 +2887,27 @@ function renderCRM() {
       </div>
     </div>`;
   }).join('');
+}
+
+// ========== CONECTORES ==========
+function renderConectores() {
+  // Poner color de barra superior a cada tarjeta según su badge
+  const colores = {
+    '#2CA01C': '#2CA01C', '#0052A5': '#0052A5',
+    '#0078D4': '#0078D4', '#E1306C': '#E1306C',
+    '#1877F2': '#1877F2', '#0A66C2': '#0A66C2',
+    '#25D366': '#25D366', '#00C3B4': '#00C3B4',
+    '#4285F4': '#4285F4',
+  };
+  document.querySelectorAll('#view-conectores .conector-card').forEach(card => {
+    const badge = card.querySelector('.conector-badge');
+    if (badge) {
+      const color = badge.style.color;
+      card.style.setProperty('--bar-color', color);
+      card.style.borderTop = `3px solid ${color}`;
+      card.style.borderRadius = '12px';
+    }
+  });
 }
 
 // INIT
