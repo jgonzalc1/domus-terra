@@ -1718,9 +1718,12 @@ function imprimirCotizacion() {
   const numeroCot = numEl.dataset.numero || numEl.textContent;
   const fechaCotISO = numEl.dataset.fecha || new Date().toISOString().slice(0,10);
   const fechaCot = numEl.dataset.fechaDisplay || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
-  const totalSub = document.getElementById('cot-total-sub').textContent;
-  const totalIva = document.getElementById('cot-total-iva').textContent;
-  const totalTotal = document.getElementById('cot-total-total').textContent;
+  const totalSubRaw = document.getElementById('cot-total-sub').textContent.replace(/[Q,]/g,'');
+  const totalIvaRaw = document.getElementById('cot-total-iva').textContent.replace(/[Q,]/g,'');
+  const totalTotalRaw = document.getElementById('cot-total-total').textContent.replace(/[Q,]/g,'');
+  const totalSub = parseFloat(totalSubRaw)||0;
+  const totalIva = parseFloat(totalIvaRaw)||0;
+  const totalTotal = parseFloat(totalTotalRaw)||0;
 
   let filasHtml = '';
   let rowNum = 0;
@@ -1877,9 +1880,9 @@ function imprimirCotizacion() {
   <!-- TOTALES -->
   <div class="totales-row">
     <div class="totales-inner">
-      <div class="tot-row"><span class="tot-label">Subtotal</span><span class="tot-val">${totalSub}</span></div>
-      <div class="tot-row"><span class="tot-label">IVA (12%)</span><span class="tot-val">${totalIva}</span></div>
-      <div class="tot-row"><span class="tot-label">TOTAL</span><span class="tot-val">${totalTotal}</span></div>
+      <div class="tot-row"><span class="tot-label">Subtotal</span><span class="tot-val">Q${fmt(totalSub)}</span></div>
+      <div class="tot-row"><span class="tot-label">IVA (12%)</span><span class="tot-val">Q${fmt(totalIva)}</span></div>
+      <div class="tot-row"><span class="tot-label">TOTAL</span><span class="tot-val">Q${fmt(totalTotal)}</span></div>
     </div>
   </div>
 
@@ -2033,7 +2036,7 @@ function verCotizaciones(clienteId) {
                     <td><span style="font-weight:600;color:#1A56DB;">${cot.numero}</span></td>
                     <td style="font-size:12px;color:var(--gris);">${cot.fechaDisplay||cot.fecha}</td>
                     <td style="font-size:12px;">${cot.proyecto||'—'}</td>
-                    <td style="text-align:right;font-weight:600;">${cot.totalTotal}</td>
+                    <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(cot.totalTotal)||0)}</td>
                     <td style="text-align:center;white-space:nowrap;">
                       <button class="btn btn-secondary btn-sm" onclick="editarCotizacion('${clienteId}','${cot.id}')">✏ Editar</button>
                       <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
@@ -2227,7 +2230,7 @@ function enviarCotizacionHistorial(clienteId, cotId) {
 
 Adjunto encontrará la cotización ${cot.numero} con fecha ${fechaDisp}, correspondiente al proyecto: ${cot.proyecto || '—'}.
 
-Total de la cotización: ${cot.totalTotal}
+Total de la cotización: Q${fmt(parseFloat(cot.totalTotal)||0)}
 
 Quedamos a su disposición para cualquier consulta o aclaración. Agradecemos su confianza en Domus Terra.
 
