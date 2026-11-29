@@ -700,28 +700,29 @@
 
 <div id="toast-container"></div>
 
-<!-- MODAL CLIENTE -->
+<!-- MODAL CLIENTE (nuevo / editar) -->
 <div class="modal-overlay" id="modal-cliente">
-  <div class="modal">
+  <div class="modal" style="max-width:640px;">
     <div class="modal-header">
-      <span class="modal-title">Nuevo Cliente</span>
+      <span class="modal-title" id="modal-cliente-titulo">Nuevo Cliente</span>
       <button class="modal-close" onclick="cerrarModal('modal-cliente')">✕</button>
     </div>
     <div class="modal-body">
+      <input type="hidden" id="c-id">
       <div class="form-row">
         <div class="form-group">
           <label>Nombre completo *</label>
           <input type="text" id="c-nombre" placeholder="Ej. Carlos Méndez">
         </div>
         <div class="form-group">
-          <label>Teléfono</label>
-          <input type="text" id="c-tel" placeholder="+502 ####-####">
+          <label>Nombre de Empresa</label>
+          <input type="text" id="c-empresa" placeholder="Ej. Constructora XYZ">
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Email</label>
-          <input type="email" id="c-email" placeholder="correo@dominio.com">
+          <label>Teléfono</label>
+          <input type="text" id="c-tel" placeholder="+502 ####-####">
         </div>
         <div class="form-group">
           <label>Estado</label>
@@ -730,6 +731,16 @@
             <option value="pendiente">Pendiente</option>
             <option value="finalizado">Finalizado</option>
           </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Email principal</label>
+          <input type="email" id="c-email" placeholder="correo@dominio.com">
+        </div>
+        <div class="form-group">
+          <label>Correo Alternativo</label>
+          <input type="email" id="c-email-alt" placeholder="otro@dominio.com">
         </div>
       </div>
       <div class="form-row">
@@ -750,10 +761,66 @@
         <label>Notas iniciales</label>
         <textarea id="c-notas" placeholder="Descripción del proyecto, requerimientos, observaciones..."></textarea>
       </div>
+      <div class="form-group full" style="margin-top:10px;">
+        <label>Observaciones internas</label>
+        <textarea id="c-observaciones" rows="2" placeholder="Notas internas del equipo, alertas, referencias..."></textarea>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cliente')">Cancelar</button>
-      <button class="btn btn-primary" onclick="guardarCliente()">Guardar Cliente</button>
+      <button class="btn btn-primary" id="btn-guardar-cliente" onclick="guardarCliente()">Guardar Cliente</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL FICHA CLIENTE -->
+<div class="modal-overlay" id="modal-ficha-cliente">
+  <div class="modal" style="max-width:680px;">
+    <div class="modal-header" style="background:var(--azul);color:#fff;border-radius:12px 12px 0 0;">
+      <div>
+        <div id="ficha-nombre" style="font-size:18px;font-weight:700;"></div>
+        <div id="ficha-empresa" style="font-size:12px;opacity:0.8;margin-top:2px;"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="ficha-badge" class="badge"></span>
+        <button class="modal-close" style="color:#fff;opacity:0.8;" onclick="cerrarModal('modal-ficha-cliente')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" style="padding:0;">
+
+      <!-- INFO GRID -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:1px solid var(--borde);">
+        <div style="padding:16px 20px;border-right:1px solid var(--borde);">
+          <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Contacto</div>
+          <div style="font-size:13px;margin-bottom:4px;">📞 <span id="ficha-tel">—</span></div>
+          <div style="font-size:13px;margin-bottom:4px;">✉️ <span id="ficha-email">—</span></div>
+          <div style="font-size:13px;">📧 <span id="ficha-email-alt" style="color:var(--gris);"></span></div>
+        </div>
+        <div style="padding:16px 20px;">
+          <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Proyecto</div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px;" id="ficha-proyecto">—</div>
+          <div style="font-size:12px;color:var(--gris);" id="ficha-direccion">—</div>
+          <div style="font-size:12px;margin-top:4px;">💰 Presupuesto: <strong id="ficha-presupuesto">—</strong></div>
+        </div>
+      </div>
+
+      <!-- NOTAS + OBSERVACIONES -->
+      <div id="ficha-notas-wrap" style="padding:14px 20px;border-bottom:1px solid var(--borde);display:none;">
+        <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Notas del proyecto</div>
+        <div id="ficha-notas" style="font-size:13px;color:#333;white-space:pre-wrap;"></div>
+      </div>
+      <div id="ficha-obs-wrap" style="padding:14px 20px;border-bottom:1px solid var(--borde);display:none;">
+        <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Observaciones internas</div>
+        <div id="ficha-obs" style="font-size:13px;color:#555;white-space:pre-wrap;"></div>
+      </div>
+
+      <!-- ACCIONES -->
+      <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="editarCliente(document.getElementById('modal-ficha-cliente').dataset.id)">✏️ Editar</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
+        <button class="btn btn-secondary btn-sm" onclick="abrirHistorialCotizaciones(document.getElementById('modal-ficha-cliente').dataset.id)">📋 Cotizaciones</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-sp" onclick="abrirCarpetaSP()" style="display:none;">📁 Carpeta SharePoint</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1265,7 +1332,69 @@ function filtrarClientes(val) { renderClientes(val); }
 function abrirCliente(id) {
   const c = getClientes().find(x=>x.id===id);
   if (!c) return;
-  alert(`Cliente: ${c.nombre}\nProyecto: ${c.proyecto}\nTel: ${c.tel||'—'}\nEmail: ${c.email||'—'}\nDirección: ${c.direccion||'—'}`);
+  const modal = document.getElementById('modal-ficha-cliente');
+  modal.dataset.id = id;
+  document.getElementById('ficha-nombre').textContent = c.nombre;
+  document.getElementById('ficha-empresa').textContent = c.empresa || '';
+  const badgeEl = document.getElementById('ficha-badge');
+  badgeEl.textContent = c.estado==='activo'?'Activo':c.estado==='pendiente'?'Pendiente':'Finalizado';
+  badgeEl.className = 'badge ' + (c.estado==='activo'?'badge-active':c.estado==='pendiente'?'badge-pending':'badge-done');
+  document.getElementById('ficha-tel').textContent = c.tel||'—';
+  document.getElementById('ficha-email').textContent = c.email||'—';
+  const emailAltEl = document.getElementById('ficha-email-alt');
+  emailAltEl.textContent = c.emailAlt ? c.emailAlt : '';
+  emailAltEl.closest('div').style.display = c.emailAlt ? '' : 'none';
+  document.getElementById('ficha-proyecto').textContent = c.proyecto||'—';
+  document.getElementById('ficha-direccion').textContent = c.direccion||'—';
+  document.getElementById('ficha-presupuesto').textContent = c.presupuesto ? 'Q'+fmt(c.presupuesto) : '—';
+  const notasWrap = document.getElementById('ficha-notas-wrap');
+  notasWrap.style.display = c.notas ? '' : 'none';
+  document.getElementById('ficha-notas').textContent = c.notas||'';
+  const obsWrap = document.getElementById('ficha-obs-wrap');
+  obsWrap.style.display = c.observaciones ? '' : 'none';
+  document.getElementById('ficha-obs').textContent = c.observaciones||'';
+  const spBtn = document.getElementById('ficha-btn-sp');
+  spBtn.style.display = c.spFolderUrl ? '' : 'none';
+  spBtn.onclick = () => { if(c.spFolderUrl) window.open(c.spFolderUrl,'_blank'); };
+  abrirModal('modal-ficha-cliente');
+}
+
+function editarCliente(id) {
+  const c = getClientes().find(x=>x.id===id);
+  if (!c) return;
+  cerrarModal('modal-ficha-cliente');
+  document.getElementById('c-id').value = c.id;
+  document.getElementById('c-nombre').value = c.nombre||'';
+  document.getElementById('c-empresa').value = c.empresa||'';
+  document.getElementById('c-tel').value = c.tel||'';
+  document.getElementById('c-email').value = c.email||'';
+  document.getElementById('c-email-alt').value = c.emailAlt||'';
+  document.getElementById('c-estado').value = c.estado||'activo';
+  document.getElementById('c-proyecto').value = c.proyecto||'';
+  document.getElementById('c-presupuesto').value = c.presupuesto||'';
+  document.getElementById('c-direccion').value = c.direccion||'';
+  document.getElementById('c-notas').value = c.notas||'';
+  document.getElementById('c-observaciones').value = c.observaciones||'';
+  document.getElementById('modal-cliente-titulo').textContent = 'Editar Cliente';
+  document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cambios';
+  abrirModal('modal-cliente');
+}
+
+function agendarCitaCliente() {
+  const id = document.getElementById('modal-ficha-cliente').dataset.id;
+  const c = getClientes().find(x=>x.id===id);
+  if (!c) return;
+  // Fecha sugerida: mañana a las 10am
+  const manana = new Date(); manana.setDate(manana.getDate()+1);
+  manana.setHours(10,0,0,0);
+  const fin = new Date(manana); fin.setHours(11,0,0,0);
+  const pad = n => String(n).padStart(2,'0');
+  const fmtDT = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const asunto = encodeURIComponent(`Reunión con ${c.nombre}${c.empresa?' – '+c.empresa:''} | DOMUS TERRA`);
+  const cuerpo = encodeURIComponent(`Reunión de proyecto: ${c.proyecto||'—'}\nCliente: ${c.nombre}\nTeléfono: ${c.tel||'—'}`);
+  const to = c.email ? encodeURIComponent(c.email) : '';
+  const url = `https://outlook.office.com/calendar/action/compose?subject=${asunto}&body=${cuerpo}&startdt=${fmtDT(manana)}&enddt=${fmtDT(fin)}&to=${to}`;
+  window.open(url, '_blank');
 }
 
 function eliminarCliente(id) {
@@ -1278,8 +1407,10 @@ function eliminarCliente(id) {
 }
 
 function abrirModalCliente() {
-  ['c-nombre','c-tel','c-email','c-proyecto','c-presupuesto','c-direccion','c-notas'].forEach(id=>{document.getElementById(id).value='';});
+  ['c-id','c-nombre','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-presupuesto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
   document.getElementById('c-estado').value='activo';
+  document.getElementById('modal-cliente-titulo').textContent = 'Nuevo Cliente';
+  document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cliente';
   abrirModal('modal-cliente');
 }
 
@@ -1288,39 +1419,67 @@ async function guardarCliente() {
   const proyecto = document.getElementById('c-proyecto').value.trim();
   if (!nombre) { alert('El nombre es requerido.'); return; }
 
-  // Mostrar indicador de carga
-  const btn = event.target;
+  const btn = document.getElementById('btn-guardar-cliente');
+  const textoOriginal = btn.textContent;
   btn.textContent = 'Guardando...';
   btn.disabled = true;
 
   const cl = getClientes();
-  const c = {
-    id: Date.now().toString(),
-    nombre,
-    tel: document.getElementById('c-tel').value.trim(),
-    email: document.getElementById('c-email').value.trim(),
-    estado: document.getElementById('c-estado').value,
-    proyecto,
-    presupuesto: parseFloat(document.getElementById('c-presupuesto').value)||0,
-    direccion: document.getElementById('c-direccion').value.trim(),
-    notas: document.getElementById('c-notas').value.trim(),
-    creado: new Date().toISOString(),
-    spFolderUrl: null
-  };
+  const idExistente = document.getElementById('c-id').value;
 
-  // Crear carpeta en SharePoint
-  mostrarToast('⏳ Creando carpeta en SharePoint...', 'info');
-  const spResult = await crearCarpetaSharePointDirecto(nombre);
-  if (spResult.ok) {
-    c.spFolderUrl = spResult.url || null;
-    mostrarToast('✅ Carpeta creada en SharePoint: ' + nombre, 'success');
+  if (idExistente) {
+    // MODO EDICIÓN: actualizar cliente existente
+    const idx = cl.findIndex(x=>x.id===idExistente);
+    if (idx !== -1) {
+      cl[idx] = {
+        ...cl[idx],
+        nombre,
+        empresa: document.getElementById('c-empresa').value.trim(),
+        tel: document.getElementById('c-tel').value.trim(),
+        email: document.getElementById('c-email').value.trim(),
+        emailAlt: document.getElementById('c-email-alt').value.trim(),
+        estado: document.getElementById('c-estado').value,
+        proyecto,
+        presupuesto: parseFloat(document.getElementById('c-presupuesto').value)||0,
+        direccion: document.getElementById('c-direccion').value.trim(),
+        notas: document.getElementById('c-notas').value.trim(),
+        observaciones: document.getElementById('c-observaciones').value.trim()
+      };
+      DB.set('clientes', cl);
+      mostrarToast('✅ Cliente actualizado', 'success');
+    }
   } else {
-    mostrarToast('⚠️ Cliente guardado. Carpeta SharePoint: ' + spResult.message, 'warning');
+    // MODO NUEVO
+    const c = {
+      id: Date.now().toString(),
+      nombre,
+      empresa: document.getElementById('c-empresa').value.trim(),
+      tel: document.getElementById('c-tel').value.trim(),
+      email: document.getElementById('c-email').value.trim(),
+      emailAlt: document.getElementById('c-email-alt').value.trim(),
+      estado: document.getElementById('c-estado').value,
+      proyecto,
+      presupuesto: parseFloat(document.getElementById('c-presupuesto').value)||0,
+      direccion: document.getElementById('c-direccion').value.trim(),
+      notas: document.getElementById('c-notas').value.trim(),
+      observaciones: document.getElementById('c-observaciones').value.trim(),
+      creado: new Date().toISOString(),
+      spFolderUrl: null
+    };
+    // Crear carpeta en SharePoint
+    mostrarToast('⏳ Creando carpeta en SharePoint...', 'info');
+    const spResult = await crearCarpetaSharePointDirecto(nombre);
+    if (spResult.ok) {
+      c.spFolderUrl = spResult.url || null;
+      mostrarToast('✅ Carpeta creada en SharePoint: ' + nombre, 'success');
+    } else {
+      mostrarToast('⚠️ Cliente guardado. Carpeta SharePoint: ' + spResult.message, 'warning');
+    }
+    cl.push(c);
+    DB.set('clientes', cl);
   }
 
-  cl.push(c);
-  DB.set('clientes', cl);
-  btn.textContent = 'Guardar Cliente';
+  btn.textContent = textoOriginal;
   btn.disabled = false;
   cerrarModal('modal-cliente');
   renderClientes();
