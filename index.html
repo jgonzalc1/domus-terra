@@ -878,6 +878,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cotizacion')">Cerrar</button>
+      <button class="btn btn-secondary" onclick="enviarCotizacionOutlook()" style="background:#0078D4;color:#fff;border-color:#0078D4;">✉ Enviar por Outlook</button>
       <button class="btn btn-primary" onclick="imprimirCotizacion()">🖨 Imprimir / PDF</button>
     </div>
   </div>
@@ -2004,8 +2005,9 @@ function verCotizaciones(clienteId) {
                     <td style="font-size:12px;color:var(--gris);">${cot.fechaDisplay||cot.fecha}</td>
                     <td style="font-size:12px;">${cot.proyecto||'—'}</td>
                     <td style="text-align:right;font-weight:600;">${cot.totalTotal}</td>
-                    <td style="text-align:center;">
+                    <td style="text-align:center;white-space:nowrap;">
                       <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
+                      <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
                       <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')">🗑</button>
                     </td>
                   </tr>`).join('')}
@@ -2083,6 +2085,72 @@ function reimprimirCotizacion(clienteId, cotId) {
     tbody.appendChild(tr);
   });
   imprimirCotizacion();
+}
+
+// Enviar cotización actual (modal abierto) por Outlook
+function enviarCotizacionOutlook() {
+  const nombre   = document.getElementById('cot-nombre').textContent;
+  const proyecto = document.getElementById('cot-proyecto').textContent;
+  const email    = document.getElementById('cot-email').textContent;
+  const numEl    = document.getElementById('cot-numero');
+  const numero   = numEl.dataset.numero || numEl.textContent;
+  const fechaDisp = numEl.dataset.fechaDisplay || numEl.dataset.fecha || '';
+  const totalEl  = document.getElementById('cot-total-total').textContent;
+
+  const destinatario = (email && email !== '—') ? email : '';
+  const asunto = encodeURIComponent(`Cotización ${numero} — ${proyecto !== '—' ? proyecto : nombre} | DOMUS TERRA`);
+  const cuerpo = encodeURIComponent(
+`Estimado/a ${nombre},
+
+Adjunto encontrará la cotización ${numero} con fecha ${fechaDisp}, correspondiente al proyecto: ${proyecto}.
+
+Total de la cotización: ${totalEl}
+
+Quedamos a su disposición para cualquier consulta o aclaración. Agradecemos su confianza en Domus Terra.
+
+Atentamente,
+DOMUS TERRA
+Diseño · Arquitectura · Construcción
+info@domusterragt.com
+www.domusterra.net`
+  );
+
+  const mailtoUrl = `mailto:${destinatario}?subject=${asunto}&body=${cuerpo}`;
+  // Intentar abrir Outlook Web (si tiene Microsoft 365)
+  const outlookUrl = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(destinatario)}&subject=${asunto}&body=${cuerpo}`;
+
+  // Abrir Outlook web en nueva pestaña
+  window.open(outlookUrl, '_blank');
+}
+
+// Enviar cotización del historial por Outlook
+function enviarCotizacionHistorial(clienteId, cotId) {
+  const key = 'dt_cotizaciones_' + clienteId;
+  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const cot = historial.find(c => c.id === cotId);
+  if (!cot) return;
+
+  const destinatario = (cot.email && cot.email !== '—') ? cot.email : '';
+  const asunto = encodeURIComponent(`Cotización ${cot.numero} — ${cot.proyecto || cot.clienteNombre} | DOMUS TERRA`);
+  const fechaDisp = cot.fechaDisplay || cot.fecha || '';
+  const cuerpo = encodeURIComponent(
+`Estimado/a ${cot.clienteNombre},
+
+Adjunto encontrará la cotización ${cot.numero} con fecha ${fechaDisp}, correspondiente al proyecto: ${cot.proyecto || '—'}.
+
+Total de la cotización: ${cot.totalTotal}
+
+Quedamos a su disposición para cualquier consulta o aclaración. Agradecemos su confianza en Domus Terra.
+
+Atentamente,
+DOMUS TERRA
+Diseño · Arquitectura · Construcción
+info@domusterragt.com
+www.domusterra.net`
+  );
+
+  const outlookUrl = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(destinatario)}&subject=${asunto}&body=${cuerpo}`;
+  window.open(outlookUrl, '_blank');
 }
 
 // INIT
