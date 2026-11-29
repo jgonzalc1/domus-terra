@@ -901,6 +901,62 @@
     </div>
   </div>
 
+  <!-- MODAL CUENTA CONTABLE -->
+  <div class="modal-overlay" id="modal-cuenta">
+    <div class="modal" style="width:480px;max-width:98vw;">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-cuenta-title">📂 Nueva Cuenta</span>
+        <button class="modal-close" onclick="cerrarModal('modal-cuenta')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="cuenta-id">
+        <div class="form-row">
+          <div class="form-group" style="flex:0 0 130px;">
+            <label>Código *</label>
+            <input type="text" id="cuenta-codigo" placeholder="Ej: 1101" maxlength="10">
+          </div>
+          <div class="form-group">
+            <label>Nombre de la cuenta *</label>
+            <input type="text" id="cuenta-nombre" placeholder="Ej: Caja y Bancos">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tipo *</label>
+            <select id="cuenta-tipo" onchange="autoNaturaleza()">
+              <option value="">Seleccione...</option>
+              <option value="1">1 — Activos</option>
+              <option value="2">2 — Pasivos</option>
+              <option value="3">3 — Capital</option>
+              <option value="4">4 — Ingresos</option>
+              <option value="5">5 — Gastos de Operación</option>
+              <option value="6">6 — Costos de Producción</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Naturaleza *</label>
+            <select id="cuenta-naturaleza">
+              <option value="deudora">Deudora (saldo en Débito)</option>
+              <option value="acreedora">Acreedora (saldo en Crédito)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Descripción</label>
+          <input type="text" id="cuenta-descripcion" placeholder="Descripción opcional de la cuenta">
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:10px;">
+          <input type="checkbox" id="cuenta-activa" checked style="width:16px;height:16px;">
+          <label for="cuenta-activa" style="margin:0;cursor:pointer;">Cuenta activa (disponible para asientos)</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-cuenta')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarCuenta()">💾 Guardar Cuenta</button>
+      </div>
+    </div>
+  </div>
+
   <!-- CONTABILIDAD -->
   <div id="view-contabilidad" class="view">
     <div class="topbar">
@@ -936,9 +992,42 @@
     <!-- Panel: Catálogo de Cuentas -->
     <div id="conta-panel-cuentas" style="display:none;">
       <div id="conta-cuentas-content">
-        <div style="text-align:center;padding:60px;color:var(--gris);">
-          <div style="font-size:48px;margin-bottom:16px;">📂</div>
-          <div style="font-size:14px;">Próximamente: Catálogo de cuentas</div>
+        <!-- Toolbar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="cuentas-buscar" placeholder="Buscar cuenta..." class="search-bar" style="width:220px;" oninput="renderCatalogoCuentas()">
+            <select id="cuentas-filtro-tipo" class="search-bar" style="width:160px;" onchange="renderCatalogoCuentas()">
+              <option value="">Todos los tipos</option>
+              <option value="1">1 — Activos</option>
+              <option value="2">2 — Pasivos</option>
+              <option value="3">3 — Capital</option>
+              <option value="4">4 — Ingresos</option>
+              <option value="5">5 — Gastos</option>
+              <option value="6">6 — Costos</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-secondary btn-sm" onclick="resetCatalogoCuentas()" title="Restaurar catálogo por defecto">↺ Restaurar predeterminado</button>
+            <button class="btn btn-primary" onclick="abrirModalCuenta()">+ Nueva Cuenta</button>
+          </div>
+        </div>
+        <!-- Tabla -->
+        <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
+          <table class="table" style="margin:0;">
+            <thead>
+              <tr>
+                <th style="width:90px;">Código</th>
+                <th>Nombre de la cuenta</th>
+                <th style="width:120px;">Tipo</th>
+                <th style="width:110px;">Naturaleza</th>
+                <th style="width:80px;text-align:center;">Activa</th>
+                <th style="width:80px;text-align:center;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="cuentas-tbody">
+              <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--gris);">Cargando...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -2168,6 +2257,222 @@ function showContaTab(tab) {
       btn.style.fontWeight = (t === tab) ? '600'     : '500';
     }
   });
+  if (tab === 'cuentas') renderCatalogoCuentas();
+}
+
+// --- Catálogo de cuentas ---
+const CUENTAS_KEY = 'dt_conta_cuentas';
+
+const CATALOGO_DEFAULT = [
+  // 1 ACTIVOS
+  { codigo:'1000', nombre:'ACTIVOS',                       tipo:'1', naturaleza:'deudora',   descripcion:'Grupo: Activos',                          activa:true, grupo:true },
+  { codigo:'1100', nombre:'Activo Corriente',              tipo:'1', naturaleza:'deudora',   descripcion:'Subgrupo: Activo Corriente',               activa:true, grupo:true },
+  { codigo:'1101', nombre:'Caja',                          tipo:'1', naturaleza:'deudora',   descripcion:'Dinero en efectivo en caja chica',         activa:true },
+  { codigo:'1102', nombre:'Bancos — Cuenta Corriente',     tipo:'1', naturaleza:'deudora',   descripcion:'Depósitos en cuenta bancaria corriente',   activa:true },
+  { codigo:'1103', nombre:'Bancos — Cuenta de Ahorro',     tipo:'1', naturaleza:'deudora',   descripcion:'Depósitos en cuenta de ahorro',            activa:true },
+  { codigo:'1110', nombre:'Cuentas por Cobrar Clientes',   tipo:'1', naturaleza:'deudora',   descripcion:'Saldos pendientes de cobro a clientes',    activa:true },
+  { codigo:'1111', nombre:'Anticipo de Clientes',          tipo:'1', naturaleza:'deudora',   descripcion:'Anticipos recibidos de clientes',          activa:true },
+  { codigo:'1120', nombre:'Inventario de Materiales',      tipo:'1', naturaleza:'deudora',   descripcion:'Materiales y suministros en bodega',       activa:true },
+  { codigo:'1130', nombre:'IVA por Cobrar (Crédito Fiscal)',tipo:'1',naturaleza:'deudora',   descripcion:'IVA pagado en compras acreditable',        activa:true },
+  { codigo:'1140', nombre:'Gastos Pagados por Anticipado', tipo:'1', naturaleza:'deudora',   descripcion:'Seguros, arrendamientos anticipados',      activa:true },
+  { codigo:'1200', nombre:'Activo No Corriente',           tipo:'1', naturaleza:'deudora',   descripcion:'Subgrupo: Activo No Corriente',            activa:true, grupo:true },
+  { codigo:'1201', nombre:'Equipo de Oficina',             tipo:'1', naturaleza:'deudora',   descripcion:'Computadoras, impresoras, mobiliario',     activa:true },
+  { codigo:'1202', nombre:'Equipo de Construcción',        tipo:'1', naturaleza:'deudora',   descripcion:'Herramientas y maquinaria de obra',        activa:true },
+  { codigo:'1203', nombre:'Vehículos',                     tipo:'1', naturaleza:'deudora',   descripcion:'Vehículos de la empresa',                  activa:true },
+  { codigo:'1210', nombre:'Depreciación Acumulada',        tipo:'1', naturaleza:'acreedora', descripcion:'Depreciación acumulada de activos fijos',  activa:true },
+  // 2 PASIVOS
+  { codigo:'2000', nombre:'PASIVOS',                       tipo:'2', naturaleza:'acreedora', descripcion:'Grupo: Pasivos',                           activa:true, grupo:true },
+  { codigo:'2100', nombre:'Pasivo Corriente',              tipo:'2', naturaleza:'acreedora', descripcion:'Subgrupo: Pasivo Corriente',               activa:true, grupo:true },
+  { codigo:'2101', nombre:'Cuentas por Pagar Proveedores', tipo:'2', naturaleza:'acreedora', descripcion:'Saldos pendientes de pago a proveedores',  activa:true },
+  { codigo:'2102', nombre:'Préstamos Bancarios C/P',       tipo:'2', naturaleza:'acreedora', descripcion:'Préstamos bancarios a corto plazo',        activa:true },
+  { codigo:'2110', nombre:'IVA por Pagar (Débito Fiscal)', tipo:'2', naturaleza:'acreedora', descripcion:'IVA cobrado en ventas a remitir a SAT',    activa:true },
+  { codigo:'2111', nombre:'ISR por Pagar',                 tipo:'2', naturaleza:'acreedora', descripcion:'Impuesto sobre la renta por pagar',        activa:true },
+  { codigo:'2120', nombre:'Sueldos y Salarios por Pagar',  tipo:'2', naturaleza:'acreedora', descripcion:'Planilla pendiente de pago',               activa:true },
+  { codigo:'2130', nombre:'Anticipo de Clientes (Pasivo)', tipo:'2', naturaleza:'acreedora', descripcion:'Anticipos recibidos aún no devengados',    activa:true },
+  { codigo:'2200', nombre:'Pasivo No Corriente',           tipo:'2', naturaleza:'acreedora', descripcion:'Subgrupo: Pasivo No Corriente',            activa:true, grupo:true },
+  { codigo:'2201', nombre:'Préstamos Bancarios L/P',       tipo:'2', naturaleza:'acreedora', descripcion:'Préstamos bancarios a largo plazo',        activa:true },
+  // 3 CAPITAL
+  { codigo:'3000', nombre:'CAPITAL',                       tipo:'3', naturaleza:'acreedora', descripcion:'Grupo: Patrimonio',                        activa:true, grupo:true },
+  { codigo:'3101', nombre:'Capital Social',                tipo:'3', naturaleza:'acreedora', descripcion:'Aportaciones de los socios',               activa:true },
+  { codigo:'3102', nombre:'Utilidades Retenidas',          tipo:'3', naturaleza:'acreedora', descripcion:'Utilidades acumuladas de períodos anteriores', activa:true },
+  { codigo:'3103', nombre:'Utilidad / Pérdida del Período',tipo:'3', naturaleza:'acreedora', descripcion:'Resultado del ejercicio actual',           activa:true },
+  // 4 INGRESOS
+  { codigo:'4000', nombre:'INGRESOS',                      tipo:'4', naturaleza:'acreedora', descripcion:'Grupo: Ingresos',                          activa:true, grupo:true },
+  { codigo:'4101', nombre:'Ingresos por Diseño Arquitectónico', tipo:'4', naturaleza:'acreedora', descripcion:'Honorarios por diseño y planos',     activa:true },
+  { codigo:'4102', nombre:'Ingresos por Construcción',     tipo:'4', naturaleza:'acreedora', descripcion:'Ingresos por ejecución de obra',           activa:true },
+  { codigo:'4103', nombre:'Ingresos por Remodelación',     tipo:'4', naturaleza:'acreedora', descripcion:'Ingresos por remodelaciones y acabados',   activa:true },
+  { codigo:'4104', nombre:'Ingresos por Consultoría',      tipo:'4', naturaleza:'acreedora', descripcion:'Asesorías técnicas y de gestión',          activa:true },
+  { codigo:'4105', nombre:'Ingresos por Supervisión de Obra', tipo:'4', naturaleza:'acreedora', descripcion:'Honorarios por supervisión',           activa:true },
+  { codigo:'4190', nombre:'Otros Ingresos',                tipo:'4', naturaleza:'acreedora', descripcion:'Ingresos no clasificados en rubros anteriores', activa:true },
+  // 5 GASTOS
+  { codigo:'5000', nombre:'GASTOS DE OPERACIÓN',           tipo:'5', naturaleza:'deudora',   descripcion:'Grupo: Gastos',                            activa:true, grupo:true },
+  { codigo:'5101', nombre:'Sueldos y Salarios',            tipo:'5', naturaleza:'deudora',   descripcion:'Remuneraciones al personal administrativo',activa:true },
+  { codigo:'5102', nombre:'Honorarios Profesionales',      tipo:'5', naturaleza:'deudora',   descripcion:'Pagos a consultores y profesionales externos', activa:true },
+  { codigo:'5103', nombre:'Alquiler de Oficina',           tipo:'5', naturaleza:'deudora',   descripcion:'Arrendamiento de instalaciones',           activa:true },
+  { codigo:'5104', nombre:'Servicios Básicos (Agua/Luz/Tel)',tipo:'5',naturaleza:'deudora',  descripcion:'Servicios de utilidad pública y telefonía', activa:true },
+  { codigo:'5105', nombre:'Internet y Comunicaciones',     tipo:'5', naturaleza:'deudora',   descripcion:'Servicios de internet, paquetería digital', activa:true },
+  { codigo:'5106', nombre:'Combustible y Transporte',      tipo:'5', naturaleza:'deudora',   descripcion:'Gasolina, peajes, transporte',             activa:true },
+  { codigo:'5107', nombre:'Publicidad y Marketing',        tipo:'5', naturaleza:'deudora',   descripcion:'Redes sociales, impresos, publicidad',     activa:true },
+  { codigo:'5108', nombre:'Papelería y Útiles',            tipo:'5', naturaleza:'deudora',   descripcion:'Material de oficina y consumibles',        activa:true },
+  { codigo:'5109', nombre:'Software y Suscripciones',      tipo:'5', naturaleza:'deudora',   descripcion:'Licencias, software, herramientas digitales', activa:true },
+  { codigo:'5110', nombre:'Seguros',                       tipo:'5', naturaleza:'deudora',   descripcion:'Pólizas de seguro empresarial',            activa:true },
+  { codigo:'5111', nombre:'Depreciación del Período',      tipo:'5', naturaleza:'deudora',   descripcion:'Depreciación de activos fijos',            activa:true },
+  { codigo:'5112', nombre:'Gastos Bancarios',              tipo:'5', naturaleza:'deudora',   descripcion:'Comisiones y cargos bancarios',            activa:true },
+  { codigo:'5190', nombre:'Otros Gastos de Operación',     tipo:'5', naturaleza:'deudora',   descripcion:'Gastos no clasificados en rubros anteriores', activa:true },
+  // 6 COSTOS
+  { codigo:'6000', nombre:'COSTOS DE PRODUCCIÓN',          tipo:'6', naturaleza:'deudora',   descripcion:'Grupo: Costos directos de obra',           activa:true, grupo:true },
+  { codigo:'6101', nombre:'Materiales de Construcción',    tipo:'6', naturaleza:'deudora',   descripcion:'Cemento, hierro, block, acabados, etc.',   activa:true },
+  { codigo:'6102', nombre:'Mano de Obra Directa',          tipo:'6', naturaleza:'deudora',   descripcion:'Pago a albañiles, operarios de obra',      activa:true },
+  { codigo:'6103', nombre:'Subcontratos de Obra',          tipo:'6', naturaleza:'deudora',   descripcion:'Pagos a subcontratistas especializados',   activa:true },
+  { codigo:'6104', nombre:'Alquiler de Equipo / Maquinaria',tipo:'6',naturaleza:'deudora',  descripcion:'Alquiler de andamios, mezcladora, equipo',  activa:true },
+  { codigo:'6105', nombre:'Gastos Indirectos de Obra',     tipo:'6', naturaleza:'deudora',   descripcion:'Gastos de obra no directamente imputables', activa:true },
+];
+
+const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5':'Gastos','6':'Costos' };
+const TIPO_COLOR = { '1':'#3b82f6','2':'#f59e0b','3':'#8b5cf6','4':'#22c55e','5':'#ef4444','6':'#f97316' };
+
+function getCuentas() {
+  const raw = localStorage.getItem(CUENTAS_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch(e) { return null; }
+}
+
+function setCuentas(arr) {
+  localStorage.setItem(CUENTAS_KEY, JSON.stringify(arr));
+}
+
+function initCuentasIfEmpty() {
+  if (!getCuentas()) {
+    const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: 'cta_' + (1000+i) }));
+    setCuentas(defaults);
+  }
+}
+
+function resetCatalogoCuentas() {
+  if (!confirm('¿Restaurar el catálogo de cuentas al estado predeterminado?\n\nSe conservarán los asientos existentes, pero las cuentas personalizadas se eliminarán.')) return;
+  const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: 'cta_' + (1000+i) }));
+  setCuentas(defaults);
+  renderCatalogoCuentas();
+  mostrarToast('✅ Catálogo restaurado al predeterminado', 'success');
+}
+
+function renderCatalogoCuentas() {
+  initCuentasIfEmpty();
+  const cuentas = getCuentas();
+  const buscar  = (document.getElementById('cuentas-buscar')?.value || '').toLowerCase();
+  const filtroT = document.getElementById('cuentas-filtro-tipo')?.value || '';
+  const tbody   = document.getElementById('cuentas-tbody');
+  if (!tbody) return;
+
+  const filtradas = cuentas.filter(c => {
+    const matchT = !filtroT || c.tipo === filtroT;
+    const matchB = !buscar  || c.codigo.toLowerCase().includes(buscar) || c.nombre.toLowerCase().includes(buscar);
+    return matchT && matchB;
+  });
+
+  if (filtradas.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:40px;color:var(--gris);">No se encontraron cuentas.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtradas.map(c => {
+    const color  = TIPO_COLOR[c.tipo] || '#64748b';
+    const label  = TIPO_LABEL[c.tipo] || '—';
+    const esGrupo = c.grupo === true;
+    return `<tr style="${esGrupo ? 'background:#f8fafc;' : ''}">
+      <td style="font-family:monospace;font-weight:600;color:${color};">${c.codigo}</td>
+      <td style="${esGrupo ? 'font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.5px;' : 'padding-left:'+(c.codigo.length>3?'16px':'8px')+';'}">${c.nombre}</td>
+      <td><span style="background:${color}22;color:${color};padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">${label}</span></td>
+      <td style="font-size:12px;color:var(--gris);">${c.naturaleza === 'deudora' ? '⬆ Deudora' : '⬇ Acreedora'}</td>
+      <td style="text-align:center;">
+        <span style="color:${c.activa ? '#22c55e' : '#94a3b8'};font-size:16px;">${c.activa ? '●' : '○'}</span>
+      </td>
+      <td style="text-align:center;white-space:nowrap;">
+        ${!esGrupo ? `<button class="btn btn-secondary btn-sm" onclick="editarCuenta('${c.id}')">✏</button>
+        <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="eliminarCuenta('${c.id}')">🗑</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function autoNaturaleza() {
+  const tipo = document.getElementById('cuenta-tipo').value;
+  const nat  = document.getElementById('cuenta-naturaleza');
+  if (tipo === '1' || tipo === '5' || tipo === '6') nat.value = 'deudora';
+  else if (tipo === '2' || tipo === '3' || tipo === '4') nat.value = 'acreedora';
+}
+
+function abrirModalCuenta(id) {
+  document.getElementById('cuenta-id').value         = '';
+  document.getElementById('cuenta-codigo').value     = '';
+  document.getElementById('cuenta-nombre').value     = '';
+  document.getElementById('cuenta-tipo').value       = '';
+  document.getElementById('cuenta-naturaleza').value = 'deudora';
+  document.getElementById('cuenta-descripcion').value= '';
+  document.getElementById('cuenta-activa').checked   = true;
+  document.getElementById('modal-cuenta-title').textContent = '📂 Nueva Cuenta';
+  abrirModal('modal-cuenta');
+}
+
+function editarCuenta(id) {
+  initCuentasIfEmpty();
+  const c = getCuentas().find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('cuenta-id').value         = c.id;
+  document.getElementById('cuenta-codigo').value     = c.codigo;
+  document.getElementById('cuenta-nombre').value     = c.nombre;
+  document.getElementById('cuenta-tipo').value       = c.tipo;
+  document.getElementById('cuenta-naturaleza').value = c.naturaleza;
+  document.getElementById('cuenta-descripcion').value= c.descripcion || '';
+  document.getElementById('cuenta-activa').checked   = c.activa !== false;
+  document.getElementById('modal-cuenta-title').textContent = '✏️ Editar Cuenta';
+  abrirModal('modal-cuenta');
+}
+
+function guardarCuenta() {
+  const id      = document.getElementById('cuenta-id').value.trim();
+  const codigo  = document.getElementById('cuenta-codigo').value.trim();
+  const nombre  = document.getElementById('cuenta-nombre').value.trim();
+  const tipo    = document.getElementById('cuenta-tipo').value;
+  const naturaleza = document.getElementById('cuenta-naturaleza').value;
+  const descripcion = document.getElementById('cuenta-descripcion').value.trim();
+  const activa  = document.getElementById('cuenta-activa').checked;
+
+  if (!codigo) { mostrarToast('⚠️ El código es obligatorio', 'warning'); return; }
+  if (!nombre) { mostrarToast('⚠️ El nombre es obligatorio', 'warning'); return; }
+  if (!tipo)   { mostrarToast('⚠️ Seleccione el tipo de cuenta', 'warning'); return; }
+
+  initCuentasIfEmpty();
+  const cuentas = getCuentas();
+
+  if (id) {
+    // Editar existente
+    const idx = cuentas.findIndex(c => c.id === id);
+    if (idx !== -1) cuentas[idx] = { ...cuentas[idx], codigo, nombre, tipo, naturaleza, descripcion, activa };
+    mostrarToast('✅ Cuenta actualizada', 'success');
+  } else {
+    // Verificar código único
+    if (cuentas.some(c => c.codigo === codigo)) {
+      mostrarToast('⚠️ Ya existe una cuenta con ese código', 'warning'); return;
+    }
+    cuentas.push({ id: 'cta_' + Date.now(), codigo, nombre, tipo, naturaleza, descripcion, activa });
+    // Ordenar por código
+    cuentas.sort((a,b) => a.codigo.localeCompare(b.codigo));
+    mostrarToast('✅ Cuenta creada correctamente', 'success');
+  }
+
+  setCuentas(cuentas);
+  cerrarModal('modal-cuenta');
+  renderCatalogoCuentas();
+}
+
+function eliminarCuenta(id) {
+  if (!confirm('¿Eliminar esta cuenta del catálogo?\n\nSolo puede eliminarse si no tiene asientos registrados.')) return;
+  // TODO: validar que no tenga asientos cuando se implemente el diario
+  const cuentas = getCuentas().filter(c => c.id !== id);
+  setCuentas(cuentas);
+  renderCatalogoCuentas();
+  mostrarToast('🗑 Cuenta eliminada', 'success');
 }
 
 function verSeguimiento(id) {
