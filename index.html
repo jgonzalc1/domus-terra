@@ -391,6 +391,51 @@
     margin-top: 4px;
   }
   .sp-link:hover { text-decoration: underline; }
+
+  /* CRM KANBAN */
+  .crm-col {
+    min-width: 220px; flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 10px;
+    display: flex; flex-direction: column;
+    max-height: calc(100vh - 220px);
+  }
+  .crm-col-header {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--borde);
+    display: flex; justify-content: space-between; align-items: center;
+    border-radius: 10px 10px 0 0;
+  }
+  .crm-col-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
+  .crm-col-count { font-size: 11px; background: var(--bg); border: 1px solid var(--borde); border-radius: 10px; padding: 2px 8px; color: var(--gris); }
+  .crm-col-body { padding: 10px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .crm-card {
+    background: var(--bg); border: 1px solid var(--borde); border-radius: 8px;
+    padding: 12px; cursor: pointer; transition: box-shadow 0.15s;
+    border-left: 3px solid transparent;
+  }
+  .crm-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+  .crm-card-nombre { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .crm-card-empresa { font-size: 11px; color: var(--gris); margin-bottom: 6px; }
+  .crm-card-proyecto { font-size: 11px; color: var(--azul); margin-bottom: 6px; }
+  .crm-card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .crm-card-pres { font-size: 11px; font-weight: 600; color: #4A6741; }
+  .crm-card-seg { font-size: 10px; color: var(--gris); }
+  .crm-card-seg.vencido { color: #dc2626; font-weight: 600; }
+  .crm-etapa-prospecto   { border-left-color: #94a3b8; }
+  .crm-etapa-contactado  { border-left-color: #3b82f6; }
+  .crm-etapa-cotizado    { border-left-color: #f59e0b; }
+  .crm-etapa-negociacion { border-left-color: #8b5cf6; }
+  .crm-etapa-ganado      { border-left-color: #22c55e; }
+  .crm-etapa-perdido     { border-left-color: #ef4444; opacity: 0.65; }
+  .crm-col-prospecto   .crm-col-header { background: rgba(148,163,184,0.08); }
+  .crm-col-contactado  .crm-col-header { background: rgba(59,130,246,0.08); }
+  .crm-col-cotizado    .crm-col-header { background: rgba(245,158,11,0.08); }
+  .crm-col-negociacion .crm-col-header { background: rgba(139,92,246,0.08); }
+  .crm-col-ganado      .crm-col-header { background: rgba(34,197,94,0.08); }
+  .crm-col-perdido     .crm-col-header { background: rgba(239,68,68,0.08); }
+  .crm-fuente-badge { font-size: 10px; background: rgba(44,74,110,0.1); color: var(--azul); border-radius: 4px; padding: 1px 6px; display: inline-block; }
 </style>
 </head>
 <body>
@@ -418,6 +463,9 @@
       <span class="nav-icon">▦</span> Materiales
     </div>
     <div class="nav-label" style="margin-top:16px;">Gestión</div>
+    <div class="nav-item" onclick="showView('crm')">
+      <span class="nav-icon">◈</span> CRM
+    </div>
     <div class="nav-item" onclick="showView('seguimiento')">
       <span class="nav-icon">◎</span> Seguimiento
     </div>
@@ -676,6 +724,33 @@
     </div>
   </div>
 
+  <!-- CRM -->
+  <div id="view-crm" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">CRM</div>
+        <div class="page-subtitle">Pipeline de prospectos y oportunidades</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <select id="crm-filtro-fuente" class="search-bar" style="width:150px;" onchange="renderCRM()">
+          <option value="">Todas las fuentes</option>
+          <option>Referido</option>
+          <option>Redes sociales</option>
+          <option>Sitio web</option>
+          <option>Visita directa</option>
+          <option>Otro</option>
+        </select>
+        <button class="btn btn-primary" onclick="abrirModalLead()">+ Nuevo Prospecto</button>
+      </div>
+    </div>
+
+    <!-- KPIs CRM -->
+    <div class="cards-row" style="grid-template-columns:repeat(5,1fr);margin-bottom:16px;" id="crm-kpis"></div>
+
+    <!-- KANBAN -->
+    <div id="crm-kanban" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;"></div>
+  </div>
+
   <!-- SEGUIMIENTO -->
   <div id="view-seguimiento" class="view">
     <div class="topbar">
@@ -771,6 +846,90 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cliente')">Cancelar</button>
       <button class="btn btn-primary" id="btn-guardar-cliente" onclick="guardarCliente()">Guardar Cliente</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL LEAD CRM -->
+<div class="modal-overlay" id="modal-lead">
+  <div class="modal" style="max-width:620px;">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-lead-titulo">Nuevo Prospecto</span>
+      <button class="modal-close" onclick="cerrarModal('modal-lead')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="lead-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Nombre completo *</label>
+          <input type="text" id="lead-nombre" placeholder="Ej. Roberto Castillo">
+        </div>
+        <div class="form-group">
+          <label>Empresa / Razón social</label>
+          <input type="text" id="lead-empresa" placeholder="Ej. Inversiones RC">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Teléfono</label>
+          <input type="text" id="lead-tel" placeholder="+502 ####-####">
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="lead-email" placeholder="correo@dominio.com">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Proyecto de interés</label>
+          <input type="text" id="lead-proyecto" placeholder="Ej. Casa residencial, Oficinas...">
+        </div>
+        <div class="form-group">
+          <label>Presupuesto estimado (Q)</label>
+          <input type="number" id="lead-presupuesto" placeholder="0">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Fuente</label>
+          <select id="lead-fuente">
+            <option>Referido</option>
+            <option>Redes sociales</option>
+            <option>Sitio web</option>
+            <option>Visita directa</option>
+            <option>Otro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Etapa</label>
+          <select id="lead-etapa">
+            <option value="prospecto">Prospecto</option>
+            <option value="contactado">Contactado</option>
+            <option value="cotizado">Cotizado</option>
+            <option value="negociacion">En negociación</option>
+            <option value="ganado">Ganado ✅</option>
+            <option value="perdido">Perdido ❌</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Próximo seguimiento</label>
+          <input type="date" id="lead-fecha-seg">
+        </div>
+        <div class="form-group">
+          <label>Probabilidad de cierre (%)</label>
+          <input type="number" id="lead-prob" min="0" max="100" placeholder="50">
+        </div>
+      </div>
+      <div class="form-group full">
+        <label>Notas / Observaciones</label>
+        <textarea id="lead-notas" rows="3" placeholder="Detalles del proyecto, requerimientos, estado de la conversación..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="cerrarModal('modal-lead')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-guardar-lead" onclick="guardarLead()">Guardar Prospecto</button>
     </div>
   </div>
 </div>
@@ -1058,6 +1217,7 @@ function showView(id) {
   if (id === 'presupuestos') { poblarSelectClientes('select-cliente-presupuesto'); }
   if (id === 'seguimiento') poblarSelectClientes('select-cliente-seg');
   if (id === 'materiales') renderAllMateriales();
+  if (id === 'crm') renderCRM();
 }
 
 // ========== DASHBOARD ==========
@@ -2406,6 +2566,163 @@ www.domusterra.net`
 
   const outlookUrl = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(destinatario)}&subject=${asunto}&body=${cuerpo}`;
   window.open(outlookUrl, '_blank');
+}
+
+// ========== CRM ==========
+const CRM_ETAPAS = [
+  { id: 'prospecto',   label: 'Prospecto',      icon: '🔍', color: '#94a3b8' },
+  { id: 'contactado',  label: 'Contactado',     icon: '📞', color: '#3b82f6' },
+  { id: 'cotizado',    label: 'Cotizado',        icon: '📄', color: '#f59e0b' },
+  { id: 'negociacion', label: 'En negociación',  icon: '🤝', color: '#8b5cf6' },
+  { id: 'ganado',      label: 'Ganado',          icon: '✅', color: '#22c55e' },
+  { id: 'perdido',     label: 'Perdido',         icon: '❌', color: '#ef4444' },
+];
+
+function getLeads() { return JSON.parse(localStorage.getItem('dt_crm_leads') || '[]'); }
+function setLeads(arr) { localStorage.setItem('dt_crm_leads', JSON.stringify(arr)); }
+
+function abrirModalLead(id) {
+  const lead = id ? getLeads().find(l => l.id === id) : null;
+  document.getElementById('lead-id').value = lead ? lead.id : '';
+  document.getElementById('lead-nombre').value = lead ? lead.nombre : '';
+  document.getElementById('lead-empresa').value = lead ? (lead.empresa||'') : '';
+  document.getElementById('lead-tel').value = lead ? (lead.tel||'') : '';
+  document.getElementById('lead-email').value = lead ? (lead.email||'') : '';
+  document.getElementById('lead-proyecto').value = lead ? (lead.proyecto||'') : '';
+  document.getElementById('lead-presupuesto').value = lead ? (lead.presupuesto||'') : '';
+  document.getElementById('lead-fuente').value = lead ? (lead.fuente||'Referido') : 'Referido';
+  document.getElementById('lead-etapa').value = lead ? (lead.etapa||'prospecto') : 'prospecto';
+  document.getElementById('lead-fecha-seg').value = lead ? (lead.fechaSeg||'') : '';
+  document.getElementById('lead-prob').value = lead ? (lead.prob||50) : 50;
+  document.getElementById('lead-notas').value = lead ? (lead.notas||'') : '';
+  document.getElementById('modal-lead-titulo').textContent = lead ? 'Editar Prospecto' : 'Nuevo Prospecto';
+  document.getElementById('btn-guardar-lead').textContent = lead ? 'Guardar Cambios' : 'Guardar Prospecto';
+  abrirModal('modal-lead');
+}
+
+function guardarLead() {
+  const nombre = document.getElementById('lead-nombre').value.trim();
+  if (!nombre) { alert('El nombre es requerido.'); return; }
+  const leads = getLeads();
+  const idEx = document.getElementById('lead-id').value;
+  const data = {
+    nombre,
+    empresa:     document.getElementById('lead-empresa').value.trim(),
+    tel:         document.getElementById('lead-tel').value.trim(),
+    email:       document.getElementById('lead-email').value.trim(),
+    proyecto:    document.getElementById('lead-proyecto').value.trim(),
+    presupuesto: parseFloat(document.getElementById('lead-presupuesto').value)||0,
+    fuente:      document.getElementById('lead-fuente').value,
+    etapa:       document.getElementById('lead-etapa').value,
+    fechaSeg:    document.getElementById('lead-fecha-seg').value,
+    prob:        parseInt(document.getElementById('lead-prob').value)||0,
+    notas:       document.getElementById('lead-notas').value.trim(),
+  };
+  if (idEx) {
+    const idx = leads.findIndex(l => l.id === idEx);
+    if (idx !== -1) leads[idx] = { ...leads[idx], ...data };
+  } else {
+    leads.push({ id: 'lead_' + Date.now(), creado: new Date().toISOString(), ...data });
+  }
+  setLeads(leads);
+  cerrarModal('modal-lead');
+  renderCRM();
+}
+
+function eliminarLead(id) {
+  if (!confirm('¿Eliminar este prospecto?')) return;
+  setLeads(getLeads().filter(l => l.id !== id));
+  renderCRM();
+}
+
+function moverLead(id, etapa) {
+  const leads = getLeads();
+  const idx = leads.findIndex(l => l.id === id);
+  if (idx !== -1) { leads[idx].etapa = etapa; setLeads(leads); renderCRM(); }
+}
+
+function agendarCitaLead(id) {
+  const lead = getLeads().find(l => l.id === id);
+  if (!lead) return;
+  const manana = new Date(); manana.setDate(manana.getDate()+1); manana.setHours(10,0,0,0);
+  const fin = new Date(manana); fin.setHours(11,0,0,0);
+  const pad = n => String(n).padStart(2,'0');
+  const fmtDT = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const asunto = encodeURIComponent(`Reunión prospecto: ${lead.nombre}${lead.empresa?' – '+lead.empresa:''} | DOMUS TERRA`);
+  const cuerpo = encodeURIComponent(`Prospecto: ${lead.nombre}\nEmpresa: ${lead.empresa||'—'}\nProyecto: ${lead.proyecto||'—'}\nTeléfono: ${lead.tel||'—'}`);
+  const to = lead.email ? encodeURIComponent(lead.email) : '';
+  window.open(`https://outlook.office.com/calendar/action/compose?subject=${asunto}&body=${cuerpo}&startdt=${fmtDT(manana)}&enddt=${fmtDT(fin)}&to=${to}`, '_blank');
+}
+
+function renderCRM() {
+  const fuente = document.getElementById('crm-filtro-fuente')?.value || '';
+  let leads = getLeads();
+  if (fuente) leads = leads.filter(l => l.fuente === fuente);
+
+  // KPIs
+  const total = leads.length;
+  const ganados = leads.filter(l => l.etapa === 'ganado').length;
+  const perdidos = leads.filter(l => l.etapa === 'perdido').length;
+  const activos = leads.filter(l => !['ganado','perdido'].includes(l.etapa)).length;
+  const valorPipeline = leads.filter(l => !['perdido'].includes(l.etapa))
+    .reduce((s,l) => s + ((parseFloat(l.presupuesto)||0) * (parseInt(l.prob)||0) / 100), 0);
+  const hoy = new Date().toISOString().slice(0,10);
+  const vencidos = leads.filter(l => l.fechaSeg && l.fechaSeg < hoy && !['ganado','perdido'].includes(l.etapa)).length;
+
+  document.getElementById('crm-kpis').innerHTML = [
+    { label: 'Total prospectos', val: total,              icon: '◉', color: '#2C4A6E' },
+    { label: 'Activos',          val: activos,            icon: '🔄', color: '#3b82f6' },
+    { label: 'Ganados',          val: ganados,            icon: '✅', color: '#22c55e' },
+    { label: 'Seguimiento hoy',  val: vencidos,           icon: '⚠️', color: vencidos>0?'#dc2626':'#94a3b8' },
+    { label: 'Valor pipeline',   val: 'Q'+fmt(valorPipeline), icon: '💰', color: '#C9A97A' },
+  ].map(k => `
+    <div class="stat-card">
+      <div class="stat-label">${k.icon} ${k.label}</div>
+      <div class="stat-value" style="color:${k.color};font-size:22px;">${k.val}</div>
+    </div>`).join('');
+
+  // Kanban
+  const kanban = document.getElementById('crm-kanban');
+  kanban.innerHTML = CRM_ETAPAS.map(etapa => {
+    const cards = leads.filter(l => l.etapa === etapa.id);
+    const totalEtapa = cards.reduce((s,l) => s + (parseFloat(l.presupuesto)||0), 0);
+    return `
+    <div class="crm-col crm-col-${etapa.id}">
+      <div class="crm-col-header">
+        <span class="crm-col-title" style="color:${etapa.color};">${etapa.icon} ${etapa.label}</span>
+        <span class="crm-col-count">${cards.length}</span>
+      </div>
+      <div class="crm-col-body">
+        ${totalEtapa > 0 ? `<div style="font-size:10px;color:var(--gris);text-align:right;margin-bottom:2px;">Q${fmt(totalEtapa)}</div>` : ''}
+        ${cards.length === 0 ? `<div style="font-size:12px;color:var(--gris);text-align:center;padding:20px 0;">Sin prospectos</div>` : ''}
+        ${cards.map(l => {
+          const hoyStr = new Date().toISOString().slice(0,10);
+          const segVencido = l.fechaSeg && l.fechaSeg < hoyStr;
+          const segLabel = l.fechaSeg
+            ? (segVencido ? '⚠ ' : '📅 ') + l.fechaSeg
+            : '';
+          return `<div class="crm-card crm-etapa-${l.etapa}" onclick="abrirModalLead('${l.id}')">
+            <div class="crm-card-nombre">${l.nombre}</div>
+            ${l.empresa ? `<div class="crm-card-empresa">🏢 ${l.empresa}</div>` : ''}
+            ${l.proyecto ? `<div class="crm-card-proyecto">📐 ${l.proyecto}</div>` : ''}
+            ${l.fuente ? `<span class="crm-fuente-badge">${l.fuente}</span>` : ''}
+            <div class="crm-card-footer">
+              <span class="crm-card-pres">${l.presupuesto ? 'Q'+fmt(l.presupuesto) : ''}</span>
+              <span class="crm-card-seg ${segVencido?'vencido':''}">${segLabel}</span>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+              ${etapa.id !== 'ganado' && etapa.id !== 'perdido' ? `
+                <select onchange="moverLead('${l.id}',this.value);event.stopPropagation();" onclick="event.stopPropagation();" style="font-size:10px;padding:2px 4px;border:1px solid var(--borde);border-radius:4px;background:var(--panel);cursor:pointer;" title="Mover etapa">
+                  ${CRM_ETAPAS.filter(e=>e.id!==l.etapa).map(e=>`<option value="${e.id}">${e.icon} ${e.label}</option>`).join('')}
+                </select>` : ''}
+              <button onclick="event.stopPropagation();agendarCitaLead('${l.id}')" style="font-size:10px;background:none;border:1px solid var(--borde);border-radius:4px;padding:2px 6px;cursor:pointer;" title="Agendar cita">📅</button>
+              <button onclick="event.stopPropagation();eliminarLead('${l.id}')" style="font-size:10px;background:none;border:1px solid var(--borde);border-radius:4px;padding:2px 6px;cursor:pointer;color:var(--rojo);" title="Eliminar">🗑</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
 }
 
 // INIT
