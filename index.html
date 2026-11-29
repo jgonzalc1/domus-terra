@@ -1124,6 +1124,7 @@
       <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="ficha-btn-editar" onclick="editarCliente(this.dataset.clienteId)">✏️ Editar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-wa" onclick="whatsappCliente()" style="background:#25D366;color:#fff;border-color:#25D366;">💬 WhatsApp</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cots" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-sp" onclick="abrirCarpetaSP()" style="display:none;">📁 Carpeta SharePoint</button>
       </div>
@@ -1616,6 +1617,7 @@ function renderClientes(filtro='') {
         ${c.spFolderUrl
           ? `<a class="sp-link" href="${c.spFolderUrl}" target="_blank">📁 Ver carpeta SharePoint</a>`
           : `<button class="btn btn-sm" style="margin-top:4px;background:rgba(26,86,219,0.08);border:1px solid rgba(26,86,219,0.3);color:#1A56DB;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;" onclick="event.stopPropagation();solicitarCarpeta('${c.id}','${c.nombre.replace(/'/g,"\\'")}')">📁 Crear carpeta SharePoint</button>`}
+        ${c.tel ? `<button class="btn btn-sm" style="margin-top:4px;background:#25D366;border:1px solid #25D366;color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;" onclick="event.stopPropagation();abrirWhatsApp('${c.tel.replace(/'/g,"\\'")}','${c.nombre.replace(/'/g,"\\'")}')">💬 WhatsApp</button>` : ''}
         <div style="margin-bottom:8px;"></div>
         <div>
           <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--gris);margin-bottom:4px;">
@@ -1688,6 +1690,22 @@ function editarCliente(id) {
   document.getElementById('modal-cliente-titulo').textContent = 'Editar Cliente';
   document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cambios';
   abrirModal('modal-cliente');
+}
+
+function whatsappCliente() {
+  const id = document.getElementById('modal-ficha-cliente').dataset.id;
+  const c = getClientes().find(x=>x.id===id);
+  if (!c || !c.tel) { mostrarToast('⚠️ El cliente no tiene teléfono registrado', 'warning'); return; }
+  abrirWhatsApp(c.tel, c.nombre);
+}
+
+function abrirWhatsApp(tel, nombre) {
+  // Limpiar número: solo dígitos
+  let num = tel.replace(/\D/g, '');
+  // Si es número guatemalteco de 8 dígitos, agregar prefijo 502
+  if (num.length === 8) num = '502' + num;
+  const msg = encodeURIComponent(`Hola ${nombre}, le saluda el equipo de Domus Terra. 🏗️`);
+  window.open(`https://wa.me/${num}?text=${msg}`, '_blank');
 }
 
 function agendarCitaCliente() {
@@ -2905,6 +2923,7 @@ function renderCRM() {
                   ${CRM_ETAPAS.filter(e=>e.id!==l.etapa).map(e=>`<option value="${e.id}">${e.icon} ${e.label}</option>`).join('')}
                 </select>` : ''}
               <button onclick="event.stopPropagation();agendarCitaLead('${l.id}')" style="font-size:10px;background:none;border:1px solid var(--borde);border-radius:4px;padding:2px 6px;cursor:pointer;" title="Agendar cita">📅</button>
+              ${l.tel ? `<button onclick="event.stopPropagation();abrirWhatsApp('${l.tel.replace(/'/g,"\\'")}','${l.nombre.replace(/'/g,"\\'")}');" style="font-size:10px;background:#25D366;border:1px solid #25D366;border-radius:4px;padding:2px 6px;cursor:pointer;color:#fff;" title="WhatsApp">💬</button>` : ''}
               <button onclick="event.stopPropagation();eliminarLead('${l.id}')" style="font-size:10px;background:none;border:1px solid var(--borde);border-radius:4px;padding:2px 6px;cursor:pointer;color:var(--rojo);" title="Eliminar">🗑</button>
             </div>
           </div>`;
