@@ -485,6 +485,10 @@
     <div class="nav-item" onclick="showView('seguimiento')">
       <span class="nav-icon">◎</span> Seguimiento
     </div>
+    <div class="nav-label" style="margin-top:16px;">Finanzas</div>
+    <div class="nav-item" onclick="showView('contabilidad')">
+      <span class="nav-icon">📊</span> Contabilidad
+    </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
     <div class="nav-item" onclick="showView('conectores')">
       <span class="nav-icon">⬡</span> Mis Herramientas
@@ -895,6 +899,80 @@
       </div>
 
     </div>
+  </div>
+
+  <!-- CONTABILIDAD -->
+  <div id="view-contabilidad" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">Contabilidad</div>
+        <div class="page-subtitle">Sistema contable con partida doble — Domus Terra</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-primary" onclick="showContaTab('diario')">+ Nuevo Asiento</button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;background:#fff;border-radius:8px 8px 0 0;overflow:hidden;">
+      <button id="conta-tab-dashboard" onclick="showContaTab('dashboard')" style="padding:12px 22px;border:none;background:#1A56DB;color:#fff;font-weight:600;cursor:pointer;font-size:13px;">📊 Resumen</button>
+      <button id="conta-tab-cuentas"   onclick="showContaTab('cuentas')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📂 Catálogo de Cuentas</button>
+      <button id="conta-tab-diario"    onclick="showContaTab('diario')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Diario General</button>
+      <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
+      <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
+    </div>
+
+    <!-- Panel: Resumen -->
+    <div id="conta-panel-dashboard" style="display:block;">
+      <div id="conta-resumen-content">
+        <div style="text-align:center;padding:60px;color:var(--gris);">
+          <div style="font-size:48px;margin-bottom:16px;">📊</div>
+          <div style="font-size:16px;font-weight:600;margin-bottom:8px;">Módulo de Contabilidad</div>
+          <div style="font-size:13px;">Configure el catálogo de cuentas para comenzar a registrar transacciones.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Catálogo de Cuentas -->
+    <div id="conta-panel-cuentas" style="display:none;">
+      <div id="conta-cuentas-content">
+        <div style="text-align:center;padding:60px;color:var(--gris);">
+          <div style="font-size:48px;margin-bottom:16px;">📂</div>
+          <div style="font-size:14px;">Próximamente: Catálogo de cuentas</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Diario General -->
+    <div id="conta-panel-diario" style="display:none;">
+      <div id="conta-diario-content">
+        <div style="text-align:center;padding:60px;color:var(--gris);">
+          <div style="font-size:48px;margin-bottom:16px;">📒</div>
+          <div style="font-size:14px;">Próximamente: Diario General</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Mayor Contable -->
+    <div id="conta-panel-mayor" style="display:none;">
+      <div id="conta-mayor-content">
+        <div style="text-align:center;padding:60px;color:var(--gris);">
+          <div style="font-size:48px;margin-bottom:16px;">📖</div>
+          <div style="font-size:14px;">Próximamente: Mayor Contable</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Estados Financieros -->
+    <div id="conta-panel-estados" style="display:none;">
+      <div id="conta-estados-content">
+        <div style="text-align:center;padding:60px;color:var(--gris);">
+          <div style="font-size:48px;margin-bottom:16px;">📑</div>
+          <div style="font-size:14px;">Próximamente: Estados Financieros</div>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <!-- SEGUIMIENTO -->
@@ -2074,6 +2152,22 @@ function cargarSeguimiento() {
   if (!id) { document.getElementById('seg-content').innerHTML=`<div class="empty"><div class="empty-icon">◎</div><div class="empty-text">Selecciona un cliente.</div></div>`; return; }
   currentClienteId = id;
   renderNotas(id);
+}
+
+// ========== CONTABILIDAD ==========
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados'];
+
+function showContaTab(tab) {
+  CONTA_TABS.forEach(t => {
+    const panel = document.getElementById('conta-panel-' + t);
+    const btn   = document.getElementById('conta-tab-' + t);
+    if (panel) panel.style.display = (t === tab) ? 'block' : 'none';
+    if (btn) {
+      btn.style.background = (t === tab) ? '#1A56DB' : 'none';
+      btn.style.color      = (t === tab) ? '#fff'    : 'var(--texto)';
+      btn.style.fontWeight = (t === tab) ? '600'     : '500';
+    }
+  });
 }
 
 function verSeguimiento(id) {
