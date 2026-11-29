@@ -396,6 +396,13 @@
 <!-- SIDEBAR -->
 <nav class="sidebar">
   <div class="sidebar-logo">
+    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="margin-bottom:8px;">
+      <rect x="1" y="1" width="34" height="34" rx="4" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+      <polygon points="18,6 32,16 32,30 4,30 4,16" fill="none" stroke="#60A5FA" stroke-width="1.5" stroke-linejoin="round"/>
+      <rect x="13" y="20" width="10" height="10" fill="none" stroke="#60A5FA" stroke-width="1.5"/>
+      <line x1="18" y1="20" x2="18" y2="30" stroke="#60A5FA" stroke-width="1"/>
+      <circle cx="18" cy="6" r="1.5" fill="#60A5FA"/>
+    </svg>
     <h1>Domus Terra</h1>
     <span>Panel de Control</span>
   </div>
@@ -427,9 +434,18 @@
   <!-- DASHBOARD -->
   <div id="view-dashboard" class="view active">
     <div class="topbar">
-      <div>
-        <div class="page-title">Dashboard</div>
-        <div class="page-subtitle">Resumen general de proyectos y finanzas</div>
+      <div style="display:flex;align-items:center;gap:14px;">
+        <svg width="40" height="40" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="1" y="1" width="34" height="34" rx="4" fill="none" stroke="#D1D8E0" stroke-width="1"/>
+          <polygon points="18,5 32,15 32,31 4,31 4,15" fill="none" stroke="#1A56DB" stroke-width="1.5" stroke-linejoin="round"/>
+          <rect x="13" y="21" width="10" height="10" fill="none" stroke="#1A56DB" stroke-width="1.5"/>
+          <line x1="18" y1="21" x2="18" y2="31" stroke="#1A56DB" stroke-width="1"/>
+          <circle cx="18" cy="5" r="1.5" fill="#1A56DB"/>
+        </svg>
+        <div>
+          <div class="page-title">Dashboard</div>
+          <div class="page-subtitle">Resumen general de proyectos y finanzas</div>
+        </div>
       </div>
     </div>
 
@@ -775,6 +791,13 @@
       <button class="modal-close" onclick="cerrarModal('modal-cotizacion')">✕</button>
     </div>
     <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:0.8px;">N° Cotización:</span>
+          <span style="font-weight:700;font-size:15px;color:#1A56DB;" id="cot-numero">COT-2025-001</span>
+        </div>
+        <div style="font-size:12px;color:var(--gris);">Fecha: <strong id="cot-fecha-display">—</strong></div>
+      </div>
       <div style="background:var(--crema);border-radius:8px;padding:16px;margin-bottom:20px;border:1px solid var(--borde);">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <div><span style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:0.8px;">Cliente</span><div style="font-weight:600;font-size:14px;" id="cot-nombre">—</div></div>
@@ -1418,10 +1441,26 @@ document.querySelectorAll('.modal-overlay').forEach(m => {
 // ========== COTIZACIÓN ==========
 let cotClienteId = null;
 
+function generarNumeroCotizacion() {
+  const anio = new Date().getFullYear();
+  const key = 'dt_cot_correlativo_' + anio;
+  let n = parseInt(localStorage.getItem(key) || '0') + 1;
+  localStorage.setItem(key, n);
+  return 'COT-' + anio + '-' + String(n).padStart(3, '0');
+}
+
 function abrirCotizacion(id) {
   const c = getClientes().find(x=>x.id===id);
   if (!c) return;
   cotClienteId = id;
+  // Número correlativo y fecha
+  const numCot = generarNumeroCotizacion();
+  const fechaHoy = new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+  document.getElementById('cot-numero').textContent = numCot;
+  document.getElementById('cot-fecha-display').textContent = fechaHoy;
+  document.getElementById('cot-numero').dataset.numero = numCot;
+  document.getElementById('cot-numero').dataset.fecha = fechaHoy;
+  // Datos del cliente
   document.getElementById('cot-nombre').textContent = c.nombre || '—';
   document.getElementById('cot-proyecto').textContent = c.proyecto || '—';
   document.getElementById('cot-email').textContent = c.email || '—';
@@ -1490,11 +1529,15 @@ function imprimirCotizacion() {
   const email = document.getElementById('cot-email').textContent;
   const tel = document.getElementById('cot-tel').textContent;
   const notas = document.getElementById('cot-notas').value;
-  const fecha = new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+  const numEl = document.getElementById('cot-numero');
+  const numeroCot = numEl.dataset.numero || numEl.textContent;
+  const fechaCot = numEl.dataset.fecha || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
   const totalSub = document.getElementById('cot-total-sub').textContent;
   const totalIva = document.getElementById('cot-total-iva').textContent;
   const totalTotal = document.getElementById('cot-total-total').textContent;
+
   let filasHtml = '';
+  let rowNum = 0;
   document.querySelectorAll('#cot-tbody tr').forEach(tr => {
     const inputs = tr.querySelectorAll('input');
     const titulo = inputs[0]?.value||'';
@@ -1504,50 +1547,211 @@ function imprimirCotizacion() {
     const iva = tr.querySelector('.cot-iva-cell')?.textContent||'Q0.00';
     const total = tr.querySelector('.cot-total-cell')?.textContent||'Q0.00';
     if (!titulo && !sub) return;
-    filasHtml += `<tr style="border-bottom:1px solid #eee;">
-      <td style="padding:8px 10px;">${titulo}</td>
-      <td style="padding:8px 10px;text-align:center;">${cantidad}</td>
-      <td style="padding:8px 10px;font-size:12px;color:#666;">${desc}</td>
-      <td style="padding:8px 10px;text-align:right;">Q${fmt(sub)}</td>
-      <td style="padding:8px 10px;text-align:right;">${iva}</td>
-      <td style="padding:8px 10px;text-align:right;font-weight:600;">${total}</td>
+    rowNum++;
+    const bg = rowNum % 2 === 0 ? '#F8FAFC' : '#FFFFFF';
+    filasHtml += `<tr style="background:${bg};">
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${titulo}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:center;font-size:13px;">${cantidad}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:12px;color:#64748B;">${desc}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;">Q${fmt(sub)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;color:#64748B;">${iva}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;font-weight:600;color:#0F1623;">${total}</td>
     </tr>`;
   });
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Cotización — ${nombre}</title>
-  <style>body{font-family:Arial,sans-serif;color:#0A0A0A;padding:40px;max-width:800px;margin:0 auto;}
-  h1{font-size:26px;font-weight:700;color:#0F1623;margin:0;}
-  table{width:100%;border-collapse:collapse;font-size:13px;}
-  th{background:#0F1623;color:#fff;padding:9px 10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;}
-  td{padding:8px 10px;} .tr-col{text-align:right;} .tc-col{text-align:center;}
-  .footer-row td{font-weight:600;background:#f5f5f5;padding:10px;}
-  @media print{body{padding:20px;}}</style></head><body>
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
-    <div><h1>Domus Terra</h1><div style="font-size:12px;color:#666;margin-top:4px;">Diseño · Arquitectura · Construcción</div></div>
-    <div style="text-align:right;"><div style="font-size:22px;font-weight:700;color:#1A56DB;">COTIZACIÓN</div><div style="font-size:12px;color:#666;margin-top:4px;">Fecha: ${fecha}</div></div>
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>${numeroCot} — ${nombre}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500;600&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', Arial, sans-serif; color: #0A0A0A; background: #fff; }
+  .page { max-width: 800px; margin: 0 auto; padding: 40px 48px; }
+  /* HEADER */
+  .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 24px; border-bottom: 3px solid #0F1623; margin-bottom: 28px; }
+  .logo-block { display: flex; align-items: flex-start; gap: 12px; }
+  .logo-name { font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 600; color: #0F1623; letter-spacing: 0.5px; line-height: 1; }
+  .logo-tagline { font-size: 11px; color: #64748B; font-weight: 300; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px; }
+  .cot-id-block { text-align: right; }
+  .cot-label { font-size: 11px; font-weight: 500; color: #64748B; text-transform: uppercase; letter-spacing: 2px; }
+  .cot-num { font-size: 20px; font-weight: 700; color: #1A56DB; letter-spacing: 0.5px; margin-top: 2px; }
+  .cot-fecha { font-size: 12px; color: #64748B; margin-top: 4px; }
+  /* CLIENTE */
+  .cliente-section { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 28px; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
+  .cliente-cell { padding: 14px 18px; }
+  .cliente-cell:nth-child(odd) { background: #F8FAFC; border-right: 1px solid #E2E8F0; }
+  .cliente-cell:nth-child(1), .cliente-cell:nth-child(2) { border-bottom: 1px solid #E2E8F0; }
+  .cell-label { font-size: 10px; font-weight: 500; color: #94A3B8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .cell-value { font-size: 13px; font-weight: 500; color: #0F1623; }
+  /* TABLE */
+  .section-title { font-size: 10px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: #0F1623; }
+  thead th { color: #FFFFFF; padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; }
+  thead th.r { text-align: right; }
+  thead th.c { text-align: center; }
+  tbody tr:last-child td { border-bottom: none; }
+  .totales-block { margin-top: 2px; border: 1px solid #E2E8F0; border-radius: 0 0 8px 8px; overflow: hidden; }
+  .totales-row { display: flex; justify-content: flex-end; }
+  .totales-inner { width: 300px; }
+  .tot-row { display: flex; justify-content: space-between; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid #EEF2F7; }
+  .tot-row:last-child { background: #0F1623; color: #FFFFFF; padding: 12px 16px; border-radius: 0; border-bottom: none; }
+  .tot-row:last-child .tot-label { font-weight: 600; font-size: 13px; }
+  .tot-row:last-child .tot-val { font-weight: 700; font-size: 16px; color: #60A5FA; }
+  .tot-label { color: #64748B; }
+  .tot-val { font-weight: 600; }
+  /* NOTAS */
+  .notas-box { margin-top: 24px; padding: 16px 18px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; }
+  .notas-box .section-title { color: #92400E; }
+  .notas-box p { font-size: 12px; color: #78350F; line-height: 1.6; white-space: pre-wrap; }
+  /* TÉRMINOS */
+  .terminos-box { margin-top: 20px; padding: 16px 18px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; }
+  .terminos-box .section-title { color: #475569; }
+  .terminos-box ol { margin: 0; padding-left: 18px; }
+  .terminos-box li { font-size: 11px; color: #64748B; line-height: 1.7; }
+  /* FIRMA */
+  .firma-section { margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .firma-box { border-top: 1.5px solid #0F1623; padding-top: 10px; }
+  .firma-label { font-size: 11px; font-weight: 500; color: #64748B; text-transform: uppercase; letter-spacing: 1px; }
+  .firma-name { font-size: 12px; color: #94A3B8; margin-top: 2px; }
+  .firma-line { height: 48px; border-bottom: 1px dashed #CBD5E1; margin: 8px 0; }
+  /* FOOTER */
+  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; }
+  .footer-left { font-size: 10px; color: #94A3B8; line-height: 1.6; }
+  .footer-right { font-size: 10px; color: #94A3B8; text-align: right; }
+  .validity-badge { display: inline-block; background: #EFF6FF; color: #1D4ED8; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px; border: 1px solid #BFDBFE; margin-top: 8px; }
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { padding: 24px 32px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ENCABEZADO -->
+  <div class="header">
+    <div class="logo-block">
+      <svg width="42" height="42" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="34" height="34" rx="3" fill="none" stroke="#E2E8F0" stroke-width="1"/>
+        <polygon points="18,5 32,15 32,31 4,31 4,15" fill="none" stroke="#0F1623" stroke-width="1.8" stroke-linejoin="round"/>
+        <rect x="13" y="21" width="10" height="10" fill="none" stroke="#0F1623" stroke-width="1.5"/>
+        <line x1="18" y1="21" x2="18" y2="31" stroke="#0F1623" stroke-width="1"/>
+        <circle cx="18" cy="5" r="1.5" fill="#1A56DB"/>
+      </svg>
+      <div>
+        <div class="logo-name">Domus Terra</div>
+        <div class="logo-tagline">Diseño · Arquitectura · Construcción</div>
+      </div>
+    </div>
+    <div class="cot-id-block">
+      <div class="cot-label">Cotización</div>
+      <div class="cot-num">${numeroCot}</div>
+      <div class="cot-fecha">Guatemala, ${fechaCot}</div>
+    </div>
   </div>
-  <div style="background:#f9f9f9;border-radius:8px;padding:16px;margin-bottom:24px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
-    <div><div style="font-size:10px;color:#999;text-transform:uppercase;margin-bottom:2px;">Cliente</div><strong>${nombre}</strong></div>
-    <div><div style="font-size:10px;color:#999;text-transform:uppercase;margin-bottom:2px;">Proyecto</div>${proyecto}</div>
-    <div><div style="font-size:10px;color:#999;text-transform:uppercase;margin-bottom:2px;">Email</div>${email}</div>
-    <div><div style="font-size:10px;color:#999;text-transform:uppercase;margin-bottom:2px;">Teléfono</div>${tel}</div>
+
+  <!-- DATOS DEL CLIENTE -->
+  <div class="section-title">Información del cliente</div>
+  <div class="cliente-section">
+    <div class="cliente-cell">
+      <div class="cell-label">Cliente</div>
+      <div class="cell-value">${nombre}</div>
+    </div>
+    <div class="cliente-cell">
+      <div class="cell-label">Proyecto</div>
+      <div class="cell-value">${proyecto}</div>
+    </div>
+    <div class="cliente-cell">
+      <div class="cell-label">Email</div>
+      <div class="cell-value">${email}</div>
+    </div>
+    <div class="cliente-cell">
+      <div class="cell-label">Teléfono</div>
+      <div class="cell-value">${tel}</div>
+    </div>
   </div>
+
+  <!-- SERVICIOS -->
+  <div class="section-title">Detalle de servicios</div>
   <table>
-    <thead><tr><th>Título</th><th class="tc-col">Cant.</th><th>Descripción</th><th class="tr-col">Subtotal</th><th class="tr-col">IVA 12%</th><th class="tr-col">Total</th></tr></thead>
-    <tbody>${filasHtml}</tbody>
-    <tfoot>
-      <tr class="footer-row">
-        <td colspan="3" style="text-align:right;color:#666;font-size:12px;">SUBTOTAL</td>
-        <td class="tr-col">${totalSub}</td><td class="tr-col">${totalIva}</td>
-        <td class="tr-col" style="font-size:16px;color:#1A56DB;">${totalTotal}</td>
+    <thead>
+      <tr>
+        <th style="width:28%;">Servicio / Ítem</th>
+        <th class="c" style="width:9%;">Cant.</th>
+        <th style="width:31%;">Descripción</th>
+        <th class="r" style="width:12%;">Subtotal</th>
+        <th class="r" style="width:10%;">IVA 12%</th>
+        <th class="r" style="width:10%;">Total</th>
       </tr>
-    </tfoot>
+    </thead>
+    <tbody>${filasHtml}</tbody>
   </table>
-  ${notas?`<div style="margin-top:20px;padding:12px;background:#f9f9f9;border-radius:8px;font-size:12px;color:#555;"><strong>Notas:</strong> ${notas}</div>`:''}
-  <div style="margin-top:36px;border-top:1px solid #eee;padding-top:14px;font-size:11px;color:#999;text-align:center;">
-    Domus Terra · Guatemala · Válida por 30 días a partir de la fecha de emisión
+
+  <!-- TOTALES -->
+  <div class="totales-row">
+    <div class="totales-inner">
+      <div class="tot-row"><span class="tot-label">Subtotal</span><span class="tot-val">${totalSub}</span></div>
+      <div class="tot-row"><span class="tot-label">IVA (12%)</span><span class="tot-val">${totalIva}</span></div>
+      <div class="tot-row"><span class="tot-label">TOTAL</span><span class="tot-val">${totalTotal}</span></div>
+    </div>
   </div>
-  <script>window.onload=()=>window.print();<\/script></body></html>`;
+
+  ${notas ? `
+  <!-- NOTAS -->
+  <div class="notas-box">
+    <div class="section-title">Notas y condiciones de la cotización</div>
+    <p>${notas.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</p>
+  </div>` : ''}
+
+  <!-- TÉRMINOS Y CONDICIONES -->
+  <div class="terminos-box">
+    <div class="section-title">Términos y condiciones</div>
+    <ol>
+      <li>Esta cotización tiene una vigencia de <strong>30 días calendario</strong> a partir de la fecha de emisión.</li>
+      <li>Los precios están expresados en Quetzales (GTQ) e incluyen IVA del 12% salvo indicación contraria.</li>
+      <li>El inicio de trabajos requiere la aprobación formal de esta cotización y el pago del anticipo acordado.</li>
+      <li>Cualquier cambio en el alcance del proyecto será sujeto a una cotización adicional.</li>
+      <li>Domus Terra se reserva el derecho de ajustar precios por variaciones en el costo de materiales superiores al 10%.</li>
+      <li>Los pagos deberán realizarse según el calendario de pagos acordado. Retrasos generan intereses del 2% mensual.</li>
+    </ol>
+  </div>
+
+  <!-- FIRMA Y APROBACIÓN -->
+  <div class="firma-section">
+    <div class="firma-box">
+      <div class="firma-line"></div>
+      <div class="firma-label">Autorizado por — Domus Terra</div>
+      <div class="firma-name">Juancarlos González · Director General</div>
+    </div>
+    <div class="firma-box">
+      <div class="firma-line"></div>
+      <div class="firma-label">Aprobado por — Cliente</div>
+      <div class="firma-name">${nombre} · Fecha de aprobación: ___________</div>
+    </div>
+  </div>
+
+  <!-- PIE DE PÁGINA -->
+  <div class="footer">
+    <div class="footer-left">
+      Domus Terra · Guatemala, C.A.<br>
+      info@consultoriastecnicas.com
+    </div>
+    <div class="footer-right">
+      <div>${numeroCot}</div>
+      <div class="validity-badge">✓ Válida hasta 30 días desde emisión</div>
+    </div>
+  </div>
+
+</div>
+<script>window.onload = () => { setTimeout(() => window.print(), 400); };<\/script>
+</body>
+</html>`;
+
   const win = window.open('','_blank');
+  if (!win) { alert('Por favor permite ventanas emergentes para imprimir.'); return; }
   win.document.write(html);
   win.document.close();
 }
