@@ -818,9 +818,9 @@
 
       <!-- ACCIONES -->
       <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" onclick="editarCliente(document.getElementById('modal-ficha-cliente').dataset.id)">✏️ Editar</button>
+        <button class="btn btn-primary btn-sm" id="ficha-btn-editar" onclick="editarCliente(this.dataset.clienteId)">✏️ Editar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
-        <button class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(document.getElementById('modal-ficha-cliente').dataset.id)">📋 Cotizaciones</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-cots" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-sp" onclick="abrirCarpetaSP()" style="display:none;">📁 Carpeta SharePoint</button>
       </div>
     </div>
@@ -1358,6 +1358,8 @@ function abrirCliente(id) {
   const spBtn = document.getElementById('ficha-btn-sp');
   spBtn.style.display = c.spFolderUrl ? '' : 'none';
   spBtn.onclick = () => { if(c.spFolderUrl) window.open(c.spFolderUrl,'_blank'); };
+  document.getElementById('ficha-btn-editar').dataset.clienteId = id;
+  document.getElementById('ficha-btn-cots').dataset.clienteId = id;
   abrirModal('modal-ficha-cliente');
 }
 
