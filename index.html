@@ -2546,12 +2546,12 @@ function verCotizaciones(clienteId) {
   modal.className = 'modal-overlay open';
   modal.id = 'modal-hist-cot';
   modal.innerHTML = `
-    <div class="modal" style="width:720px;max-width:98vw;">
+    <div class="modal" style="width:1000px;max-width:98vw;">
       <div class="modal-header">
         <span class="modal-title">📋 Cotizaciones — ${c.nombre}</span>
         <button class="modal-close" onclick="document.getElementById('modal-hist-cot').remove()">✕</button>
       </div>
-      <div class="modal-body" style="padding:0;">
+      <div class="modal-body" style="padding:0;max-height:70vh;overflow-y:auto;">
         ${historial.length === 0
           ? `<div style="padding:40px;text-align:center;color:var(--gris);">
                <div style="font-size:36px;margin-bottom:12px;">📄</div>
@@ -2564,7 +2564,7 @@ function verCotizaciones(clienteId) {
                   <th>Fecha</th>
                   <th>Proyecto</th>
                   <th style="text-align:right;">Total</th>
-                  <th style="text-align:center;">Acciones</th>
+                  <th style="text-align:center;min-width:320px;">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -2574,19 +2574,21 @@ function verCotizaciones(clienteId) {
                     <td style="font-size:12px;color:var(--gris);">${cot.fechaDisplay||cot.fecha}</td>
                     <td style="font-size:12px;">${cot.proyecto||'—'}</td>
                     <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(cot.totalTotal)||0)}</td>
-                    <td style="text-align:center;white-space:nowrap;">
-                      ${cot.aprobada
-                        ? `<button class="btn btn-sm" disabled style="background:#e2e8f0;color:#94a3b8;border-color:#e2e8f0;cursor:not-allowed;" title="Cotización aprobada — no editable">✏ Editar</button>`
-                        : `<button class="btn btn-secondary btn-sm" onclick="editarCotizacion('${clienteId}','${cot.id}')">✏ Editar</button>`}
-                      <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
-                      <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
-                      ${cot.aprobada
-                        ? `<span style="font-size:11px;font-weight:600;color:#22c55e;padding:0 6px;">✅ Aprobada</span>`
-                        : cot.noAprobada
-                          ? `<span style="font-size:11px;font-weight:600;color:#ef4444;padding:0 6px;">❌ No aprobada</span>`
-                          : `<button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;font-weight:600;" onclick="aprobarCotizacion('${clienteId}','${cot.id}')">✅ Aprobar</button>
-                             <button class="btn btn-sm" style="background:#ef4444;color:#fff;border-color:#ef4444;font-weight:600;" onclick="noAprobarCotizacion('${clienteId}','${cot.id}')">❌ No aprobada</button>`}
-                      <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')">🗑</button>
+                    <td style="text-align:center;">
+                      <div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;">
+                        ${cot.aprobada
+                          ? `<button class="btn btn-sm" disabled style="background:#e2e8f0;color:#94a3b8;border-color:#e2e8f0;cursor:not-allowed;" title="Cotización aprobada — no editable">✏ Editar</button>`
+                          : `<button class="btn btn-secondary btn-sm" onclick="editarCotizacion('${clienteId}','${cot.id}')">✏ Editar</button>`}
+                        <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
+                        <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
+                        ${cot.aprobada
+                          ? `<span style="font-size:11px;font-weight:700;color:#22c55e;white-space:nowrap;">✅ Aprobada</span>`
+                          : cot.noAprobada
+                            ? `<span style="font-size:11px;font-weight:700;color:#ef4444;white-space:nowrap;">❌ No aprobada</span>`
+                            : `<button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;font-weight:600;white-space:nowrap;" onclick="aprobarCotizacion('${clienteId}','${cot.id}')">✅ Aprobar</button>
+                               <button class="btn btn-sm" style="background:#ef4444;color:#fff;border-color:#ef4444;font-weight:600;white-space:nowrap;" onclick="noAprobarCotizacion('${clienteId}','${cot.id}')">❌ No aprobada</button>`}
+                        <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')" title="Eliminar">🗑</button>
+                      </div>
                     </td>
                   </tr>`).join('')}
               </tbody>
