@@ -820,7 +820,7 @@
       <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" onclick="editarCliente(document.getElementById('modal-ficha-cliente').dataset.id)">✏️ Editar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
-        <button class="btn btn-secondary btn-sm" onclick="abrirHistorialCotizaciones(document.getElementById('modal-ficha-cliente').dataset.id)">📋 Cotizaciones</button>
+        <button class="btn btn-secondary btn-sm" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(document.getElementById('modal-ficha-cliente').dataset.id)">📋 Cotizaciones</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-sp" onclick="abrirCarpetaSP()" style="display:none;">📁 Carpeta SharePoint</button>
       </div>
     </div>
