@@ -2582,7 +2582,10 @@ function verCotizaciones(clienteId) {
                       <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
                       ${cot.aprobada
                         ? `<span style="font-size:11px;font-weight:600;color:#22c55e;padding:0 6px;">✅ Aprobada</span>`
-                        : `<button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;font-weight:600;" onclick="aprobarCotizacion('${clienteId}','${cot.id}')">✅ Aprobar</button>`}
+                        : cot.noAprobada
+                          ? `<span style="font-size:11px;font-weight:600;color:#ef4444;padding:0 6px;">❌ No aprobada</span>`
+                          : `<button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;font-weight:600;" onclick="aprobarCotizacion('${clienteId}','${cot.id}')">✅ Aprobar</button>
+                             <button class="btn btn-sm" style="background:#ef4444;color:#fff;border-color:#ef4444;font-weight:600;" onclick="noAprobarCotizacion('${clienteId}','${cot.id}')">❌ No aprobada</button>`}
                       <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')">🗑</button>
                     </td>
                   </tr>`).join('')}
@@ -2628,6 +2631,39 @@ function aprobarCotizacion(clienteId, cotId) {
   }
 
   mostrarToast('✅ Cotización aprobada correctamente', 'success');
+  verCotizaciones(clienteId);
+}
+
+function noAprobarCotizacion(clienteId, cotId) {
+  if (!confirm('¿Marcar esta cotización como NO aprobada?\n\nEl lead del cliente pasará a "Perdido" en el CRM.')) return;
+  const key = 'dt_cotizaciones_' + clienteId;
+  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const idx = cots.findIndex(c => c.id === cotId);
+  if (idx === -1) return;
+  cots[idx].noAprobada = true;
+  cots[idx].fechaNoAprobacion = new Date().toISOString();
+  localStorage.setItem(key, JSON.stringify(cots));
+
+  // Mover lead en CRM a "perdido"
+  const clientes = getClientes();
+  const cliente = clientes.find(c => c.id === clienteId);
+  if (cliente) {
+    const leads = getLeads();
+    const emailCliente = (cliente.email || '').toLowerCase().trim();
+    const nombreCliente = (cliente.nombre || '').toLowerCase().trim();
+    const leadIdx = leads.findIndex(l => {
+      const matchEmail = emailCliente && l.email && l.email.toLowerCase().trim() === emailCliente;
+      const matchNombre = nombreCliente && l.nombre && l.nombre.toLowerCase().trim() === nombreCliente;
+      return matchEmail || matchNombre;
+    });
+    if (leadIdx !== -1 && leads[leadIdx].etapa !== 'perdido') {
+      leads[leadIdx].etapa = 'perdido';
+      setLeads(leads);
+      mostrarToast('❌ Lead movido a "Perdido" en CRM', 'warning');
+    }
+  }
+
+  mostrarToast('❌ Cotización marcada como no aprobada', 'warning');
   verCotizaciones(clienteId);
 }
 
