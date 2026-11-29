@@ -1957,25 +1957,36 @@ function imprimirCotizacion() {
     if (!titulo && !sub) return;
     itemsCot.push({ titulo, cantidad, desc, sub });
   });
-  const cotData = {
-    id: 'cot_' + Date.now(),
-    numero: numeroCot,
-    fecha: fechaCotISO,
-    fechaDisplay: fechaCot,
-    clienteId: cotClienteId,
-    clienteNombre: nombre,
-    proyecto,
-    email,
-    tel,
-    notas,
-    totalSub,
-    totalIva,
-    totalTotal,
-    items: itemsCot
-  };
   const keyCots = 'dt_cotizaciones_' + cotClienteId;
   const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
-  historial.unshift(cotData);
+
+  if (cotEditandoId) {
+    // MODO EDICIÓN: sobreescribir la cotización existente conservando su ID y número
+    const idx = historial.findIndex(c => c.id === cotEditandoId);
+    if (idx !== -1) {
+      historial[idx] = {
+        ...historial[idx],
+        clienteNombre: nombre, proyecto, email, tel, notas,
+        totalSub, totalIva, totalTotal, items: itemsCot
+      };
+    }
+    cotEditandoId = null; // resetear modo edición
+    document.getElementById('cot-numero').style.color = '';
+  } else {
+    // MODO NUEVO: agregar nueva cotización al historial
+    const cotData = {
+      id: 'cot_' + Date.now(),
+      numero: numeroCot,
+      fecha: fechaCotISO,
+      fechaDisplay: fechaCot,
+      clienteId: cotClienteId,
+      clienteNombre: nombre,
+      proyecto, email, tel, notas,
+      totalSub, totalIva, totalTotal,
+      items: itemsCot
+    };
+    historial.unshift(cotData);
+  }
   localStorage.setItem(keyCots, JSON.stringify(historial));
 
   const win = window.open('','_blank');
@@ -2024,6 +2035,7 @@ function verCotizaciones(clienteId) {
                     <td style="font-size:12px;">${cot.proyecto||'—'}</td>
                     <td style="text-align:right;font-weight:600;">${cot.totalTotal}</td>
                     <td style="text-align:center;white-space:nowrap;">
+                      <button class="btn btn-secondary btn-sm" onclick="editarCotizacion('${clienteId}','${cot.id}')">✏ Editar</button>
                       <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
                       <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
                       <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')">🗑</button>
@@ -2103,6 +2115,65 @@ function reimprimirCotizacion(clienteId, cotId) {
     tbody.appendChild(tr);
   });
   imprimirCotizacion();
+}
+
+// Editar cotización existente — carga en modal sin generar nuevo número
+let cotEditandoId = null; // ID de la cotización que se está editando (null = nueva)
+
+function editarCotizacion(clienteId, cotId) {
+  const key = 'dt_cotizaciones_' + clienteId;
+  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const cot = historial.find(c => c.id === cotId);
+  if (!cot) return;
+
+  // Cerrar modal de historial
+  const modalHist = document.getElementById('modal-hist-cot');
+  if (modalHist) modalHist.remove();
+
+  // Marcar que estamos editando (no crear nuevo número)
+  cotClienteId = clienteId;
+  cotEditandoId = cotId;
+
+  // Cargar datos en el modal
+  const numEl = document.getElementById('cot-numero');
+  numEl.textContent = cot.numero;
+  numEl.dataset.numero = cot.numero;
+  numEl.dataset.fecha = cot.fecha || '';
+  numEl.dataset.fechaDisplay = cot.fechaDisplay || cot.fecha || '';
+
+  document.getElementById('cot-fecha-display').textContent = cot.fechaDisplay || cot.fecha || '';
+  document.getElementById('cot-nombre').textContent = cot.clienteNombre;
+  document.getElementById('cot-proyecto').textContent = cot.proyecto;
+  document.getElementById('cot-email').textContent = cot.email;
+  document.getElementById('cot-tel').textContent = cot.tel;
+  document.getElementById('cot-notas').value = cot.notas || '';
+  document.getElementById('cot-total-sub').textContent = cot.totalSub;
+  document.getElementById('cot-total-iva').textContent = cot.totalIva;
+  document.getElementById('cot-total-total').textContent = cot.totalTotal;
+
+  // Reconstruir filas editables
+  const tbody = document.getElementById('cot-tbody');
+  tbody.innerHTML = '';
+  cot.items.forEach(item => {
+    const tr = document.createElement('tr');
+    const ivaV = (item.sub * item.cantidad * 0.12).toFixed(2);
+    const totV = (item.sub * item.cantidad * 1.12).toFixed(2);
+    tr.innerHTML = `
+      <td><input type="text" value="${item.titulo}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
+      <td><input type="number" value="${item.cantidad}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:center;" oninput="recalcularFila(this)"></td>
+      <td><input type="text" value="${item.desc}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
+      <td><input type="number" value="${item.sub}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:right;" oninput="recalcularFila(this)"></td>
+      <td style="text-align:right;font-size:12px;padding:8px;font-weight:500;" class="cot-iva-cell">Q${ivaV}</td>
+      <td style="text-align:right;font-size:12px;padding:8px;font-weight:600;color:#1A56DB;" class="cot-total-cell">Q${totV}</td>
+      <td><button onclick="this.closest('tr').remove();recalcularTotales()" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:14px;padding:4px;">✕</button></td>`;
+    tbody.appendChild(tr);
+  });
+  recalcularTotales();
+
+  // Indicador visual de que es edición
+  document.getElementById('cot-numero').style.color = '#C9A97A';
+
+  document.getElementById('modal-cotizacion').classList.add('active');
 }
 
 // Enviar cotización actual (modal abierto) por Outlook
