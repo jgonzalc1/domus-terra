@@ -1787,6 +1787,31 @@ async function guardarCliente() {
     }
     cl.push(c);
     DB.set('clientes', cl);
+
+    // Auto-crear prospecto en CRM si no existe ya un lead con mismo correo o nombre
+    const leads = getLeads();
+    const emailNuevo = (c.email || '').toLowerCase().trim();
+    const nombreNuevo = (c.nombre || '').toLowerCase().trim();
+    const yaExiste = leads.some(l => {
+      const matchEmail = emailNuevo && l.email && l.email.toLowerCase().trim() === emailNuevo;
+      const matchNombre = nombreNuevo && l.nombre && l.nombre.toLowerCase().trim() === nombreNuevo;
+      return matchEmail || matchNombre;
+    });
+    if (!yaExiste) {
+      const nuevoLead = {
+        id: 'lead_' + Date.now(),
+        nombre: c.nombre,
+        empresa: c.empresa || '',
+        email: c.email || '',
+        tel: c.tel || '',
+        etapa: 'prospecto',
+        notas: c.proyecto ? `Proyecto: ${c.proyecto}` : '',
+        creado: new Date().toISOString()
+      };
+      leads.unshift(nuevoLead);
+      setLeads(leads);
+      mostrarToast('🔍 Lead creado en CRM como Prospecto', 'success');
+    }
   }
 
   btn.textContent = textoOriginal;
