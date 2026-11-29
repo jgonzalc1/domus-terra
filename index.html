@@ -1025,13 +1025,31 @@ function todasLasCotizaciones() {
     const cots = JSON.parse(localStorage.getItem(key) || '[]');
     cots.forEach(cot => all.push(cot));
   });
-  all.sort((a,b) => new Date(a.fecha) - new Date(b.fecha));
+  // Ordenar: intentar parsear fecha ISO primero, luego ignorar si no es válida
+  all.sort((a,b) => {
+    const fa = new Date(a.fecha);
+    const fb = new Date(b.fecha);
+    if (isNaN(fa)) return 1;
+    if (isNaN(fb)) return -1;
+    return fa - fb;
+  });
   return all;
 }
 
-function filtrarPorFecha(lista, campofecha) {
+function parseFechaCot(item) {
+  // Intenta fecha ISO (YYYY-MM-DD), si falla usa Date.now() para no excluir
+  const iso = item.fecha && /^\d{4}-\d{2}-\d{2}$/.test(item.fecha)
+    ? new Date(item.fecha + 'T00:00:00')
+    : null;
+  return iso;
+}
+
+function filtrarPorFecha(lista) {
+  if (!dashFiltroDesde && !dashFiltroHasta) return lista;
   return lista.filter(item => {
-    const f = new Date(item[campofecha] + 'T00:00:00');
+    const f = parseFechaCot(item);
+    // Si la fecha no es parseable (formato antiguo), incluir siempre
+    if (!f) return true;
     if (dashFiltroDesde && f < dashFiltroDesde) return false;
     if (dashFiltroHasta && f > dashFiltroHasta) return false;
     return true;
@@ -1112,7 +1130,7 @@ function renderDashboard() {
 
   // ---- Gráfica de cotizaciones ----
   let cots = todasLasCotizaciones();
-  cots = filtrarPorFecha(cots, 'fecha');
+  cots = filtrarPorFecha(cots);
 
   const cotEmpty = document.getElementById('dash-cot-empty');
   const cotChartWrap = document.getElementById('dash-cot-chart-wrap');
