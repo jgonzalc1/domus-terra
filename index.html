@@ -1168,7 +1168,7 @@ function renderDashboard() {
               afterLabel: ctx => {
                 const cliente = ctx.label;
                 const clienteCots = cots.filter(c => (c.clienteNombre||c.clienteId) === cliente);
-                return clienteCots.map(c => '  ' + c.numero + ' · ' + c.fecha).join('\n');
+                return clienteCots.map(c => '  ' + c.numero + ' · ' + (c.fechaDisplay||c.fecha)).join('\n');
               }
             }
           }
@@ -1184,7 +1184,7 @@ function renderDashboard() {
     document.getElementById('dash-cot-tbody').innerHTML = cots.slice().reverse().map(c => `
       <tr>
         <td style="font-weight:600;color:var(--azul);">${c.numero||'—'}</td>
-        <td>${c.fecha||'—'}</td>
+        <td>${c.fechaDisplay||c.fecha||'—'}</td>
         <td>${c.clienteNombre||'—'}</td>
         <td style="color:var(--gris);">${c.proyecto||'—'}</td>
         <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(c.totalTotal)||0)}</td>
@@ -1618,11 +1618,14 @@ function abrirCotizacion(id) {
   cotClienteId = id;
   // Número correlativo y fecha
   const numCot = generarNumeroCotizacion();
-  const fechaHoy = new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+  const hoy = new Date();
+  const fechaISO = hoy.toISOString().slice(0,10); // YYYY-MM-DD para guardar
+  const fechaDisplay = hoy.toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
   document.getElementById('cot-numero').textContent = numCot;
-  document.getElementById('cot-fecha-display').textContent = fechaHoy;
+  document.getElementById('cot-fecha-display').textContent = fechaDisplay;
   document.getElementById('cot-numero').dataset.numero = numCot;
-  document.getElementById('cot-numero').dataset.fecha = fechaHoy;
+  document.getElementById('cot-numero').dataset.fecha = fechaISO;
+  document.getElementById('cot-numero').dataset.fechaDisplay = fechaDisplay;
   // Datos del cliente
   document.getElementById('cot-nombre').textContent = c.nombre || '—';
   document.getElementById('cot-proyecto').textContent = c.proyecto || '—';
@@ -1694,7 +1697,8 @@ function imprimirCotizacion() {
   const notas = document.getElementById('cot-notas').value;
   const numEl = document.getElementById('cot-numero');
   const numeroCot = numEl.dataset.numero || numEl.textContent;
-  const fechaCot = numEl.dataset.fecha || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+  const fechaCotISO = numEl.dataset.fecha || new Date().toISOString().slice(0,10);
+  const fechaCot = numEl.dataset.fechaDisplay || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
   const totalSub = document.getElementById('cot-total-sub').textContent;
   const totalIva = document.getElementById('cot-total-iva').textContent;
   const totalTotal = document.getElementById('cot-total-total').textContent;
@@ -1937,7 +1941,8 @@ function imprimirCotizacion() {
   const cotData = {
     id: 'cot_' + Date.now(),
     numero: numeroCot,
-    fecha: fechaCot,
+    fecha: fechaCotISO,
+    fechaDisplay: fechaCot,
     clienteId: cotClienteId,
     clienteNombre: nombre,
     proyecto,
@@ -1996,7 +2001,7 @@ function verCotizaciones(clienteId) {
                 ${historial.map(cot => `
                   <tr>
                     <td><span style="font-weight:600;color:#1A56DB;">${cot.numero}</span></td>
-                    <td style="font-size:12px;color:var(--gris);">${cot.fecha}</td>
+                    <td style="font-size:12px;color:var(--gris);">${cot.fechaDisplay||cot.fecha}</td>
                     <td style="font-size:12px;">${cot.proyecto||'—'}</td>
                     <td style="text-align:right;font-weight:600;">${cot.totalTotal}</td>
                     <td style="text-align:center;">
