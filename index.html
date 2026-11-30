@@ -1179,9 +1179,39 @@
     <!-- Panel: Estados Financieros -->
     <div id="conta-panel-estados" style="display:none;">
       <div id="conta-estados-content">
-        <div style="text-align:center;padding:60px;color:var(--gris);">
-          <div style="font-size:48px;margin-bottom:16px;">📑</div>
-          <div style="font-size:14px;">Próximamente: Estados Financieros</div>
+        <!-- Toolbar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="estados-periodo-tipo" class="search-bar" style="width:160px;" onchange="renderEstados()">
+              <option value="mes">Por mes</option>
+              <option value="anio">Por año</option>
+              <option value="todo">Todo el período</option>
+            </select>
+            <input type="month" id="estados-mes" class="search-bar" style="width:150px;" onchange="renderEstados()">
+            <input type="number" id="estados-anio" class="search-bar" style="width:100px;display:none;" placeholder="2024" onchange="renderEstados()">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-secondary" onclick="imprimirEstados()">🖨 Imprimir / PDF</button>
+          </div>
+        </div>
+        <!-- Sub-tabs -->
+        <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;">
+          <button id="est-tab-resultados" onclick="showEstTab('resultados')"
+            style="padding:10px 20px;border:none;background:#1A56DB;color:#fff;font-weight:600;cursor:pointer;font-size:13px;border-radius:6px 6px 0 0;">
+            📊 Estado de Resultados
+          </button>
+          <button id="est-tab-balance" onclick="showEstTab('balance')"
+            style="padding:10px 20px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-radius:6px 6px 0 0;margin-left:4px;">
+            ⚖️ Balance General
+          </button>
+        </div>
+        <!-- Estado de Resultados -->
+        <div id="est-panel-resultados">
+          <div id="est-resultados-render"></div>
+        </div>
+        <!-- Balance General -->
+        <div id="est-panel-balance" style="display:none;">
+          <div id="est-balance-render"></div>
         </div>
       </div>
     </div>
@@ -2398,6 +2428,14 @@ function showContaTab(tab) {
     }
     renderMayor();
   }
+  if (tab === 'estados') {
+    const mesInput = document.getElementById('estados-mes');
+    if (mesInput && !mesInput.value) {
+      const hoy = new Date();
+      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    renderEstados();
+  }
 }
 
 // --- Catálogo de cuentas ---
@@ -2898,6 +2936,275 @@ function cerrarDetalleMayor() {
   document.getElementById('mayor-detalle').style.display = 'none';
   const sel = document.getElementById('mayor-cuenta-sel');
   if (sel) sel.value = '';
+}
+
+// --- Estados Financieros ---
+function showEstTab(tab) {
+  ['resultados','balance'].forEach(t => {
+    const panel = document.getElementById('est-panel-' + t);
+    const btn   = document.getElementById('est-tab-' + t);
+    if (panel) panel.style.display = t === tab ? 'block' : 'none';
+    if (btn) {
+      btn.style.background = t === tab ? '#1A56DB' : 'none';
+      btn.style.color      = t === tab ? '#fff'    : 'var(--texto)';
+      btn.style.fontWeight = t === tab ? '600'     : '500';
+    }
+  });
+}
+
+function calcSaldosCuentas(asientos) {
+  initCuentasIfEmpty();
+  const cuentas = getCuentas().filter(c => !c.grupo);
+  const mapa = {};
+  cuentas.forEach(c => { mapa[c.id] = { ...c, debitos: 0, creditos: 0 }; });
+  asientos.forEach(a => {
+    if (mapa[a.debitoId])  mapa[a.debitoId].debitos   += a.monto;
+    if (mapa[a.creditoId]) mapa[a.creditoId].creditos += a.monto;
+  });
+  // Saldo neto según naturaleza
+  Object.values(mapa).forEach(c => {
+    c.saldo = c.naturaleza === 'deudora'
+      ? c.debitos - c.creditos
+      : c.creditos - c.debitos;
+  });
+  return mapa;
+}
+
+function filtrarAsientosPeriodo() {
+  const tipo  = document.getElementById('estados-periodo-tipo')?.value || 'mes';
+  const mes   = document.getElementById('estados-mes')?.value || '';
+  const anio  = document.getElementById('estados-anio')?.value || '';
+  const todos = getAsientos();
+  if (tipo === 'mes'  && mes)  return todos.filter(a => a.fecha.startsWith(mes));
+  if (tipo === 'anio' && anio) return todos.filter(a => a.fecha.startsWith(anio));
+  return todos;
+}
+
+function labelPeriodo() {
+  const tipo = document.getElementById('estados-periodo-tipo')?.value || 'mes';
+  const mes  = document.getElementById('estados-mes')?.value || '';
+  const anio = document.getElementById('estados-anio')?.value || '';
+  const meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  if (tipo === 'mes' && mes) {
+    const [y,m] = mes.split('-');
+    return `${meses[parseInt(m)]} ${y}`;
+  }
+  if (tipo === 'anio' && anio) return `Año ${anio}`;
+  return 'Período completo';
+}
+
+function renderEstados() {
+  // Mostrar/ocultar inputs según tipo
+  const tipo   = document.getElementById('estados-periodo-tipo')?.value || 'mes';
+  const mesInp = document.getElementById('estados-mes');
+  const anioInp= document.getElementById('estados-anio');
+  if (mesInp)  mesInp.style.display  = tipo === 'mes'  ? 'block' : 'none';
+  if (anioInp) anioInp.style.display = tipo === 'anio' ? 'block' : 'none';
+
+  const asientos = filtrarAsientosPeriodo();
+  const saldos   = calcSaldosCuentas(asientos);
+  const periodo  = labelPeriodo();
+
+  renderEstadoResultados(saldos, periodo);
+  renderBalanceGeneral(saldos, periodo);
+}
+
+function fila(label, monto, nivel, negrita, color) {
+  const indent = nivel === 1 ? '0' : nivel === 2 ? '20px' : '36px';
+  const peso   = negrita ? '700' : nivel === 2 ? '500' : '400';
+  const col    = color   ? color : 'var(--texto)';
+  return `<tr style="${negrita ? 'background:#f8fafc;' : ''}">
+    <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${label}</td>
+    <td style="text-align:right;padding:7px 16px;font-weight:${peso};color:${col};font-size:13px;white-space:nowrap;">
+      ${monto !== null ? `Q ${fmt(monto)}` : ''}
+    </td>
+  </tr>`;
+}
+
+function separador() {
+  return `<tr><td colspan="2" style="padding:0;"><div style="border-top:1px solid var(--borde);margin:4px 0;"></div></td></tr>`;
+}
+
+function encabezadoEstado(titulo, subtitulo, periodo) {
+  return `<div style="background:#fff;border-radius:10px;border:1px solid var(--borde);overflow:hidden;margin-bottom:24px;" id="estado-imprimible">
+    <div style="background:#1A56DB;color:#fff;padding:20px 24px;">
+      <div style="font-size:11px;letter-spacing:1px;opacity:.8;margin-bottom:4px;">DOMUS TERRA — ARQUITECTURA Y CONSTRUCCIÓN</div>
+      <div style="font-size:20px;font-weight:700;margin-bottom:2px;">${titulo}</div>
+      <div style="font-size:13px;opacity:.85;">${subtitulo} · ${periodo}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;">`;
+}
+
+function renderEstadoResultados(saldos, periodo) {
+  const el = document.getElementById('est-resultados-render');
+  if (!el) return;
+
+  // Agrupar por tipo
+  const ingresos = Object.values(saldos).filter(c => c.tipo === '4' && c.saldo !== 0);
+  const costos   = Object.values(saldos).filter(c => c.tipo === '6' && c.saldo !== 0);
+  const gastos   = Object.values(saldos).filter(c => c.tipo === '5' && c.saldo !== 0);
+
+  const totalIngresos = ingresos.reduce((s,c) => s + c.saldo, 0);
+  const totalCostos   = costos.reduce((s,c)   => s + c.saldo, 0);
+  const utilBruta     = totalIngresos - totalCostos;
+  const totalGastos   = gastos.reduce((s,c)   => s + c.saldo, 0);
+  const utilNeta      = utilBruta - totalGastos;
+
+  let html = encabezadoEstado('Estado de Resultados', 'Del 1 al último día del período', periodo);
+
+  // Ingresos
+  html += fila('INGRESOS', null, 1, true, '#166534');
+  ingresos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+  html += separador();
+  html += fila('Total Ingresos', totalIngresos, 2, true, '#166534');
+  html += separador();
+
+  // Costos
+  if (costos.length > 0) {
+    html += fila('COSTOS DE PRODUCCIÓN', null, 1, true, '#dc2626');
+    costos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+    html += separador();
+    html += fila('Total Costos', totalCostos, 2, true, '#dc2626');
+    html += separador();
+    html += fila('UTILIDAD BRUTA', utilBruta, 1, true, utilBruta >= 0 ? '#166534' : '#dc2626');
+    html += separador();
+  }
+
+  // Gastos
+  if (gastos.length > 0) {
+    html += fila('GASTOS DE OPERACIÓN', null, 1, true, '#dc2626');
+    gastos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+    html += separador();
+    html += fila('Total Gastos de Operación', totalGastos, 2, true, '#dc2626');
+    html += separador();
+  }
+
+  // Resultado final
+  const utilColor = utilNeta >= 0 ? '#166534' : '#dc2626';
+  const utilLabel = utilNeta >= 0 ? '✅ UTILIDAD NETA DEL PERÍODO' : '❌ PÉRDIDA NETA DEL PERÍODO';
+  html += `<tr style="background:${utilNeta>=0?'#f0fdf4':'#fef2f2'};">
+    <td style="padding:14px 16px;font-weight:800;font-size:15px;color:${utilColor};">${utilLabel}</td>
+    <td style="text-align:right;padding:14px 16px;font-weight:800;font-size:15px;color:${utilColor};">Q ${fmt(Math.abs(utilNeta))}</td>
+  </tr>`;
+
+  html += `</table></div>`;
+
+  if (ingresos.length === 0 && costos.length === 0 && gastos.length === 0) {
+    el.innerHTML = `<div style="text-align:center;padding:60px;color:var(--gris);">
+      <div style="font-size:36px;margin-bottom:12px;">📊</div>
+      <div>No hay movimientos en cuentas de ingresos, costos o gastos para este período.</div>
+    </div>`;
+    return;
+  }
+  el.innerHTML = html;
+}
+
+function renderBalanceGeneral(saldos, periodo) {
+  const el = document.getElementById('est-balance-render');
+  if (!el) return;
+
+  const activos  = Object.values(saldos).filter(c => c.tipo === '1' && c.saldo !== 0);
+  const pasivos  = Object.values(saldos).filter(c => c.tipo === '2' && c.saldo !== 0);
+  const capital  = Object.values(saldos).filter(c => c.tipo === '3' && c.saldo !== 0);
+
+  // Utilidad neta del período como componente del capital
+  const asientos    = filtrarAsientosPeriodo();
+  const saldosTodos = calcSaldosCuentas(asientos);
+  const ingresos    = Object.values(saldosTodos).filter(c => c.tipo === '4');
+  const costos      = Object.values(saldosTodos).filter(c => c.tipo === '6');
+  const gastos      = Object.values(saldosTodos).filter(c => c.tipo === '5');
+  const utilNeta    = ingresos.reduce((s,c) => s+c.saldo,0)
+                    - costos.reduce((s,c)   => s+c.saldo,0)
+                    - gastos.reduce((s,c)   => s+c.saldo,0);
+
+  const totalActivos  = activos.reduce((s,c)  => s + c.saldo, 0);
+  const totalPasivos  = pasivos.reduce((s,c)  => s + c.saldo, 0);
+  const totalCapital  = capital.reduce((s,c)  => s + c.saldo, 0) + utilNeta;
+  const totalPasCapital = totalPasivos + totalCapital;
+
+  let html = encabezadoEstado('Balance General', 'Al último día del período', periodo);
+
+  // ACTIVOS
+  html += fila('ACTIVO', null, 1, true, '#1e40af');
+  const activosCte    = activos.filter(c => c.codigo.startsWith('11'));
+  const activosNoCte  = activos.filter(c => c.codigo.startsWith('12'));
+  const activosOtros  = activos.filter(c => !c.codigo.startsWith('11') && !c.codigo.startsWith('12'));
+  if (activosCte.length)   { html += fila('Activo Corriente', null, 2, true, '#1e40af'); activosCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
+  if (activosNoCte.length) { html += fila('Activo No Corriente', null, 2, true, '#1e40af'); activosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
+  activosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3));
+  html += separador();
+  html += fila('TOTAL ACTIVO', totalActivos, 1, true, '#1e40af');
+  html += separador();
+
+  // PASIVOS
+  html += fila('PASIVO', null, 1, true, '#b45309');
+  const pasivosCte   = pasivos.filter(c => c.codigo.startsWith('21'));
+  const pasivosNoCte = pasivos.filter(c => c.codigo.startsWith('22'));
+  const pasivosOtros = pasivos.filter(c => !c.codigo.startsWith('21') && !c.codigo.startsWith('22'));
+  if (pasivosCte.length)   { html += fila('Pasivo Corriente', null, 2, true, '#b45309'); pasivosCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
+  if (pasivosNoCte.length) { html += fila('Pasivo No Corriente', null, 2, true, '#b45309'); pasivosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
+  pasivosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3));
+  html += separador();
+  html += fila('Total Pasivo', totalPasivos, 2, true, '#b45309');
+  html += separador();
+
+  // CAPITAL
+  html += fila('CAPITAL Y PATRIMONIO', null, 1, true, '#6d28d9');
+  capital.forEach(c => html += fila(c.nombre, c.saldo, 3));
+  if (utilNeta !== 0) {
+    html += fila(utilNeta >= 0 ? 'Utilidad del Período' : 'Pérdida del Período',
+      utilNeta, 3, false, utilNeta >= 0 ? '#166534' : '#dc2626');
+  }
+  html += separador();
+  html += fila('Total Capital', totalCapital, 2, true, '#6d28d9');
+  html += separador();
+
+  // Total Pasivo + Capital
+  const cuadra    = Math.abs(totalActivos - totalPasCapital) < 0.01;
+  const cuadraColor = cuadra ? '#166534' : '#dc2626';
+  html += `<tr style="background:${cuadra?'#f0fdf4':'#fef2f2'};">
+    <td style="padding:14px 16px;font-weight:800;font-size:15px;color:${cuadraColor};">
+      TOTAL PASIVO + CAPITAL ${cuadra ? '✅' : '⚠️ No cuadra'}
+    </td>
+    <td style="text-align:right;padding:14px 16px;font-weight:800;font-size:15px;color:${cuadraColor};">
+      Q ${fmt(totalPasCapital)}
+    </td>
+  </tr>`;
+
+  html += `</table></div>`;
+
+  if (activos.length === 0 && pasivos.length === 0 && capital.length === 0) {
+    el.innerHTML = `<div style="text-align:center;padding:60px;color:var(--gris);">
+      <div style="font-size:36px;margin-bottom:12px;">⚖️</div>
+      <div>No hay movimientos en cuentas de activo, pasivo o capital para este período.</div>
+    </div>`;
+    return;
+  }
+  el.innerHTML = html;
+}
+
+function imprimirEstados() {
+  const tab = document.getElementById('est-panel-balance').style.display === 'none'
+    ? 'resultados' : 'balance';
+  const contenido = document.getElementById(
+    tab === 'resultados' ? 'est-resultados-render' : 'est-balance-render'
+  )?.innerHTML || '';
+  const win = window.open('','_blank','width=800,height=900');
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <title>Estado Financiero — Domus Terra</title>
+    <style>
+      body { font-family: 'Segoe UI', Arial, sans-serif; margin: 30px; color: #1a1a1a; }
+      table { width: 100%; border-collapse: collapse; }
+      tr:hover { background: none !important; }
+      @media print { body { margin: 10px; } button { display:none; } }
+    </style></head><body>
+    ${contenido}
+    <div style="margin-top:40px;font-size:11px;color:#94a3b8;text-align:center;">
+      Generado por Sistema de Gestión Domus Terra · ${new Date().toLocaleDateString('es-GT')}
+    </div>
+    <script>window.onload=()=>window.print();<\/script>
+    </body></html>`);
+  win.document.close();
 }
 
 function formatearFechaCorta(fecha) {
