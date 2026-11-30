@@ -3996,7 +3996,25 @@ function actualizarPrefijo() {
     if (ivaCheck) { ivaCheck.checked = true; ivaCheck.disabled = false; }
     if (ivaRow)   ivaRow.style.opacity = '1';
   }
+  // Recibo: solo estados Pagado y Anulado
+  ajustarOpcionesEstadoIngreso(tipo);
   calcularTotalesIngreso();
+}
+
+function ajustarOpcionesEstadoIngreso(tipo) {
+  const sel = document.getElementById('ing-estado');
+  if (!sel) return;
+  if (tipo === 'recibo') {
+    sel.innerHTML = `
+      <option value="pagado">Pagado / Cobrado</option>
+      <option value="anulado">Anulado</option>`;
+    if (!['pagado','anulado'].includes(sel.value)) sel.value = 'pagado';
+  } else {
+    sel.innerHTML = `
+      <option value="pendiente">Pendiente de cobro</option>
+      <option value="pagado">Pagado / Cobrado</option>
+      <option value="anulado">Anulado</option>`;
+  }
 }
 
 function cargarFacturasPendientesRecibo() {
@@ -4320,7 +4338,8 @@ function abrirModalIngreso(id = null) {
     const ivaRowE   = ivaCheckE?.closest('label');
     if (ivaCheckE) { ivaCheckE.checked = !esRecibo && ing.aplicaIva !== false; ivaCheckE.disabled = esRecibo; }
     if (ivaRowE)   ivaRowE.style.opacity = esRecibo ? '0.4' : '1';
-    document.getElementById('ing-estado').value      = ing.estado || 'pendiente';
+    ajustarOpcionesEstadoIngreso(ing.tipo);
+    document.getElementById('ing-estado').value      = ing.estado || (ing.tipo === 'recibo' ? 'pagado' : 'pendiente');
     document.getElementById('ing-notas').value       = ing.notas || '';
     document.getElementById('ing-cuenta-ingreso').value = ing.cuentaIngreso || '';
     document.getElementById('ing-cuenta-cobro').value   = ing.cuentaCobro   || '';
@@ -4335,6 +4354,7 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-vencimiento').value = venc;
     document.getElementById('ing-cliente').value     = '';
     document.getElementById('ing-aplica-iva').checked = true;
+    ajustarOpcionesEstadoIngreso('factura');
     document.getElementById('ing-estado').value      = 'pendiente';
     document.getElementById('ing-notas').value       = '';
     // Resetear panel cotización
