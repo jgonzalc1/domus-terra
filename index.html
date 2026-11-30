@@ -8181,7 +8181,7 @@ function renderOC() {
 function poblarSelectOCEnGasto(proveedorId='') {
   const sel = document.getElementById('gasto-oc');
   if (!sel) return;
-  const ocs = getOCs().filter(o=>o.estado==='aprobada'||(o.estado==='recibida_parcial'));
+  const ocs = getOCs().filter(o=>['aprobada','recibida_parcial','recibida'].includes(o.estado));
   sel.innerHTML = '<option value="">— Sin OC asociada —</option>';
   ocs.forEach(o => {
     const opt = document.createElement('option');
