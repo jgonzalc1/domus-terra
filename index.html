@@ -5689,12 +5689,15 @@ function renderEstados() {
   renderBalanceGeneral(saldos, periodo);
 }
 
-function fila(label, monto, nivel, negrita, color) {
+function fila(label, monto, nivel, negrita, color, codigo) {
   const indent = nivel === 1 ? '0' : nivel === 2 ? '20px' : '36px';
   const peso   = negrita ? '700' : nivel === 2 ? '500' : '400';
   const col    = color   ? color : 'var(--texto)';
+  const codHtml = codigo
+    ? `<span style="display:inline-block;min-width:48px;font-size:10px;font-weight:600;color:#fff;background:#475569;border-radius:4px;padding:1px 6px;margin-right:8px;letter-spacing:.5px;font-family:monospace;">${codigo}</span>`
+    : '';
   return `<tr style="${negrita ? 'background:#f8fafc;' : ''}">
-    <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${label}</td>
+    <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${codHtml}${label}</td>
     <td style="text-align:right;padding:7px 16px;font-weight:${peso};color:${col};font-size:13px;white-space:nowrap;">
       ${monto !== null ? `Q ${fmt(monto)}` : ''}
     </td>
@@ -5734,7 +5737,7 @@ function renderEstadoResultados(saldos, periodo) {
 
   // Ingresos
   html += fila('INGRESOS', null, 1, true, '#166534');
-  ingresos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+  ingresos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null, c.codigo); });
   html += separador();
   html += fila('Total Ingresos', totalIngresos, 2, true, '#166534');
   html += separador();
@@ -5742,7 +5745,7 @@ function renderEstadoResultados(saldos, periodo) {
   // Costos
   if (costos.length > 0) {
     html += fila('COSTOS DE PRODUCCIÓN', null, 1, true, '#dc2626');
-    costos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+    costos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null, c.codigo); });
     html += separador();
     html += fila('Total Costos', totalCostos, 2, true, '#dc2626');
     html += separador();
@@ -5753,7 +5756,7 @@ function renderEstadoResultados(saldos, periodo) {
   // Gastos
   if (gastos.length > 0) {
     html += fila('GASTOS DE OPERACIÓN', null, 1, true, '#dc2626');
-    gastos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null); });
+    gastos.forEach(c => { html += fila(c.nombre, c.saldo, 3, false, null, c.codigo); });
     html += separador();
     html += fila('Total Gastos de Operación', totalGastos, 2, true, '#dc2626');
     html += separador();
@@ -5809,9 +5812,9 @@ function renderBalanceGeneral(saldos, periodo) {
   const activosCte    = activos.filter(c => c.codigo.startsWith('11'));
   const activosNoCte  = activos.filter(c => c.codigo.startsWith('12'));
   const activosOtros  = activos.filter(c => !c.codigo.startsWith('11') && !c.codigo.startsWith('12'));
-  if (activosCte.length)   { html += fila('Activo Corriente', null, 2, true, '#1e40af'); activosCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
-  if (activosNoCte.length) { html += fila('Activo No Corriente', null, 2, true, '#1e40af'); activosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
-  activosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3));
+  if (activosCte.length)   { html += fila('Activo Corriente', null, 2, true, '#1e40af'); activosCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
+  if (activosNoCte.length) { html += fila('Activo No Corriente', null, 2, true, '#1e40af'); activosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
+  activosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo));
   html += separador();
   html += fila('TOTAL ACTIVO', totalActivos, 1, true, '#1e40af');
   html += separador();
@@ -5821,16 +5824,16 @@ function renderBalanceGeneral(saldos, periodo) {
   const pasivosCte   = pasivos.filter(c => c.codigo.startsWith('21'));
   const pasivosNoCte = pasivos.filter(c => c.codigo.startsWith('22'));
   const pasivosOtros = pasivos.filter(c => !c.codigo.startsWith('21') && !c.codigo.startsWith('22'));
-  if (pasivosCte.length)   { html += fila('Pasivo Corriente', null, 2, true, '#b45309'); pasivosCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
-  if (pasivosNoCte.length) { html += fila('Pasivo No Corriente', null, 2, true, '#b45309'); pasivosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3)); }
-  pasivosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3));
+  if (pasivosCte.length)   { html += fila('Pasivo Corriente', null, 2, true, '#b45309'); pasivosCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
+  if (pasivosNoCte.length) { html += fila('Pasivo No Corriente', null, 2, true, '#b45309'); pasivosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
+  pasivosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo));
   html += separador();
   html += fila('Total Pasivo', totalPasivos, 2, true, '#b45309');
   html += separador();
 
   // CAPITAL
   html += fila('CAPITAL Y PATRIMONIO', null, 1, true, '#6d28d9');
-  capital.forEach(c => html += fila(c.nombre, c.saldo, 3));
+  capital.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo));
   if (utilNeta !== 0) {
     html += fila(utilNeta >= 0 ? 'Utilidad del Período' : 'Pérdida del Período',
       utilNeta, 3, false, utilNeta >= 0 ? '#166534' : '#dc2626');
