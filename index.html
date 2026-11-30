@@ -1960,10 +1960,19 @@
           <!-- Facturas pendientes del cliente (solo visible en Recibo) -->
           <div id="ing-facturas-pendientes" style="display:none;margin-bottom:14px;">
             <div style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;">
-              <div style="font-size:13px;font-weight:600;color:#92400e;margin-bottom:10px;">📋 Facturas pendientes del cliente</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <div style="font-size:13px;font-weight:600;color:#92400e;">📋 Facturas pendientes del cliente</div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <label style="font-size:12px;color:#78350f;font-weight:600;">Vincular a factura:</label>
+                  <select id="ing-factura-ref" class="form-control" style="font-size:12px;min-width:200px;max-width:280px;">
+                    <option value="">— Sin vincular (anticipo) —</option>
+                  </select>
+                </div>
+              </div>
               <div id="ing-facturas-lista"></div>
             </div>
           </div>
+          <input type="hidden" id="ing-factura-ref-hidden" value="">
 
           <!-- Líneas de detalle -->
           <label class="form-label" style="margin-bottom:8px;display:block;">Detalle del recibo / anticipo</label>
@@ -3839,8 +3848,9 @@ function renderCxC() {
     const totalPagado = recibosAsoc.reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
     const saldo = (parseFloat(f.total) || 0) - totalPagado;
     let estado = f.estado || 'pendiente';
-    if (estado === 'pendiente' && f.vencimiento && f.vencimiento < hoy) estado = 'vencida';
-    if (saldo <= 0) estado = 'pagada';
+    // Si ya fue marcada como pagada (manualmente o por Recibo), respetar ese estado
+    if (f.estado === 'pagado' || saldo <= 0) estado = 'pagada';
+    else if (estado === 'pendiente' && f.vencimiento && f.vencimiento < hoy) estado = 'vencida';
     const cli = clientes.find(c => c.id === f.clienteId);
     return { ...f, saldo, totalPagado, estadoCxC: estado, clienteNombre: cli?.nombre || 'Sin cliente' };
   });
@@ -3970,6 +3980,22 @@ function cargarFacturasPendientesRecibo() {
     i.tipo === 'factura' &&
     i.estado === 'pendiente'
   );
+
+  // Poblar select de vinculación
+  const selRef = document.getElementById('ing-factura-ref');
+  if (selRef) {
+    selRef.innerHTML = '<option value="">— Sin vincular (anticipo) —</option>';
+    facturasPendientes.forEach(f => {
+      const sub = f.subtotal || 0;
+      const tot = sub + (f.aplicaIva !== false ? sub * 0.12 : 0);
+      const o = document.createElement('option');
+      o.value = f.id;
+      o.textContent = `${f.numero} — ${sym} ${tot.toFixed(2)}`;
+      selRef.appendChild(o);
+    });
+    // Si solo hay una, pre-seleccionar
+    if (facturasPendientes.length === 1) selRef.value = facturasPendientes[0].id;
+  }
 
   if (!facturasPendientes.length) {
     panel.style.display = 'block';
@@ -4332,10 +4358,32 @@ function guardarIngreso() {
     setIngresos(lista);
     mostrarToast('✅ Documento actualizado', 'success');
   } else {
+    // Factura vinculada (para Recibos)
+    const facturaRef = tipo === 'recibo'
+      ? (document.getElementById('ing-factura-ref')?.value || '')
+      : '';
+
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre, aplicaIva, subtotal, iva, total, estado, notas,
-      cuentaIngreso, cuentaCobro, lineas, creado: new Date().toISOString() };
+      cuentaIngreso, cuentaCobro, lineas, facturaRef, creado: new Date().toISOString() };
     lista.push(nuevo);
+
+    // Si el Recibo está vinculado a una Factura, revisar si queda saldada
+    if (tipo === 'recibo' && facturaRef) {
+      const idxFac = lista.findIndex(i => i.id === facturaRef);
+      if (idxFac >= 0) {
+        const fac = lista[idxFac];
+        const totalFac = parseFloat(fac.total) || 0;
+        const totalRecibos = lista
+          .filter(r => r.tipo === 'recibo' && r.facturaRef === facturaRef)
+          .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+        if (totalRecibos >= totalFac) {
+          lista[idxFac] = { ...fac, estado: 'pagado' };
+          mostrarToast(`✅ Factura ${fac.numero} marcada como Pagada automáticamente`, 'success');
+        }
+      }
+    }
+
     setIngresos(lista);
 
     // Asiento automático según tipo — mismo formato que asientos manuales
