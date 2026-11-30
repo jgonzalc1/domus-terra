@@ -2318,7 +2318,7 @@
         <!-- Cuenta contable y estado -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
-            <label class="form-label">Cuenta de Gasto (Débito)</label>
+            <label class="form-label">Cuenta de Gasto / Costo (Débito)</label>
             <select class="form-input" id="gasto-cuenta-gasto"></select>
           </div>
           <div>
@@ -3334,14 +3334,28 @@ function cargarCuentasSelectGasto() {
   const selGasto = document.getElementById('gasto-cuenta-gasto');
   const selPago  = document.getElementById('gasto-cuenta-pago');
   if (!selGasto || !selPago) return;
-  const gastos   = cuentas.filter(c => c.activa && (c.tipo === '5' || c.tipo === '6'));
-  const pagos    = cuentas.filter(c => c.activa && c.tipo === '1');
-  selGasto.innerHTML = '<option value="">Seleccionar...</option>'
-    + gastos.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
-  selPago.innerHTML  = '<option value="">Seleccionar...</option>'
-    + pagos.map(c  => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
-  // Defaults razonables
-  const defGasto = gastos.find(c => c.codigo === '5100') || gastos[0];
+  // Cuentas 6 = Gastos | Cuentas 5 = Costos (ambas son débito en un gasto)
+  const cuentas6 = cuentas.filter(c => c.activa && c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const cuentas5 = cuentas.filter(c => c.activa && c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const pagos    = cuentas.filter(c => c.activa && c.tipo === '1').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  // Selector de cuenta débito: separado por grupo (Gastos primero, luego Costos)
+  selGasto.innerHTML = '<option value="">Seleccionar cuenta...</option>';
+  if (cuentas6.length) {
+    const grp6 = document.createElement('optgroup');
+    grp6.label = '6 — Gastos';
+    cuentas6.forEach(c => { const o=document.createElement('option'); o.value=c.codigo; o.textContent=`${c.codigo} — ${c.nombre}`; grp6.appendChild(o); });
+    selGasto.appendChild(grp6);
+  }
+  if (cuentas5.length) {
+    const grp5 = document.createElement('optgroup');
+    grp5.label = '5 — Costos';
+    cuentas5.forEach(c => { const o=document.createElement('option'); o.value=c.codigo; o.textContent=`${c.codigo} — ${c.nombre}`; grp5.appendChild(o); });
+    selGasto.appendChild(grp5);
+  }
+  selPago.innerHTML = '<option value="">Seleccionar cuenta...</option>'
+    + pagos.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  // Defaults: primera cuenta 6 para gastos, cuenta 1110 para pago
+  const defGasto = cuentas6[0] || cuentas5[0];
   const defPago  = pagos.find(c => c.codigo === '1110') || pagos[0];
   if (defGasto) selGasto.value = defGasto.codigo;
   if (defPago)  selPago.value  = defPago.codigo;
