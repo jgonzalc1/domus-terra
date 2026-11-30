@@ -540,6 +540,9 @@
       </div>
     </div>
 
+    <!-- Banner de respaldo -->
+    <div id="dash-respaldo-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
+
     <!-- Filtro de fechas -->
     <div class="panel" style="margin-bottom:16px;">
       <div class="panel-body" style="padding:14px 20px;">
@@ -1305,6 +1308,39 @@
       <div style="display:flex;gap:12px;">
         <button class="btn btn-primary" onclick="guardarConfig()">💾 Guardar configuración</button>
         <button class="btn btn-secondary" onclick="cargarConfig()">↩ Descartar cambios</button>
+      </div>
+
+      <!-- Tarjeta: Respaldo de Datos -->
+      <div class="card" style="margin-top:28px;border:2px solid #1e3a5f;">
+        <div style="font-size:14px;font-weight:700;color:#1e3a5f;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px;">
+          🔒 Respaldo de Datos
+        </div>
+        <p style="font-size:13px;color:#475569;margin:0 0 16px 0;">
+          Todos los datos de la app se almacenan en este navegador. Exporte un respaldo periódicamente y guárdelo en SharePoint o en un lugar seguro. Si limpia el caché o cambia de equipo, puede restaurarlo desde aquí.
+        </p>
+
+        <!-- Estado del último respaldo -->
+        <div id="cfg-respaldo-estado" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
+          <span style="font-size:20px;">📅</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:#334155;" id="cfg-respaldo-label">Calculando último respaldo...</div>
+            <div style="font-size:11px;color:#64748b;" id="cfg-respaldo-sub"></div>
+          </div>
+        </div>
+
+        <!-- Botones -->
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="exportarRespaldo()" style="background:#1e3a5f;border-color:#1e3a5f;">
+            ⬇️ Exportar respaldo
+          </button>
+          <button class="btn btn-secondary" onclick="document.getElementById('cfg-import-file').click()">
+            ⬆️ Importar respaldo
+          </button>
+          <input type="file" id="cfg-import-file" accept=".json" style="display:none;" onchange="importarRespaldo(this)">
+        </div>
+        <div style="font-size:11px;color:#94a3b8;margin-top:10px;">
+          ⚠️ Importar un respaldo reemplaza <strong>todos</strong> los datos actuales. Se pedirá confirmación antes de proceder.
+        </div>
       </div>
 
     </div>
@@ -7005,6 +7041,7 @@ function cargarConfig() {
     if (el) el.value = cfg[c] || '';
   });
   actualizarPrevConfig();
+  actualizarEstadoRespaldo();
 }
 
 function actualizarPrevConfig() {
@@ -7220,8 +7257,103 @@ function renderConectores() {
   });
 }
 
+// ─── RESPALDO DE DATOS ────────────────────────────────────────────────────────
+function exportarRespaldo() {
+  const datos = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('dt_')) datos[k] = localStorage.getItem(k);
+  }
+  const payload = JSON.stringify({ version: 1, fecha: new Date().toISOString(), datos }, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `domus-terra-respaldo-${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+  localStorage.setItem('dt_ultimo_respaldo', new Date().toISOString());
+  actualizarEstadoRespaldo();
+  actualizarBannerRespaldo();
+  mostrarToast('✅ Respaldo exportado correctamente', 'success');
+}
+
+function importarRespaldo(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const obj   = JSON.parse(e.target.result);
+      const datos = obj.datos || obj;
+      const cant  = Object.keys(datos).filter(k => k.startsWith('dt_')).length;
+      if (!confirm(`⚠️ Esto reemplazará TODOS los datos actuales con el respaldo (${cant} registros encontrados).\n\n¿Desea continuar?`)) {
+        input.value = '';
+        return;
+      }
+      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')) localStorage.setItem(k, v); });
+      mostrarToast('✅ Respaldo restaurado correctamente. Recargando...', 'success');
+      setTimeout(() => location.reload(), 1500);
+    } catch (err) {
+      mostrarToast('❌ Archivo de respaldo inválido o corrupto', 'error');
+    }
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+function actualizarEstadoRespaldo() {
+  const ult   = localStorage.getItem('dt_ultimo_respaldo');
+  const label = document.getElementById('cfg-respaldo-label');
+  const sub   = document.getElementById('cfg-respaldo-sub');
+  const wrap  = document.getElementById('cfg-respaldo-estado');
+  if (!ult) {
+    if (label) { label.textContent = '⚠️ Sin respaldo registrado'; label.style.color = '#92400e'; }
+    if (sub)   { sub.textContent   = 'Exporte un respaldo para proteger sus datos.'; sub.style.color = '#b45309'; }
+    if (wrap)  { wrap.style.background = '#fffbeb'; wrap.style.borderColor = '#fcd34d'; }
+    return;
+  }
+  const dias  = Math.floor((Date.now() - new Date(ult).getTime()) / 86400000);
+  const color = dias < 3 ? '#166534' : dias < 7 ? '#92400e' : '#dc2626';
+  const bg    = dias < 3 ? '#f0fdf4' : dias < 7 ? '#fffbeb' : '#fef2f2';
+  const borde = dias < 3 ? '#bbf7d0' : dias < 7 ? '#fcd34d' : '#fecaca';
+  const icon  = dias < 3 ? '✅' : dias < 7 ? '⚠️' : '🔴';
+  if (label) { label.textContent = `${icon} Último respaldo: hace ${dias} día${dias !== 1 ? 's' : ''}`; label.style.color = color; }
+  if (sub)   { sub.textContent   = new Date(ult).toLocaleString('es-GT'); sub.style.color = color; }
+  if (wrap)  { wrap.style.background = bg; wrap.style.borderColor = borde; }
+}
+
+function actualizarBannerRespaldo() {
+  const banner = document.getElementById('dash-respaldo-banner');
+  if (!banner) return;
+  const ult  = localStorage.getItem('dt_ultimo_respaldo');
+  if (!ult) {
+    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Sin respaldo registrado</strong> — Sus datos solo existen en este dispositivo. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Crear respaldo ahora →</a></div>`;
+    banner.style.display = 'flex';
+    banner.style.background = '#fffbeb';
+    banner.style.borderColor = '#f59e0b';
+    banner.style.color = '#92400e';
+    return;
+  }
+  const dias = Math.floor((Date.now() - new Date(ult).getTime()) / 86400000);
+  if (dias >= 7) {
+    banner.innerHTML = `<span style="font-size:18px;">🔴</span><div><strong>Respaldo desactualizado</strong> — Han pasado ${dias} días desde el último respaldo. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#dc2626;font-weight:700;">Actualizar ahora →</a></div>`;
+    banner.style.display = 'flex';
+    banner.style.background = '#fef2f2';
+    banner.style.borderColor = '#fca5a5';
+    banner.style.color = '#dc2626';
+  } else if (dias >= 3) {
+    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Respaldo recomendado</strong> — Último respaldo hace ${dias} días. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Respaldar ahora →</a></div>`;
+    banner.style.display = 'flex';
+    banner.style.background = '#fffbeb';
+    banner.style.borderColor = '#fcd34d';
+    banner.style.color = '#92400e';
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
 // INIT
 renderDashboard();
+actualizarBannerRespaldo();
 poblarSelectClientes('select-cliente-presupuesto');
 poblarSelectClientes('select-cliente-seg');
 </script>
