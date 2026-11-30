@@ -1665,7 +1665,10 @@
             </select>
             <input type="month" id="mayor-mes" class="search-bar" style="width:150px;" onchange="renderMayor()">
           </div>
-          <div style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</span>
+            <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="const n=limpiarAsientosHuerfanos();renderMayor();mostrarToast(n>0?'🧹 '+n+' asiento(s) huérfano(s) eliminados':'✔ No hay asientos huérfanos',n>0?'success':'info');" title="Eliminar asientos sin gasto vinculado">🧹 Limpiar huérfanos</button>
+          </div>
         </div>
         <!-- Tarjetas resumen de cuentas con saldo -->
         <div id="mayor-cards" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;"></div>
@@ -2344,6 +2347,18 @@
       </div>
       <div class="modal-body" id="modal-oc-ver-body" style="font-size:13px;"></div>
       <div class="modal-footer" id="modal-oc-ver-footer"></div>
+    </div>
+  </div>
+
+  <!-- MODAL VER GASTO -->
+  <div id="modal-gasto-ver" class="modal-overlay">
+    <div class="modal" style="max-width:680px;width:97%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-gasto-ver-titulo">Detalle de Gasto</div>
+        <button class="modal-close" onclick="cerrarModal('modal-gasto-ver')">✕</button>
+      </div>
+      <div class="modal-body" id="modal-gasto-ver-body" style="font-size:13px;"></div>
+      <div class="modal-footer" id="modal-gasto-ver-footer"></div>
     </div>
   </div>
 
@@ -3926,17 +3941,99 @@ function eliminarGasto(id) {
     }
   }
 
-  // Si tenía asiento contable vinculado (origen pago-facturas o gasto), eliminarlo también
+  // Eliminar TODOS los asientos vinculados a este gasto (creación + pago)
   if (getAsientos && setAsientos) {
     const asientos = getAsientos();
-    const conVinculo = asientos.filter(a => a.referenciaGastoId === id || (a.origen === 'pago-facturas' && a.id && a.id.includes(id)));
-    if (conVinculo.length) {
-      setAsientos(asientos.filter(a => !(a.referenciaGastoId === id || (a.origen === 'pago-facturas' && a.id && a.id.includes(id)))));
-    }
+    setAsientos(asientos.filter(a =>
+      a.referenciaGastoId !== id &&
+      a.id !== ('asi-gasto-' + id) &&
+      !(a.origen === 'pago-facturas' && a.id && a.id.includes(id))
+    ));
   }
 
   mostrarToast('Factura eliminada', 'info');
   renderGastos();
+}
+
+function verGasto(id) {
+  const g = getGastos().find(x => x.id === id);
+  if (!g) return;
+  const prov = getProveedores().find(p => p.id === g.proveedor);
+  const oc   = g.ocId ? getOCs().find(o => o.id === g.ocId) : null;
+  const cfg  = getConfig();
+  const fmtQ = v => 'Q ' + (parseFloat(v)||0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  const estadoColor = { pendiente:'#d97706', pagado:'#166534', anulado:'#991b1b' };
+  const catLabel = { materiales:'Materiales', herramientas:'Herramientas', subcontrato:'Subcontrato',
+    servicios:'Servicios', transporte:'Transporte', oficina:'Oficina', tecnologia:'Tecnología', otro:'Otro' };
+
+  // Buscar movimiento bancario vinculado
+  const movBanco = (getMovBancos ? getMovBancos() : []).find(m => m.referenciaGastoId === id);
+  const banco    = movBanco ? (getBancos ? getBancos() : []).find(b => b.id === movBanco.bancoId) : null;
+
+  document.getElementById('modal-gasto-ver-titulo').textContent = `${g.num||'Gasto'} — ${g.concepto||''}`;
+  document.getElementById('modal-gasto-ver-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">No. Documento</span>
+        <div style="font-weight:600;margin-top:2px;">${g.num||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Estado</span>
+        <div style="margin-top:4px;"><span style="background:${estadoColor[g.estado]||'#374151'}22;color:${estadoColor[g.estado]||'#374151'};padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;">${g.estado||'—'}</span></div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Proveedor</span>
+        <div style="font-weight:600;margin-top:2px;">${prov?.nombre||g.proveedor||'Caja chica'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Categoría</span>
+        <div style="font-weight:600;margin-top:2px;">${catLabel[g.categoria]||g.categoria||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Fecha</span>
+        <div style="font-weight:600;margin-top:2px;">${g.fecha||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Vencimiento</span>
+        <div style="font-weight:600;margin-top:2px;">${g.vencimiento||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Centro de Costo</span>
+        <div style="font-weight:600;margin-top:2px;">${g.centroCosto||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">OC Vinculada</span>
+        <div style="font-weight:600;margin-top:2px;">${oc?.numero||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Cuenta Gasto</span>
+        <div style="font-weight:600;margin-top:2px;">${g.cuentaGasto||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:.5px;">Cuenta Pago</span>
+        <div style="font-weight:600;margin-top:2px;">${g.cuentaPago||'—'}</div></div>
+    </div>
+    <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-size:14px;font-weight:600;color:#0369a1;">TOTAL</span>
+      <span style="font-size:22px;font-weight:700;color:#1A56DB;">${fmtQ(g.total||0)}</span>
+    </div>
+    ${g.estado==='pagado' && movBanco ? `
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:12px;">
+      <strong style="color:#166534;">✔ Pago registrado</strong><br>
+      Banco: <strong>${banco?.nombre||'—'}</strong> · Fecha: ${movBanco.fecha||'—'} · Referencia: ${movBanco.referencia||'—'}
+    </div>` : ''}
+    ${g.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;font-size:13px;"><strong>Notas:</strong> ${g.notas}</div>` : ''}`;
+
+  let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')">Cerrar</button>`;
+  if (g.estado === 'pendiente') {
+    bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${g.id}')">✏️ Editar</button>`;
+    bts += ` <button class="btn btn-primary" onclick="cerrarModal('modal-gasto-ver');marcarGastoComoPagado('${g.id}')">✔ Marcar Pagado</button>`;
+  }
+  bts += ` <button class="btn" style="background:#ef4444;color:#fff;" onclick="cerrarModal('modal-gasto-ver');eliminarGasto('${g.id}')">🗑 Eliminar</button>`;
+  document.getElementById('modal-gasto-ver-footer').innerHTML = bts;
+  abrirModal('modal-gasto-ver');
+}
+
+// Limpia asientos del mayor que ya no tienen gasto vinculado
+function limpiarAsientosHuerfanos() {
+  if (!getAsientos || !setAsientos) return 0;
+  const gastos  = getGastos();
+  const gastosIds = new Set(gastos.map(g => g.id));
+  const asientos  = getAsientos();
+  const limpios   = asientos.filter(a => {
+    // Asiento de registro de gasto: id = 'asi-gasto-{gastoId}'
+    if (a.id && a.id.startsWith('asi-gasto-')) {
+      const gId = a.id.replace('asi-gasto-', '');
+      if (!gastosIds.has(gId)) return false; // huérfano
+    }
+    // Asiento de pago: tiene referenciaGastoId
+    if (a.referenciaGastoId && !gastosIds.has(a.referenciaGastoId)) return false; // huérfano
+    return true;
+  });
+  const eliminados = asientos.length - limpios.length;
+  if (eliminados > 0) setAsientos(limpios);
+  return eliminados;
 }
 
 function renderGastos() {
@@ -3999,6 +4096,7 @@ function renderGastos() {
       <td style="text-align:right;font-weight:600;">${fmtQ(g.total||0)}</td>
       <td>${badge}</td>
       <td style="display:flex;gap:4px;">
+        <button class="btn btn-sm btn-secondary" onclick="verGasto('${g.id}')" title="Ver detalle">👁</button>
         ${pagarBtn}
         <button class="btn btn-sm btn-secondary" onclick="abrirModalGasto('${g.id}')" title="Editar">✏️</button>
         <button class="btn btn-sm" onclick="eliminarGasto('${g.id}')" title="Eliminar" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
