@@ -3845,9 +3845,30 @@ function marcarGastoComoPagado(id) {
 function eliminarGasto(id) {
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
-  if (!confirm(`¿Eliminar el gasto "${g.concepto}"? Esta acción no se puede deshacer.`)) return;
+  if (!confirm(`¿Eliminar la factura "${g.concepto}"? Esta acción no se puede deshacer.`)) return;
+
+  // Eliminar el gasto
   setGastos(getGastos().filter(x => x.id !== id));
-  mostrarToast('Gasto eliminado', 'info');
+
+  // Si tenía movimiento bancario vinculado, eliminarlo también
+  if (getMovBancos && setMovBancos) {
+    const movs = getMovBancos();
+    const movVinculado = movs.find(m => m.referenciaGastoId === id);
+    if (movVinculado) {
+      setMovBancos(movs.filter(m => m.referenciaGastoId !== id));
+    }
+  }
+
+  // Si tenía asiento contable vinculado (origen pago-facturas o gasto), eliminarlo también
+  if (getAsientos && setAsientos) {
+    const asientos = getAsientos();
+    const conVinculo = asientos.filter(a => a.referenciaGastoId === id || (a.origen === 'pago-facturas' && a.id && a.id.includes(id)));
+    if (conVinculo.length) {
+      setAsientos(asientos.filter(a => !(a.referenciaGastoId === id || (a.origen === 'pago-facturas' && a.id && a.id.includes(id)))));
+    }
+  }
+
+  mostrarToast('Factura eliminada', 'info');
   renderGastos();
 }
 
