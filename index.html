@@ -8067,6 +8067,16 @@ function anularOC(id) {
   mostrarToast(`OC ${ocs[idx].numero} anulada`, 'error');
 }
 
+function eliminarOC(id) {
+  const ocs = getOCs();
+  const oc = ocs.find(o=>o.id===id);
+  if (!oc) return;
+  if (!confirm(`¿Eliminar la OC ${oc.numero} (${oc.proveedor||'sin proveedor'})?\n\nEsta acción no se puede deshacer.`)) return;
+  setOCs(ocs.filter(o=>o.id!==id));
+  renderOC();
+  mostrarToast(`OC ${oc.numero} eliminada`, 'error');
+}
+
 function verOC(id) {
   const oc = getOCs().find(o=>o.id===id);
   if (!oc) return;
@@ -8161,9 +8171,10 @@ function renderOC() {
       <td style="text-align:right;font-weight:600;">Q ${fmt(o.total||0)}</td>
       <td><span style="background:${estadoColors[o.estado]||'#9ca3af'}22;color:${estadoColors[o.estado]||'#374151'};padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;">${estadoLabels[o.estado]||o.estado}</span></td>
       <td style="font-size:11px;color:#6b7280;">${o.aprobadoPor||'—'}</td>
-      <td>
+      <td style="display:flex;gap:6px;align-items:center;">
         <button class="btn btn-secondary btn-sm" onclick="verOC('${o.id}')">👁 Ver</button>
         ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')">✏️</button>`:''}
+        <button class="btn btn-sm" title="Eliminar OC" onclick="eliminarOC('${o.id}')" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:15px;padding:4px 6px;">🗑</button>
       </td>
     </tr>`).join('');
 }
