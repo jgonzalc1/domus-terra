@@ -1470,9 +1470,15 @@
               <option value="mes">Por mes</option>
               <option value="anio">Por año</option>
               <option value="todo">Todo el período</option>
+              <option value="multimes">📅 Multimes</option>
             </select>
             <input type="month" id="estados-mes" class="search-bar" style="width:150px;" onchange="renderEstados()">
             <input type="number" id="estados-anio" class="search-bar" style="width:100px;display:none;" placeholder="2024" onchange="renderEstados()">
+            <!-- Selector multimes -->
+            <div id="estados-multimes-wrap" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
+              <input type="number" id="estados-multimes-anio" class="search-bar" style="width:90px;" placeholder="2026" onchange="renderSelectorMeses()">
+              <div id="estados-meses-checks" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            </div>
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-secondary" onclick="imprimirEstados()">🖨 Imprimir / PDF</button>
@@ -5673,20 +5679,196 @@ function labelPeriodo() {
   return 'Período completo';
 }
 
+const MESES_NOMBRES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+function renderSelectorMeses() {
+  const anio = parseInt(document.getElementById('estados-multimes-anio')?.value) || new Date().getFullYear();
+  const wrap = document.getElementById('estados-meses-checks');
+  if (!wrap) return;
+  wrap.innerHTML = MESES_NOMBRES.map((nom, i) => {
+    const val = `${anio}-${String(i+1).padStart(2,'0')}`;
+    return `<label style="display:flex;align-items:center;gap:3px;font-size:12px;cursor:pointer;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:3px 8px;white-space:nowrap;">
+      <input type="checkbox" value="${val}" onchange="renderEstados()" style="margin:0;cursor:pointer;">
+      ${nom.substring(0,3)}
+    </label>`;
+  }).join('');
+  renderEstados();
+}
+
+function getMesesSeleccionados() {
+  const checks = document.querySelectorAll('#estados-meses-checks input[type=checkbox]:checked');
+  return Array.from(checks).map(c => c.value).sort();
+}
+
 function renderEstados() {
-  // Mostrar/ocultar inputs según tipo
-  const tipo   = document.getElementById('estados-periodo-tipo')?.value || 'mes';
-  const mesInp = document.getElementById('estados-mes');
-  const anioInp= document.getElementById('estados-anio');
-  if (mesInp)  mesInp.style.display  = tipo === 'mes'  ? 'block' : 'none';
-  if (anioInp) anioInp.style.display = tipo === 'anio' ? 'block' : 'none';
+  const tipo      = document.getElementById('estados-periodo-tipo')?.value || 'mes';
+  const mesInp    = document.getElementById('estados-mes');
+  const anioInp   = document.getElementById('estados-anio');
+  const multiWrap = document.getElementById('estados-multimes-wrap');
+
+  if (mesInp)    mesInp.style.display    = tipo === 'mes'      ? 'block' : 'none';
+  if (anioInp)   anioInp.style.display   = tipo === 'anio'     ? 'block' : 'none';
+  if (multiWrap) multiWrap.style.display = tipo === 'multimes' ? 'flex'  : 'none';
+
+  // Inicializar selector multimes si no tiene año
+  if (tipo === 'multimes') {
+    const anioEl = document.getElementById('estados-multimes-anio');
+    if (anioEl && !anioEl.value) {
+      anioEl.value = new Date().getFullYear();
+      renderSelectorMeses();
+      return; // renderSelectorMeses llama a renderEstados al final
+    }
+    const mesesSel = getMesesSeleccionados();
+    if (mesesSel.length > 0) {
+      renderEstadoResultadosMultimes(mesesSel);
+      document.getElementById('est-resultados-render') && (()=>{})(); // ya renderizado
+      // Balance general usa período completo del año seleccionado
+      const anio = document.getElementById('estados-multimes-anio')?.value;
+      const asAll = getAsientos().filter(a => anio ? a.fecha.startsWith(anio) : true);
+      renderBalanceGeneral(calcSaldosCuentas(asAll), `Año ${anio||''}`);
+      return;
+    }
+    // Sin meses seleccionados
+    const el = document.getElementById('est-resultados-render');
+    if (el) el.innerHTML = `<div style="text-align:center;padding:48px;color:var(--gris);">Selecciona al menos un mes para ver el comparativo.</div>`;
+    return;
+  }
 
   const asientos = filtrarAsientosPeriodo();
   const saldos   = calcSaldosCuentas(asientos);
   const periodo  = labelPeriodo();
-
   renderEstadoResultados(saldos, periodo);
   renderBalanceGeneral(saldos, periodo);
+}
+
+function renderEstadoResultadosMultimes(meses) {
+  const el = document.getElementById('est-resultados-render');
+  if (!el) return;
+
+  const cfg = getConfig();
+  const sym = cfg.simboloMoneda || 'Q';
+  const todos = getAsientos();
+
+  // Calcular saldos por mes
+  const saldosPorMes = meses.map(m => calcSaldosCuentas(todos.filter(a => a.fecha.startsWith(m))));
+
+  // Recolectar todas las cuentas con movimiento en algún mes
+  const cuentasSet = {};
+  saldosPorMes.forEach(s => {
+    Object.values(s).forEach(c => {
+      if (c.saldo !== 0 && ['4','5','6'].includes(c.tipo)) cuentasSet[c.id] = c;
+    });
+  });
+
+  const getSaldo = (saldos, id) => saldos[id]?.saldo || 0;
+
+  const ingresosCtas = Object.values(cuentasSet).filter(c => c.tipo === '4').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const costosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const gastosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+
+  // Cabeceras de mes
+  const labMeses = meses.map(m => { const [y,mo]=m.split('-'); return MESES_NOMBRES[parseInt(mo)-1].substring(0,3)+' '+y.substring(2); });
+  const colCount = meses.length + 2; // cuenta + meses + total
+
+  const thStyle  = 'padding:7px 10px;text-align:right;font-size:11px;font-weight:700;color:#fff;white-space:nowrap;';
+  const thLabel  = 'padding:7px 16px;text-align:left;font-size:11px;font-weight:700;color:#fff;';
+
+  let html = `<div style="background:#fff;border-radius:10px;border:1px solid var(--borde);overflow:hidden;margin-bottom:24px;" id="estado-imprimible">
+    <div style="background:#1A56DB;color:#fff;padding:20px 24px;">
+      <div style="font-size:11px;letter-spacing:1px;opacity:.8;margin-bottom:4px;">${cfg.nombreEmpresa} — ${cfg.lema||cfg.razonSocial||'ARQUITECTURA Y CONSTRUCCIÓN'}</div>
+      <div style="font-size:20px;font-weight:700;margin-bottom:2px;">Estado de Resultados — Comparativo Mensual</div>
+      <div style="font-size:13px;opacity:.85;">${labMeses.join(' · ')}</div>
+    </div>
+    <div style="overflow-x:auto;">
+    <table style="width:100%;border-collapse:collapse;min-width:${400+meses.length*110}px;">
+      <thead>
+        <tr style="background:#1e3a5f;">
+          <th style="${thLabel}">Cuenta / Concepto</th>
+          ${labMeses.map(l=>`<th style="${thStyle}">${l}</th>`).join('')}
+          <th style="${thStyle}background:#0f2340;">Total</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+  // Helper: fila multimes
+  const filaM = (label, ids, nivel, negrita, color, esTotal, codigo) => {
+    const indent = nivel===1?'0':nivel===2?'20px':'36px';
+    const peso   = negrita?'700':nivel===2?'500':'400';
+    const col    = color||'var(--texto)';
+    const bg     = esTotal ? (color==='#166534'?'background:#f0fdf4;':color==='#dc2626'?'background:#fef2f2;':'background:#f8fafc;') : (negrita?'background:#f8fafc;':'');
+    const codHtml = codigo ? `<span style="display:inline-block;min-width:48px;font-size:10px;font-weight:600;color:#fff;background:#475569;border-radius:4px;padding:1px 6px;margin-right:8px;letter-spacing:.5px;font-family:monospace;">${codigo}</span>` : '';
+    // ids es array de cuentaId → sumar, o null → label de sección
+    const vals = meses.map((_,i) => ids ? ids.reduce((s,id)=>s+getSaldo(saldosPorMes[i],id),0) : null);
+    const total = ids ? vals.reduce((s,v)=>s+(v||0),0) : null;
+    return `<tr style="${bg}border-bottom:1px solid #f1f5f9;">
+      <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${codHtml}${label}</td>
+      ${vals.map(v => `<td style="text-align:right;padding:7px 10px;font-weight:${peso};color:${col};font-size:12px;white-space:nowrap;">${v!==null ? (v===0?'—':`${sym} ${fmt(v)}`) : ''}</td>`).join('')}
+      <td style="text-align:right;padding:7px 10px;font-weight:${negrita||esTotal?'700':'500'};color:${col};font-size:12px;white-space:nowrap;background:#f8fafc;border-left:2px solid #e2e8f0;">${total!==null ? (total===0?'—':`${sym} ${fmt(total)}`) : ''}</td>
+    </tr>`;
+  };
+
+  const sepM = () => `<tr><td colspan="${colCount}" style="padding:0;"><div style="border-top:2px solid #e2e8f0;margin:2px 0;"></div></td></tr>`;
+
+  // INGRESOS
+  const totIngrMes  = meses.map((_,i) => ingresosCtas.reduce((s,c)=>s+getSaldo(saldosPorMes[i],c.id),0));
+  html += filaM('INGRESOS', null, 1, true, '#166534', false);
+  ingresosCtas.forEach(c => { html += filaM(c.nombre, [c.id], 3, false, null, false, c.codigo); });
+  html += sepM();
+  html += filaM('Total Ingresos', ingresosCtas.map(c=>c.id), 2, true, '#166534', true);
+  html += sepM();
+
+  // COSTOS
+  if (costosCtas.length) {
+    const totCostMes = meses.map((_,i) => costosCtas.reduce((s,c)=>s+getSaldo(saldosPorMes[i],c.id),0));
+    html += filaM('COSTOS DE PRODUCCIÓN', null, 1, true, '#dc2626', false);
+    costosCtas.forEach(c => { html += filaM(c.nombre, [c.id], 3, false, null, false, c.codigo); });
+    html += sepM();
+    html += filaM('Total Costos', costosCtas.map(c=>c.id), 2, true, '#dc2626', true);
+    html += sepM();
+    // Utilidad bruta por mes
+    const utilBrutaMes = meses.map((_,i) => totIngrMes[i] - totCostMes[i]);
+    const utilBrutaTot = utilBrutaMes.reduce((s,v)=>s+v,0);
+    const ubColor = utilBrutaTot>=0?'#166534':'#dc2626';
+    html += `<tr style="background:${utilBrutaTot>=0?'#f0fdf4':'#fef2f2'};">
+      <td style="padding:9px 16px;font-weight:700;font-size:13px;color:${ubColor};">UTILIDAD BRUTA</td>
+      ${utilBrutaMes.map(v=>`<td style="text-align:right;padding:9px 10px;font-weight:700;font-size:12px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${sym} ${fmt(v)}`}</td>`).join('')}
+      <td style="text-align:right;padding:9px 10px;font-weight:800;font-size:13px;color:${ubColor};white-space:nowrap;border-left:2px solid #e2e8f0;background:#f8fafc;">${sym} ${fmt(utilBrutaTot)}</td>
+    </tr>`;
+    html += sepM();
+  }
+
+  // GASTOS
+  if (gastosCtas.length) {
+    html += filaM('GASTOS DE OPERACIÓN', null, 1, true, '#dc2626', false);
+    gastosCtas.forEach(c => { html += filaM(c.nombre, [c.id], 3, false, null, false, c.codigo); });
+    html += sepM();
+    html += filaM('Total Gastos', gastosCtas.map(c=>c.id), 2, true, '#dc2626', true);
+    html += sepM();
+  }
+
+  // UTILIDAD NETA
+  const utilNetaMes = meses.map((_,i) => {
+    const ing  = ingresosCtas.reduce((s,c)=>s+getSaldo(saldosPorMes[i],c.id),0);
+    const cost = costosCtas.reduce((s,c)=>s+getSaldo(saldosPorMes[i],c.id),0);
+    const gas  = gastosCtas.reduce((s,c)=>s+getSaldo(saldosPorMes[i],c.id),0);
+    return ing - cost - gas;
+  });
+  const utilNetaTot = utilNetaMes.reduce((s,v)=>s+v,0);
+  const unColor = utilNetaTot>=0?'#166534':'#dc2626';
+  const unLabel = utilNetaTot>=0?'✅ UTILIDAD NETA':'❌ PÉRDIDA NETA';
+  html += `<tr style="background:${utilNetaTot>=0?'#dcfce7':'#fee2e2'};">
+    <td style="padding:14px 16px;font-weight:800;font-size:14px;color:${unColor};">${unLabel}</td>
+    ${utilNetaMes.map(v=>`<td style="text-align:right;padding:14px 10px;font-weight:700;font-size:13px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${sym} ${fmt(v)}`}</td>`).join('')}
+    <td style="text-align:right;padding:14px 10px;font-weight:800;font-size:14px;color:${unColor};white-space:nowrap;border-left:2px solid #e2e8f0;border-top:2px solid ${unColor};">${sym} ${fmt(Math.abs(utilNetaTot))}</td>
+  </tr>`;
+
+  html += `</tbody></table></div></div>`;
+
+  if (!ingresosCtas.length && !costosCtas.length && !gastosCtas.length) {
+    el.innerHTML = `<div style="text-align:center;padding:60px;color:var(--gris);"><div style="font-size:36px;margin-bottom:12px;">📊</div><div>No hay movimientos en los meses seleccionados.</div></div>`;
+    return;
+  }
+  el.innerHTML = html;
 }
 
 function fila(label, monto, nivel, negrita, color, codigo) {
