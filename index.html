@@ -2380,49 +2380,62 @@
           </div>
         </div>
 
-        <!-- Cuenta contable y estado -->
+        <!-- Cuenta de Gasto / Costo y Centro de Costo -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
             <label class="form-label">Cuenta de Gasto / Costo (Débito)</label>
             <select class="form-input" id="gasto-cuenta-gasto" onchange="actualizarCentroCosto()"></select>
           </div>
           <div>
-            <label class="form-label">Cuenta de Pago (Crédito)</label>
-            <select class="form-input" id="gasto-cuenta-pago"></select>
-          </div>
-        </div>
-
-        <!-- Centro de Costo -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
-          <div>
             <label class="form-label">🏢 Centro de Costo / Departamento</label>
-            <select class="form-input" id="gasto-centro-costo">
-              <option value="">— Sin asignar —</option>
-              <option value="ADM">Administración</option>
-              <option value="OBR">Obra / Proyectos</option>
-              <option value="VTA">Ventas y Comercial</option>
-              <option value="DIS">Diseño y Arquitectura</option>
-            </select>
-          </div>
-          <div>
-            <label class="form-label" style="color:#9ca3af;font-size:11px;">ℹ️ Se asigna automáticamente al elegir una subcuenta con sufijo (-ADM, -OBR, -VTA, -DIS)</label>
+            <select class="form-input" id="gasto-centro-costo"></select>
           </div>
         </div>
 
-        <!-- Estado y referencia -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <!-- Estado -->
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Estado</label>
+          <select class="form-input" id="gasto-estado" onchange="actualizarPanelPago()">
+            <option value="pendiente">Pendiente de pago</option>
+            <option value="pagado">Pagado</option>
+            <option value="anulado">Anulado</option>
+          </select>
+        </div>
+
+        <!-- Panel Pendiente de pago -->
+        <div id="gasto-panel-pendiente" style="margin-bottom:14px;padding:12px 14px;background:#fef9f0;border:1px solid #fed7aa;border-radius:8px;display:flex;align-items:center;gap:10px;">
+          <span style="font-size:18px;">📋</span>
           <div>
-            <label class="form-label">Estado</label>
-            <select class="form-input" id="gasto-estado">
-              <option value="pendiente">Pendiente de pago</option>
-              <option value="pagado">Pagado</option>
-              <option value="anulado">Anulado</option>
-            </select>
+            <div style="font-size:13px;font-weight:600;color:#92400e;">Cuenta de Pago: 2101 — Cuentas por Pagar Proveedores</div>
+            <div style="font-size:11px;color:#b45309;">Al quedar pendiente, se genera un pasivo (CxP). Cuando se pague, se cancelará contra la cuenta bancaria.</div>
           </div>
-          <div>
-            <label class="form-label">Referencia / No. cheque</label>
-            <input type="text" class="form-input" id="gasto-referencia" placeholder="Opcional">
+          <input type="hidden" id="gasto-cuenta-pago" value="2101">
+        </div>
+
+        <!-- Panel Pagado -->
+        <div id="gasto-panel-pagado" style="margin-bottom:14px;display:none;">
+          <div style="padding:12px 14px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">
+            <span style="font-size:18px;">✅</span>
+            <div style="font-size:13px;font-weight:600;color:#166534;">Pago registrado — se generará movimiento en el banco seleccionado</div>
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+            <div>
+              <label class="form-label">Banco / Cuenta bancaria <span style="color:#e53e3e;">*</span></label>
+              <select class="form-input" id="gasto-banco-pago" onchange="actualizarCuentaPagoBanco()">
+                <option value="">Seleccionar banco...</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">No. Transferencia / Boleta / Cheque</label>
+              <input type="text" class="form-input" id="gasto-referencia" placeholder="Ej: TRF-00123, CHQ-456">
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Anulado -->
+        <div id="gasto-panel-anulado" style="margin-bottom:14px;padding:12px 14px;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;display:none;align-items:center;gap:10px;">
+          <span style="font-size:18px;">🚫</span>
+          <div style="font-size:13px;font-weight:600;color:#991b1b;">Documento anulado — no genera movimiento contable ni bancario</div>
         </div>
 
         <!-- Orden de Compra vinculada -->
@@ -3550,6 +3563,38 @@ function cargarCuentasSelectGasto() {
   if (defPago)  selPago.value  = defPago.codigo;
 }
 
+// Muestra/oculta los paneles de pago según el estado seleccionado
+function actualizarPanelPago() {
+  const estado    = document.getElementById('gasto-estado')?.value || 'pendiente';
+  const panPend   = document.getElementById('gasto-panel-pendiente');
+  const panPag    = document.getElementById('gasto-panel-pagado');
+  const panAnul   = document.getElementById('gasto-panel-anulado');
+  if (!panPend) return;
+  panPend.style.display = estado === 'pendiente' ? 'flex'  : 'none';
+  panPag.style.display  = estado === 'pagado'    ? 'block' : 'none';
+  panAnul.style.display = estado === 'anulado'   ? 'flex'  : 'none';
+  // Si es pagado, cargar bancos en el selector
+  if (estado === 'pagado') cargarBancosEnGasto();
+  // Actualizar el hidden de cuenta de pago para pendiente
+  const hidden = document.getElementById('gasto-cuenta-pago');
+  if (hidden) hidden.value = estado === 'pendiente' ? '2101' : '';
+}
+
+// Carga los bancos disponibles en el selector del panel Pagado
+function cargarBancosEnGasto(selValor = '') {
+  const sel = document.getElementById('gasto-banco-pago');
+  if (!sel) return;
+  const bancos = getBancos ? getBancos() : [];
+  sel.innerHTML = '<option value="">Seleccionar banco...</option>'
+    + bancos.map(b => `<option value="${b.id}">${b.nombre}${b.numeroCuenta ? ' — ' + b.numeroCuenta : ''}</option>`).join('');
+  if (selValor) sel.value = selValor;
+}
+
+// Actualiza la cuenta de pago oculta cuando cambia el banco seleccionado
+function actualizarCuentaPagoBanco() {
+  // No necesita hacer nada más — guardarGasto() lee el banco y resuelve la cuenta
+}
+
 // Cuando el usuario elige una cuenta de gasto con sufijo -ADM/-OBR/-VTA/-DIS,
 // se autoselecciona el Centro de Costo correspondiente en el selector.
 function actualizarCentroCosto() {
@@ -3571,14 +3616,21 @@ function abrirModalGasto(id = null) {
     const g = getGastos().find(x => x.id === id);
     if (!g) return;
     document.getElementById('modal-gasto-titulo').textContent = 'Editar Gasto';
-    ['id','tipo','num','fecha','proveedor','categoria','concepto','subtotal','estado','referencia','notas'].forEach(c => {
+    ['id','tipo','num','fecha','proveedor','categoria','concepto','subtotal','estado','notas'].forEach(c => {
       const el = document.getElementById('gasto-' + c);
       if (el) el.value = g[c] || '';
     });
     document.getElementById('gasto-iva-pct').value = g.ivaPct || '12';
     document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
-    document.getElementById('gasto-cuenta-pago').value  = g.cuentaPago  || '';
     document.getElementById('gasto-centro-costo').value = g.centroCosto || '';
+    // Restaurar panel de pago según estado guardado
+    actualizarPanelPago();
+    if (g.estado === 'pagado' && g.bancoId) {
+      cargarBancosEnGasto(g.bancoId);
+    }
+    // Restaurar referencia (campo en panel pagado)
+    const refEl = document.getElementById('gasto-referencia');
+    if (refEl) refEl.value = g.referencia || '';
     calcularTotalesGasto();
   } else {
     document.getElementById('modal-gasto-titulo').textContent = 'Nuevo Gasto';
@@ -3597,6 +3649,9 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-estado').value        = 'pendiente';
     document.getElementById('gasto-categoria').value      = 'materiales';
     document.getElementById('gasto-centro-costo').value   = '';
+    const refEl = document.getElementById('gasto-referencia');
+    if (refEl) refEl.value = '';
+    actualizarPanelPago();
   }
   abrirModal('modal-gasto');
 }
@@ -3613,6 +3668,23 @@ function guardarGasto() {
   const iva     = sub * ivaPct / 100;
   const total   = sub + iva;
 
+  const estado = document.getElementById('gasto-estado').value;
+  // Cuenta de pago según estado:
+  //   pendiente → 2101 Cuentas por Pagar Proveedores (pasivo)
+  //   pagado    → cuenta contable del banco seleccionado (activo 1xxx)
+  //   anulado   → sin cuenta
+  let cuentaPago = '';
+  let bancoId    = '';
+  if (estado === 'pendiente') {
+    cuentaPago = '2101';
+  } else if (estado === 'pagado') {
+    bancoId    = document.getElementById('gasto-banco-pago')?.value || '';
+    if (!bancoId) { mostrarToast('Seleccione el banco con que se realizó el pago', 'error'); return; }
+    // Obtener la cuenta contable del banco elegido
+    const bancoSel = getBancos().find(b => b.id === bancoId);
+    cuentaPago = bancoSel?.cuentaContable || bancoSel?.cuentaContableId || '1110';
+  }
+
   const gasto = {
     id,
     tipo:         document.getElementById('gasto-tipo').value,
@@ -3626,10 +3698,11 @@ function guardarGasto() {
     iva,
     total,
     cuentaGasto:  document.getElementById('gasto-cuenta-gasto').value,
-    cuentaPago:   document.getElementById('gasto-cuenta-pago').value,
+    cuentaPago,
+    bancoId,
     centroCosto:  document.getElementById('gasto-centro-costo')?.value || '',
-    estado:       document.getElementById('gasto-estado').value,
-    referencia:   document.getElementById('gasto-referencia').value.trim(),
+    estado,
+    referencia:   document.getElementById('gasto-referencia')?.value.trim() || '',
     notas:        document.getElementById('gasto-notas').value.trim(),
     ocId:         document.getElementById('gasto-oc')?.value||'',
     creadoEn:     new Date().toISOString(),
@@ -8616,31 +8689,38 @@ function initLibros() {
 
 // ========== CONEXIÓN GASTOS → BANCOS (Fase 1) ==========
 function generarMovBancarioDeGasto(gasto) {
-  // Solo si tiene cuenta de pago asignada con banco
-  const cuentaPagoId = gasto.cuentaPagoId;
-  if (!cuentaPagoId) return;
-  // Buscar banco que coincida con la cuenta
+  if (gasto.estado !== 'pagado') return;
   const bancos = getBancos ? getBancos() : [];
-  const banco = bancos.find(b=>b.cuentaContableId===cuentaPagoId||b.id===cuentaPagoId);
+  // Prioridad: bancoId explícito guardado en el gasto, luego buscar por cuenta contable
+  let banco = null;
+  if (gasto.bancoId) {
+    banco = bancos.find(b => b.id === gasto.bancoId);
+  }
+  if (!banco && gasto.cuentaPago) {
+    banco = bancos.find(b =>
+      b.cuentaContable === gasto.cuentaPago ||
+      b.cuentaContableId === gasto.cuentaPago ||
+      b.id === gasto.cuentaPago
+    );
+  }
   if (!banco) return;
   const movs = getMovBancos ? getMovBancos() : [];
   // Evitar duplicados
-  const yaExiste = movs.find(m=>m.referenciaGastoId===gasto.id);
-  if (yaExiste) return;
+  if (movs.find(m => m.referenciaGastoId === gasto.id)) return;
   const mov = {
-    id:              Date.now().toString(),
-    bancoId:         banco.id,
-    fecha:           gasto.fecha,
-    tipo:            'egreso',
-    descripcion:     `Pago gasto: ${gasto.numero||''} — ${gasto.concepto||''}`,
-    monto:           parseFloat(gasto.total)||0,
-    referencia:      gasto.referencia||'',
+    id:                Date.now().toString(),
+    bancoId:           banco.id,
+    fecha:             gasto.fecha,
+    tipo:              'egreso',
+    descripcion:       `Pago: ${gasto.num||''} — ${gasto.concepto||''}`,
+    monto:             parseFloat(gasto.total) || 0,
+    referencia:        gasto.referencia || '',
     referenciaGastoId: gasto.id,
-    generadoAuto:    true
+    generadoAuto:      true,
   };
   movs.push(mov);
   if (setMovBancos) setMovBancos(movs);
-  mostrarToast(`💳 Movimiento bancario generado en ${banco.nombre}`, 'success');
+  mostrarToast(`💳 Movimiento registrado en ${banco.nombre}`, 'success');
 }
 
 // INIT
