@@ -4333,26 +4333,37 @@ function cargarFacturasPendientesRecibo() {
   const sym = cfg.simboloMoneda || 'Q';
   const ingresos = getIngresos();
 
-  // Facturas pendientes (estado pendiente o parcialmente cobradas) del cliente
-  const facturasPendientes = ingresos.filter(i =>
+  // Facturas pendientes del cliente (estado pendiente)
+  const facturasBruto = ingresos.filter(i =>
     i.clienteId === clienteId &&
     i.tipo === 'factura' &&
     i.estado === 'pendiente'
   );
 
-  // Poblar select de vinculación
+  // Calcular saldo real de cada factura: total − recibos ya aplicados
+  const hoy = new Date().toISOString().split('T')[0];
+  const facturasPendientes = facturasBruto.map(f => {
+    const sub        = f.subtotal || 0;
+    const iva        = f.aplicaIva !== false ? sub * 0.12 : 0;
+    const totalFact  = parseFloat(f.total) || (sub + iva);
+    // Sumar recibos vinculados a esta factura
+    const pagado = ingresos
+      .filter(r => r.tipo === 'recibo' && r.facturaRef === f.id && r.estado !== 'anulado')
+      .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+    const saldo = Math.max(0, totalFact - pagado);
+    return { ...f, totalFact, pagado, saldo };
+  });
+
+  // Poblar select de vinculación (mostrar saldo real)
   const selRef = document.getElementById('ing-factura-ref');
   if (selRef) {
     selRef.innerHTML = '<option value="">— Sin vincular (anticipo) —</option>';
     facturasPendientes.forEach(f => {
-      const sub = f.subtotal || 0;
-      const tot = sub + (f.aplicaIva !== false ? sub * 0.12 : 0);
       const o = document.createElement('option');
       o.value = f.id;
-      o.textContent = `${f.numero} — ${sym} ${tot.toFixed(2)}`;
+      o.textContent = `${f.numero} — Saldo: ${sym} ${f.saldo.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
       selRef.appendChild(o);
     });
-    // Si solo hay una, pre-seleccionar
     if (facturasPendientes.length === 1) selRef.value = facturasPendientes[0].id;
   }
 
@@ -4362,12 +4373,7 @@ function cargarFacturasPendientesRecibo() {
     return;
   }
 
-  // Calcular saldo pendiente por factura (total - recibos ya aplicados)
-  const totalPendiente = facturasPendientes.reduce((s, f) => {
-    const sub = f.subtotal || 0;
-    const iva = f.aplicaIva !== false ? sub * 0.12 : 0;
-    return s + sub + iva;
-  }, 0);
+  const totalSaldo = facturasPendientes.reduce((s, f) => s + f.saldo, 0);
 
   lista.innerHTML = `
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -4376,32 +4382,33 @@ function cargarFacturasPendientesRecibo() {
           <th style="padding:5px 8px;text-align:left;color:#78350f;">No. Factura</th>
           <th style="padding:5px 8px;text-align:left;color:#78350f;">Fecha</th>
           <th style="padding:5px 8px;text-align:left;color:#78350f;">Vencimiento</th>
-          <th style="padding:5px 8px;text-align:right;color:#78350f;">Total</th>
+          <th style="padding:5px 8px;text-align:right;color:#78350f;">Total factura</th>
+          <th style="padding:5px 8px;text-align:right;color:#78350f;">Pagado</th>
+          <th style="padding:5px 8px;text-align:right;color:#78350f;">Saldo pendiente</th>
           <th style="padding:5px 8px;text-align:center;color:#78350f;">Estado</th>
         </tr>
       </thead>
       <tbody>
         ${facturasPendientes.map(f => {
-          const sub   = f.subtotal || 0;
-          const iva   = f.aplicaIva !== false ? sub * 0.12 : 0;
-          const total = sub + iva;
-          const hoy   = new Date().toISOString().split('T')[0];
           const vencida = f.vencimiento && f.vencimiento < hoy;
+          const parcial = f.pagado > 0 && f.saldo > 0;
           return `<tr style="border-bottom:1px solid #fef9c3;">
             <td style="padding:5px 8px;font-weight:600;color:#1A56DB;">${f.numero}</td>
             <td style="padding:5px 8px;">${f.fecha || '—'}</td>
             <td style="padding:5px 8px;${vencida ? 'color:#ef4444;font-weight:600;' : ''}">${f.vencimiento || '—'}${vencida ? ' ⚠' : ''}</td>
-            <td style="padding:5px 8px;text-align:right;font-weight:600;">${sym} ${total.toFixed(2)}</td>
+            <td style="padding:5px 8px;text-align:right;color:#64748b;">${sym} ${f.totalFact.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+            <td style="padding:5px 8px;text-align:right;color:#166534;">${f.pagado > 0 ? sym+' '+f.pagado.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}) : '—'}</td>
+            <td style="padding:5px 8px;text-align:right;font-weight:700;color:${vencida?'#ef4444':'#92400e'};">${sym} ${f.saldo.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
             <td style="padding:5px 8px;text-align:center;">
-              <span style="font-size:10px;padding:2px 7px;border-radius:10px;background:#fef3c7;color:#92400e;font-weight:600;">Pendiente</span>
+              <span style="font-size:10px;padding:2px 7px;border-radius:10px;${parcial?'background:#dbeafe;color:#1e40af;':'background:#fef3c7;color:#92400e;'}font-weight:600;">${parcial?'Parcial':'Pendiente'}</span>
             </td>
           </tr>`;
         }).join('')}
       </tbody>
       <tfoot>
         <tr style="border-top:2px solid #fde68a;">
-          <td colspan="3" style="padding:6px 8px;font-weight:700;color:#92400e;">Total por cobrar:</td>
-          <td style="padding:6px 8px;text-align:right;font-weight:700;color:#92400e;">${sym} ${totalPendiente.toFixed(2)}</td>
+          <td colspan="5" style="padding:6px 8px;font-weight:700;color:#92400e;">Saldo total por cobrar:</td>
+          <td style="padding:6px 8px;text-align:right;font-weight:700;color:#92400e;">${sym} ${totalSaldo.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
           <td></td>
         </tr>
       </tfoot>
