@@ -1452,6 +1452,28 @@
         </div>
       </div>
 
+      <!-- Tarjeta: Seguridad Contable -->
+      <div class="card" style="margin-bottom:20px;border:1px solid #fde68a;">
+        <div style="font-size:14px;font-weight:700;color:#92400e;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--borde);">
+          🔑 Seguridad Contable
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div>
+            <label class="form-label">Contraseña para reabrir períodos cerrados</label>
+            <input class="form-control" type="password" id="cfg-claveCierre" placeholder="Dejar vacío para sin contraseña" autocomplete="new-password">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Se solicita cuando se intenta reabrir un período contable ya cerrado.</div>
+          </div>
+          <div>
+            <label class="form-label">Confirmar contraseña</label>
+            <input class="form-control" type="password" id="cfg-claveCierreConfirm" placeholder="Repita la contraseña" autocomplete="new-password">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Si se deja vacío se deshabilita la protección.</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;font-size:12px;color:#92400e;">
+          ⚠️ Si pierde la contraseña no podrá reabrir períodos desde la app. Guárdela en un lugar seguro.
+        </div>
+      </div>
+
       <!-- Botones -->
       <div style="display:flex;gap:12px;">
         <button class="btn btn-primary" onclick="guardarConfig()">💾 Guardar configuración</button>
@@ -1563,6 +1585,7 @@
       <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
       <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libros Contables</button>
+      <button id="conta-tab-cierre"   onclick="showContaTab('cierre')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🔒 Cierre de Períodos</button>
     </div>
 
     <!-- Panel: Resumen -->
@@ -1806,6 +1829,31 @@
             </table>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- PANEL: Cierre de Períodos -->
+    <div id="conta-panel-cierre" style="display:none;padding:20px 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+        <div>
+          <div style="font-size:17px;font-weight:700;color:var(--texto);">🔒 Cierre de Períodos Contables</div>
+          <div style="font-size:13px;color:#64748b;margin-top:2px;">Gestione el cierre mensual de períodos. Un período cerrado no permite nuevas entradas.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="font-size:13px;color:#64748b;">Año:</label>
+          <select id="cierre-anio-select" class="form-control" style="width:100px;" onchange="renderCierrePeriodos()">
+          </select>
+        </div>
+      </div>
+
+      <!-- Grid de meses -->
+      <div id="cierre-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px;"></div>
+
+      <!-- Leyenda -->
+      <div style="display:flex;gap:20px;font-size:12px;color:#64748b;padding:12px 16px;background:#f8fafc;border-radius:8px;border:1px solid var(--borde);">
+        <span>🟢 <strong>Abierto</strong> — permite registrar transacciones</span>
+        <span>🔴 <strong>Cerrado</strong> — período bloqueado, solo lectura</span>
+        <span>⚪ <strong>Futuro</strong> — aún no disponible para cerrar</span>
       </div>
     </div>
 
@@ -6916,7 +6964,7 @@ function imprimirIngresoActual() {
 }
 
 // ========== CONTABILIDAD ==========
-const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros'];
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre'];
 
 function showContaTab(tab) {
   CONTA_TABS.forEach(t => {
@@ -6962,6 +7010,7 @@ function showContaTab(tab) {
     }
     initLibros();
   }
+  if (tab === 'cierre') renderCierrePeriodos();
 }
 
 // --- Catálogo de cuentas ---
@@ -8889,6 +8938,14 @@ function cargarConfig() {
   if (selReg) selReg.value = cfg.regimen || 'pequeno';
   if (inpLim) inpLim.value = cfg.limiteRegimen || '';
   actualizarRegimenFiscal();
+  // Contraseña cierre — no mostramos el valor por seguridad, solo indicamos si hay una
+  const claveCierreEl = document.getElementById('cfg-claveCierre');
+  const claveCierreConfEl = document.getElementById('cfg-claveCierreConfirm');
+  if (claveCierreEl) {
+    claveCierreEl.value = '';
+    claveCierreEl.placeholder = cfg.claveCierre ? '••••••••  (configurada — dejar vacío para conservar)' : 'Dejar vacío para sin contraseña';
+  }
+  if (claveCierreConfEl) { claveCierreConfEl.value = ''; }
 }
 
 function actualizarPrevConfig() {
@@ -8914,6 +8971,14 @@ function actualizarPrevConfig() {
 }
 
 function guardarConfig() {
+  // Validar contraseña de cierre
+  const clave     = document.getElementById('cfg-claveCierre')?.value || '';
+  const claveConf = document.getElementById('cfg-claveCierreConfirm')?.value || '';
+  if (clave !== claveConf) {
+    mostrarToast('❌ Las contraseñas no coinciden', 'error');
+    return;
+  }
+  const cfgActual = getConfig();
   const cfg = {
     nombreEmpresa:  document.getElementById('cfg-nombreEmpresa')?.value.trim()  || 'DOMUS TERRA',
     razonSocial:    document.getElementById('cfg-razonSocial')?.value.trim()    || '',
@@ -8929,7 +8994,9 @@ function guardarConfig() {
     moneda:         document.getElementById('cfg-moneda')?.value                || 'GTQ',
     simboloMoneda:  document.getElementById('cfg-simboloMoneda')?.value.trim()  || 'Q',
     regimen:        document.getElementById('cfg-regimen')?.value               || 'pequeno',
-    limiteRegimen:  parseFloat(document.getElementById('cfg-limite-regimen')?.value) || 0
+    limiteRegimen:  parseFloat(document.getElementById('cfg-limite-regimen')?.value) || 0,
+    // Si se dejó vacío el campo contraseña, conservar la anterior; si se puso algo nuevo, usar el nuevo
+    claveCierre:    clave !== '' ? clave : (cfgActual.claveCierre || '')
   };
   setConfig(cfg);
   mostrarToast('✅ Configuración guardada correctamente', 'success');
@@ -9891,6 +9958,181 @@ function renderLibroCompras(mesFiltro) {
 
 function imprimirLibro() {
   window.print();
+}
+
+// =====================================================================
+// CIERRE DE PERÍODOS
+// =====================================================================
+const CIERRES_KEY = 'dt_cierres';
+
+function getCierresPeriodos() {
+  return JSON.parse(localStorage.getItem(CIERRES_KEY) || '{}');
+  // Estructura: { "2024-01": { cerrado: true, fechaCierre: "...", cerradoPor: "..." }, ... }
+}
+function setCierresPeriodos(data) {
+  localStorage.setItem(CIERRES_KEY, JSON.stringify(data));
+}
+
+function periodoKey(anio, mes) {
+  return `${anio}-${String(mes).padStart(2,'0')}`;
+}
+
+function isPeriodoCerrado(anio, mes) {
+  const cierres = getCierresPeriodos();
+  return !!(cierres[periodoKey(anio, mes)]?.cerrado);
+}
+
+function renderCierrePeriodos() {
+  // Poblar selector de año
+  const sel = document.getElementById('cierre-anio-select');
+  if (!sel) return;
+  const hoy = new Date();
+  const anioActual = hoy.getFullYear();
+  if (sel.options.length === 0) {
+    for (let a = anioActual - 3; a <= anioActual + 1; a++) {
+      const opt = document.createElement('option');
+      opt.value = a; opt.textContent = a;
+      if (a === anioActual) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  const anio = parseInt(sel.value) || anioActual;
+  const mesHoy = hoy.getMonth() + 1; // 1-12
+  const cierres = getCierresPeriodos();
+  const grid = document.getElementById('cierre-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  for (let mes = 1; mes <= 12; mes++) {
+    const key = periodoKey(anio, mes);
+    const datosCierre = cierres[key];
+    const esCerrado = !!(datosCierre?.cerrado);
+    const esFuturo = anio === anioActual && mes > mesHoy;
+
+    let estado, colorBorder, colorBg, colorEstado, iconoEstado;
+    if (esCerrado) {
+      estado = 'Cerrado'; colorBorder = '#fca5a5'; colorBg = '#fff5f5';
+      colorEstado = '#dc2626'; iconoEstado = '🔴';
+    } else if (esFuturo) {
+      estado = 'Futuro'; colorBorder = '#e2e8f0'; colorBg = '#f8fafc';
+      colorEstado = '#94a3b8'; iconoEstado = '⚪';
+    } else {
+      estado = 'Abierto'; colorBorder = '#86efac'; colorBg = '#f0fdf4';
+      colorEstado = '#16a34a'; iconoEstado = '🟢';
+    }
+
+    const fechaCierreStr = datosCierre?.fechaCierre
+      ? new Date(datosCierre.fechaCierre).toLocaleDateString('es-GT', {day:'2-digit',month:'short',year:'numeric'})
+      : '';
+
+    const btnCerrar = !esCerrado && !esFuturo
+      ? `<button onclick="confirmarCierrePeriodo(${anio},${mes})" style="margin-top:10px;width:100%;padding:7px 0;border:none;border-radius:6px;background:#1A56DB;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🔒 Cerrar período</button>`
+      : '';
+    const btnReabrir = esCerrado
+      ? `<button onclick="confirmarReaperturaPeriodo(${anio},${mes})" style="margin-top:10px;width:100%;padding:7px 0;border:none;border-radius:6px;background:#f59e0b;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🔓 Reabrir</button>`
+      : '';
+
+    grid.innerHTML += `
+      <div style="border:1.5px solid ${colorBorder};border-radius:12px;background:${colorBg};padding:16px;position:relative;">
+        <div style="font-size:15px;font-weight:700;color:var(--texto);margin-bottom:4px;">${MESES_NOMBRES[mes-1]}</div>
+        <div style="font-size:11px;color:#64748b;margin-bottom:8px;">${anio}</div>
+        <div style="font-size:13px;font-weight:600;color:${colorEstado};">${iconoEstado} ${estado}</div>
+        ${fechaCierreStr ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">Cerrado: ${fechaCierreStr}</div>` : ''}
+        ${btnCerrar}
+        ${btnReabrir}
+      </div>`;
+  }
+}
+
+function confirmarCierrePeriodo(anio, mes) {
+  const nombre = MESES_NOMBRES[mes-1] + ' ' + anio;
+  if (!confirm(`¿Cerrar el período ${nombre}?\n\nUna vez cerrado no se podrán registrar nuevas transacciones en ese mes.\nPara reabrir se requerirá la contraseña configurada.`)) return;
+  const cierres = getCierresPeriodos();
+  cierres[periodoKey(anio, mes)] = {
+    cerrado: true,
+    fechaCierre: new Date().toISOString(),
+    cerradoPor: 'Administrador'
+  };
+  setCierresPeriodos(cierres);
+  mostrarToast(`🔒 Período ${nombre} cerrado correctamente`, 'success');
+  renderCierrePeriodos();
+}
+
+function confirmarReaperturaPeriodo(anio, mes) {
+  const nombre = MESES_NOMBRES[mes-1] + ' ' + anio;
+  const cfg = getConfig();
+  const claveCierre = cfg.claveCierre || '';
+
+  if (claveCierre) {
+    // Mostrar modal de contraseña
+    abrirModalClaveCierre(anio, mes, nombre);
+  } else {
+    // Sin contraseña configurada — reabrir directo con confirmación
+    if (!confirm(`¿Reabrir el período ${nombre}?\n\nEsto permitirá nuevamente registrar transacciones en ese mes.`)) return;
+    reabrirPeriodo(anio, mes, nombre);
+  }
+}
+
+function abrirModalClaveCierre(anio, mes, nombre) {
+  // Crear modal dinámico si no existe
+  let modal = document.getElementById('modal-clave-cierre');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modal-clave-cierre';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal" style="max-width:420px;">
+        <div class="modal-header">
+          <div class="modal-title">🔑 Contraseña requerida</div>
+          <button class="modal-close" onclick="cerrarModal('modal-clave-cierre')">✕</button>
+        </div>
+        <div class="modal-body">
+          <p id="clave-cierre-desc" style="margin-bottom:16px;font-size:14px;color:#374151;"></p>
+          <label class="form-label">Contraseña de seguridad contable</label>
+          <input class="form-control" type="password" id="input-clave-cierre" placeholder="Ingrese la contraseña"
+                 autocomplete="off" onkeydown="if(event.key==='Enter') ejecutarReapertura()">
+          <div id="clave-cierre-error" style="color:#dc2626;font-size:12px;margin-top:6px;display:none;">Contraseña incorrecta</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="cerrarModal('modal-clave-cierre')">Cancelar</button>
+          <button class="btn btn-primary" onclick="ejecutarReapertura()" style="background:#f59e0b;border-color:#f59e0b;">🔓 Reabrir período</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  modal.dataset.anio = anio;
+  modal.dataset.mes  = mes;
+  modal.dataset.nombre = nombre;
+  document.getElementById('clave-cierre-desc').textContent = `Para reabrir el período ${nombre} ingrese la contraseña configurada en Configuración → Seguridad Contable.`;
+  document.getElementById('input-clave-cierre').value = '';
+  document.getElementById('clave-cierre-error').style.display = 'none';
+  abrirModal('modal-clave-cierre');
+  setTimeout(() => document.getElementById('input-clave-cierre')?.focus(), 100);
+}
+
+function ejecutarReapertura() {
+  const modal = document.getElementById('modal-clave-cierre');
+  if (!modal) return;
+  const anio   = parseInt(modal.dataset.anio);
+  const mes    = parseInt(modal.dataset.mes);
+  const nombre = modal.dataset.nombre;
+  const clave  = document.getElementById('input-clave-cierre').value;
+  const cfg    = getConfig();
+  if (clave !== (cfg.claveCierre || '')) {
+    document.getElementById('clave-cierre-error').style.display = 'block';
+    document.getElementById('input-clave-cierre').focus();
+    return;
+  }
+  cerrarModal('modal-clave-cierre');
+  reabrirPeriodo(anio, mes, nombre);
+}
+
+function reabrirPeriodo(anio, mes, nombre) {
+  const cierres = getCierresPeriodos();
+  delete cierres[periodoKey(anio, mes)];
+  setCierresPeriodos(cierres);
+  mostrarToast(`🔓 Período ${nombre} reabierto correctamente`, 'success');
+  renderCierrePeriodos();
 }
 
 // Inicializar libros contables al abrir el tab dentro de Contabilidad
