@@ -476,6 +476,9 @@
     <div class="nav-item" onclick="showView('clientes')">
       <span class="nav-icon">👤</span> Clientes
     </div>
+    <div class="nav-item" onclick="showView('proveedores')" id="nav-proveedores">
+      <span class="nav-icon">🏢</span> Proveedores
+    </div>
     <div class="nav-label" style="margin-top:16px;">Proyectos</div>
     <div class="nav-item" onclick="showView('presupuestos')">
       <span class="nav-icon">📄</span> Presupuestos
@@ -662,6 +665,159 @@
     <div id="clientes-empty" class="empty" style="display:none;">
       <div class="empty-icon">◉</div>
       <div class="empty-text">No hay clientes registrados.<br>Agrega tu primer cliente.</div>
+    </div>
+  </div>
+
+  <!-- PROVEEDORES -->
+  <div id="view-proveedores" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">🏢 Proveedores</div>
+        <div class="page-subtitle">Directorio de proveedores — Domus Terra</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <input class="search-bar" type="text" placeholder="Buscar proveedor..." oninput="renderProveedores(this.value)" id="search-proveedor">
+        <button class="btn btn-primary" onclick="abrirModalProveedor()">+ Nuevo Proveedor</button>
+      </div>
+    </div>
+
+    <!-- Tabla de proveedores -->
+    <div class="panel" style="padding:0;overflow:hidden;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Empresa / Nombre</th>
+            <th>NIT</th>
+            <th>Régimen</th>
+            <th>Contacto</th>
+            <th>Teléfono</th>
+            <th>Correo</th>
+            <th>Categoría</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="prov-tbody"></tbody>
+      </table>
+    </div>
+    <div id="prov-empty" class="empty" style="display:none;">
+      <div class="empty-icon">🏢</div>
+      <div class="empty-text">No hay proveedores registrados.<br>Agrega tu primer proveedor.</div>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo / Editar Proveedor -->
+  <div id="modal-proveedor" class="modal">
+    <div class="modal-box" style="max-width:680px;width:95%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-prov-titulo">Nuevo Proveedor</div>
+        <button class="modal-close" onclick="cerrarModal('modal-proveedor')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="prov-id">
+
+        <!-- Fila 1: Empresa y NIT -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label class="form-label">Nombre / Empresa <span style="color:#e53e3e;">*</span></label>
+            <input type="text" class="form-input" id="prov-nombre" placeholder="Nombre del proveedor">
+          </div>
+          <div>
+            <label class="form-label">NIT</label>
+            <input type="text" class="form-input" id="prov-nit" placeholder="CF o número de NIT">
+          </div>
+        </div>
+
+        <!-- Fila 2: Régimen y Categoría -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label class="form-label">Régimen Fiscal</label>
+            <select class="form-input" id="prov-regimen">
+              <option value="">Seleccionar...</option>
+              <option value="general">Régimen General (IVA 12%)</option>
+              <option value="pequeno">Pequeño Contribuyente (IVA 5%)</option>
+              <option value="opcional">Régimen Opcional Simplificado</option>
+              <option value="exento">Exento de IVA</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Categoría</label>
+            <select class="form-input" id="prov-categoria">
+              <option value="">Seleccionar...</option>
+              <option value="materiales">Materiales de construcción</option>
+              <option value="herramientas">Herramientas y equipos</option>
+              <option value="subcontrato">Subcontratistas</option>
+              <option value="servicios">Servicios profesionales</option>
+              <option value="transporte">Transporte y logística</option>
+              <option value="oficina">Papelería y oficina</option>
+              <option value="tecnologia">Tecnología</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Fila 3: Contacto y Teléfono -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label class="form-label">Persona de Contacto</label>
+            <input type="text" class="form-input" id="prov-contacto" placeholder="Nombre del contacto">
+          </div>
+          <div>
+            <label class="form-label">Teléfono</label>
+            <input type="tel" class="form-input" id="prov-telefono" placeholder="+502 0000-0000">
+          </div>
+        </div>
+
+        <!-- Fila 4: Correo y Sitio web -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label class="form-label">Correo electrónico</label>
+            <input type="email" class="form-input" id="prov-email" placeholder="correo@empresa.com">
+          </div>
+          <div>
+            <label class="form-label">Sitio web</label>
+            <input type="url" class="form-input" id="prov-web" placeholder="https://...">
+          </div>
+        </div>
+
+        <!-- Dirección -->
+        <div style="margin-bottom:16px;">
+          <label class="form-label">Dirección</label>
+          <input type="text" class="form-input" id="prov-direccion" placeholder="Dirección física del proveedor">
+        </div>
+
+        <!-- Condiciones de pago y estado -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div>
+            <label class="form-label">Condiciones de pago</label>
+            <select class="form-input" id="prov-pago">
+              <option value="contado">Contado</option>
+              <option value="15dias">15 días</option>
+              <option value="30dias">30 días</option>
+              <option value="60dias">60 días</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Estado</label>
+            <select class="form-input" id="prov-estado">
+              <option value="activo">Activo</option>
+              <option value="inactivo">Inactivo</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Notas -->
+        <div style="margin-bottom:16px;">
+          <label class="form-label">Notas adicionales</label>
+          <textarea class="form-input" id="prov-notas" rows="3" placeholder="Observaciones, productos que suministra, etc." style="resize:vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-proveedor')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarProveedor()">Guardar Proveedor</button>
+      </div>
     </div>
   </div>
 
@@ -2016,6 +2172,7 @@ function showView(id) {
 
   if (id === 'dashboard') renderDashboard();
   if (id === 'clientes') renderClientes();
+  if (id === 'proveedores') renderProveedores(document.getElementById('search-proveedor')?.value || '');
   if (id === 'presupuestos') { poblarSelectClientes('select-cliente-presupuesto'); }
   if (id === 'seguimiento') poblarSelectClientes('select-cliente-seg');
   if (id === 'materiales') renderAllMateriales();
@@ -2250,6 +2407,104 @@ function renderDashboard() {
         <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(c.totalTotal)||0)}</td>
       </tr>`).join('');
   }
+}
+
+// ========== PROVEEDORES ==========
+const PROVEEDORES_KEY = 'dt_proveedores';
+function getProveedores() { return JSON.parse(localStorage.getItem(PROVEEDORES_KEY) || '[]'); }
+function setProveedores(arr) { localStorage.setItem(PROVEEDORES_KEY, JSON.stringify(arr)); }
+
+function renderProveedores(filtro = '') {
+  const provs = getProveedores().filter(p => {
+    if (!filtro) return true;
+    const f = filtro.toLowerCase();
+    return (p.nombre||'').toLowerCase().includes(f)
+        || (p.nit||'').toLowerCase().includes(f)
+        || (p.categoria||'').toLowerCase().includes(f)
+        || (p.contacto||'').toLowerCase().includes(f);
+  });
+  const tbody = document.getElementById('prov-tbody');
+  const empty = document.getElementById('prov-empty');
+  if (!tbody) return;
+  if (!provs.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  const regimenLabel = { general:'General (12%)', pequeno:'Pequeño Contrib. (5%)', opcional:'Opcional Simpl.', exento:'Exento', otro:'Otro', '':'-' };
+  const categoriaLabel = { materiales:'Materiales', herramientas:'Herramientas', subcontrato:'Subcontrato', servicios:'Servicios', transporte:'Transporte', oficina:'Oficina', tecnologia:'Tecnología', otro:'Otro', '':'-' };
+  const pagoLabel = { contado:'Contado', '15dias':'15 días', '30dias':'30 días', '60dias':'60 días', otro:'Otro' };
+
+  tbody.innerHTML = provs.map(p => {
+    const estadoBadge = p.estado === 'activo'
+      ? '<span class="badge badge-active">Activo</span>'
+      : '<span class="badge badge-done">Inactivo</span>';
+    return `<tr>
+      <td style="font-weight:500;">${p.nombre}</td>
+      <td>${p.nit || '—'}</td>
+      <td style="font-size:12px;">${regimenLabel[p.regimen] || p.regimen || '—'}</td>
+      <td>${p.contacto || '—'}</td>
+      <td>${p.telefono || '—'}</td>
+      <td>${p.email ? `<a href="mailto:${p.email}" style="color:var(--azul);">${p.email}</a>` : '—'}</td>
+      <td><span style="font-size:12px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${categoriaLabel[p.categoria] || p.categoria || '—'}</span></td>
+      <td>${estadoBadge}</td>
+      <td>
+        <button class="btn btn-sm btn-secondary" onclick="abrirModalProveedor('${p.id}')" style="margin-right:4px;">✏️</button>
+        <button class="btn btn-sm" onclick="eliminarProveedor('${p.id}')" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function abrirModalProveedor(id = null) {
+  const campos = ['id','nombre','nit','regimen','categoria','contacto','telefono','email','web','direccion','pago','estado','notas'];
+  if (id) {
+    const p = getProveedores().find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('modal-prov-titulo').textContent = 'Editar Proveedor';
+    campos.forEach(c => {
+      const el = document.getElementById('prov-' + c);
+      if (el) el.value = p[c] || '';
+    });
+  } else {
+    document.getElementById('modal-prov-titulo').textContent = 'Nuevo Proveedor';
+    campos.forEach(c => {
+      const el = document.getElementById('prov-' + c);
+      if (el) el.value = c === 'estado' ? 'activo' : c === 'pago' ? 'contado' : '';
+    });
+  }
+  abrirModal('modal-proveedor');
+}
+
+function guardarProveedor() {
+  const nombre = document.getElementById('prov-nombre').value.trim();
+  if (!nombre) { mostrarToast('El nombre del proveedor es obligatorio', 'error'); return; }
+
+  const id = document.getElementById('prov-id').value || 'prov-' + Date.now();
+  const campos = ['nombre','nit','regimen','categoria','contacto','telefono','email','web','direccion','pago','estado','notas'];
+  const prov = { id };
+  campos.forEach(c => { prov[c] = document.getElementById('prov-' + c)?.value?.trim() || ''; });
+
+  const lista = getProveedores();
+  const idx = lista.findIndex(x => x.id === id);
+  if (idx >= 0) lista[idx] = prov;
+  else lista.unshift(prov);
+  setProveedores(lista);
+
+  cerrarModal('modal-proveedor');
+  mostrarToast(`Proveedor "${nombre}" guardado`, 'success');
+  renderProveedores(document.getElementById('search-proveedor')?.value || '');
+}
+
+function eliminarProveedor(id) {
+  const p = getProveedores().find(x => x.id === id);
+  if (!p) return;
+  if (!confirm(`¿Eliminar al proveedor "${p.nombre}"? Esta acción no se puede deshacer.`)) return;
+  setProveedores(getProveedores().filter(x => x.id !== id));
+  mostrarToast('Proveedor eliminado', 'info');
+  renderProveedores(document.getElementById('search-proveedor')?.value || '');
 }
 
 // ========== CLIENTES ==========
