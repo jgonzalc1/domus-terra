@@ -699,28 +699,125 @@
       </div>
     </div>
 
-    <!-- Tabla de proveedores -->
-    <div class="panel" style="padding:0;overflow:hidden;">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Empresa / Nombre</th>
-            <th>NIT</th>
-            <th>Régimen</th>
-            <th>Contacto</th>
-            <th>Teléfono</th>
-            <th>Correo</th>
-            <th>Categoría</th>
-            <th>Estado</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody id="prov-tbody"></tbody>
-      </table>
-    </div>
+    <!-- Grid de proveedores -->
+    <div id="proveedores-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;"></div>
     <div id="prov-empty" class="empty" style="display:none;">
       <div class="empty-icon">🏢</div>
       <div class="empty-text">No hay proveedores registrados.<br>Agrega tu primer proveedor.</div>
+    </div>
+  </div>
+
+  <!-- Modal Ficha Proveedor -->
+  <div id="modal-ficha-proveedor" class="modal-overlay">
+    <div class="modal" style="max-width:580px;width:95%;">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="fprov-nombre">—</div>
+          <div style="font-size:13px;color:var(--gris);margin-top:2px;" id="fprov-categoria-label">—</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="badge" id="fprov-badge">Activo</span>
+          <button class="modal-close" onclick="cerrarModal('modal-ficha-proveedor')">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <!-- Botones de acción rápida -->
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;">
+          <button id="fprov-btn-wa" class="btn btn-sm" style="background:#25D366;border-color:#25D366;color:#fff;display:flex;align-items:center;gap:5px;" onclick="whatsappProveedor()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+            WhatsApp
+          </button>
+          <button id="fprov-btn-email" class="btn btn-sm btn-secondary" style="display:flex;align-items:center;gap:5px;" onclick="correoProveedor()">
+            ✉️ Enviar correo
+          </button>
+          <button class="btn btn-sm btn-secondary" style="display:flex;align-items:center;gap:5px;" onclick="agendarCitaProveedor()">
+            📅 Agendar cita
+          </button>
+          <button class="btn btn-sm btn-secondary" onclick="editarDesdeModalProveedor()" style="margin-left:auto;">✏️ Editar</button>
+        </div>
+        <!-- Datos -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">NIT</div>
+            <div style="font-size:14px;font-weight:500;" id="fprov-nit">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Régimen Fiscal</div>
+            <div style="font-size:14px;" id="fprov-regimen">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Contacto</div>
+            <div style="font-size:14px;" id="fprov-contacto">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Teléfono</div>
+            <div style="font-size:14px;" id="fprov-telefono">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Correo</div>
+            <div style="font-size:14px;" id="fprov-email">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Sitio web</div>
+            <div style="font-size:14px;" id="fprov-web">—</div>
+          </div>
+          <div style="grid-column:1/-1;">
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Dirección</div>
+            <div style="font-size:14px;" id="fprov-direccion">—</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Condiciones de pago</div>
+            <div style="font-size:14px;" id="fprov-pago">—</div>
+          </div>
+          <div id="fprov-notas-wrap">
+            <div style="font-size:11px;color:var(--gris);margin-bottom:2px;">Notas</div>
+            <div style="font-size:13px;color:#374151;line-height:1.5;" id="fprov-notas">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Agendar Cita Proveedor -->
+  <div id="modal-cita-proveedor" class="modal-overlay">
+    <div class="modal" style="max-width:480px;width:95%;">
+      <div class="modal-header">
+        <div class="modal-title">📅 Agendar Cita</div>
+        <button class="modal-close" onclick="cerrarModal('modal-cita-proveedor')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="cita-prov-id">
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Proveedor</label>
+          <input type="text" class="form-input" id="cita-prov-nombre" readonly style="background:#f9fafb;color:var(--gris);">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Fecha <span style="color:#e53e3e;">*</span></label>
+            <input type="date" class="form-input" id="cita-fecha">
+          </div>
+          <div>
+            <label class="form-label">Hora <span style="color:#e53e3e;">*</span></label>
+            <input type="time" class="form-input" id="cita-hora" value="09:00">
+          </div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Asunto / Motivo</label>
+          <input type="text" class="form-input" id="cita-asunto" placeholder="Ej: Revisión de cotización, visita técnica...">
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Lugar / Modalidad</label>
+          <input type="text" class="form-input" id="cita-lugar" placeholder="Oficina Domus Terra, videollamada, instalaciones del proveedor...">
+        </div>
+        <div style="margin-bottom:4px;">
+          <label class="form-label">Notas adicionales</label>
+          <textarea class="form-input" id="cita-notas" rows="2" placeholder="Temas a tratar, documentos a llevar..." style="resize:vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-cita-proveedor')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarCitaProveedor()">📅 Agendar en Outlook</button>
+      </div>
     </div>
   </div>
 
@@ -3471,39 +3568,150 @@ function renderProveedores(filtro = '') {
         || (p.categoria||'').toLowerCase().includes(f)
         || (p.contacto||'').toLowerCase().includes(f);
   });
-  const tbody = document.getElementById('prov-tbody');
+  const grid = document.getElementById('proveedores-grid');
   const empty = document.getElementById('prov-empty');
-  if (!tbody) return;
-  if (!provs.length) {
-    tbody.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
+  if (!grid) return;
+  if (!provs.length) { grid.innerHTML = ''; empty.style.display = 'block'; return; }
   empty.style.display = 'none';
 
-  const regimenLabel = { general:'General (12%)', pequeno:'Pequeño Contrib. (5%)', opcional:'Opcional Simpl.', exento:'Exento', otro:'Otro', '':'-' };
-  const categoriaLabel = { materiales:'Materiales', herramientas:'Herramientas', subcontrato:'Subcontrato', servicios:'Servicios', transporte:'Transporte', oficina:'Oficina', tecnologia:'Tecnología', otro:'Otro', '':'-' };
+  const categoriaLabel = { materiales:'🧱 Materiales', herramientas:'🔧 Herramientas', subcontrato:'👷 Subcontrato', servicios:'💼 Servicios', transporte:'🚛 Transporte', oficina:'📎 Oficina', tecnologia:'💻 Tecnología', otro:'📦 Otro', '':'—' };
+  const regimenLabel = { general:'General (IVA 12%)', pequeno:'Pequeño Contrib. (5%)', opcional:'Opcional Simpl.', exento:'Exento', otro:'Otro', '':'—' };
   const pagoLabel = { contado:'Contado', '15dias':'15 días', '30dias':'30 días', '60dias':'60 días', otro:'Otro' };
 
-  tbody.innerHTML = provs.map(p => {
-    const estadoBadge = p.estado === 'activo'
-      ? '<span class="badge badge-active">Activo</span>'
-      : '<span class="badge badge-done">Inactivo</span>';
-    return `<tr>
-      <td style="font-weight:500;">${p.nombre}</td>
-      <td>${p.nit || '—'}</td>
-      <td style="font-size:12px;">${regimenLabel[p.regimen] || p.regimen || '—'}</td>
-      <td>${p.contacto || '—'}</td>
-      <td>${p.telefono || '—'}</td>
-      <td>${p.email ? `<a href="mailto:${p.email}" style="color:var(--azul);">${p.email}</a>` : '—'}</td>
-      <td><span style="font-size:12px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${categoriaLabel[p.categoria] || p.categoria || '—'}</span></td>
-      <td>${estadoBadge}</td>
-      <td>
-        <button class="btn btn-sm btn-secondary" onclick="abrirModalProveedor('${p.id}')" style="margin-right:4px;">✏️</button>
-        <button class="btn btn-sm" onclick="eliminarProveedor('${p.id}')" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
-      </td>
-    </tr>`;
+  grid.innerHTML = provs.map(p => {
+    const st = p.estado === 'activo' ? 'badge-active' : 'badge-done';
+    const inicial = (p.nombre||'?').charAt(0).toUpperCase();
+    // Color avatar por categoría
+    const avatarColors = { materiales:'#1A56DB', herramientas:'#7c3aed', subcontrato:'#059669', servicios:'#d97706', transporte:'#dc2626', oficina:'#0891b2', tecnologia:'#7c3aed', otro:'#6b7280', '':'#1A56DB' };
+    const avColor = avatarColors[p.categoria] || '#1A56DB';
+    return `<div class="panel" style="cursor:pointer;" onclick="abrirFichaProveedor('${p.id}')">
+      <div style="padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
+          <div class="client-row">
+            <div class="avatar" style="width:44px;height:44px;font-size:16px;background:${avColor};">${inicial}</div>
+            <div>
+              <div style="font-weight:500;font-size:14px;">${p.nombre}</div>
+              <div style="font-size:11px;color:var(--gris);">${p.email || (p.nit ? 'NIT: '+p.nit : 'Sin correo')}</div>
+            </div>
+          </div>
+          <span class="badge ${st}">${p.estado === 'activo' ? 'Activo' : 'Inactivo'}</span>
+        </div>
+        <div style="font-size:12px;color:var(--gris);margin-bottom:4px;">${categoriaLabel[p.categoria] || '—'} ${p.regimen ? '· '+regimenLabel[p.regimen] : ''}</div>
+        ${p.contacto ? `<div style="font-size:13px;margin-bottom:4px;">👤 ${p.contacto}</div>` : ''}
+        ${p.telefono ? `<div style="font-size:13px;margin-bottom:4px;">📞 ${p.telefono}</div>` : ''}
+        ${p.pago ? `<div style="font-size:12px;color:var(--gris);">Pago: <strong>${pagoLabel[p.pago]||p.pago}</strong></div>` : ''}
+        <!-- Acciones rápidas -->
+        <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;">
+          ${p.telefono ? `<button class="btn btn-sm" style="background:#25D366;border-color:#25D366;color:#fff;font-size:11px;padding:4px 10px;display:inline-flex;align-items:center;gap:4px;" onclick="event.stopPropagation();abrirWhatsApp('${p.telefono.replace(/'/g,"\\'")}','${p.nombre.replace(/'/g,"\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WA</button>` : ''}
+          ${p.email ? `<button class="btn btn-sm btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="event.stopPropagation();window.location.href='mailto:${p.email}'">✉️ Correo</button>` : ''}
+          <button class="btn btn-sm btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="event.stopPropagation();abrirCitaProveedor('${p.id}')">📅 Cita</button>
+        </div>
+      </div>
+      <div style="padding:10px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();abrirModalProveedor('${p.id}')">✏️ Editar</button>
+        <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="event.stopPropagation();eliminarProveedor('${p.id}')">🗑</button>
+      </div>
+    </div>`;
   }).join('');
+}
+
+function abrirFichaProveedor(id) {
+  const p = getProveedores().find(x => x.id === id);
+  if (!p) return;
+  const modal = document.getElementById('modal-ficha-proveedor');
+  modal.dataset.id = id;
+  const regimenLabel = { general:'General (IVA 12%)', pequeno:'Pequeño Contrib. (5%)', opcional:'Opcional Simpl.', exento:'Exento', otro:'Otro', '':'—' };
+  const categoriaLabel = { materiales:'🧱 Materiales de construcción', herramientas:'🔧 Herramientas y equipos', subcontrato:'👷 Subcontratistas', servicios:'💼 Servicios profesionales', transporte:'🚛 Transporte y logística', oficina:'📎 Papelería y oficina', tecnologia:'💻 Tecnología', otro:'📦 Otro', '':'—' };
+  const pagoLabel = { contado:'Contado', '15dias':'15 días', '30dias':'30 días', '60dias':'60 días', otro:'Otro' };
+  document.getElementById('fprov-nombre').textContent = p.nombre;
+  document.getElementById('fprov-categoria-label').textContent = categoriaLabel[p.categoria] || '—';
+  const badge = document.getElementById('fprov-badge');
+  badge.textContent = p.estado === 'activo' ? 'Activo' : 'Inactivo';
+  badge.className = 'badge ' + (p.estado === 'activo' ? 'badge-active' : 'badge-done');
+  document.getElementById('fprov-nit').textContent = p.nit || '—';
+  document.getElementById('fprov-regimen').textContent = regimenLabel[p.regimen] || p.regimen || '—';
+  document.getElementById('fprov-contacto').textContent = p.contacto || '—';
+  document.getElementById('fprov-telefono').textContent = p.telefono || '—';
+  document.getElementById('fprov-email').textContent = p.email || '—';
+  const webEl = document.getElementById('fprov-web');
+  if (p.web) { webEl.innerHTML = `<a href="${p.web}" target="_blank" style="color:var(--azul);">${p.web}</a>`; } else { webEl.textContent = '—'; }
+  document.getElementById('fprov-direccion').textContent = p.direccion || '—';
+  document.getElementById('fprov-pago').textContent = pagoLabel[p.pago] || p.pago || '—';
+  const notasWrap = document.getElementById('fprov-notas-wrap');
+  notasWrap.style.display = p.notas ? '' : 'none';
+  document.getElementById('fprov-notas').textContent = p.notas || '';
+  // Mostrar/ocultar botones según datos disponibles
+  document.getElementById('fprov-btn-wa').style.display = p.telefono ? '' : 'none';
+  document.getElementById('fprov-btn-email').style.display = p.email ? '' : 'none';
+  abrirModal('modal-ficha-proveedor');
+}
+
+function whatsappProveedor() {
+  const id = document.getElementById('modal-ficha-proveedor').dataset.id;
+  const p = getProveedores().find(x => x.id === id);
+  if (!p || !p.telefono) { mostrarToast('⚠️ El proveedor no tiene teléfono registrado', 'warning'); return; }
+  abrirWhatsApp(p.telefono, p.nombre);
+}
+
+function correoProveedor() {
+  const id = document.getElementById('modal-ficha-proveedor').dataset.id;
+  const p = getProveedores().find(x => x.id === id);
+  if (!p || !p.email) { mostrarToast('⚠️ El proveedor no tiene correo registrado', 'warning'); return; }
+  window.location.href = `mailto:${p.email}?subject=Domus Terra — Consulta`;
+}
+
+function editarDesdeModalProveedor() {
+  const id = document.getElementById('modal-ficha-proveedor').dataset.id;
+  cerrarModal('modal-ficha-proveedor');
+  setTimeout(() => abrirModalProveedor(id), 150);
+}
+
+function abrirCitaProveedor(id) {
+  const p = getProveedores().find(x => x.id === id);
+  if (!p) return;
+  cerrarModal('modal-ficha-proveedor');
+  document.getElementById('cita-prov-id').value = id;
+  document.getElementById('cita-prov-nombre').value = p.nombre;
+  // Fecha por defecto: mañana
+  const manana = new Date(); manana.setDate(manana.getDate() + 1);
+  document.getElementById('cita-fecha').value = manana.toISOString().split('T')[0];
+  document.getElementById('cita-hora').value = '09:00';
+  document.getElementById('cita-asunto').value = '';
+  document.getElementById('cita-lugar').value = 'Oficina Domus Terra';
+  document.getElementById('cita-notas').value = '';
+  setTimeout(() => abrirModal('modal-cita-proveedor'), 200);
+}
+
+function agendarCitaProveedor() {
+  const id = document.getElementById('modal-ficha-proveedor').dataset.id;
+  abrirCitaProveedor(id);
+}
+
+function guardarCitaProveedor() {
+  const id = document.getElementById('cita-prov-id').value;
+  const p = getProveedores().find(x => x.id === id);
+  const fecha = document.getElementById('cita-fecha').value;
+  const hora = document.getElementById('cita-hora').value;
+  const asunto = document.getElementById('cita-asunto').value.trim() || 'Reunión con proveedor';
+  const lugar = document.getElementById('cita-lugar').value.trim();
+  const notas = document.getElementById('cita-notas').value.trim();
+  if (!fecha || !hora) { mostrarToast('Ingresa fecha y hora de la cita', 'error'); return; }
+  // Construir fecha/hora ISO para Outlook
+  const dtStart = new Date(`${fecha}T${hora}:00`);
+  const dtEnd = new Date(dtStart.getTime() + 60 * 60 * 1000); // +1 hora
+  const fmtDt = d => d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  // Link para crear evento en Outlook Web (deeplink)
+  const body = [
+    p ? `Proveedor: ${p.nombre}` : '',
+    p?.nit ? `NIT: ${p.nit}` : '',
+    p?.contacto ? `Contacto: ${p.contacto}` : '',
+    p?.telefono ? `Tel: ${p.telefono}` : '',
+    notas
+  ].filter(Boolean).join('\n');
+  const outlookUrl = `https://outlook.office.com/calendar/action/compose?subject=${encodeURIComponent(asunto)}&startdt=${dtStart.toISOString()}&enddt=${dtEnd.toISOString()}&location=${encodeURIComponent(lugar)}&body=${encodeURIComponent(body)}`;
+  window.open(outlookUrl, '_blank');
+  cerrarModal('modal-cita-proveedor');
+  mostrarToast('📅 Abriendo Outlook para confirmar la cita...', 'success');
 }
 
 function abrirModalProveedor(id = null) {
