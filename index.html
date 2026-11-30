@@ -2231,6 +2231,7 @@
             <th>Proveedor</th>
             <th>Categoría</th>
             <th>Concepto</th>
+            <th>Centro Costo</th>
             <th>OC</th>
             <th>Total</th>
             <th>Estado</th>
@@ -2334,11 +2335,28 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
             <label class="form-label">Cuenta de Gasto / Costo (Débito)</label>
-            <select class="form-input" id="gasto-cuenta-gasto"></select>
+            <select class="form-input" id="gasto-cuenta-gasto" onchange="actualizarCentroCosto()"></select>
           </div>
           <div>
             <label class="form-label">Cuenta de Pago (Crédito)</label>
             <select class="form-input" id="gasto-cuenta-pago"></select>
+          </div>
+        </div>
+
+        <!-- Centro de Costo -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">🏢 Centro de Costo / Departamento</label>
+            <select class="form-input" id="gasto-centro-costo">
+              <option value="">— Sin asignar —</option>
+              <option value="ADM">Administración</option>
+              <option value="OBR">Obra / Proyectos</option>
+              <option value="VTA">Ventas y Comercial</option>
+              <option value="DIS">Diseño y Arquitectura</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label" style="color:#9ca3af;font-size:11px;">ℹ️ Se asigna automáticamente al elegir una subcuenta con sufijo (-ADM, -OBR, -VTA, -DIS)</label>
           </div>
         </div>
 
@@ -3376,6 +3394,17 @@ function cargarCuentasSelectGasto() {
   if (defPago)  selPago.value  = defPago.codigo;
 }
 
+// Cuando el usuario elige una cuenta de gasto con sufijo -ADM/-OBR/-VTA/-DIS,
+// se autoselecciona el Centro de Costo correspondiente en el selector.
+function actualizarCentroCosto() {
+  const sel = document.getElementById('gasto-cuenta-gasto');
+  const cc  = document.getElementById('gasto-centro-costo');
+  if (!sel || !cc) return;
+  const codigo = sel.value || '';
+  const match = codigo.match(/-(ADM|OBR|VTA|DIS)$/);
+  if (match) cc.value = match[1];
+}
+
 function abrirModalGasto(id = null) {
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
@@ -3392,6 +3421,7 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-iva-pct').value = g.ivaPct || '12';
     document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
     document.getElementById('gasto-cuenta-pago').value  = g.cuentaPago  || '';
+    document.getElementById('gasto-centro-costo').value = g.centroCosto || '';
     calcularTotalesGasto();
   } else {
     document.getElementById('modal-gasto-titulo').textContent = 'Nuevo Gasto';
@@ -3407,8 +3437,9 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-iva-pct').value  = '12';
     document.getElementById('gasto-iva-monto').value = 'Q 0.00';
     document.getElementById('gasto-total').value    = 'Q 0.00';
-    document.getElementById('gasto-estado').value   = 'pendiente';
-    document.getElementById('gasto-categoria').value = 'materiales';
+    document.getElementById('gasto-estado').value        = 'pendiente';
+    document.getElementById('gasto-categoria').value      = 'materiales';
+    document.getElementById('gasto-centro-costo').value   = '';
   }
   abrirModal('modal-gasto');
 }
@@ -3439,6 +3470,7 @@ function guardarGasto() {
     total,
     cuentaGasto:  document.getElementById('gasto-cuenta-gasto').value,
     cuentaPago:   document.getElementById('gasto-cuenta-pago').value,
+    centroCosto:  document.getElementById('gasto-centro-costo')?.value || '',
     estado:       document.getElementById('gasto-estado').value,
     referencia:   document.getElementById('gasto-referencia').value.trim(),
     notas:        document.getElementById('gasto-notas').value.trim(),
@@ -3561,6 +3593,7 @@ function renderGastos() {
       <td>${prov ? prov.nombre : g.proveedor ? '—' : '<span style="color:var(--gris);font-size:12px;">Caja chica</span>'}</td>
       <td><span style="font-size:11px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${catLabel[g.categoria]||g.categoria||'—'}</span></td>
       <td>${g.concepto||'—'}</td>
+      <td style="font-size:11px;">${g.centroCosto ? `<span style="background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 7px;border-radius:4px;font-weight:600;">${g.centroCosto}</span>` : '<span style="color:#9ca3af;">—</span>'}</td>
       <td style="font-size:11px;color:#1A56DB;">${g.ocId ? (getOCs().find(o=>o.id===g.ocId)?.numero||'—') : '—'}</td>
       <td style="text-align:right;font-weight:600;">${fmtQ(g.total||0)}</td>
       <td>${badge}</td>
@@ -5733,21 +5766,57 @@ const CATALOGO_DEFAULT = [
   { codigo:'5104', nombre:'Alquiler de Equipo / Maquinaria',tipo:'5', naturaleza:'deudora',  descripcion:'Alquiler de andamios, mezcladora, equipo',    activa:true },
   { codigo:'5105', nombre:'Costos Indirectos de Obra',      tipo:'5', naturaleza:'deudora',  descripcion:'Costos de obra no directamente imputables',   activa:true },
   { codigo:'5190', nombre:'Otros Costos de Producción',     tipo:'5', naturaleza:'deudora',  descripcion:'Costos no clasificados en rubros anteriores', activa:true },
-  // 6 GASTOS (Gastos de operación y administración)
-  { codigo:'6000', nombre:'GASTOS DE OPERACIÓN',            tipo:'6', naturaleza:'deudora',  descripcion:'Grupo: Gastos de operación y administración', activa:true, grupo:true },
-  { codigo:'6101', nombre:'Sueldos y Salarios',             tipo:'6', naturaleza:'deudora',  descripcion:'Remuneraciones al personal administrativo',   activa:true },
-  { codigo:'6102', nombre:'Honorarios Profesionales',       tipo:'6', naturaleza:'deudora',  descripcion:'Pagos a consultores y profesionales externos', activa:true },
-  { codigo:'6103', nombre:'Alquiler de Oficina',            tipo:'6', naturaleza:'deudora',  descripcion:'Arrendamiento de instalaciones',              activa:true },
-  { codigo:'6104', nombre:'Servicios Básicos (Agua/Luz/Tel)',tipo:'6', naturaleza:'deudora', descripcion:'Servicios de utilidad pública y telefonía',   activa:true },
-  { codigo:'6105', nombre:'Internet y Comunicaciones',      tipo:'6', naturaleza:'deudora',  descripcion:'Servicios de internet, paquetería digital',   activa:true },
-  { codigo:'6106', nombre:'Combustible y Transporte',       tipo:'6', naturaleza:'deudora',  descripcion:'Gasolina, peajes, transporte administrativo', activa:true },
-  { codigo:'6107', nombre:'Publicidad y Marketing',         tipo:'6', naturaleza:'deudora',  descripcion:'Redes sociales, impresos, publicidad',        activa:true },
-  { codigo:'6108', nombre:'Papelería y Útiles',             tipo:'6', naturaleza:'deudora',  descripcion:'Material de oficina y consumibles',           activa:true },
-  { codigo:'6109', nombre:'Software y Suscripciones',       tipo:'6', naturaleza:'deudora',  descripcion:'Licencias, software, herramientas digitales', activa:true },
-  { codigo:'6110', nombre:'Seguros',                        tipo:'6', naturaleza:'deudora',  descripcion:'Pólizas de seguro empresarial',               activa:true },
-  { codigo:'6111', nombre:'Depreciación del Período',       tipo:'6', naturaleza:'deudora',  descripcion:'Depreciación de activos fijos',               activa:true },
-  { codigo:'6112', nombre:'Gastos Bancarios',               tipo:'6', naturaleza:'deudora',  descripcion:'Comisiones y cargos bancarios',               activa:true },
-  { codigo:'6190', nombre:'Otros Gastos de Operación',      tipo:'6', naturaleza:'deudora',  descripcion:'Gastos no clasificados en rubros anteriores', activa:true },
+  // 6 GASTOS (Gastos de operación y administración — con Centros de Costo por departamento)
+  // Departamentos: ADM=Administración, OBR=Obra/Proyectos, VTA=Ventas y Comercial, DIS=Diseño y Arquitectura
+  { codigo:'6000', nombre:'GASTOS DE OPERACIÓN',                    tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Gastos de operación y administración',      activa:true, grupo:true },
+  { codigo:'6100', nombre:'SUELDOS Y SALARIOS',                     tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Remuneraciones al personal',               activa:true, grupo:true },
+  { codigo:'6101-ADM', nombre:'Sueldos y Salarios — Administración',tipo:'6', naturaleza:'deudora', descripcion:'Sueldos personal administrativo',                 activa:true, centroCosto:'ADM' },
+  { codigo:'6101-OBR', nombre:'Sueldos y Salarios — Obra/Proyectos',tipo:'6', naturaleza:'deudora', descripcion:'Sueldos personal de obra y proyectos',            activa:true, centroCosto:'OBR' },
+  { codigo:'6101-VTA', nombre:'Sueldos y Salarios — Ventas',        tipo:'6', naturaleza:'deudora', descripcion:'Sueldos personal de ventas y comercial',          activa:true, centroCosto:'VTA' },
+  { codigo:'6101-DIS', nombre:'Sueldos y Salarios — Diseño',        tipo:'6', naturaleza:'deudora', descripcion:'Sueldos personal de diseño y arquitectura',       activa:true, centroCosto:'DIS' },
+  { codigo:'6200', nombre:'HONORARIOS PROFESIONALES',               tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Pagos a consultores y profesionales',       activa:true, grupo:true },
+  { codigo:'6102-ADM', nombre:'Honorarios Profesionales — Administración',tipo:'6', naturaleza:'deudora', descripcion:'Honorarios área administrativa',            activa:true, centroCosto:'ADM' },
+  { codigo:'6102-OBR', nombre:'Honorarios Profesionales — Obra/Proyectos',tipo:'6', naturaleza:'deudora', descripcion:'Honorarios especialistas de obra',          activa:true, centroCosto:'OBR' },
+  { codigo:'6102-VTA', nombre:'Honorarios Profesionales — Ventas',  tipo:'6', naturaleza:'deudora', descripcion:'Honorarios área comercial',                       activa:true, centroCosto:'VTA' },
+  { codigo:'6102-DIS', nombre:'Honorarios Profesionales — Diseño',  tipo:'6', naturaleza:'deudora', descripcion:'Honorarios diseñadores y arquitectos externos',   activa:true, centroCosto:'DIS' },
+  { codigo:'6300', nombre:'ALQUILER Y ARRENDAMIENTO',               tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Arrendamiento de instalaciones',           activa:true, grupo:true },
+  { codigo:'6103-ADM', nombre:'Alquiler de Oficina — Administración',tipo:'6', naturaleza:'deudora', descripcion:'Renta de oficinas administrativas',              activa:true, centroCosto:'ADM' },
+  { codigo:'6103-OBR', nombre:'Alquiler de Bodega / Obra',          tipo:'6', naturaleza:'deudora', descripcion:'Renta de bodega o instalaciones de obra',         activa:true, centroCosto:'OBR' },
+  { codigo:'6103-VTA', nombre:'Alquiler — Ventas',                  tipo:'6', naturaleza:'deudora', descripcion:'Renta sala de ventas o showroom',                 activa:true, centroCosto:'VTA' },
+  { codigo:'6103-DIS', nombre:'Alquiler — Diseño y Arquitectura',   tipo:'6', naturaleza:'deudora', descripcion:'Renta estudio de diseño',                         activa:true, centroCosto:'DIS' },
+  { codigo:'6400', nombre:'SERVICIOS BÁSICOS',                      tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Agua, luz, teléfono',                      activa:true, grupo:true },
+  { codigo:'6104-ADM', nombre:'Servicios Básicos — Administración', tipo:'6', naturaleza:'deudora', descripcion:'Agua, luz, tel. de oficina administrativa',       activa:true, centroCosto:'ADM' },
+  { codigo:'6104-OBR', nombre:'Servicios Básicos — Obra/Proyectos', tipo:'6', naturaleza:'deudora', descripcion:'Agua, luz, tel. de obra',                         activa:true, centroCosto:'OBR' },
+  { codigo:'6104-VTA', nombre:'Servicios Básicos — Ventas',         tipo:'6', naturaleza:'deudora', descripcion:'Agua, luz, tel. área comercial',                  activa:true, centroCosto:'VTA' },
+  { codigo:'6104-DIS', nombre:'Servicios Básicos — Diseño',         tipo:'6', naturaleza:'deudora', descripcion:'Agua, luz, tel. área de diseño',                  activa:true, centroCosto:'DIS' },
+  { codigo:'6500', nombre:'INTERNET Y COMUNICACIONES',              tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Internet, paquetería digital',             activa:true, grupo:true },
+  { codigo:'6105-ADM', nombre:'Internet y Comunicaciones — Adm.',   tipo:'6', naturaleza:'deudora', descripcion:'Internet y telefonía administrativa',             activa:true, centroCosto:'ADM' },
+  { codigo:'6105-OBR', nombre:'Internet y Comunicaciones — Obra',   tipo:'6', naturaleza:'deudora', descripcion:'Internet y radios de obra',                       activa:true, centroCosto:'OBR' },
+  { codigo:'6105-VTA', nombre:'Internet y Comunicaciones — Ventas', tipo:'6', naturaleza:'deudora', descripcion:'Internet y CRM comercial',                        activa:true, centroCosto:'VTA' },
+  { codigo:'6105-DIS', nombre:'Internet y Comunicaciones — Diseño', tipo:'6', naturaleza:'deudora', descripcion:'Internet y software de diseño',                   activa:true, centroCosto:'DIS' },
+  { codigo:'6600', nombre:'COMBUSTIBLE Y TRANSPORTE',               tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Gasolina, peajes, transporte',             activa:true, grupo:true },
+  { codigo:'6106-ADM', nombre:'Combustible y Transporte — Adm.',    tipo:'6', naturaleza:'deudora', descripcion:'Combustible vehículos administrativos',           activa:true, centroCosto:'ADM' },
+  { codigo:'6106-OBR', nombre:'Combustible y Transporte — Obra',    tipo:'6', naturaleza:'deudora', descripcion:'Combustible y flete de materiales de obra',       activa:true, centroCosto:'OBR' },
+  { codigo:'6106-VTA', nombre:'Combustible y Transporte — Ventas',  tipo:'6', naturaleza:'deudora', descripcion:'Combustible visitas a clientes',                  activa:true, centroCosto:'VTA' },
+  { codigo:'6106-DIS', nombre:'Combustible y Transporte — Diseño',  tipo:'6', naturaleza:'deudora', descripcion:'Combustible visitas de levantamiento',            activa:true, centroCosto:'DIS' },
+  { codigo:'6700', nombre:'PUBLICIDAD Y MARKETING',                 tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Redes sociales, impresos, publicidad',     activa:true, grupo:true },
+  { codigo:'6107-ADM', nombre:'Publicidad y Marketing — Adm.',      tipo:'6', naturaleza:'deudora', descripcion:'Materiales corporativos',                         activa:true, centroCosto:'ADM' },
+  { codigo:'6107-VTA', nombre:'Publicidad y Marketing — Ventas',    tipo:'6', naturaleza:'deudora', descripcion:'Redes sociales, publicidad, promociones',         activa:true, centroCosto:'VTA' },
+  { codigo:'6107-DIS', nombre:'Publicidad y Marketing — Diseño',    tipo:'6', naturaleza:'deudora', descripcion:'Portfolio, renders, presentaciones de diseño',    activa:true, centroCosto:'DIS' },
+  { codigo:'6800', nombre:'PAPELERÍA Y ÚTILES',                     tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Material de oficina y consumibles',        activa:true, grupo:true },
+  { codigo:'6108-ADM', nombre:'Papelería y Útiles — Administración',tipo:'6', naturaleza:'deudora', descripcion:'Papelería y útiles área administrativa',          activa:true, centroCosto:'ADM' },
+  { codigo:'6108-OBR', nombre:'Papelería y Útiles — Obra',          tipo:'6', naturaleza:'deudora', descripcion:'Papelería y útiles de obra',                      activa:true, centroCosto:'OBR' },
+  { codigo:'6108-VTA', nombre:'Papelería y Útiles — Ventas',        tipo:'6', naturaleza:'deudora', descripcion:'Papelería y útiles área comercial',               activa:true, centroCosto:'VTA' },
+  { codigo:'6108-DIS', nombre:'Papelería y Útiles — Diseño',        tipo:'6', naturaleza:'deudora', descripcion:'Papel bond, impresiones, útiles de diseño',       activa:true, centroCosto:'DIS' },
+  { codigo:'6900', nombre:'SOFTWARE Y SUSCRIPCIONES',               tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Licencias, software, herramientas digitales', activa:true, grupo:true },
+  { codigo:'6109-ADM', nombre:'Software y Suscripciones — Adm.',    tipo:'6', naturaleza:'deudora', descripcion:'Microsoft 365, ERP, contabilidad',                activa:true, centroCosto:'ADM' },
+  { codigo:'6109-OBR', nombre:'Software y Suscripciones — Obra',    tipo:'6', naturaleza:'deudora', descripcion:'Software de gestión de obra y proyectos',         activa:true, centroCosto:'OBR' },
+  { codigo:'6109-VTA', nombre:'Software y Suscripciones — Ventas',  tipo:'6', naturaleza:'deudora', descripcion:'CRM y herramientas comerciales',                  activa:true, centroCosto:'VTA' },
+  { codigo:'6109-DIS', nombre:'Software y Suscripciones — Diseño',  tipo:'6', naturaleza:'deudora', descripcion:'AutoCAD, Revit, Adobe, Lumion',                   activa:true, centroCosto:'DIS' },
+  { codigo:'6110', nombre:'Seguros',                                 tipo:'6', naturaleza:'deudora', descripcion:'Pólizas de seguro empresarial',                   activa:true },
+  { codigo:'6111', nombre:'Depreciación del Período',                tipo:'6', naturaleza:'deudora', descripcion:'Depreciación de activos fijos',                   activa:true },
+  { codigo:'6112', nombre:'Gastos Bancarios',                        tipo:'6', naturaleza:'deudora', descripcion:'Comisiones y cargos bancarios',                   activa:true },
+  { codigo:'6190', nombre:'Otros Gastos de Operación',               tipo:'6', naturaleza:'deudora', descripcion:'Gastos no clasificados en rubros anteriores',     activa:true },
 ];
 
 const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5':'Costos','6':'Gastos' };
