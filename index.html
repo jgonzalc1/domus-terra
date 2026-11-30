@@ -1455,6 +1455,55 @@
         <button class="btn btn-secondary" onclick="cargarConfig()">↩ Descartar cambios</button>
       </div>
 
+      <!-- Tarjeta: Centros de Costo -->
+      <div class="card" style="margin-bottom:20px;border:1px solid #d1fae5;">
+        <div style="font-size:14px;font-weight:700;color:#065f46;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--borde);display:flex;align-items:center;justify-content:space-between;">
+          <span>🏢 Centros de Costo / Departamentos</span>
+          <button class="btn btn-sm btn-primary" onclick="abrirModalCentroCosto()">+ Nuevo</button>
+        </div>
+        <p style="font-size:12px;color:#475569;margin:0 0 14px 0;">
+          Los Centros de Costo permiten distribuir los gastos por departamento. Se usan en el catálogo de cuentas 6 (Gastos) y al registrar cada gasto.
+        </p>
+        <div id="cc-lista" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="cc-empty" style="font-size:13px;color:#9ca3af;text-align:center;padding:16px 0;display:none;">No hay Centros de Costo registrados.</div>
+      </div>
+
+      <!-- Modal: Nuevo / Editar Centro de Costo -->
+      <div id="modal-centro-costo" class="modal-overlay" style="display:none;">
+        <div class="modal" style="max-width:420px;width:95%;">
+          <div class="modal-header">
+            <div class="modal-title" id="modal-cc-titulo">Nuevo Centro de Costo</div>
+            <button class="modal-close" onclick="cerrarModal('modal-centro-costo')">✕</button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="cc-id">
+            <div style="margin-bottom:14px;">
+              <label class="form-label">Código (siglas) *</label>
+              <input class="form-control" id="cc-codigo" placeholder="Ej: ADM, OBR, VTA" maxlength="10" style="text-transform:uppercase;">
+              <div style="font-size:11px;color:#9ca3af;margin-top:4px;">Máx. 10 caracteres. Se usará como sufijo en las cuentas contables.</div>
+            </div>
+            <div style="margin-bottom:14px;">
+              <label class="form-label">Nombre del departamento *</label>
+              <input class="form-control" id="cc-nombre" placeholder="Ej: Administración">
+            </div>
+            <div style="margin-bottom:14px;">
+              <label class="form-label">Descripción</label>
+              <input class="form-control" id="cc-descripcion" placeholder="Breve descripción del departamento (opcional)">
+            </div>
+            <div>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                <input type="checkbox" id="cc-activo" checked style="width:16px;height:16px;">
+                Activo (aparece en selectores)
+              </label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="cerrarModal('modal-centro-costo')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarCentroCosto()">💾 Guardar</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Tarjeta: Respaldo de Datos -->
       <div class="card" style="margin-top:28px;border:2px solid #1e3a5f;">
         <div style="font-size:14px;font-weight:700;color:#1e3a5f;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px;">
@@ -3010,6 +3059,113 @@ const DB = {
 
 function getClientes() { return DB.get('clientes'); }
 
+// ── Centros de Costo ───────────────────────────────────────────────────────
+const CC_KEY = 'dt_centros_costo';
+
+function getCentrosCosto() {
+  const guardados = JSON.parse(localStorage.getItem(CC_KEY) || 'null');
+  if (guardados) return guardados;
+  // Defaults predefinidos (coinciden con los sufijos del catálogo)
+  return [
+    { id:'cc-adm', codigo:'ADM', nombre:'Administración',      descripcion:'Área administrativa y gerencial', activo:true },
+    { id:'cc-obr', codigo:'OBR', nombre:'Obra / Proyectos',    descripcion:'Ejecución de obra y gestión de proyectos', activo:true },
+    { id:'cc-vta', codigo:'VTA', nombre:'Ventas y Comercial',  descripcion:'Área comercial y captación de clientes', activo:true },
+    { id:'cc-dis', codigo:'DIS', nombre:'Diseño y Arquitectura',descripcion:'Diseño arquitectónico y renderizado', activo:true },
+  ];
+}
+
+function setCentrosCosto(arr) {
+  localStorage.setItem(CC_KEY, JSON.stringify(arr));
+}
+
+function renderCentrosCosto() {
+  const lista = document.getElementById('cc-lista');
+  const empty = document.getElementById('cc-empty');
+  if (!lista) return;
+  const ccs = getCentrosCosto();
+  if (!ccs.length) { lista.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  lista.innerHTML = ccs.map(cc => `
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:${cc.activo ? '#f0fdf4' : '#f9fafb'};border:1px solid ${cc.activo ? '#86efac' : '#e2e8f0'};border-radius:8px;">
+      <span style="font-size:13px;font-weight:700;color:#065f46;background:#d1fae5;padding:3px 10px;border-radius:4px;min-width:52px;text-align:center;">${cc.codigo}</span>
+      <div style="flex:1;">
+        <div style="font-size:13px;font-weight:600;color:var(--texto);">${cc.nombre}</div>
+        ${cc.descripcion ? `<div style="font-size:11px;color:#9ca3af;">${cc.descripcion}</div>` : ''}
+      </div>
+      <span style="font-size:11px;padding:2px 8px;border-radius:4px;${cc.activo ? 'background:#dcfce7;color:#166534;' : 'background:#f3f4f6;color:#9ca3af;'}">${cc.activo ? 'Activo' : 'Inactivo'}</span>
+      <button class="btn btn-sm btn-secondary" onclick="abrirModalCentroCosto('${cc.id}')" title="Editar">✏️</button>
+      <button class="btn btn-sm" onclick="eliminarCentroCosto('${cc.id}')" title="Eliminar" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
+    </div>`).join('');
+}
+
+function abrirModalCentroCosto(id = null) {
+  const ccs = getCentrosCosto();
+  if (id) {
+    const cc = ccs.find(c => c.id === id);
+    if (!cc) return;
+    document.getElementById('modal-cc-titulo').textContent = 'Editar Centro de Costo';
+    document.getElementById('cc-id').value          = cc.id;
+    document.getElementById('cc-codigo').value      = cc.codigo;
+    document.getElementById('cc-nombre').value      = cc.nombre;
+    document.getElementById('cc-descripcion').value = cc.descripcion || '';
+    document.getElementById('cc-activo').checked    = cc.activo;
+  } else {
+    document.getElementById('modal-cc-titulo').textContent = 'Nuevo Centro de Costo';
+    document.getElementById('cc-id').value          = '';
+    document.getElementById('cc-codigo').value      = '';
+    document.getElementById('cc-nombre').value      = '';
+    document.getElementById('cc-descripcion').value = '';
+    document.getElementById('cc-activo').checked    = true;
+  }
+  abrirModal('modal-centro-costo');
+}
+
+function guardarCentroCosto() {
+  const codigo = (document.getElementById('cc-codigo').value || '').trim().toUpperCase();
+  const nombre = (document.getElementById('cc-nombre').value || '').trim();
+  if (!codigo) { mostrarToast('El código es obligatorio', 'error'); return; }
+  if (!nombre) { mostrarToast('El nombre es obligatorio', 'error'); return; }
+
+  const ccs = getCentrosCosto();
+  const id  = document.getElementById('cc-id').value || 'cc-' + Date.now();
+  const idx = ccs.findIndex(c => c.id === id);
+  const nuevo = {
+    id,
+    codigo,
+    nombre,
+    descripcion: (document.getElementById('cc-descripcion').value || '').trim(),
+    activo: document.getElementById('cc-activo').checked,
+  };
+  // Verificar código duplicado (solo en nuevos o si cambió)
+  const duplicado = ccs.find(c => c.codigo === codigo && c.id !== id);
+  if (duplicado) { mostrarToast(`El código "${codigo}" ya existe`, 'error'); return; }
+
+  if (idx >= 0) ccs[idx] = nuevo; else ccs.push(nuevo);
+  setCentrosCosto(ccs);
+  cerrarModal('modal-centro-costo');
+  renderCentrosCosto();
+  mostrarToast('Centro de Costo guardado', 'success');
+}
+
+function eliminarCentroCosto(id) {
+  if (!confirm('¿Eliminar este Centro de Costo?')) return;
+  const ccs = getCentrosCosto().filter(c => c.id !== id);
+  setCentrosCosto(ccs);
+  renderCentrosCosto();
+  mostrarToast('Centro de Costo eliminado', 'info');
+}
+
+// Cargar selector dinámico de CC en el modal de gastos
+function cargarSelectCentroCosto() {
+  const sel = document.getElementById('gasto-centro-costo');
+  if (!sel) return;
+  const val = sel.value; // preservar valor actual
+  const ccs = getCentrosCosto().filter(c => c.activo);
+  sel.innerHTML = '<option value="">— Sin asignar —</option>'
+    + ccs.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  if (val) sel.value = val;
+}
+
 // ── Configuración empresa ──────────────────────────────────────────────────
 const CONFIG_KEY = 'dt_config';
 function getConfig() {
@@ -3087,7 +3243,7 @@ function showView(id) {
   if (id === 'materiales') renderAllMateriales();
   if (id === 'crm') renderCRM();
   if (id === 'conectores') renderConectores();
-  if (id === 'configuracion') cargarConfig();
+  if (id === 'configuracion') { cargarConfig(); renderCentrosCosto(); }
   if (id === 'ordenes-compra') {
     const navOC = document.getElementById('nav-ordenes-compra');
     if (navOC) navOC.classList.add('active');
@@ -3408,6 +3564,7 @@ function actualizarCentroCosto() {
 function abrirModalGasto(id = null) {
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
+  cargarSelectCentroCosto();
   poblarSelectOCEnGasto();
   const hoy = new Date().toISOString().slice(0,10);
   if (id) {
