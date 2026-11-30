@@ -95,6 +95,8 @@
   .nav-item:hover { background: rgba(255,255,255,0.05); color: #FFFFFF; }
   .nav-item.active { background: rgba(26,86,219,0.2); color: #60A5FA; border-left-color: #1A56DB; }
   .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+  .nav-subitem { padding: 8px 24px 8px 42px; font-size: 12px; }
+  .nav-subitem:hover { background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.9); }
 
   /* MAIN */
   .main {
@@ -489,8 +491,17 @@
       <span class="nav-icon">◎</span> Seguimiento
     </div>
     <div class="nav-label" style="margin-top:16px;">Finanzas</div>
-    <div class="nav-item" onclick="showView('contabilidad')">
+    <div class="nav-item" onclick="showView('contabilidad')" id="nav-contabilidad">
       <span class="nav-icon">📊</span> Contabilidad
+    </div>
+    <!-- Submenú Finanzas -->
+    <div id="submenu-finanzas" style="display:none;">
+      <div class="nav-item nav-subitem" onclick="showView('ingresos')" id="nav-ingresos">
+        <span class="nav-icon">💰</span> Ingresos
+      </div>
+      <div class="nav-item nav-subitem" onclick="mostrarToast('Próximamente: Gastos','info')" style="opacity:0.5;">
+        <span class="nav-icon">💸</span> Gastos
+      </div>
     </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
     <div class="nav-item" onclick="showView('conectores')">
@@ -1155,7 +1166,6 @@
       <button id="conta-tab-cuentas"   onclick="showContaTab('cuentas')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📂 Catálogo de Cuentas</button>
       <button id="conta-tab-diario"    onclick="showContaTab('diario')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Diario General</button>
       <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
-      <button id="conta-tab-ingresos"  onclick="showContaTab('ingresos')"  style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">💰 Ingresos</button>
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
     </div>
 
@@ -1285,52 +1295,6 @@
             </table>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Panel: Ingresos -->
-    <div id="conta-panel-ingresos" style="display:none;">
-      <!-- Toolbar -->
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input type="text" id="ing-buscar" placeholder="Buscar cliente o No. factura..." class="search-bar" style="width:240px;" oninput="renderIngresos()">
-          <select id="ing-filtro-estado" class="search-bar" style="width:160px;" onchange="renderIngresos()">
-            <option value="">Todos los estados</option>
-            <option value="pendiente">Pendiente</option>
-            <option value="pagado">Pagado</option>
-            <option value="vencido">Vencido</option>
-            <option value="anulado">Anulado</option>
-          </select>
-          <input type="month" id="ing-mes" class="search-bar" style="width:150px;" onchange="renderIngresos()">
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-primary" onclick="abrirModalIngreso()">+ Nueva Factura / Recibo</button>
-        </div>
-      </div>
-
-      <!-- KPIs -->
-      <div id="ing-kpis" style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;"></div>
-
-      <!-- Tabla -->
-      <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
-        <table class="table" style="margin:0;">
-          <thead>
-            <tr>
-              <th style="width:110px;">No. Documento</th>
-              <th style="width:90px;">Fecha</th>
-              <th>Cliente</th>
-              <th>Concepto</th>
-              <th style="width:100px;text-align:right;">Subtotal</th>
-              <th style="width:80px;text-align:right;">IVA</th>
-              <th style="width:110px;text-align:right;">Total</th>
-              <th style="width:95px;text-align:center;">Estado</th>
-              <th style="width:80px;text-align:center;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="ing-tbody">
-            <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--gris);">No hay facturas registradas.</td></tr>
-          </tbody>
-        </table>
       </div>
     </div>
 
@@ -1496,6 +1460,59 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- INGRESOS -->
+  <div id="view-ingresos" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">💰 Ingresos</div>
+        <div class="page-subtitle">Facturas, recibos y notas de crédito — Domus Terra</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-primary" onclick="abrirModalIngreso()">+ Nueva Factura / Recibo</button>
+      </div>
+    </div>
+
+    <!-- Toolbar / Filtros -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="ing-buscar" placeholder="Buscar cliente o No. factura..." class="search-bar" style="width:240px;" oninput="renderIngresos()">
+        <select id="ing-filtro-estado" class="search-bar" style="width:160px;" onchange="renderIngresos()">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="pagado">Pagado</option>
+          <option value="vencido">Vencido</option>
+          <option value="anulado">Anulado</option>
+        </select>
+        <input type="month" id="ing-mes" class="search-bar" style="width:150px;" onchange="renderIngresos()">
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div id="ing-kpis" style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;"></div>
+
+    <!-- Tabla -->
+    <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
+      <table class="table" style="margin:0;">
+        <thead>
+          <tr>
+            <th style="width:110px;">No. Documento</th>
+            <th style="width:90px;">Fecha</th>
+            <th>Cliente</th>
+            <th>Concepto</th>
+            <th style="width:100px;text-align:right;">Subtotal</th>
+            <th style="width:80px;text-align:right;">IVA</th>
+            <th style="width:110px;text-align:right;">Total</th>
+            <th style="width:95px;text-align:center;">Estado</th>
+            <th style="width:80px;text-align:center;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="ing-tbody">
+          <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--gris);">No hay facturas registradas.</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- SEGUIMIENTO -->
@@ -1981,6 +1998,22 @@ function showView(id) {
   document.getElementById('view-'+id).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   event?.target?.closest('.nav-item')?.classList.add('active');
+
+  // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
+  const subFinanzas = document.getElementById('submenu-finanzas');
+  const navConta    = document.getElementById('nav-contabilidad');
+  const finanzasViews = ['contabilidad','ingresos'];
+  if (finanzasViews.includes(id)) {
+    if (subFinanzas) subFinanzas.style.display = 'block';
+    if (navConta && id === 'contabilidad') navConta.classList.add('active');
+    if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
+    // activar el subítem correcto
+    const navIng = document.getElementById('nav-ingresos');
+    if (navIng) navIng.classList.toggle('active', id === 'ingresos');
+  } else {
+    if (subFinanzas) subFinanzas.style.display = 'none';
+  }
+
   if (id === 'dashboard') renderDashboard();
   if (id === 'clientes') renderClientes();
   if (id === 'presupuestos') { poblarSelectClientes('select-cliente-presupuesto'); }
@@ -1989,6 +2022,14 @@ function showView(id) {
   if (id === 'crm') renderCRM();
   if (id === 'conectores') renderConectores();
   if (id === 'configuracion') cargarConfig();
+  if (id === 'ingresos') {
+    const mesInput = document.getElementById('ing-mes');
+    if (mesInput && !mesInput.value) {
+      const hoy = new Date();
+      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    renderIngresos();
+  }
 }
 
 // ========== DASHBOARD ==========
@@ -3125,7 +3166,7 @@ function imprimirIngresoActual() {
 }
 
 // ========== CONTABILIDAD ==========
-const CONTA_TABS = ['dashboard','cuentas','diario','mayor','ingresos','estados'];
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados'];
 
 function showContaTab(tab) {
   CONTA_TABS.forEach(t => {
@@ -3154,14 +3195,6 @@ function showContaTab(tab) {
       mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
     }
     renderMayor();
-  }
-  if (tab === 'ingresos') {
-    const mesInput = document.getElementById('ing-mes');
-    if (mesInput && !mesInput.value) {
-      const hoy = new Date();
-      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
-    }
-    renderIngresos();
   }
   if (tab === 'estados') {
     const mesInput = document.getElementById('estados-mes');
