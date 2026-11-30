@@ -2347,6 +2347,37 @@
     </div>
   </div>
 
+  <!-- MODAL ENVIAR OC POR CORREO -->
+  <div id="modal-oc-email" class="modal-overlay">
+    <div class="modal" style="max-width:580px;width:97%;">
+      <div class="modal-header">
+        <div class="modal-title">✉️ Enviar Orden de Compra</div>
+        <button class="modal-close" onclick="cerrarModal('modal-oc-email')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Para (Correo del proveedor)</label>
+          <input type="email" id="oc-email-para" class="form-control" placeholder="proveedor@empresa.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Asunto</label>
+          <input type="text" id="oc-email-asunto" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mensaje</label>
+          <textarea id="oc-email-mensaje" class="form-control" rows="6" style="resize:vertical;"></textarea>
+        </div>
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;margin-top:4px;">
+          ℹ️ Se abrirá su cliente de correo con la OC adjunta en el cuerpo del mensaje. Para adjuntar el PDF, primero imprima la OC como PDF y luego adjúntela manualmente.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-oc-email')">Cancelar</button>
+        <button class="btn btn-primary" onclick="enviarOCCorreo()">✉️ Abrir en Correo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- LIBROS CONTABLES -->
   <!-- GASTOS -->
   <div id="view-gastos" class="view">
@@ -8984,6 +9015,8 @@ function verOC(id) {
     ${oc.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:13px;"><strong>Notas:</strong> ${oc.notas}</div>` : ''}`;
   // Botones según estado
   let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver')">Cerrar</button>`;
+  bts += ` <button class="btn btn-secondary" onclick="imprimirOC('${oc.id}')">🖨️ Imprimir</button>`;
+  bts += ` <button class="btn btn-secondary" onclick="abrirEmailOC('${oc.id}')">✉️ Enviar</button>`;
   if (oc.estado === 'borrador') {
     bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver');abrirModalOC('${oc.id}')">✏️ Editar</button>
              <button class="btn btn-primary" onclick="aprobarOC('${oc.id}')">✅ Aprobar OC</button>
@@ -8995,6 +9028,175 @@ function verOC(id) {
   }
   document.getElementById('modal-oc-ver-footer').innerHTML = bts;
   abrirModal('modal-oc-ver');
+}
+
+function imprimirOC(id) {
+  const oc = getOCs().find(o=>o.id===id);
+  if (!oc) return;
+  const cfg = getConfig();
+  const prov = getProveedores().find(p=>p.id===oc.proveedor || p.nombre===oc.proveedor) || {};
+  const estadoLabels = { borrador:'BORRADOR', aprobada:'APROBADA', recibida_parcial:'RECIBIDA PARCIAL', recibida:'RECIBIDA', anulada:'ANULADA' };
+  const estadoColors = { borrador:'#92400e', aprobada:'#166534', recibida_parcial:'#1e40af', recibida:'#064e3b', anulada:'#991b1b' };
+  const lineasHTML = (oc.lineas||[]).map((l,i)=>`
+    <tr style="background:${i%2===0?'#fff':'#f8fafc'};">
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">${l.descripcion}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${l.cantidad}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${l.unidad||'UND'}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Q ${parseFloat(l.precio||0).toFixed(2)}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">Q ${((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0)).toFixed(2)}</td>
+    </tr>`).join('');
+  const logoB64 = (document.querySelector('.sidebar-logo img')||{}).src || '';
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>OC ${oc.numero} — ${cfg.nombreEmpresa||'DOMUS TERRA'}</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',Arial,sans-serif; color:#1a1a1a; background:#fff; font-size:13px; }
+    @media print {
+      body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      .no-print { display:none !important; }
+      @page { margin:15mm 15mm 15mm 15mm; size:letter; }
+    }
+    .btn-print { background:#1A56DB; color:#fff; border:none; padding:10px 24px; border-radius:6px; cursor:pointer; font-size:14px; font-weight:600; margin-right:8px; }
+    .btn-close  { background:#6b7280; color:#fff; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-size:14px; }
+    .toolbar { background:#f1f5f9; border-bottom:1px solid #cbd5e1; padding:12px 24px; display:flex; align-items:center; gap:10px; }
+    .page { max-width:800px; margin:24px auto; padding:32px; border:1px solid #e2e8f0; border-radius:8px; }
+    .header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:28px; padding-bottom:20px; border-bottom:2px solid #1A56DB; }
+    .logo-block img { height:60px; }
+    .logo-block .empresa { font-size:11px; color:#6b7280; margin-top:4px; }
+    .oc-title { text-align:right; }
+    .oc-title h1 { font-size:28px; font-weight:700; color:#1A56DB; letter-spacing:1px; }
+    .oc-title .num { font-size:16px; font-weight:600; color:#374151; margin-top:4px; }
+    .oc-title .estado { display:inline-block; margin-top:8px; padding:4px 14px; border-radius:14px; font-size:12px; font-weight:700; }
+    .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px; }
+    .info-block { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; }
+    .info-block h3 { font-size:10px; text-transform:uppercase; letter-spacing:1px; color:#6b7280; margin-bottom:8px; font-weight:700; }
+    .info-block .row { display:flex; justify-content:space-between; margin-bottom:4px; font-size:12px; }
+    .info-block .row span:first-child { color:#6b7280; }
+    .info-block .row span:last-child { font-weight:600; }
+    table.lineas { width:100%; border-collapse:collapse; margin-bottom:20px; }
+    table.lineas thead tr { background:#1A56DB; color:#fff; }
+    table.lineas thead th { padding:10px 12px; text-align:left; font-weight:600; font-size:12px; }
+    table.lineas thead th:nth-child(2), table.lineas thead th:nth-child(3) { text-align:center; }
+    table.lineas thead th:nth-child(4), table.lineas thead th:nth-child(5) { text-align:right; }
+    .totales { display:flex; justify-content:flex-end; margin-bottom:24px; }
+    .totales-box { background:#1A56DB; color:#fff; border-radius:8px; padding:14px 20px; min-width:220px; }
+    .totales-box .row { display:flex; justify-content:space-between; margin-bottom:4px; font-size:13px; }
+    .totales-box .total { font-size:20px; font-weight:700; border-top:1px solid rgba(255,255,255,.4); padding-top:8px; margin-top:4px; display:flex; justify-content:space-between; }
+    .notas { background:#fef9c3; border:1px solid #fde68a; border-radius:8px; padding:12px 16px; margin-bottom:24px; font-size:12px; }
+    .notas strong { color:#92400e; }
+    .footer-doc { text-align:center; font-size:11px; color:#9ca3af; border-top:1px solid #e2e8f0; padding-top:14px; }
+    .firma-grid { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin:30px 0 10px; }
+    .firma-line { border-top:1px solid #374151; padding-top:6px; font-size:11px; color:#6b7280; text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+    <button class="btn-close" onclick="window.close()">✕ Cerrar</button>
+    <span style="color:#6b7280;font-size:12px;margin-left:8px;">Para guardar como PDF, selecciona "Guardar como PDF" en la impresora</span>
+  </div>
+  <div class="page">
+    <div class="header">
+      <div class="logo-block">
+        ${logoB64 ? `<img src="${logoB64}" alt="Logo">` : '<div style="font-size:22px;font-weight:700;color:#1A56DB;">DOMUS TERRA</div>'}
+        <div class="empresa">${cfg.nombreEmpresa||'DOMUS TERRA'}<br>${cfg.razonSocial||''}<br>NIT: ${cfg.nit||'—'}</div>
+      </div>
+      <div class="oc-title">
+        <h1>ORDEN DE COMPRA</h1>
+        <div class="num">${oc.numero}</div>
+        <div><span class="estado" style="background:${estadoColors[oc.estado]||'#374151'}22;color:${estadoColors[oc.estado]||'#374151'};border:1px solid ${estadoColors[oc.estado]||'#374151'}44;">${estadoLabels[oc.estado]||oc.estado}</span></div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-block">
+        <h3>Proveedor</h3>
+        <div class="row"><span>Nombre:</span><span>${prov.nombre||oc.proveedor||'—'}</span></div>
+        <div class="row"><span>NIT:</span><span>${prov.nit||'—'}</span></div>
+        <div class="row"><span>Contacto:</span><span>${prov.contacto||'—'}</span></div>
+        <div class="row"><span>Teléfono:</span><span>${prov.telefono||'—'}</span></div>
+        <div class="row"><span>Correo:</span><span>${prov.email||'—'}</span></div>
+      </div>
+      <div class="info-block">
+        <h3>Detalles de la OC</h3>
+        <div class="row"><span>Fecha:</span><span>${oc.fecha}</span></div>
+        <div class="row"><span>Entrega estimada:</span><span>${oc.fechaEntrega||'—'}</span></div>
+        <div class="row"><span>Proyecto:</span><span>${oc.proyecto||'—'}</span></div>
+        <div class="row"><span>Condición pago:</span><span>${oc.condPago||cfg.condicionesPago||'—'}</span></div>
+        ${oc.aprobadoPor?`<div class="row"><span>Aprobado por:</span><span>${oc.aprobadoPor}</span></div>`:''}
+        <div class="row"><span>Lugar entrega:</span><span>${cfg.direccion||'—'}</span></div>
+      </div>
+    </div>
+
+    <table class="lineas">
+      <thead>
+        <tr>
+          <th style="width:40%;">Descripción</th>
+          <th style="width:12%;">Cantidad</th>
+          <th style="width:10%;">Unidad</th>
+          <th style="width:18%;">Precio Unit.</th>
+          <th style="width:20%;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${lineasHTML}</tbody>
+    </table>
+
+    <div class="totales">
+      <div class="totales-box">
+        <div class="total"><span>TOTAL:</span><span>Q ${(oc.total||0).toFixed(2)}</span></div>
+      </div>
+    </div>
+
+    ${oc.notas ? `<div class="notas"><strong>Notas / Términos:</strong><br>${oc.notas}</div>` : ''}
+
+    <div class="firma-grid">
+      <div>
+        <div class="firma-line">Elaborado por: ${cfg.nombreEmpresa||'DOMUS TERRA'}</div>
+      </div>
+      <div>
+        <div class="firma-line">Firma y Sello del Proveedor</div>
+      </div>
+    </div>
+
+    <div class="footer-doc">
+      ${cfg.nombreEmpresa||'DOMUS TERRA'} · ${cfg.direccion||''} · Tel: ${cfg.telefono||''} · ${cfg.email||''}<br>
+      Documento generado el ${new Date().toLocaleDateString('es-GT')} · Sistema de Gestión Domus Terra
+    </div>
+  </div>
+</body>
+</html>`;
+  const w = window.open('', '_blank', 'width=900,height=750');
+  if (w) { w.document.write(html); w.document.close(); }
+  else { mostrarToast('⚠️ Permite ventanas emergentes para imprimir', 'warning'); }
+}
+
+function abrirEmailOC(id) {
+  const oc = getOCs().find(o=>o.id===id);
+  if (!oc) return;
+  const prov = getProveedores().find(p=>p.id===oc.proveedor || p.nombre===oc.proveedor) || {};
+  const cfg = getConfig();
+  document.getElementById('oc-email-para').value = prov.email || '';
+  document.getElementById('oc-email-asunto').value = `Orden de Compra ${oc.numero} — ${cfg.nombreEmpresa||'Domus Terra'}`;
+  document.getElementById('oc-email-mensaje').value =
+    `Estimado/a ${prov.contacto||prov.nombre||'Proveedor'},\n\nPor medio del presente, les hacemos llegar la Orden de Compra ${oc.numero} por un monto total de Q ${(oc.total||0).toFixed(2)} correspondiente al proyecto "${oc.proyecto||'—'}".\n\nFecha de entrega estimada: ${oc.fechaEntrega||'por confirmar'}.\n\nAgradecemos confirmar recibo y disponibilidad.\n\nAtentamente,\n${cfg.nombreEmpresa||'Domus Terra'}\n${cfg.telefono||''}\n${cfg.email||''}`;
+  // Guardamos ID para el envío
+  document.getElementById('oc-email-para').dataset.ocId = id;
+  cerrarModal('modal-oc-ver');
+  abrirModal('modal-oc-email');
+}
+
+function enviarOCCorreo() {
+  const para    = document.getElementById('oc-email-para').value.trim();
+  const asunto  = document.getElementById('oc-email-asunto').value.trim();
+  const mensaje = document.getElementById('oc-email-mensaje').value.trim();
+  if (!para) { mostrarToast('Ingresa el correo del proveedor', 'error'); return; }
+  const mailto = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(mensaje)}`;
+  window.location.href = mailto;
+  cerrarModal('modal-oc-email');
+  mostrarToast('✉️ Correo abierto en su cliente de email', 'success');
 }
 
 function renderOC() {
@@ -9040,9 +9242,11 @@ function renderOC() {
       <td style="text-align:right;font-weight:600;">Q ${fmt(o.total||0)}</td>
       <td><span style="background:${estadoColors[o.estado]||'#9ca3af'}22;color:${estadoColors[o.estado]||'#374151'};padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;">${estadoLabels[o.estado]||o.estado}</span></td>
       <td style="font-size:11px;color:#6b7280;">${o.aprobadoPor||'—'}</td>
-      <td style="display:flex;gap:6px;align-items:center;">
-        <button class="btn btn-secondary btn-sm" onclick="verOC('${o.id}')">👁 Ver</button>
-        ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')">✏️</button>`:''}
+      <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="verOC('${o.id}')" title="Ver detalle">👁</button>
+        <button class="btn btn-secondary btn-sm" onclick="imprimirOC('${o.id}')" title="Imprimir / PDF">🖨️</button>
+        <button class="btn btn-secondary btn-sm" onclick="abrirEmailOC('${o.id}')" title="Enviar por correo">✉️</button>
+        ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')" title="Editar">✏️</button>`:''}
         <button class="btn btn-sm" title="Eliminar OC" onclick="eliminarOC('${o.id}')" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:15px;padding:4px 6px;">🗑</button>
       </td>
     </tr>`).join('');
