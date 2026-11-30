@@ -2099,6 +2099,13 @@
                   <option value="anulado">Anulado</option>
                 </select>
               </div>
+              <!-- Selector de Banco — solo visible en Recibo -->
+              <div id="ing-banco-row" style="display:none;margin-top:14px;">
+                <label class="form-label">🏦 Banco donde se realiza el depósito</label>
+                <select id="ing-banco-sel" class="form-control">
+                  <option value="">— Selecciona banco —</option>
+                </select>
+              </div>
               <!-- Campo Boleta de Depósito — solo visible en Recibo -->
               <div id="ing-boleta-row" style="display:none;margin-top:14px;">
                 <label class="form-label">🏦 No. Boleta de Depósito <span style="font-weight:400;color:var(--gris);font-size:11px;">(opcional)</span></label>
@@ -4274,8 +4281,10 @@ function actualizarPrefijo() {
 }
 
 function ajustarOpcionesEstadoIngreso(tipo) {
-  const sel      = document.getElementById('ing-estado');
+  const sel       = document.getElementById('ing-estado');
   const boletaRow = document.getElementById('ing-boleta-row');
+  const bancoRow  = document.getElementById('ing-banco-row');
+  const bancoSel  = document.getElementById('ing-banco-sel');
   if (!sel) return;
   if (tipo === 'recibo') {
     sel.innerHTML = `
@@ -4283,12 +4292,22 @@ function ajustarOpcionesEstadoIngreso(tipo) {
       <option value="anulado">Anulado</option>`;
     if (!['pagado','anulado'].includes(sel.value)) sel.value = 'pagado';
     if (boletaRow) boletaRow.style.display = 'block';
+    if (bancoRow)  bancoRow.style.display  = 'block';
+    // Popular select de bancos
+    if (bancoSel) {
+      const valorActual = bancoSel.value;
+      const bancos = getBancos();
+      bancoSel.innerHTML = '<option value="">— Selecciona banco —</option>' +
+        bancos.map(b => `<option value="${b.id}" ${b.id===valorActual?'selected':''}>${b.nombre}${b.numeroCuenta?' — '+b.numeroCuenta:''}</option>`).join('');
+      if (!valorActual && bancos.length === 1) bancoSel.value = bancos[0].id;
+    }
   } else {
     sel.innerHTML = `
       <option value="pendiente">Pendiente de cobro</option>
       <option value="pagado">Pagado / Cobrado</option>
       <option value="anulado">Anulado</option>`;
     if (boletaRow) boletaRow.style.display = 'none';
+    if (bancoRow)  bancoRow.style.display  = 'none';
   }
 }
 
@@ -4620,6 +4639,9 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-cuenta-cobro').value   = ing.cuentaCobro   || '';
     const boletaEl = document.getElementById('ing-boleta');
     if (boletaEl) boletaEl.value = ing.boletaDeposito || '';
+    // Restaurar banco seleccionado en modo edición (ajustarOpcionesEstadoIngreso ya populó el select)
+    const bancoSelEl = document.getElementById('ing-banco-sel');
+    if (bancoSelEl && ing.bancoId) bancoSelEl.value = ing.bancoId;
     // Líneas
     document.getElementById('ing-lineas-tbody').innerHTML = '';
     (ing.lineas || []).forEach(l => agregarLineaIngreso(l.desc, l.cant, l.precio));
@@ -4659,7 +4681,8 @@ function guardarIngreso() {
   const aplicaIva    = document.getElementById('ing-aplica-iva').checked;
   const estado       = document.getElementById('ing-estado').value;
   const notas        = document.getElementById('ing-notas').value.trim();
-  const boletaDeposito = tipo === 'recibo' ? (document.getElementById('ing-boleta')?.value.trim() || '') : '';
+  const boletaDeposito  = tipo === 'recibo' ? (document.getElementById('ing-boleta')?.value.trim() || '') : '';
+  const bancoSeleccionado = tipo === 'recibo' ? (document.getElementById('ing-banco-sel')?.value || '') : '';
 
   if (!fecha) { mostrarToast('Selecciona una fecha', 'error'); return; }
 
@@ -4707,13 +4730,17 @@ function guardarIngreso() {
 
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre, aplicaIva, subtotal, iva, total, estado, notas,
-      cuentaIngreso, cuentaCobro, lineas, facturaRef, boletaDeposito, creado: new Date().toISOString() };
+      cuentaIngreso, cuentaCobro, lineas, facturaRef, boletaDeposito,
+      bancoId: bancoSeleccionado || null,
+      creado: new Date().toISOString() };
     lista.push(nuevo);
 
     // Si tiene boleta de depósito, registrar automáticamente en Bancos
     if (tipo === 'recibo' && boletaDeposito && estado !== 'anulado') {
       const bancosList = getBancos();
-      const bancoId    = bancosList.length ? bancosList[0].id : null;
+      // Usar banco seleccionado en el recibo; si no eligió, tomar el primero disponible
+      const bancoId = bancoSeleccionado || (bancosList.length ? bancosList[0].id : null);
+      const banco   = bancosList.find(b => b.id === bancoId);
       const movBancos  = getMovBancos();
       movBancos.push({
         id: 'bmov_' + Date.now(),
@@ -4729,7 +4756,7 @@ function guardarIngreso() {
         creado: new Date().toISOString()
       });
       setMovBancos(movBancos);
-      const nomBanco = bancosList.length ? bancosList[0].nombre : 'Bancos';
+      const nomBanco = banco ? banco.nombre : 'Bancos';
       mostrarToast(`🏦 Boleta ${boletaDeposito} registrada en ${nomBanco}`, 'success');
     }
 
