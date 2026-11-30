@@ -3505,16 +3505,20 @@ function mostrarPartidaInfo(tipo) {
 
 function agregarLineaIngreso(desc='', cant=1, precio=0) {
   const tbody = document.getElementById('ing-lineas-tbody');
-  const idx = tbody.rows.length;
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td style="padding:6px 8px;"><input type="text" class="form-control" style="font-size:12px;" placeholder="Descripción del servicio" value="${desc}" oninput="calcularTotalesIngreso()"></td>
-    <td style="padding:6px 8px;"><input type="number" class="form-control" style="font-size:12px;text-align:center;" value="${cant}" min="1" step="0.01" oninput="calcularTotalesIngreso()"></td>
-    <td style="padding:6px 8px;"><input type="number" class="form-control" style="font-size:12px;text-align:right;" value="${precio}" min="0" step="0.01" placeholder="0.00" oninput="calcularTotalesIngreso()"></td>
+    <td style="padding:6px 8px;"><input type="text" class="form-control" style="font-size:12px;" placeholder="Descripción del servicio" oninput="calcularTotalesIngreso()"></td>
+    <td style="padding:6px 8px;"><input type="number" class="form-control" style="font-size:12px;text-align:center;" min="1" step="0.01" oninput="calcularTotalesIngreso()"></td>
+    <td style="padding:6px 8px;"><input type="number" class="form-control" style="font-size:12px;text-align:right;" min="0" step="0.01" placeholder="0.00" oninput="calcularTotalesIngreso()"></td>
     <td style="padding:6px 8px;text-align:right;font-weight:600;font-size:13px;" class="linea-total">Q 0.00</td>
     <td style="padding:6px 8px;text-align:center;"><button type="button" onclick="this.closest('tr').remove();calcularTotalesIngreso();" style="background:none;border:none;cursor:pointer;color:#e53e3e;font-size:16px;line-height:1;">✕</button></td>
   `;
   tbody.appendChild(tr);
+  // Asignar valores via JS para evitar romper HTML con comillas/caracteres especiales
+  const inputs = tr.querySelectorAll('input');
+  inputs[0].value = desc;
+  inputs[1].value = parseFloat(cant) || 1;
+  inputs[2].value = parseFloat(precio) || 0;
   calcularTotalesIngreso();
 }
 
