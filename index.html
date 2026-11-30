@@ -486,6 +486,9 @@
     <div class="nav-item" onclick="showView('materiales')">
       <span class="nav-icon">🪚</span> Materiales
     </div>
+    <div class="nav-item" onclick="showView('ordenes-compra')" id="nav-ordenes-compra">
+      <span class="nav-icon">📦</span> Órdenes de Compra
+    </div>
     <div class="nav-label" style="margin-top:16px;">Gestión</div>
     <div class="nav-item" onclick="showView('crm')">
       <span class="nav-icon">👥</span> CRM
@@ -510,6 +513,9 @@
       </div>
       <div class="nav-item nav-subitem" onclick="showView('gastos')" id="nav-gastos">
         <span class="nav-icon">💸</span> Gastos
+      </div>
+      <div class="nav-item nav-subitem" onclick="showView('libros-contables')" id="nav-libros-contables">
+        <span class="nav-icon">📒</span> Libros Contables
       </div>
     </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
@@ -1853,6 +1859,225 @@
   </div>
 
 
+  <!-- ÓRDENES DE COMPRA -->
+  <div id="view-ordenes-compra" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">📦 Órdenes de Compra</div>
+        <div class="page-subtitle">Gestión y aprobación de órdenes — Domus Terra</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-primary" onclick="abrirModalOC()">+ Nueva OC</button>
+      </div>
+    </div>
+    <!-- KPIs -->
+    <div id="oc-kpis" style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:16px;"></div>
+    <!-- Filtros -->
+    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+      <input type="text" id="oc-buscar" class="search-bar" placeholder="Buscar OC..." oninput="renderOC()" style="width:220px;">
+      <select id="oc-filtro-estado" class="search-bar" style="width:160px;" onchange="renderOC()">
+        <option value="">Todos los estados</option>
+        <option value="borrador">Borrador</option>
+        <option value="aprobada">Aprobada</option>
+        <option value="recibida_parcial">Recibida Parcial</option>
+        <option value="recibida">Recibida</option>
+        <option value="anulada">Anulada</option>
+      </select>
+      <input type="month" id="oc-mes" class="search-bar" style="width:150px;" onchange="renderOC()">
+    </div>
+    <!-- Tabla -->
+    <div class="panel" style="padding:0;overflow:hidden;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>No. OC</th>
+            <th>Fecha</th>
+            <th>Proveedor</th>
+            <th>Proyecto</th>
+            <th>Total (Q)</th>
+            <th>Estado</th>
+            <th>Aprobado por</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="oc-tbody"></tbody>
+      </table>
+    </div>
+    <div id="oc-empty" class="empty" style="display:none;">
+      <div class="empty-icon">📦</div>
+      <div class="empty-text">No hay órdenes de compra.<br>Crea la primera OC.</div>
+    </div>
+  </div>
+
+  <!-- Modal Nueva / Editar OC -->
+  <div id="modal-oc" class="modal-overlay">
+    <div class="modal" style="max-width:760px;width:97%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-oc-titulo">Nueva Orden de Compra</div>
+        <button class="modal-close" onclick="cerrarModal('modal-oc')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="oc-id">
+        <!-- Fila 1: Número, Fecha, Proveedor -->
+        <div style="display:grid;grid-template-columns:140px 1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">No. OC</label>
+            <input type="text" class="form-input" id="oc-num" placeholder="OC-0001" readonly style="background:#f8f9fa;">
+          </div>
+          <div>
+            <label class="form-label">Fecha <span style="color:#e53e3e;">*</span></label>
+            <input type="date" class="form-input" id="oc-fecha">
+          </div>
+          <div>
+            <label class="form-label">Fecha estimada de entrega</label>
+            <input type="date" class="form-input" id="oc-fecha-entrega">
+          </div>
+        </div>
+        <!-- Fila 2: Proveedor, Proyecto -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Proveedor <span style="color:#e53e3e;">*</span></label>
+            <select class="form-input" id="oc-proveedor">
+              <option value="">Seleccionar proveedor...</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Proyecto / Referencia</label>
+            <input type="text" class="form-input" id="oc-proyecto" placeholder="Nombre del proyecto o referencia">
+          </div>
+        </div>
+        <!-- Líneas de detalle -->
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <label class="form-label" style="margin:0;">Detalle de la orden</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="agregarLineaOC()">+ Agregar línea</button>
+          </div>
+          <div style="border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead style="background:#f8fafc;">
+                <tr>
+                  <th style="padding:8px 10px;text-align:left;font-weight:600;color:#374151;border-bottom:1px solid #e2e8f0;">Descripción</th>
+                  <th style="padding:8px 10px;text-align:center;font-weight:600;color:#374151;border-bottom:1px solid #e2e8f0;width:90px;">Cantidad</th>
+                  <th style="padding:8px 10px;text-align:center;font-weight:600;color:#374151;border-bottom:1px solid #e2e8f0;width:80px;">Unidad</th>
+                  <th style="padding:8px 10px;text-align:right;font-weight:600;color:#374151;border-bottom:1px solid #e2e8f0;width:120px;">Precio Unit.</th>
+                  <th style="padding:8px 10px;text-align:right;font-weight:600;color:#374151;border-bottom:1px solid #e2e8f0;width:120px;">Total</th>
+                  <th style="padding:8px 4px;width:36px;border-bottom:1px solid #e2e8f0;"></th>
+                </tr>
+              </thead>
+              <tbody id="oc-lineas-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Totales OC -->
+        <div style="display:flex;justify-content:flex-end;margin-bottom:14px;">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 20px;min-width:260px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px;">
+              <span style="color:#6b7280;">Subtotal:</span>
+              <strong id="oc-tot-subtotal">Q 0.00</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;padding-top:6px;border-top:1px solid #e2e8f0;">
+              <span>Total:</span>
+              <span id="oc-tot-total" style="color:#1A56DB;">Q 0.00</span>
+            </div>
+          </div>
+        </div>
+        <!-- Notas -->
+        <div>
+          <label class="form-label">Notas / condiciones de compra</label>
+          <textarea class="form-input" id="oc-notas" rows="2" placeholder="Condiciones de pago, instrucciones de entrega..." style="resize:vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-oc')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarOC()">💾 Guardar OC</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ver / Aprobar OC -->
+  <div id="modal-oc-ver" class="modal-overlay">
+    <div class="modal" style="max-width:720px;width:97%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-oc-ver-titulo">Orden de Compra</div>
+        <button class="modal-close" onclick="cerrarModal('modal-oc-ver')">✕</button>
+      </div>
+      <div class="modal-body" id="modal-oc-ver-body" style="font-size:13px;"></div>
+      <div class="modal-footer" id="modal-oc-ver-footer"></div>
+    </div>
+  </div>
+
+  <!-- LIBROS CONTABLES -->
+  <div id="view-libros-contables" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">📒 Libros Contables</div>
+        <div class="page-subtitle">Libro de Compras y Libro de Ventas — Formato SAT Guatemala</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-secondary" onclick="imprimirLibro()">🖨️ Imprimir</button>
+      </div>
+    </div>
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #e2e8f0;">
+      <button id="tab-lib-ventas" onclick="activarTabLibro('ventas')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#1A56DB;border-bottom:2px solid #1A56DB;margin-bottom:-2px;">📗 Libro de Ventas</button>
+      <button id="tab-lib-compras" onclick="activarTabLibro('compras')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:500;color:#6b7280;">📘 Libro de Compras</button>
+    </div>
+    <!-- Filtros -->
+    <div style="display:flex;gap:10px;margin-bottom:16px;align-items:center;">
+      <label style="font-size:13px;font-weight:500;">Período:</label>
+      <input type="month" id="libro-mes" class="search-bar" style="width:160px;" onchange="renderLibros()">
+      <select id="libro-anno" class="search-bar" style="width:120px;" onchange="renderLibros()">
+      </select>
+      <span id="libro-total-label" style="margin-left:auto;font-size:13px;font-weight:600;color:#1A56DB;"></span>
+    </div>
+    <!-- Tabla Ventas -->
+    <div id="lib-ventas-panel">
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table class="table" style="font-size:12px;min-width:900px;">
+          <thead>
+            <tr style="background:#f0fdf4;">
+              <th>Fecha</th>
+              <th>Tipo Doc.</th>
+              <th>Serie/No.</th>
+              <th>NIT Cliente</th>
+              <th>Cliente</th>
+              <th style="text-align:right;">Base s/IVA</th>
+              <th style="text-align:right;">IVA (12%)</th>
+              <th style="text-align:right;">Exento</th>
+              <th style="text-align:right;">Peq. Contribuy.</th>
+              <th style="text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody id="lib-ventas-tbody"></tbody>
+          <tfoot id="lib-ventas-tfoot"></tfoot>
+        </table>
+      </div>
+    </div>
+    <!-- Tabla Compras -->
+    <div id="lib-compras-panel" style="display:none;">
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table class="table" style="font-size:12px;min-width:900px;">
+          <thead>
+            <tr style="background:#eff6ff;">
+              <th>Fecha</th>
+              <th>Tipo Doc.</th>
+              <th>Serie/No.</th>
+              <th>NIT Proveedor</th>
+              <th>Proveedor</th>
+              <th style="text-align:right;">Base s/IVA</th>
+              <th style="text-align:right;">IVA (12%)</th>
+              <th style="text-align:right;">Exento</th>
+              <th style="text-align:right;">Peq. Contribuy.</th>
+              <th style="text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody id="lib-compras-tbody"></tbody>
+          <tfoot id="lib-compras-tfoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <!-- GASTOS -->
   <div id="view-gastos" class="view">
     <div class="topbar">
@@ -1901,8 +2126,7 @@
             <th>Proveedor</th>
             <th>Categoría</th>
             <th>Concepto</th>
-            <th>Subtotal</th>
-            <th>IVA</th>
+            <th>OC</th>
             <th>Total</th>
             <th>Estado</th>
             <th>Acciones</th>
@@ -2029,6 +2253,13 @@
           </div>
         </div>
 
+        <!-- Orden de Compra vinculada -->
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Orden de Compra asociada <span style="font-size:11px;color:#9ca3af;">(opcional)</span></label>
+          <select class="form-input" id="gasto-oc" onchange="importarLineasOCEnGasto()">
+            <option value="">— Sin OC asociada —</option>
+          </select>
+        </div>
         <!-- Notas -->
         <div>
           <label class="form-label">Notas</label>
@@ -2698,19 +2929,21 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','bancos','cxc','ingresos','gastos'];
+  const finanzasViews = ['contabilidad','bancos','cxc','ingresos','gastos','libros-contables'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
     if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
-    const navBancos = document.getElementById('nav-bancos');
-    const navCxC    = document.getElementById('nav-cxc');
-    const navIng    = document.getElementById('nav-ingresos');
-    const navGasto  = document.getElementById('nav-gastos');
-    if (navBancos) navBancos.classList.toggle('active', id === 'bancos');
-    if (navCxC)    navCxC.classList.toggle('active',    id === 'cxc');
-    if (navIng)    navIng.classList.toggle('active',    id === 'ingresos');
-    if (navGasto)  navGasto.classList.toggle('active',  id === 'gastos');
+    const navBancos  = document.getElementById('nav-bancos');
+    const navCxC     = document.getElementById('nav-cxc');
+    const navIng     = document.getElementById('nav-ingresos');
+    const navGasto   = document.getElementById('nav-gastos');
+    const navLibros  = document.getElementById('nav-libros-contables');
+    if (navBancos)  navBancos.classList.toggle('active',  id === 'bancos');
+    if (navCxC)     navCxC.classList.toggle('active',     id === 'cxc');
+    if (navIng)     navIng.classList.toggle('active',     id === 'ingresos');
+    if (navGasto)   navGasto.classList.toggle('active',   id === 'gastos');
+    if (navLibros)  navLibros.classList.toggle('active',  id === 'libros-contables');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
@@ -2734,6 +2967,12 @@ function showView(id) {
   if (id === 'crm') renderCRM();
   if (id === 'conectores') renderConectores();
   if (id === 'configuracion') cargarConfig();
+  if (id === 'ordenes-compra') {
+    const navOC = document.getElementById('nav-ordenes-compra');
+    if (navOC) navOC.classList.add('active');
+    renderOC();
+  }
+  if (id === 'libros-contables') initLibros();
   if (id === 'ingresos') {
     const mesInput = document.getElementById('ing-mes');
     if (mesInput && !mesInput.value) {
@@ -3024,6 +3263,7 @@ function cargarCuentasSelectGasto() {
 function abrirModalGasto(id = null) {
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
+  poblarSelectOCEnGasto();
   const hoy = new Date().toISOString().slice(0,10);
   if (id) {
     const g = getGastos().find(x => x.id === id);
@@ -3086,6 +3326,7 @@ function guardarGasto() {
     estado:       document.getElementById('gasto-estado').value,
     referencia:   document.getElementById('gasto-referencia').value.trim(),
     notas:        document.getElementById('gasto-notas').value.trim(),
+    ocId:         document.getElementById('gasto-oc')?.value||'',
     creadoEn:     new Date().toISOString(),
   };
 
@@ -3114,8 +3355,14 @@ function guardarGasto() {
 
   const lista = getGastos();
   const idx = lista.findIndex(x => x.id === id);
+  const estadoPrev = idx >= 0 ? lista[idx].estado : '';
   if (idx >= 0) lista[idx] = gasto; else lista.unshift(gasto);
   setGastos(lista);
+
+  // Fase 1: si se marcó como pagado, generar movimiento bancario automático
+  if (gasto.estado === 'pagado' && estadoPrev !== 'pagado') {
+    generarMovBancarioDeGasto(gasto);
+  }
 
   cerrarModal('modal-gasto');
   mostrarToast(`Gasto "${concepto}" guardado`, 'success');
@@ -3126,8 +3373,10 @@ function marcarGastoComoPagado(id) {
   const lista = getGastos();
   const idx = lista.findIndex(x => x.id === id);
   if (idx < 0) return;
+  const estadoPrev = lista[idx].estado;
   lista[idx].estado = 'pagado';
   setGastos(lista);
+  if (estadoPrev !== 'pagado') generarMovBancarioDeGasto(lista[idx]);
   mostrarToast('Gasto marcado como pagado', 'success');
   renderGastos();
 }
@@ -3196,8 +3445,7 @@ function renderGastos() {
       <td>${prov ? prov.nombre : g.proveedor ? '—' : '<span style="color:var(--gris);font-size:12px;">Caja chica</span>'}</td>
       <td><span style="font-size:11px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${catLabel[g.categoria]||g.categoria||'—'}</span></td>
       <td>${g.concepto||'—'}</td>
-      <td style="text-align:right;">${fmtQ(g.subtotal||0)}</td>
-      <td style="text-align:right;">${fmtQ(g.iva||0)}</td>
+      <td style="font-size:11px;color:#1A56DB;">${g.ocId ? (getOCs().find(o=>o.id===g.ocId)?.numero||'—') : '—'}</td>
       <td style="text-align:right;font-weight:600;">${fmtQ(g.total||0)}</td>
       <td>${badge}</td>
       <td style="display:flex;gap:4px;">
@@ -7453,6 +7701,475 @@ function actualizarBannerRespaldo() {
   } else {
     banner.style.display = 'none';
   }
+}
+
+// ========== ÓRDENES DE COMPRA ==========
+const OC_KEY = 'dt_ordenes_compra';
+function getOCs()     { return JSON.parse(localStorage.getItem(OC_KEY) || '[]'); }
+function setOCs(arr)  { localStorage.setItem(OC_KEY, JSON.stringify(arr)); }
+
+function siguienteNumeroOC() {
+  const ocs = getOCs();
+  if (!ocs.length) return 'OC-0001';
+  const nums = ocs.map(o => parseInt((o.numero||'OC-0000').split('-')[1]||0));
+  return 'OC-' + String(Math.max(...nums) + 1).padStart(4,'0');
+}
+
+function abrirModalOC(id = null) {
+  const oc = id ? getOCs().find(o => o.id === id) : null;
+  document.getElementById('modal-oc-titulo').textContent = oc ? `Editar OC ${oc.numero}` : 'Nueva Orden de Compra';
+  document.getElementById('oc-id').value          = oc ? oc.id : '';
+  document.getElementById('oc-num').value         = oc ? oc.numero : siguienteNumeroOC();
+  document.getElementById('oc-fecha').value       = oc ? oc.fecha : new Date().toISOString().split('T')[0];
+  document.getElementById('oc-fecha-entrega').value = oc ? (oc.fechaEntrega||'') : '';
+  document.getElementById('oc-proyecto').value    = oc ? (oc.proyecto||'') : '';
+  document.getElementById('oc-notas').value       = oc ? (oc.notas||'') : '';
+  poblarSelectProveedoresOC('oc-proveedor', oc ? oc.proveedorId : '');
+  // Líneas
+  renderLineasOC(oc ? (oc.lineas||[]) : []);
+  calcularTotalesOC();
+  abrirModal('modal-oc');
+}
+
+function poblarSelectProveedoresOC(selId, valorActual='') {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const provs = getProveedores ? getProveedores() : [];
+  sel.innerHTML = '<option value="">Seleccionar proveedor...</option>';
+  provs.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.id; opt.textContent = p.nombre;
+    if (p.id === valorActual) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+// Estado interno de líneas durante edición
+let _ocLineas = [];
+function actualizarLineaOC(i, campo, val) { _ocLineas[i][campo] = val; }
+function eliminarLineaOC(i) { _ocLineas.splice(i,1); renderLineasOC(_ocLineas); calcularTotalesOC(); }
+function agregarLineaOC() {
+  if (!_ocLineas) _ocLineas = [];
+  _ocLineas.push({ descripcion:'', cantidad:1, unidad:'und', precio:0 });
+  renderLineasOC(_ocLineas);
+}
+
+function renderLineasOC(lineas) {
+  _ocLineas = lineas.map(l=>({...l}));
+  const tbody = document.getElementById('oc-lineas-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  if (!lineas.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#9ca3af;padding:16px;font-style:italic;">Sin líneas. Haga clic en "+ Agregar línea".</td></tr>`;
+    return;
+  }
+  lineas.forEach((l, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="padding:6px 8px;"><input type="text" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="actualizarLineaOC(${i},'descripcion',this.value)" style="width:100%;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;"></td>
+      <td style="padding:6px 8px;text-align:center;"><input type="number" value="${l.cantidad||1}" min="0.01" step="0.01" oninput="actualizarLineaOC(${i},'cantidad',this.value);calcularTotalesOC()" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
+      <td style="padding:6px 8px;text-align:center;"><input type="text" value="${l.unidad||'und'}" oninput="actualizarLineaOC(${i},'unidad',this.value)" style="width:70px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
+      <td style="padding:6px 8px;text-align:right;"><input type="number" value="${l.precio||0}" min="0" step="0.01" oninput="actualizarLineaOC(${i},'precio',this.value);calcularTotalesOC()" style="width:110px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;text-align:right;"></td>
+      <td style="padding:6px 10px;text-align:right;font-weight:600;font-size:12px;">Q ${fmt((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0))}</td>
+      <td style="padding:6px 4px;text-align:center;"><button type="button" onclick="eliminarLineaOC(${i})" style="background:none;border:none;cursor:pointer;color:#ef4444;font-size:16px;">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function calcularTotalesOC() {
+  const sub = (_ocLineas||[]).reduce((s,l)=>s+(parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0),0);
+  const elSub = document.getElementById('oc-tot-subtotal');
+  const elTot = document.getElementById('oc-tot-total');
+  if (elSub) elSub.textContent = `Q ${fmt(sub)}`;
+  if (elTot) elTot.textContent = `Q ${fmt(sub)}`;
+}
+
+function guardarOC() {
+  const fecha = document.getElementById('oc-fecha').value;
+  const prov  = document.getElementById('oc-proveedor').value;
+  if (!fecha) { mostrarToast('Ingrese la fecha de la OC','error'); return; }
+  if (!prov)  { mostrarToast('Seleccione un proveedor','error'); return; }
+  const lineas = _ocLineas.filter(l=>l.descripcion.trim());
+  if (!lineas.length) { mostrarToast('Agregue al menos una línea','error'); return; }
+  const ocs = getOCs();
+  const id  = document.getElementById('oc-id').value;
+  const total = lineas.reduce((s,l)=>s+(parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0),0);
+  const provNombre = document.getElementById('oc-proveedor').options[document.getElementById('oc-proveedor').selectedIndex]?.textContent || '';
+  const oc = {
+    id:           id || Date.now().toString(),
+    numero:       document.getElementById('oc-num').value,
+    fecha,
+    fechaEntrega: document.getElementById('oc-fecha-entrega').value,
+    proveedorId:  prov,
+    proveedor:    provNombre,
+    proyecto:     document.getElementById('oc-proyecto').value.trim(),
+    lineas,
+    total,
+    notas:        document.getElementById('oc-notas').value.trim(),
+    estado:       id ? (ocs.find(o=>o.id===id)?.estado||'borrador') : 'borrador',
+    creadoEn:     id ? (ocs.find(o=>o.id===id)?.creadoEn||new Date().toISOString()) : new Date().toISOString()
+  };
+  if (id) {
+    const idx = ocs.findIndex(o=>o.id===id);
+    if (idx !== -1) ocs[idx] = { ...ocs[idx], ...oc };
+  } else {
+    ocs.push(oc);
+  }
+  setOCs(ocs);
+  cerrarModal('modal-oc');
+  renderOC();
+  mostrarToast(`✅ OC ${oc.numero} guardada`, 'success');
+}
+
+function aprobarOC(id) {
+  const ocs = getOCs();
+  const idx = ocs.findIndex(o=>o.id===id);
+  if (idx === -1) return;
+  if (!confirm(`¿Aprobar la OC ${ocs[idx].numero}? Esta acción queda registrada.`)) return;
+  ocs[idx].estado = 'aprobada';
+  ocs[idx].aprobadoPor = 'Usuario';
+  ocs[idx].aprobadoEn  = new Date().toISOString();
+  setOCs(ocs);
+  cerrarModal('modal-oc-ver');
+  renderOC();
+  mostrarToast(`✅ OC ${ocs[idx].numero} aprobada`, 'success');
+}
+
+function marcarRecibidaOC(id, parcial=false) {
+  const ocs = getOCs();
+  const idx = ocs.findIndex(o=>o.id===id);
+  if (idx === -1) return;
+  ocs[idx].estado = parcial ? 'recibida_parcial' : 'recibida';
+  ocs[idx].recibidoEn = new Date().toISOString();
+  setOCs(ocs);
+  cerrarModal('modal-oc-ver');
+  renderOC();
+  mostrarToast(`OC ${ocs[idx].numero} marcada como ${parcial?'recibida parcial':'recibida'}`, 'success');
+}
+
+function anularOC(id) {
+  const ocs = getOCs();
+  const idx = ocs.findIndex(o=>o.id===id);
+  if (idx === -1) return;
+  if (!confirm(`¿Anular la OC ${ocs[idx].numero}? No se puede deshacer.`)) return;
+  ocs[idx].estado = 'anulada';
+  setOCs(ocs);
+  cerrarModal('modal-oc-ver');
+  renderOC();
+  mostrarToast(`OC ${ocs[idx].numero} anulada`, 'error');
+}
+
+function verOC(id) {
+  const oc = getOCs().find(o=>o.id===id);
+  if (!oc) return;
+  const estadoColors = { borrador:'#92400e', aprobada:'#166534', recibida_parcial:'#1e40af', recibida:'#064e3b', anulada:'#991b1b' };
+  const estadoLabels = { borrador:'Borrador', aprobada:'Aprobada', recibida_parcial:'Recibida Parcial', recibida:'Recibida', anulada:'Anulada' };
+  document.getElementById('modal-oc-ver-titulo').textContent = `OC ${oc.numero}`;
+  const lineasHTML = (oc.lineas||[]).map(l=>`
+    <tr>
+      <td style="padding:6px 10px;">${l.descripcion}</td>
+      <td style="padding:6px 10px;text-align:center;">${l.cantidad} ${l.unidad||''}</td>
+      <td style="padding:6px 10px;text-align:right;">Q ${fmt(parseFloat(l.precio)||0)}</td>
+      <td style="padding:6px 10px;text-align:right;font-weight:600;">Q ${fmt((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0))}</td>
+    </tr>`).join('');
+  document.getElementById('modal-oc-ver-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Proveedor</span><div style="font-weight:600;margin-top:2px;">${oc.proveedor}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Proyecto</span><div style="font-weight:600;margin-top:2px;">${oc.proyecto||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Fecha</span><div style="font-weight:600;margin-top:2px;">${oc.fecha}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Entrega estimada</span><div style="font-weight:600;margin-top:2px;">${oc.fechaEntrega||'—'}</div></div>
+      <div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Estado</span><div style="margin-top:4px;"><span style="background:${estadoColors[oc.estado]}22;color:${estadoColors[oc.estado]};padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;">${estadoLabels[oc.estado]||oc.estado}</span></div></div>
+      ${oc.aprobadoPor ? `<div><span style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.5px;">Aprobado por</span><div style="font-weight:600;margin-top:2px;">${oc.aprobadoPor} — ${new Date(oc.aprobadoEn).toLocaleDateString('es-GT')}</div></div>` : ''}
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+      <thead><tr style="background:#f8fafc;">
+        <th style="padding:8px 10px;text-align:left;font-weight:600;border-bottom:1px solid #e2e8f0;">Descripción</th>
+        <th style="padding:8px 10px;text-align:center;font-weight:600;border-bottom:1px solid #e2e8f0;">Cant.</th>
+        <th style="padding:8px 10px;text-align:right;font-weight:600;border-bottom:1px solid #e2e8f0;">Precio Unit.</th>
+        <th style="padding:8px 10px;text-align:right;font-weight:600;border-bottom:1px solid #e2e8f0;">Total</th>
+      </tr></thead>
+      <tbody>${lineasHTML}</tbody>
+      <tfoot><tr style="background:#f0f9ff;font-weight:700;">
+        <td colspan="3" style="padding:10px 10px;text-align:right;border-top:2px solid #e2e8f0;">TOTAL:</td>
+        <td style="padding:10px 10px;text-align:right;border-top:2px solid #e2e8f0;color:#1A56DB;font-size:15px;">Q ${fmt(oc.total||0)}</td>
+      </tr></tfoot>
+    </table>
+    ${oc.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:13px;"><strong>Notas:</strong> ${oc.notas}</div>` : ''}`;
+  // Botones según estado
+  let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver')">Cerrar</button>`;
+  if (oc.estado === 'borrador') {
+    bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver');abrirModalOC('${oc.id}')">✏️ Editar</button>
+             <button class="btn btn-primary" onclick="aprobarOC('${oc.id}')">✅ Aprobar OC</button>
+             <button class="btn" style="background:#ef4444;color:#fff;" onclick="anularOC('${oc.id}')">🚫 Anular</button>`;
+  } else if (oc.estado === 'aprobada') {
+    bts += ` <button class="btn btn-secondary" onclick="marcarRecibidaOC('${oc.id}',true)">📦 Recibida Parcial</button>
+             <button class="btn btn-primary" onclick="marcarRecibidaOC('${oc.id}',false)">✅ Recibida Completa</button>
+             <button class="btn" style="background:#ef4444;color:#fff;" onclick="anularOC('${oc.id}')">🚫 Anular</button>`;
+  }
+  document.getElementById('modal-oc-ver-footer').innerHTML = bts;
+  abrirModal('modal-oc-ver');
+}
+
+function renderOC() {
+  const tbody = document.getElementById('oc-tbody');
+  const empty = document.getElementById('oc-empty');
+  if (!tbody) return;
+  let ocs = getOCs();
+  const q   = (document.getElementById('oc-buscar')?.value||'').toLowerCase();
+  const est = document.getElementById('oc-filtro-estado')?.value||'';
+  const mes = document.getElementById('oc-mes')?.value||'';
+  if (q)   ocs = ocs.filter(o=>(o.numero+o.proveedor+o.proyecto).toLowerCase().includes(q));
+  if (est) ocs = ocs.filter(o=>o.estado===est);
+  if (mes) ocs = ocs.filter(o=>o.fecha&&o.fecha.startsWith(mes));
+  ocs = ocs.slice().reverse();
+  // KPIs
+  const todos = getOCs();
+  const kpiEl = document.getElementById('oc-kpis');
+  if (kpiEl) {
+    const totBorr   = todos.filter(o=>o.estado==='borrador').length;
+    const totApro   = todos.filter(o=>o.estado==='aprobada').length;
+    const totRec    = todos.filter(o=>o.estado==='recibida'||o.estado==='recibida_parcial').length;
+    const totAnul   = todos.filter(o=>o.estado==='anulada').length;
+    const sumApro   = todos.filter(o=>o.estado!=='anulada').reduce((s,o)=>s+(parseFloat(o.total)||0),0);
+    kpiEl.innerHTML = `
+      <div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:#166534;">${totApro}</div><div class="stat-label">Aprobadas</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:#1e40af;">${totRec}</div><div class="stat-label">Recibidas</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:#991b1b;">${totAnul}</div><div class="stat-label">Anuladas</div></div>
+      <div class="stat-card"><div class="stat-value currency" style="color:#1A56DB;">Q ${fmt(sumApro)}</div><div class="stat-label">Total Activo</div></div>`;
+  }
+  if (!ocs.length) {
+    tbody.innerHTML = ''; empty.style.display = 'flex'; return;
+  }
+  empty.style.display = 'none';
+  const estadoColors = { borrador:'#92400e', aprobada:'#166534', recibida_parcial:'#1e40af', recibida:'#064e3b', anulada:'#991b1b' };
+  const estadoLabels = { borrador:'Borrador', aprobada:'Aprobada', recibida_parcial:'Recib. Parcial', recibida:'Recibida', anulada:'Anulada' };
+  tbody.innerHTML = ocs.map(o => `
+    <tr>
+      <td><strong>${o.numero}</strong></td>
+      <td>${o.fecha}</td>
+      <td>${o.proveedor||'—'}</td>
+      <td>${o.proyecto||'—'}</td>
+      <td style="text-align:right;font-weight:600;">Q ${fmt(o.total||0)}</td>
+      <td><span style="background:${estadoColors[o.estado]||'#9ca3af'}22;color:${estadoColors[o.estado]||'#374151'};padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;">${estadoLabels[o.estado]||o.estado}</span></td>
+      <td style="font-size:11px;color:#6b7280;">${o.aprobadoPor||'—'}</td>
+      <td>
+        <button class="btn btn-secondary btn-sm" onclick="verOC('${o.id}')">👁 Ver</button>
+        ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')">✏️</button>`:''}
+      </td>
+    </tr>`).join('');
+}
+
+// Poblar select OC en modal de Gastos (solo OCs aprobadas)
+function poblarSelectOCEnGasto(proveedorId='') {
+  const sel = document.getElementById('gasto-oc');
+  if (!sel) return;
+  const ocs = getOCs().filter(o=>o.estado==='aprobada'||(o.estado==='recibida_parcial'));
+  sel.innerHTML = '<option value="">— Sin OC asociada —</option>';
+  ocs.forEach(o => {
+    const opt = document.createElement('option');
+    opt.value = o.id;
+    opt.textContent = `${o.numero} — ${o.proveedor} — Q ${fmt(o.total||0)}`;
+    sel.appendChild(opt);
+  });
+}
+
+function importarLineasOCEnGasto() {
+  const ocId = document.getElementById('gasto-oc')?.value;
+  if (!ocId) return;
+  const oc = getOCs().find(o=>o.id===ocId);
+  if (!oc) return;
+  // Autocompletar concepto con la OC
+  const concEl = document.getElementById('gasto-concepto');
+  if (concEl && !concEl.value) concEl.value = `${oc.numero} — ${oc.proyecto||oc.proveedor}`;
+  // Autocompletar proveedor
+  const provSel = document.getElementById('gasto-proveedor');
+  if (provSel && oc.proveedorId) provSel.value = oc.proveedorId;
+  // Autocompletar subtotal
+  const subEl = document.getElementById('gasto-subtotal');
+  if (subEl) { subEl.value = oc.total||0; calcularTotalesGasto && calcularTotalesGasto(); }
+  mostrarToast(`Datos importados de ${oc.numero}`, 'success');
+}
+
+// ========== LIBROS CONTABLES ==========
+let _libroActivo = 'ventas';
+
+function activarTabLibro(tab) {
+  _libroActivo = tab;
+  document.getElementById('lib-ventas-panel').style.display   = tab==='ventas'  ? 'block' : 'none';
+  document.getElementById('lib-compras-panel').style.display  = tab==='compras' ? 'block' : 'none';
+  const btnV = document.getElementById('tab-lib-ventas');
+  const btnC = document.getElementById('tab-lib-compras');
+  if (btnV) {
+    btnV.style.color = tab==='ventas'  ? '#1A56DB' : '#6b7280';
+    btnV.style.borderBottom = tab==='ventas'  ? '2px solid #1A56DB' : '2px solid transparent';
+    btnV.style.fontWeight   = tab==='ventas'  ? '600' : '500';
+  }
+  if (btnC) {
+    btnC.style.color = tab==='compras' ? '#1A56DB' : '#6b7280';
+    btnC.style.borderBottom = tab==='compras' ? '2px solid #1A56DB' : '2px solid transparent';
+    btnC.style.fontWeight   = tab==='compras' ? '600' : '500';
+  }
+  renderLibros();
+}
+
+function renderLibros() {
+  const mesEl  = document.getElementById('libro-mes');
+  const annoEl = document.getElementById('libro-anno');
+  if (!mesEl || !annoEl) return;
+  if (_libroActivo === 'ventas') renderLibroVentas(mesEl.value);
+  else renderLibroCompras(mesEl.value);
+}
+
+function renderLibroVentas(mesFiltro) {
+  let ingresos = getIngresos ? getIngresos() : [];
+  if (mesFiltro) ingresos = ingresos.filter(i => i.fecha && i.fecha.startsWith(mesFiltro));
+  ingresos = ingresos.filter(i => i.estado !== 'anulado');
+  ingresos.sort((a,b)=>a.fecha>b.fecha?1:-1);
+  const cfg = getConfig ? getConfig() : {};
+  const regimen = cfg.regimen || 'pequeno';
+  let totBase=0, totIva=0, totExento=0, totPeq=0, totTotal=0;
+  const rows = ingresos.map(i => {
+    const total    = parseFloat(i.total)||0;
+    const aplIva   = i.aplicaIva;
+    let base=0, iva=0, exento=0, peq=0;
+    if (aplIva) {
+      base = total / 1.12;
+      iva  = total - base;
+    } else if (regimen === 'pequeno') {
+      peq  = total;
+    } else {
+      exento = total;
+    }
+    totBase+=base; totIva+=iva; totExento+=exento; totPeq+=peq; totTotal+=total;
+    // nombre cliente
+    const clientes = getClientes ? getClientes() : [];
+    const cli = clientes.find(c=>c.id===i.clienteId);
+    return `<tr>
+      <td>${i.fecha||''}</td>
+      <td style="font-size:11px;">${i.tipo==='factura'?'Factura':i.tipo==='recibo'?'Recibo':'Nota Crédito'}</td>
+      <td>${i.numero||''}</td>
+      <td style="font-size:11px;">${cli?.nit||i.nit||'C/F'}</td>
+      <td>${cli?.nombre||i.cliente||'—'}</td>
+      <td style="text-align:right;">${base>0?'Q '+fmt(base):''}</td>
+      <td style="text-align:right;">${iva>0?'Q '+fmt(iva):''}</td>
+      <td style="text-align:right;">${exento>0?'Q '+fmt(exento):''}</td>
+      <td style="text-align:right;">${peq>0?'Q '+fmt(peq):''}</td>
+      <td style="text-align:right;font-weight:600;">Q ${fmt(total)}</td>
+    </tr>`;
+  });
+  const tbody = document.getElementById('lib-ventas-tbody');
+  const tfoot = document.getElementById('lib-ventas-tfoot');
+  if (tbody) tbody.innerHTML = rows.join('')||'<tr><td colspan="10" style="text-align:center;color:#9ca3af;padding:20px;">Sin registros para el período seleccionado.</td></tr>';
+  if (tfoot) tfoot.innerHTML = `<tr style="background:#f0fdf4;font-weight:700;font-size:13px;">
+    <td colspan="5" style="padding:10px;border-top:2px solid #bbf7d0;">TOTALES</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bbf7d0;">Q ${fmt(totBase)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bbf7d0;">Q ${fmt(totIva)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bbf7d0;">Q ${fmt(totExento)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bbf7d0;">Q ${fmt(totPeq)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bbf7d0;color:#166534;">Q ${fmt(totTotal)}</td>
+  </tr>`;
+  const lbl = document.getElementById('libro-total-label');
+  if (lbl) lbl.textContent = `Total ventas: Q ${fmt(totTotal)}`;
+}
+
+function renderLibroCompras(mesFiltro) {
+  let gastos = getGastos ? getGastos() : [];
+  if (mesFiltro) gastos = gastos.filter(g => g.fecha && g.fecha.startsWith(mesFiltro));
+  gastos = gastos.filter(g => g.estado !== 'anulado');
+  gastos.sort((a,b)=>a.fecha>b.fecha?1:-1);
+  let totBase=0, totIva=0, totExento=0, totPeq=0, totTotal=0;
+  const rows = gastos.map(g => {
+    const total  = parseFloat(g.total)||0;
+    const ivaPct = parseFloat(g.ivaPct)||0;
+    let base=0, iva=0, exento=0, peq=0;
+    if (ivaPct===12) {
+      base = total / 1.12;
+      iva  = total - base;
+    } else if (ivaPct===5) {
+      peq  = total;
+    } else {
+      exento = total;
+    }
+    totBase+=base; totIva+=iva; totExento+=exento; totPeq+=peq; totTotal+=total;
+    const provs = getProveedores ? getProveedores() : [];
+    const prov  = provs.find(p=>p.id===g.proveedorId);
+    return `<tr>
+      <td>${g.fecha||''}</td>
+      <td style="font-size:11px;">${g.tipo==='factura'?'Factura':g.tipo==='recibo'?'Recibo':g.tipo||'—'}</td>
+      <td>${g.numero||''}</td>
+      <td style="font-size:11px;">${prov?.nit||'—'}</td>
+      <td>${prov?.nombre||g.proveedor||'—'}</td>
+      <td style="text-align:right;">${base>0?'Q '+fmt(base):''}</td>
+      <td style="text-align:right;">${iva>0?'Q '+fmt(iva):''}</td>
+      <td style="text-align:right;">${exento>0?'Q '+fmt(exento):''}</td>
+      <td style="text-align:right;">${peq>0?'Q '+fmt(peq):''}</td>
+      <td style="text-align:right;font-weight:600;">Q ${fmt(total)}</td>
+    </tr>`;
+  });
+  const tbody = document.getElementById('lib-compras-tbody');
+  const tfoot = document.getElementById('lib-compras-tfoot');
+  if (tbody) tbody.innerHTML = rows.join('')||'<tr><td colspan="10" style="text-align:center;color:#9ca3af;padding:20px;">Sin registros para el período seleccionado.</td></tr>';
+  if (tfoot) tfoot.innerHTML = `<tr style="background:#eff6ff;font-weight:700;font-size:13px;">
+    <td colspan="5" style="padding:10px;border-top:2px solid #bfdbfe;">TOTALES</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bfdbfe;">Q ${fmt(totBase)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bfdbfe;">Q ${fmt(totIva)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bfdbfe;">Q ${fmt(totExento)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bfdbfe;">Q ${fmt(totPeq)}</td>
+    <td style="padding:10px;text-align:right;border-top:2px solid #bfdbfe;color:#1e40af;">Q ${fmt(totTotal)}</td>
+  </tr>`;
+  const lbl = document.getElementById('libro-total-label');
+  if (lbl) lbl.textContent = `Total compras: Q ${fmt(totTotal)}`;
+}
+
+function imprimirLibro() {
+  window.print();
+}
+
+// Inicializar selector de año en libros al abrir la vista
+function initLibros() {
+  const mesEl  = document.getElementById('libro-mes');
+  const annoEl = document.getElementById('libro-anno');
+  if (!mesEl || !annoEl) return;
+  const hoy = new Date();
+  mesEl.value = hoy.toISOString().slice(0,7);
+  const annoActual = hoy.getFullYear();
+  annoEl.innerHTML = '';
+  for (let y = annoActual; y >= annoActual-5; y--) {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y;
+    annoEl.appendChild(o);
+  }
+  renderLibros();
+}
+
+// ========== CONEXIÓN GASTOS → BANCOS (Fase 1) ==========
+function generarMovBancarioDeGasto(gasto) {
+  // Solo si tiene cuenta de pago asignada con banco
+  const cuentaPagoId = gasto.cuentaPagoId;
+  if (!cuentaPagoId) return;
+  // Buscar banco que coincida con la cuenta
+  const bancos = getBancos ? getBancos() : [];
+  const banco = bancos.find(b=>b.cuentaContableId===cuentaPagoId||b.id===cuentaPagoId);
+  if (!banco) return;
+  const movs = getMovBancos ? getMovBancos() : [];
+  // Evitar duplicados
+  const yaExiste = movs.find(m=>m.referenciaGastoId===gasto.id);
+  if (yaExiste) return;
+  const mov = {
+    id:              Date.now().toString(),
+    bancoId:         banco.id,
+    fecha:           gasto.fecha,
+    tipo:            'egreso',
+    descripcion:     `Pago gasto: ${gasto.numero||''} — ${gasto.concepto||''}`,
+    monto:           parseFloat(gasto.total)||0,
+    referencia:      gasto.referencia||'',
+    referenciaGastoId: gasto.id,
+    generadoAuto:    true
+  };
+  movs.push(mov);
+  if (setMovBancos) setMovBancos(movs);
+  mostrarToast(`💳 Movimiento bancario generado en ${banco.nombre}`, 'success');
 }
 
 // INIT
