@@ -2018,6 +2018,13 @@
             <div style="font-size:11px;color:var(--gris);margin-top:4px;">Se actualiza manualmente al recibir el estado de cuenta bancario.</div>
           </div>
           <div class="form-group" style="grid-column:1/-1;">
+            <label class="form-label">Cuenta Contable <span style="color:#e53e3e;">*</span></label>
+            <select id="banco-cuenta-contable" class="form-control">
+              <option value="">— Seleccionar cuenta —</option>
+            </select>
+            <div style="font-size:11px;color:var(--gris);margin-top:4px;">Cuenta del Catálogo (tipo Activo) que representa este banco en contabilidad.</div>
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
             <label class="form-label">Notas</label>
             <textarea id="banco-notas" class="form-control" rows="2" placeholder="Responsable, sucursal, teléfono banco..."></textarea>
           </div>
@@ -4686,24 +4693,36 @@ function abrirModalBanco(id) {
   if (!modal) return;
   modal.dataset.editId = id || '';
   document.getElementById('modal-banco-titulo').textContent = id ? 'Editar Banco' : 'Nuevo Banco';
+
+  // Cargar cuentas tipo Activo (1xxx) en el selector de cuenta contable
+  const selCC = document.getElementById('banco-cuenta-contable');
+  if (selCC) {
+    const cuentas = getCuentas() || [];
+    const activos = cuentas.filter(c => c.tipo === '1' && !c.grupo && c.activa);
+    selCC.innerHTML = '<option value="">— Seleccionar cuenta —</option>'
+      + activos.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  }
+
   if (id) {
     const b = getBancos().find(b => b.id === id);
     if (!b) return;
-    document.getElementById('banco-nombre').value          = b.nombre || '';
-    document.getElementById('banco-cuenta-num').value      = b.cuentaNum || '';
-    document.getElementById('banco-tipo-cuenta').value     = b.tipoCuenta || 'corriente';
-    document.getElementById('banco-moneda').value          = b.moneda || 'GTQ';
-    document.getElementById('banco-saldo-inicial').value   = b.saldoInicial ?? 0;
+    document.getElementById('banco-nombre').value            = b.nombre || '';
+    document.getElementById('banco-cuenta-num').value        = b.cuentaNum || '';
+    document.getElementById('banco-tipo-cuenta').value       = b.tipoCuenta || 'corriente';
+    document.getElementById('banco-moneda').value            = b.moneda || 'GTQ';
+    document.getElementById('banco-saldo-inicial').value     = b.saldoInicial ?? 0;
     document.getElementById('banco-saldo-banco-input').value = b.saldoBanco ?? 0;
-    document.getElementById('banco-notas').value           = b.notas || '';
+    document.getElementById('banco-notas').value             = b.notas || '';
+    if (selCC) selCC.value = b.cuentaContable || '';
   } else {
-    document.getElementById('banco-nombre').value          = '';
-    document.getElementById('banco-cuenta-num').value      = '';
-    document.getElementById('banco-tipo-cuenta').value     = 'corriente';
-    document.getElementById('banco-moneda').value          = 'GTQ';
-    document.getElementById('banco-saldo-inicial').value   = '0';
+    document.getElementById('banco-nombre').value            = '';
+    document.getElementById('banco-cuenta-num').value        = '';
+    document.getElementById('banco-tipo-cuenta').value       = 'corriente';
+    document.getElementById('banco-moneda').value            = 'GTQ';
+    document.getElementById('banco-saldo-inicial').value     = '0';
     document.getElementById('banco-saldo-banco-input').value = '0';
-    document.getElementById('banco-notas').value           = '';
+    document.getElementById('banco-notas').value             = '';
+    if (selCC) selCC.value = '';
   }
   abrirModal('modal-banco');
 }
@@ -4716,13 +4735,17 @@ function guardarBanco() {
 
   const editId = document.getElementById('modal-banco').dataset.editId;
   const lista  = getBancos();
+  const cuentaContable = document.getElementById('banco-cuenta-contable')?.value || '';
+  if (!cuentaContable) { mostrarToast('Selecciona la cuenta contable del banco', 'error'); return; }
+
   const datos  = {
     nombre, cuentaNum,
-    tipoCuenta:   document.getElementById('banco-tipo-cuenta').value,
-    moneda:       document.getElementById('banco-moneda').value,
-    saldoInicial: parseFloat(document.getElementById('banco-saldo-inicial').value) || 0,
-    saldoBanco:   parseFloat(document.getElementById('banco-saldo-banco-input').value) || 0,
-    notas:        document.getElementById('banco-notas').value.trim(),
+    tipoCuenta:      document.getElementById('banco-tipo-cuenta').value,
+    moneda:          document.getElementById('banco-moneda').value,
+    saldoInicial:    parseFloat(document.getElementById('banco-saldo-inicial').value) || 0,
+    saldoBanco:      parseFloat(document.getElementById('banco-saldo-banco-input').value) || 0,
+    notas:           document.getElementById('banco-notas').value.trim(),
+    cuentaContable,
   };
 
   if (editId) {
@@ -4886,10 +4909,19 @@ function ejecutarPagoFacturas() {
   const asientos = getAsientos ? getAsientos() : [];
   const movs     = getMovBancos ? getMovBancos() : [];
   const cuentas  = getCuentas ? getCuentas() : [];
-  const cuentaBanco = cuentas.find(c =>
-    c.codigo === (banco.cuentaContable || banco.cuentaContableId || '1110')
-  );
+
+  // Buscar cuenta del banco: primero por cuentaContable, luego por nombre del banco en la cuenta, luego 1110
+  const cuentaBanco = cuentas.find(c => c.codigo === (banco.cuentaContable || banco.cuentaContableId))
+    || cuentas.find(c => (c.nombre||'').toLowerCase().includes((banco.nombre||'').toLowerCase().split(' ')[0]) && c.tipo === '1')
+    || cuentas.find(c => c.codigo === '1110');
+
   const cuenta2101 = cuentas.find(c => c.codigo === '2101');
+
+  // Fallback seguro: si no se encuentran las cuentas, no podemos generar asiento válido
+  const debId  = cuenta2101  ? cuenta2101.id  : null;
+  const debNom = cuenta2101  ? `${cuenta2101.codigo} ${cuenta2101.nombre}`   : '2101 Cuentas por Pagar Proveedores';
+  const credId  = cuentaBanco ? cuentaBanco.id  : null;
+  const credNom = cuentaBanco ? `${cuentaBanco.codigo} ${cuentaBanco.nombre}` : (banco.nombre || 'Banco');
 
   ids.forEach(id => {
     const idx = gastos.findIndex(g => g.id === id);
@@ -4897,23 +4929,26 @@ function ejecutarPagoFacturas() {
     const g = gastos[idx];
 
     // 1. Marcar gasto como pagado
-    gastos[idx] = { ...g, estado: 'pagado', bancoId, cuentaPago: banco.cuentaContable || '1110', referencia: ref, fechaPago: fecha };
+    gastos[idx] = { ...g, estado: 'pagado', bancoId, cuentaPago: cuentaBanco?.codigo || banco.cuentaContable || '1110', referencia: ref, fechaPago: fecha };
 
     // 2. Asiento contable: Débito 2101 CxP / Crédito Banco (cancela el pasivo)
-    asientos.push({
-      id:           'asi-pago-' + id + '-' + Date.now(),
-      numero:       asientos.length + 1,
-      fecha,
-      descripcion:  `Pago factura: ${g.num||''} — ${g.concepto||''}`,
-      debitoId:     cuenta2101 ? cuenta2101.id : '2101',
-      debitoNombre: cuenta2101 ? `${cuenta2101.codigo} ${cuenta2101.nombre}` : '2101 Cuentas por Pagar Proveedores',
-      creditoId:    cuentaBanco ? cuentaBanco.id : (banco.cuentaContable || '1110'),
-      creditoNombre:cuentaBanco ? `${cuentaBanco.codigo} ${cuentaBanco.nombre}` : (banco.nombre || 'Banco'),
-      monto:        parseFloat(g.total) || 0,
-      referencia:   ref,
-      creadoEn:     new Date().toISOString(),
-      origen:       'pago-facturas',
-    });
+    if (debId && credId) {
+      asientos.push({
+        id:           'asi-pago-' + id + '-' + Date.now(),
+        numero:       asientos.length + 1,
+        fecha,
+        descripcion:  `Pago factura: ${g.num||''} — ${g.concepto||''}`,
+        debitoId:     debId,
+        debitoNombre: debNom,
+        creditoId:    credId,
+        creditoNombre:credNom,
+        monto:        parseFloat(g.total) || 0,
+        referencia:   ref,
+        creadoEn:     new Date().toISOString(),
+        origen:       'pago-facturas',
+        referenciaGastoId: id,
+      });
+    }
 
     // 3. Movimiento bancario de egreso
     if (!movs.find(m => m.referenciaGastoId === id)) {
