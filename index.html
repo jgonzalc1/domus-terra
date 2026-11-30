@@ -543,6 +543,9 @@
     <!-- Banner de respaldo -->
     <div id="dash-respaldo-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
 
+    <!-- Banner semáforo régimen fiscal -->
+    <div id="dash-regimen-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
+
     <!-- Filtro de fechas -->
     <div class="panel" style="margin-bottom:16px;">
       <div class="panel-body" style="padding:14px 20px;">
@@ -1301,6 +1304,33 @@
           <div style="font-size:12px;color:#64748b;" id="cfg-prev-lema">Arquitectura & Construcción</div>
           <div style="font-size:11px;color:#94a3b8;margin-top:4px;" id="cfg-prev-contacto">Guatemala City · info@domusterra.com · www.domusterra.com</div>
           <div style="font-size:11px;color:#94a3b8;" id="cfg-prev-nit"></div>
+        </div>
+      </div>
+
+      <!-- Tarjeta: Régimen Fiscal -->
+      <div class="card" style="margin-bottom:20px;border:1px solid #bae6fd;">
+        <div style="font-size:14px;font-weight:700;color:#0369a1;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px;">
+          🧾 Régimen Fiscal (SAT Guatemala)
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div>
+            <label class="form-label">Régimen tributario</label>
+            <select class="form-control" id="cfg-regimen" onchange="actualizarRegimenFiscal()">
+              <option value="pequeno">Pequeño Contribuyente — 5% sobre ingresos</option>
+              <option value="general">Régimen General — IVA 12%</option>
+            </select>
+            <div style="font-size:11px;color:#64748b;margin-top:4px;" id="cfg-regimen-nota">
+              Las facturas no incluyen IVA del 12%. Se declara el 5% sobre ingresos brutos.
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Límite anual de ingresos (Q) <span style="font-size:10px;color:#94a3b8;">— confirmar con SAT/contador</span></label>
+            <input class="form-control" id="cfg-limite-regimen" type="number" placeholder="150000" min="0" step="1000">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Cuando se acerque a este monto, el Dashboard le avisará.</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;">
+          ℹ️ Si sus ingresos acumulados del año superan el límite, deberá cambiar al Régimen General y cobrar IVA del 12%. Consulte a su contador antes de hacer el cambio.
         </div>
       </div>
 
@@ -2125,7 +2155,7 @@
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                 <label style="color:var(--gris);font-size:13px;display:flex;align-items:center;gap:6px;">
-                  <input type="checkbox" id="ing-aplica-iva" onchange="calcularTotalesIngreso()" checked> IVA (12%)
+                  <input type="checkbox" id="ing-aplica-iva" onchange="calcularTotalesIngreso()"> <span id="ing-iva-label">IVA (12%)</span>
                 </label>
                 <span id="ing-tot-iva" style="font-weight:600;">Q 0.00</span>
               </div>
@@ -4356,6 +4386,12 @@ function ajustarOpcionesEstadoIngreso(tipo) {
     if (boletaRow) boletaRow.style.display = 'none';
     if (bancoRow)  bancoRow.style.display  = 'none';
   }
+  // Actualizar etiqueta IVA según régimen activo
+  const ivaLbl = document.getElementById('ing-iva-label');
+  if (ivaLbl) {
+    const reg = getRegimen();
+    ivaLbl.textContent = reg === 'pequeno' ? 'Impuesto (5% pequeño contribuyente)' : 'IVA (12%)';
+  }
 }
 
 function cargarFacturasPendientesRecibo() {
@@ -4629,9 +4665,9 @@ function importarCotizacion() {
   const cot  = cots.find(c => c.id === cotId);
   if (!cot)  return;
 
-  // Activar IVA para que coincida con la cotización (siempre 12%)
+  // IVA según régimen activo (cotización siempre se genera con el régimen configurado)
   const ivaCheck = document.getElementById('ing-aplica-iva');
-  if (ivaCheck) ivaCheck.checked = true;
+  if (ivaCheck) ivaCheck.checked = (getRegimen() === 'general');
 
   // Limpiar líneas actuales y cargar desde la cotización
   document.getElementById('ing-lineas-tbody').innerHTML = '';
@@ -4708,7 +4744,9 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-fecha').value       = hoy;
     document.getElementById('ing-vencimiento').value = venc;
     document.getElementById('ing-cliente').value     = '';
-    document.getElementById('ing-aplica-iva').checked = true;
+    // IVA por defecto según régimen: pequeño contribuyente NO cobra 12%
+    const regimenActual = getRegimen();
+    document.getElementById('ing-aplica-iva').checked = (regimenActual === 'general');
     ajustarOpcionesEstadoIngreso('factura');
     document.getElementById('ing-estado').value      = 'pendiente';
     document.getElementById('ing-notas').value       = '';
@@ -7042,6 +7080,12 @@ function cargarConfig() {
   });
   actualizarPrevConfig();
   actualizarEstadoRespaldo();
+  // Régimen fiscal
+  const selReg  = document.getElementById('cfg-regimen');
+  const inpLim  = document.getElementById('cfg-limite-regimen');
+  if (selReg) selReg.value = cfg.regimen || 'pequeno';
+  if (inpLim) inpLim.value = cfg.limiteRegimen || '';
+  actualizarRegimenFiscal();
 }
 
 function actualizarPrevConfig() {
@@ -7077,11 +7121,14 @@ function guardarConfig() {
     email:          document.getElementById('cfg-email')?.value.trim()          || '',
     sitioWeb:       document.getElementById('cfg-sitioWeb')?.value.trim()       || '',
     moneda:         document.getElementById('cfg-moneda')?.value                || 'GTQ',
-    simboloMoneda:  document.getElementById('cfg-simboloMoneda')?.value.trim()  || 'Q'
+    simboloMoneda:  document.getElementById('cfg-simboloMoneda')?.value.trim()  || 'Q',
+    regimen:        document.getElementById('cfg-regimen')?.value               || 'pequeno',
+    limiteRegimen:  parseFloat(document.getElementById('cfg-limite-regimen')?.value) || 0
   };
   setConfig(cfg);
   mostrarToast('✅ Configuración guardada correctamente', 'success');
   actualizarPrevConfig();
+  actualizarBannerRegimen();
 }
 
 // Escuchar cambios en los campos de config para actualizar preview en tiempo real
@@ -7257,6 +7304,63 @@ function renderConectores() {
   });
 }
 
+// ─── RÉGIMEN FISCAL ───────────────────────────────────────────────────────────
+function getRegimen() {
+  const cfg = getConfig();
+  return cfg.regimen || 'pequeno';
+}
+
+function actualizarRegimenFiscal() {
+  const sel  = document.getElementById('cfg-regimen');
+  const nota = document.getElementById('cfg-regimen-nota');
+  if (!sel) return;
+  if (sel.value === 'pequeno') {
+    if (nota) nota.textContent = 'Las facturas no incluyen IVA del 12%. Se declara el 5% sobre ingresos brutos.';
+  } else {
+    if (nota) nota.textContent = 'Las facturas incluyen IVA del 12%. Se declara mensualmente ante la SAT.';
+  }
+}
+
+function actualizarBannerRegimen() {
+  const banner = document.getElementById('dash-regimen-banner');
+  if (!banner) return;
+  const cfg     = getConfig();
+  const regimen = cfg.regimen || 'pequeno';
+  if (regimen !== 'pequeno') { banner.style.display = 'none'; return; }
+  const limite  = parseFloat(cfg.limiteRegimen) || 0;
+  if (!limite)  { banner.style.display = 'none'; return; }
+
+  // Calcular ingresos acumulados del año en curso
+  const anio      = new Date().getFullYear();
+  const ingresos  = getIngresos().filter(i =>
+    i.tipo === 'factura' && i.estado !== 'anulado' &&
+    i.fecha && i.fecha.startsWith(String(anio))
+  );
+  const acumulado = ingresos.reduce((s, i) => s + (parseFloat(i.subtotal) || parseFloat(i.total) || 0), 0);
+  const pct       = limite > 0 ? (acumulado / limite) * 100 : 0;
+  const restante  = Math.max(0, limite - acumulado);
+
+  let color, bg, borde, icon, msg;
+  if (pct >= 100) {
+    color = '#dc2626'; bg = '#fef2f2'; borde = '#fca5a5'; icon = '🔴';
+    msg   = `<strong>¡Límite de régimen superado!</strong> Ha facturado Q ${fmt(acumulado)} de Q ${fmt(limite)} permitidos (${pct.toFixed(0)}%). Consulte a su contador sobre el cambio de régimen.`;
+  } else if (pct >= 80) {
+    color = '#92400e'; bg = '#fffbeb'; borde = '#fcd34d'; icon = '⚠️';
+    msg   = `<strong>Límite de régimen al ${pct.toFixed(0)}%</strong> — Restan Q ${fmt(restante)} antes del tope de pequeño contribuyente (Q ${fmt(limite)}). Monitoree sus ingresos.`;
+  } else if (pct >= 60) {
+    color = '#1e40af'; bg = '#eff6ff'; borde = '#bfdbfe'; icon = '📊';
+    msg   = `Ingresos del año: Q ${fmt(acumulado)} de Q ${fmt(limite)} (${pct.toFixed(0)}%). Restan Q ${fmt(restante)} para el tope de pequeño contribuyente.`;
+  } else {
+    banner.style.display = 'none'; return;
+  }
+
+  banner.innerHTML = `<span style="font-size:18px;">${icon}</span><div style="flex:1;">${msg} <a href="#" onclick="navegarA('configuracion');return false;" style="color:${color};font-weight:700;margin-left:4px;">Ver configuración →</a></div>`;
+  banner.style.display    = 'flex';
+  banner.style.background = bg;
+  banner.style.borderColor= borde;
+  banner.style.color      = color;
+}
+
 // ─── RESPALDO DE DATOS ────────────────────────────────────────────────────────
 function exportarRespaldo() {
   const datos = {};
@@ -7354,6 +7458,7 @@ function actualizarBannerRespaldo() {
 // INIT
 renderDashboard();
 actualizarBannerRespaldo();
+actualizarBannerRegimen();
 poblarSelectClientes('select-cliente-presupuesto');
 poblarSelectClientes('select-cliente-seg');
 </script>
