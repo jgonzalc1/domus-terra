@@ -3992,10 +3992,32 @@ function marcarIngresoComoPagado() {
 }
 
 function eliminarIngreso(id) {
-  if (!confirm('¿Eliminar este documento? Esta acción no se puede deshacer.')) return;
-  const lista = getIngresos().filter(i => i.id !== id);
-  setIngresos(lista);
-  mostrarToast('Documento eliminado', 'info');
+  const ing = getIngresos().find(i => i.id === id);
+  if (!ing) return;
+
+  const tipoLabel = { factura:'Factura', recibo:'Recibo de Caja', nota_credito:'Nota de Crédito' };
+  const tipo = tipoLabel[ing.tipo] || 'Documento';
+
+  // Contar asientos vinculados para informar al usuario
+  const asientos = getAsientos();
+  const asientosDoc = asientos.filter(a => a.referencia === ing.numero && a.origen === 'ingreso');
+
+  const msgAsientos = asientosDoc.length
+    ? `\n\nSe eliminarán también ${asientosDoc.length} partida(s) contable(s) generada(s) por este documento.`
+    : '';
+
+  if (!confirm(`¿Desea eliminar ${tipo} ${ing.numero}?\n\nEsta acción no se puede deshacer.${msgAsientos}`)) return;
+
+  // Eliminar el documento
+  setIngresos(getIngresos().filter(i => i.id !== id));
+
+  // Eliminar sus asientos contables vinculados
+  if (asientosDoc.length) {
+    const idsEliminar = new Set(asientosDoc.map(a => a.id));
+    setAsientos(asientos.filter(a => !idsEliminar.has(a.id)));
+  }
+
+  mostrarToast(`${tipo} ${ing.numero} eliminado${asientosDoc.length ? ` y ${asientosDoc.length} partida(s) contable(s) removida(s)` : ''}`, 'info');
   renderIngresos();
 }
 
