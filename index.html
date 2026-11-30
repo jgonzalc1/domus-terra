@@ -2735,21 +2735,27 @@ function guardarGasto() {
     creadoEn:     new Date().toISOString(),
   };
 
-  // Partida doble automática si tiene cuentas
+  // Partida doble automática — mismo formato que asientos manuales
   if (gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
-    const asientos = typeof getAsientos === 'function' ? getAsientos() : [];
-    const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    const cuentas = getCuentas();
+    const cD = cuentas.find(c => c.codigo === gasto.cuentaGasto);
+    const cC = cuentas.find(c => c.codigo === gasto.cuentaPago);
+    const asientos = getAsientos();
     asientos.push({
       id: 'asi-gasto-' + id,
+      numero: asientos.length + 1,
       fecha,
       descripcion: `Gasto: ${concepto} [${gasto.num}]`,
-      debito:   gasto.cuentaGasto,
-      credito:  gasto.cuentaPago,
+      debitoId:     cD ? cD.id : gasto.cuentaGasto,
+      debitoNombre: cD ? `${cD.codigo} ${cD.nombre}` : gasto.cuentaGasto,
+      creditoId:    cC ? cC.id : gasto.cuentaPago,
+      creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
       monto:    total,
-      montoFmt: fmtQ(total),
+      referencia: gasto.num,
+      creadoEn: new Date().toISOString(),
       origen:   'gastos',
     });
-    if (typeof setAsientos === 'function') setAsientos(asientos);
+    setAsientos(asientos);
   }
 
   const lista = getGastos();
@@ -3651,21 +3657,27 @@ function guardarIngreso() {
     lista.push(nuevo);
     setIngresos(lista);
 
-    // Asiento automático según tipo
+    // Asiento automático según tipo — mismo formato que asientos manuales
     if (estado !== 'anulado') {
       const tipoLabel = { factura:'Factura', recibo:'Recibo', nota_credito:'Nota de Crédito' };
       const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
+      // Buscar id interno de la cuenta por código (igual que usa el Mayor y los Estados)
+      const cuentas = getCuentas();
+      const cD = cuentas.find(c => c.codigo === partida.debito.cod);
+      const cC = cuentas.find(c => c.codigo === partida.credito.cod);
       const asientos = getAsientos();
       asientos.push({
         id: 'asto_' + Date.now(),
+        numero: asientos.length + 1,
         fecha,
         descripcion: desc,
-        debitoCodigo:  partida.debito.cod,
-        debitoNombre:  partida.debito.nom,
-        creditoCodigo: partida.credito.cod,
-        creditoNombre: partida.credito.nom,
+        debitoId:     cD ? cD.id : partida.debito.cod,
+        debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+        creditoId:    cC ? cC.id : partida.credito.cod,
+        creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
         monto: total,
         referencia: numero,
+        creadoEn: new Date().toISOString(),
         origen: 'ingreso'
       });
       setAsientos(asientos);
@@ -3817,17 +3829,22 @@ function marcarIngresoComoPagado() {
 
   // Segunda partida solo para Facturas: Débito 1110 Caja/Banco / Crédito 1120 CxC
   if (ing.tipo === 'factura') {
+    const cuentas = getCuentas();
+    const cD = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.debito.cod);
+    const cC = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.credito.cod);
     const asientos = getAsientos();
     asientos.push({
       id: 'asto_pago_' + Date.now(),
+      numero: asientos.length + 1,
       fecha: new Date().toISOString().slice(0,10),
       descripcion: `Cobro Factura ${ing.numero} — ${ing.clienteNombre}`,
-      debitoCodigo:  CUENTA_COBRO_PAGO.debito.cod,
-      debitoNombre:  CUENTA_COBRO_PAGO.debito.nom,
-      creditoCodigo: CUENTA_COBRO_PAGO.credito.cod,
-      creditoNombre: CUENTA_COBRO_PAGO.credito.nom,
+      debitoId:     cD ? cD.id : CUENTA_COBRO_PAGO.debito.cod,
+      debitoNombre: `${CUENTA_COBRO_PAGO.debito.cod} ${CUENTA_COBRO_PAGO.debito.nom}`,
+      creditoId:    cC ? cC.id : CUENTA_COBRO_PAGO.credito.cod,
+      creditoNombre:`${CUENTA_COBRO_PAGO.credito.cod} ${CUENTA_COBRO_PAGO.credito.nom}`,
       monto: ing.total,
       referencia: ing.numero,
+      creadoEn: new Date().toISOString(),
       origen: 'cobro'
     });
     setAsientos(asientos);
