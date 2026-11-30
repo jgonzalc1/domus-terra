@@ -502,7 +502,7 @@
       <div class="nav-item nav-subitem" onclick="showView('ingresos')" id="nav-ingresos">
         <span class="nav-icon">💰</span> Ingresos
       </div>
-      <div class="nav-item nav-subitem" onclick="mostrarToast('Próximamente: Gastos','info')" style="opacity:0.5;">
+      <div class="nav-item nav-subitem" onclick="showView('gastos')" id="nav-gastos">
         <span class="nav-icon">💸</span> Gastos
       </div>
     </div>
@@ -1550,6 +1550,195 @@
   </div>
 
 
+  <!-- GASTOS -->
+  <div id="view-gastos" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">💸 Gastos</div>
+        <div class="page-subtitle">Facturas de proveedores y egresos — Domus Terra</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="btn btn-primary" onclick="abrirModalGasto()">+ Nuevo Gasto</button>
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+      <input type="text" id="gasto-buscar" class="search-bar" placeholder="Buscar gasto..." oninput="renderGastos()" style="width:220px;">
+      <select id="gasto-filtro-estado" class="search-bar" style="width:150px;" onchange="renderGastos()">
+        <option value="">Todos los estados</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="pagado">Pagado</option>
+        <option value="anulado">Anulado</option>
+      </select>
+      <select id="gasto-filtro-categoria" class="search-bar" style="width:180px;" onchange="renderGastos()">
+        <option value="">Todas las categorías</option>
+        <option value="materiales">Materiales</option>
+        <option value="herramientas">Herramientas</option>
+        <option value="subcontrato">Subcontrato</option>
+        <option value="servicios">Servicios</option>
+        <option value="transporte">Transporte</option>
+        <option value="oficina">Oficina</option>
+        <option value="tecnologia">Tecnología</option>
+        <option value="otro">Otro</option>
+      </select>
+      <input type="month" id="gasto-mes" class="search-bar" style="width:150px;" onchange="renderGastos()">
+    </div>
+
+    <!-- KPIs -->
+    <div id="gasto-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px;"></div>
+
+    <!-- Tabla -->
+    <div class="panel" style="padding:0;overflow:hidden;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>No. Documento</th>
+            <th>Fecha</th>
+            <th>Proveedor</th>
+            <th>Categoría</th>
+            <th>Concepto</th>
+            <th>Subtotal</th>
+            <th>IVA</th>
+            <th>Total</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="gasto-tbody"></tbody>
+      </table>
+    </div>
+    <div id="gasto-empty" class="empty" style="display:none;">
+      <div class="empty-icon">💸</div>
+      <div class="empty-text">No hay gastos registrados.<br>Agrega tu primer gasto.</div>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo / Editar Gasto -->
+  <div id="modal-gasto" class="modal-overlay">
+    <div class="modal" style="max-width:680px;width:95%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-gasto-titulo">Nuevo Gasto</div>
+        <button class="modal-close" onclick="cerrarModal('modal-gasto')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="gasto-id">
+
+        <!-- Fila 1: Tipo documento y número -->
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Tipo de documento</label>
+            <select class="form-input" id="gasto-tipo" onchange="actualizarPrefijoGasto()">
+              <option value="factura">Factura</option>
+              <option value="recibo">Recibo</option>
+              <option value="nota_debito">Nota de Débito</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">No. Documento</label>
+            <input type="text" class="form-input" id="gasto-num" placeholder="FAC-0001">
+          </div>
+          <div>
+            <label class="form-label">Fecha <span style="color:#e53e3e;">*</span></label>
+            <input type="date" class="form-input" id="gasto-fecha">
+          </div>
+        </div>
+
+        <!-- Fila 2: Proveedor y Categoría -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Proveedor</label>
+            <select class="form-input" id="gasto-proveedor">
+              <option value="">Seleccionar proveedor...</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Categoría</label>
+            <select class="form-input" id="gasto-categoria">
+              <option value="materiales">Materiales</option>
+              <option value="herramientas">Herramientas</option>
+              <option value="subcontrato">Subcontrato</option>
+              <option value="servicios">Servicios</option>
+              <option value="transporte">Transporte</option>
+              <option value="oficina">Oficina</option>
+              <option value="tecnologia">Tecnología</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Concepto -->
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Concepto <span style="color:#e53e3e;">*</span></label>
+          <input type="text" class="form-input" id="gasto-concepto" placeholder="Descripción del gasto">
+        </div>
+
+        <!-- Montos -->
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Subtotal (Q)</label>
+            <input type="number" class="form-input" id="gasto-subtotal" min="0" step="0.01" placeholder="0.00" oninput="calcularTotalesGasto()">
+          </div>
+          <div>
+            <label class="form-label">IVA (%)</label>
+            <select class="form-input" id="gasto-iva-pct" onchange="calcularTotalesGasto()">
+              <option value="12">12%</option>
+              <option value="5">5%</option>
+              <option value="0">0% (Exento)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">IVA (Q)</label>
+            <input type="text" class="form-input" id="gasto-iva-monto" readonly style="background:#f8f9fa;">
+          </div>
+          <div>
+            <label class="form-label">Total (Q)</label>
+            <input type="text" class="form-input" id="gasto-total" readonly style="background:#f8f9fa;font-weight:700;">
+          </div>
+        </div>
+
+        <!-- Cuenta contable y estado -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Cuenta de Gasto (Débito)</label>
+            <select class="form-input" id="gasto-cuenta-gasto"></select>
+          </div>
+          <div>
+            <label class="form-label">Cuenta de Pago (Crédito)</label>
+            <select class="form-input" id="gasto-cuenta-pago"></select>
+          </div>
+        </div>
+
+        <!-- Estado y referencia -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Estado</label>
+            <select class="form-input" id="gasto-estado">
+              <option value="pendiente">Pendiente de pago</option>
+              <option value="pagado">Pagado</option>
+              <option value="anulado">Anulado</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Referencia / No. cheque</label>
+            <input type="text" class="form-input" id="gasto-referencia" placeholder="Opcional">
+          </div>
+        </div>
+
+        <!-- Notas -->
+        <div>
+          <label class="form-label">Notas</label>
+          <textarea class="form-input" id="gasto-notas" rows="2" placeholder="Observaciones adicionales" style="resize:vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarGasto()">💾 Guardar Gasto</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modales de Ingresos (fuera de cualquier .view para no quedar ocultos) -->
     <!-- Modal: Nueva Factura / Recibo -->
     <div id="modal-ingreso" class="modal-overlay">
@@ -2160,14 +2349,15 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','ingresos'];
+  const finanzasViews = ['contabilidad','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
     if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
-    // activar el subítem correcto
-    const navIng = document.getElementById('nav-ingresos');
-    if (navIng) navIng.classList.toggle('active', id === 'ingresos');
+    const navIng   = document.getElementById('nav-ingresos');
+    const navGasto = document.getElementById('nav-gastos');
+    if (navIng)   navIng.classList.toggle('active',   id === 'ingresos');
+    if (navGasto) navGasto.classList.toggle('active', id === 'gastos');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
@@ -2175,6 +2365,14 @@ function showView(id) {
   if (id === 'dashboard') renderDashboard();
   if (id === 'clientes') renderClientes();
   if (id === 'proveedores') renderProveedores(document.getElementById('search-proveedor')?.value || '');
+  if (id === 'gastos') {
+    const mesEl = document.getElementById('gasto-mes');
+    if (mesEl && !mesEl.value) {
+      const hoy = new Date();
+      mesEl.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    renderGastos();
+  }
   if (id === 'presupuestos') { poblarSelectClientes('select-cliente-presupuesto'); }
   if (id === 'seguimiento') poblarSelectClientes('select-cliente-seg');
   if (id === 'materiales') renderAllMateriales();
@@ -2409,6 +2607,245 @@ function renderDashboard() {
         <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(c.totalTotal)||0)}</td>
       </tr>`).join('');
   }
+}
+
+// ========== GASTOS ==========
+const GASTOS_KEY = 'dt_gastos';
+function getGastos() { return JSON.parse(localStorage.getItem(GASTOS_KEY) || '[]'); }
+function setGastos(arr) { localStorage.setItem(GASTOS_KEY, JSON.stringify(arr)); }
+
+function siguienteNumGasto(tipo) {
+  const prefix = tipo === 'recibo' ? 'REC' : tipo === 'nota_debito' ? 'ND' : 'FAC';
+  const lista = getGastos().filter(g => (g.num||'').startsWith(prefix+'-'));
+  const nums = lista.map(g => parseInt((g.num||'').replace(prefix+'-','')) || 0);
+  const next = nums.length ? Math.max(...nums) + 1 : 1;
+  return `${prefix}-${String(next).padStart(4,'0')}`;
+}
+
+function actualizarPrefijoGasto() {
+  const tipo = document.getElementById('gasto-tipo')?.value;
+  const numEl = document.getElementById('gasto-num');
+  if (numEl && !numEl.dataset.manual) numEl.value = siguienteNumGasto(tipo);
+}
+
+function calcularTotalesGasto() {
+  const sub = parseFloat(document.getElementById('gasto-subtotal')?.value) || 0;
+  const pct = parseFloat(document.getElementById('gasto-iva-pct')?.value) || 0;
+  const iva = sub * pct / 100;
+  const total = sub + iva;
+  const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  const ivaEl = document.getElementById('gasto-iva-monto');
+  const totEl = document.getElementById('gasto-total');
+  if (ivaEl) ivaEl.value = fmtQ(iva);
+  if (totEl) totEl.value = fmtQ(total);
+}
+
+function cargarProveedoresSelectGasto() {
+  const sel = document.getElementById('gasto-proveedor');
+  if (!sel) return;
+  const provs = getProveedores().filter(p => p.estado === 'activo');
+  sel.innerHTML = '<option value="">Sin proveedor / Caja chica</option>'
+    + provs.map(p => `<option value="${p.id}">${p.nombre}${p.nit ? ' — ' + p.nit : ''}</option>`).join('');
+}
+
+function cargarCuentasSelectGasto() {
+  const cuentas = getCuentas ? getCuentas() : [];
+  const selGasto = document.getElementById('gasto-cuenta-gasto');
+  const selPago  = document.getElementById('gasto-cuenta-pago');
+  if (!selGasto || !selPago) return;
+  const gastos   = cuentas.filter(c => c.activa && (c.tipo === '5' || c.tipo === '6'));
+  const pagos    = cuentas.filter(c => c.activa && c.tipo === '1');
+  selGasto.innerHTML = '<option value="">Seleccionar...</option>'
+    + gastos.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  selPago.innerHTML  = '<option value="">Seleccionar...</option>'
+    + pagos.map(c  => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  // Defaults razonables
+  const defGasto = gastos.find(c => c.codigo === '5100') || gastos[0];
+  const defPago  = pagos.find(c => c.codigo === '1110') || pagos[0];
+  if (defGasto) selGasto.value = defGasto.codigo;
+  if (defPago)  selPago.value  = defPago.codigo;
+}
+
+function abrirModalGasto(id = null) {
+  cargarProveedoresSelectGasto();
+  cargarCuentasSelectGasto();
+  const hoy = new Date().toISOString().slice(0,10);
+  if (id) {
+    const g = getGastos().find(x => x.id === id);
+    if (!g) return;
+    document.getElementById('modal-gasto-titulo').textContent = 'Editar Gasto';
+    ['id','tipo','num','fecha','proveedor','categoria','concepto','subtotal','estado','referencia','notas'].forEach(c => {
+      const el = document.getElementById('gasto-' + c);
+      if (el) el.value = g[c] || '';
+    });
+    document.getElementById('gasto-iva-pct').value = g.ivaPct || '12';
+    document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
+    document.getElementById('gasto-cuenta-pago').value  = g.cuentaPago  || '';
+    calcularTotalesGasto();
+  } else {
+    document.getElementById('modal-gasto-titulo').textContent = 'Nuevo Gasto';
+    ['id','concepto','referencia','notas'].forEach(c => {
+      const el = document.getElementById('gasto-' + c);
+      if (el) el.value = '';
+    });
+    document.getElementById('gasto-tipo').value    = 'factura';
+    document.getElementById('gasto-num').value     = siguienteNumGasto('factura');
+    document.getElementById('gasto-num').dataset.manual = '';
+    document.getElementById('gasto-fecha').value   = hoy;
+    document.getElementById('gasto-subtotal').value = '';
+    document.getElementById('gasto-iva-pct').value  = '12';
+    document.getElementById('gasto-iva-monto').value = 'Q 0.00';
+    document.getElementById('gasto-total').value    = 'Q 0.00';
+    document.getElementById('gasto-estado').value   = 'pendiente';
+    document.getElementById('gasto-categoria').value = 'materiales';
+  }
+  abrirModal('modal-gasto');
+}
+
+function guardarGasto() {
+  const concepto = document.getElementById('gasto-concepto').value.trim();
+  const fecha    = document.getElementById('gasto-fecha').value;
+  if (!concepto) { mostrarToast('El concepto es obligatorio', 'error'); return; }
+  if (!fecha)    { mostrarToast('La fecha es obligatoria', 'error'); return; }
+
+  const id      = document.getElementById('gasto-id').value || 'gasto-' + Date.now();
+  const sub     = parseFloat(document.getElementById('gasto-subtotal').value) || 0;
+  const ivaPct  = parseFloat(document.getElementById('gasto-iva-pct').value) || 0;
+  const iva     = sub * ivaPct / 100;
+  const total   = sub + iva;
+
+  const gasto = {
+    id,
+    tipo:         document.getElementById('gasto-tipo').value,
+    num:          document.getElementById('gasto-num').value.trim(),
+    fecha,
+    proveedor:    document.getElementById('gasto-proveedor').value,
+    categoria:    document.getElementById('gasto-categoria').value,
+    concepto,
+    subtotal:     sub,
+    ivaPct,
+    iva,
+    total,
+    cuentaGasto:  document.getElementById('gasto-cuenta-gasto').value,
+    cuentaPago:   document.getElementById('gasto-cuenta-pago').value,
+    estado:       document.getElementById('gasto-estado').value,
+    referencia:   document.getElementById('gasto-referencia').value.trim(),
+    notas:        document.getElementById('gasto-notas').value.trim(),
+    creadoEn:     new Date().toISOString(),
+  };
+
+  // Partida doble automática si tiene cuentas
+  if (gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
+    const asientos = typeof getAsientos === 'function' ? getAsientos() : [];
+    const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    asientos.push({
+      id: 'asi-gasto-' + id,
+      fecha,
+      descripcion: `Gasto: ${concepto} [${gasto.num}]`,
+      debito:   gasto.cuentaGasto,
+      credito:  gasto.cuentaPago,
+      monto:    total,
+      montoFmt: fmtQ(total),
+      origen:   'gastos',
+    });
+    if (typeof setAsientos === 'function') setAsientos(asientos);
+  }
+
+  const lista = getGastos();
+  const idx = lista.findIndex(x => x.id === id);
+  if (idx >= 0) lista[idx] = gasto; else lista.unshift(gasto);
+  setGastos(lista);
+
+  cerrarModal('modal-gasto');
+  mostrarToast(`Gasto "${concepto}" guardado`, 'success');
+  renderGastos();
+}
+
+function marcarGastoComoPagado(id) {
+  const lista = getGastos();
+  const idx = lista.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  lista[idx].estado = 'pagado';
+  setGastos(lista);
+  mostrarToast('Gasto marcado como pagado', 'success');
+  renderGastos();
+}
+
+function eliminarGasto(id) {
+  const g = getGastos().find(x => x.id === id);
+  if (!g) return;
+  if (!confirm(`¿Eliminar el gasto "${g.concepto}"? Esta acción no se puede deshacer.`)) return;
+  setGastos(getGastos().filter(x => x.id !== id));
+  mostrarToast('Gasto eliminado', 'info');
+  renderGastos();
+}
+
+function renderGastos() {
+  const buscar  = (document.getElementById('gasto-buscar')?.value || '').toLowerCase();
+  const estFil  = document.getElementById('gasto-filtro-estado')?.value || '';
+  const catFil  = document.getElementById('gasto-filtro-categoria')?.value || '';
+  const mesFil  = document.getElementById('gasto-mes')?.value || '';
+
+  let lista = getGastos().filter(g => {
+    const prov = getProveedores().find(p => p.id === g.proveedor);
+    const txt  = [(g.concepto||''),(g.num||''),(prov?.nombre||'')].join(' ').toLowerCase();
+    if (buscar && !txt.includes(buscar)) return false;
+    if (estFil && g.estado !== estFil) return false;
+    if (catFil && g.categoria !== catFil) return false;
+    if (mesFil && !(g.fecha||'').startsWith(mesFil)) return false;
+    return true;
+  });
+
+  const tbody = document.getElementById('gasto-tbody');
+  const empty = document.getElementById('gasto-empty');
+  const kpis  = document.getElementById('gasto-kpis');
+  if (!tbody) return;
+
+  // KPIs
+  const totalMes  = lista.reduce((s,g) => s + (g.total||0), 0);
+  const pendiente = lista.filter(g => g.estado === 'pendiente').reduce((s,g) => s + (g.total||0), 0);
+  const pagado    = lista.filter(g => g.estado === 'pagado').reduce((s,g) => s + (g.total||0), 0);
+  const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  if (kpis) kpis.innerHTML = [
+    { label:'Total egresos',    valor: fmtQ(totalMes),  color:'#e53e3e' },
+    { label:'Pendiente de pago',valor: fmtQ(pendiente), color:'#d97706' },
+    { label:'Pagado',           valor: fmtQ(pagado),    color:'#166534' },
+    { label:'Documentos',       valor: lista.length,    color:'#1A56DB' },
+  ].map(k => `<div class="panel" style="padding:16px 20px;">
+    <div style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">${k.label}</div>
+    <div style="font-size:22px;font-weight:700;color:${k.color};">${k.valor}</div>
+  </div>`).join('');
+
+  if (!lista.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+
+  const catLabel = { materiales:'Materiales', herramientas:'Herramientas', subcontrato:'Subcontrato',
+    servicios:'Servicios', transporte:'Transporte', oficina:'Oficina', tecnologia:'Tecnología', otro:'Otro' };
+  const estadoBadge = { pendiente:'badge-pending', pagado:'badge-active', anulado:'badge-done' };
+
+  tbody.innerHTML = lista.map(g => {
+    const prov = getProveedores().find(p => p.id === g.proveedor);
+    const badge = `<span class="badge ${estadoBadge[g.estado]||'badge-pending'}">${g.estado}</span>`;
+    const pagarBtn = g.estado === 'pendiente'
+      ? `<button class="btn btn-sm" onclick="marcarGastoComoPagado('${g.id}')" title="Marcar pagado" style="background:rgba(22,101,52,0.08);color:#166534;border:1px solid rgba(22,101,52,0.3);">✔</button>`
+      : '';
+    return `<tr>
+      <td style="font-size:12px;font-weight:500;">${g.num||'—'}</td>
+      <td style="font-size:12px;">${g.fecha||'—'}</td>
+      <td>${prov ? prov.nombre : g.proveedor ? '—' : '<span style="color:var(--gris);font-size:12px;">Caja chica</span>'}</td>
+      <td><span style="font-size:11px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${catLabel[g.categoria]||g.categoria||'—'}</span></td>
+      <td>${g.concepto||'—'}</td>
+      <td style="text-align:right;">${fmtQ(g.subtotal||0)}</td>
+      <td style="text-align:right;">${fmtQ(g.iva||0)}</td>
+      <td style="text-align:right;font-weight:600;">${fmtQ(g.total||0)}</td>
+      <td>${badge}</td>
+      <td style="display:flex;gap:4px;">
+        ${pagarBtn}
+        <button class="btn btn-sm btn-secondary" onclick="abrirModalGasto('${g.id}')" title="Editar">✏️</button>
+        <button class="btn btn-sm" onclick="eliminarGasto('${g.id}')" title="Eliminar" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
+      </td>
+    </tr>`;
+  }).join('');
 }
 
 // ========== PROVEEDORES ==========
