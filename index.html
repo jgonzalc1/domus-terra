@@ -1891,6 +1891,7 @@
         </div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-secondary" onclick="editarBancoActual()">✏️ Editar banco</button>
+          <button class="btn btn-secondary" onclick="abrirConciliacion()" id="btn-conciliar">🔍 Conciliar</button>
           <button class="btn btn-primary" onclick="abrirModalMovBanco()">+ Nuevo movimiento</button>
         </div>
       </div>
@@ -1930,21 +1931,67 @@
       </div>
 
       <!-- Tabla movimientos del banco -->
-      <div class="table-container">
-        <table class="table">
-          <thead>
-            <tr>
-              <th style="width:100px;">Fecha</th>
-              <th>Descripción</th>
-              <th>Referencia / Boleta</th>
-              <th style="width:120px;text-align:right;">Débito</th>
-              <th style="width:120px;text-align:right;">Crédito</th>
-              <th style="width:130px;text-align:right;">Saldo</th>
-              <th style="width:80px;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="bancos-tbody"></tbody>
-        </table>
+      <div id="banco-panel-movimientos">
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th style="width:100px;">Fecha</th>
+                <th>Descripción</th>
+                <th>Referencia / Boleta</th>
+                <th style="width:120px;text-align:right;">Débito</th>
+                <th style="width:120px;text-align:right;">Crédito</th>
+                <th style="width:130px;text-align:right;">Saldo</th>
+                <th style="width:80px;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="bancos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel de Conciliación Bancaria -->
+      <div id="banco-panel-conciliacion" style="display:none;">
+        <!-- Header conciliación -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <div>
+            <div style="font-size:16px;font-weight:700;color:var(--texto);">🔍 Conciliación Bancaria</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">Marque los movimientos que aparecen en el estado de cuenta del banco para identificar diferencias.</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <label style="font-size:13px;color:#64748b;">Período:</label>
+            <input type="month" id="concil-mes" class="form-control" style="width:150px;" onchange="renderConciliacion()">
+            <button class="btn btn-secondary" onclick="cerrarConciliacion()">✕ Cerrar</button>
+          </div>
+        </div>
+
+        <!-- Resumen conciliación -->
+        <div id="concil-resumen" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px;"></div>
+
+        <!-- Tabla conciliación -->
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th style="width:36px;text-align:center;">✓</th>
+                <th style="width:100px;">Fecha</th>
+                <th>Descripción</th>
+                <th style="width:120px;">Referencia</th>
+                <th style="width:110px;text-align:right;">Débito</th>
+                <th style="width:110px;text-align:right;">Crédito</th>
+                <th style="width:110px;text-align:center;">Estado</th>
+              </tr>
+            </thead>
+            <tbody id="concil-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Acciones conciliación -->
+        <div style="display:flex;gap:12px;margin-top:16px;">
+          <button class="btn btn-primary" onclick="marcarTodosConciliados()">✔ Marcar todos como conciliados</button>
+          <button class="btn btn-secondary" onclick="desmarcarTodosConciliados()">✕ Desmarcar todos</button>
+          <button class="btn btn-secondary" onclick="imprimirConciliacion()">🖨 Imprimir resumen</button>
+        </div>
       </div>
     </div>
   </div>
@@ -5425,6 +5472,212 @@ function renderBancos() {
       <div style="font-size:26px;font-weight:700;color:#fff;">Q ${totalGeneral.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
       <div style="font-size:11px;color:rgba(255,255,255,0.5);margin-top:4px;">${bancos.length} banco${bancos.length!==1?'s':''} registrado${bancos.length!==1?'s':''}</div>
     </div>`;
+}
+
+// =====================================================================
+// CONCILIACIÓN BANCARIA
+// =====================================================================
+function abrirConciliacion() {
+  if (!bancoPanelActualId) return;
+  // Ocultar tabla de movimientos, mostrar panel conciliación
+  const panelMovs = document.getElementById('banco-panel-movimientos');
+  const panelConcil = document.getElementById('banco-panel-conciliacion');
+  if (panelMovs) panelMovs.style.display = 'none';
+  if (panelConcil) panelConcil.style.display = 'block';
+
+  // Inicializar mes al mes actual si no tiene valor
+  const inputMes = document.getElementById('concil-mes');
+  if (inputMes && !inputMes.value) {
+    const hoy = new Date();
+    inputMes.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+  }
+  renderConciliacion();
+}
+
+function cerrarConciliacion() {
+  const panelMovs = document.getElementById('banco-panel-movimientos');
+  const panelConcil = document.getElementById('banco-panel-conciliacion');
+  if (panelMovs) panelMovs.style.display = '';
+  if (panelConcil) panelConcil.style.display = 'none';
+}
+
+function toggleConciliado(movId) {
+  const movs = getMovBancos();
+  const idx = movs.findIndex(m => m.id === movId);
+  if (idx === -1) return;
+  movs[idx].conciliado = !movs[idx].conciliado;
+  if (movs[idx].conciliado) {
+    movs[idx].fechaConciliacion = new Date().toISOString().split('T')[0];
+  } else {
+    delete movs[idx].fechaConciliacion;
+  }
+  setMovBancos(movs);
+  renderConciliacion();
+}
+
+function marcarTodosConciliados() {
+  const bancoId = bancoPanelActualId;
+  if (!bancoId) return;
+  const mes = document.getElementById('concil-mes')?.value || '';
+  const movs = getMovBancos();
+  movs.forEach(m => {
+    if (m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
+      m.conciliado = true;
+      m.fechaConciliacion = new Date().toISOString().split('T')[0];
+    }
+  });
+  setMovBancos(movs);
+  renderConciliacion();
+}
+
+function desmarcarTodosConciliados() {
+  const bancoId = bancoPanelActualId;
+  if (!bancoId) return;
+  const mes = document.getElementById('concil-mes')?.value || '';
+  const movs = getMovBancos();
+  movs.forEach(m => {
+    if (m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
+      m.conciliado = false;
+      delete m.fechaConciliacion;
+    }
+  });
+  setMovBancos(movs);
+  renderConciliacion();
+}
+
+function renderConciliacion() {
+  const bancoId = bancoPanelActualId;
+  if (!bancoId) return;
+  const banco = getBancos().find(b => b.id === bancoId);
+  if (!banco) return;
+
+  const mes = document.getElementById('concil-mes')?.value || '';
+  const todosMovs = getMovBancos().filter(m => m.bancoId === bancoId);
+  const movsDelMes = mes ? todosMovs.filter(m => (m.fecha||'').startsWith(mes)) : todosMovs;
+
+  // Calcular saldo en libros al inicio del período (antes del mes seleccionado)
+  const movsAnteriores = mes
+    ? [...todosMovs].filter(m => (m.fecha||'') < mes+'-01').sort((a,b)=>a.fecha.localeCompare(b.fecha))
+    : [];
+  let saldoInicioPeriodo = banco.saldoInicial || 0;
+  movsAnteriores.forEach(m => {
+    const monto = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito') saldoInicioPeriodo += monto;
+    else saldoInicioPeriodo -= monto;
+  });
+
+  // Separar conciliados y pendientes del período
+  const conciliados = movsDelMes.filter(m => m.conciliado);
+  const pendientes  = movsDelMes.filter(m => !m.conciliado);
+
+  // Totales
+  let totalConcDebito = 0, totalConcCredito = 0;
+  conciliados.forEach(m => {
+    const monto = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito') totalConcCredito += monto;
+    else totalConcDebito += monto;
+  });
+  let totalPendDebito = 0, totalPendCredito = 0;
+  pendientes.forEach(m => {
+    const monto = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito') totalPendCredito += monto;
+    else totalPendDebito += monto;
+  });
+
+  const saldoConciliado = saldoInicioPeriodo + totalConcCredito - totalConcDebito;
+  const saldoLibros = saldoInicioPeriodo + (movsDelMes.reduce((acc, m) => {
+    const monto = parseFloat(m.monto) || 0;
+    return acc + (m.tipo === 'deposito' ? monto : -monto);
+  }, 0));
+  const saldoBanco = banco.saldoBanco || 0;
+  const diferencia = saldoConciliado - saldoBanco;
+
+  // Resumen KPIs
+  const resumenEl = document.getElementById('concil-resumen');
+  if (resumenEl) {
+    const kpiStyle = `background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;`;
+    resumenEl.innerHTML = `
+      <div style="${kpiStyle}">
+        <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Movimientos conciliados</div>
+        <div style="font-size:22px;font-weight:800;color:#166534;">${conciliados.length} <span style="font-size:13px;font-weight:400;">/ ${movsDelMes.length}</span></div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px;">${pendientes.length} pendiente${pendientes.length!==1?'s':''}</div>
+      </div>
+      <div style="${kpiStyle}">
+        <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Saldo conciliado</div>
+        <div style="font-size:20px;font-weight:800;color:#1e3a5f;">Q ${saldoConciliado.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px;">Solo movimientos marcados</div>
+      </div>
+      <div style="${kpiStyle}">
+        <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Saldo según banco</div>
+        <div style="font-size:20px;font-weight:800;color:#1e3a5f;">Q ${saldoBanco.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px;">Editar en datos del banco</div>
+      </div>
+      <div style="${kpiStyle};border-color:${Math.abs(diferencia)<0.01?'#bbf7d0':'#fecaca'};">
+        <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Diferencia</div>
+        <div style="font-size:20px;font-weight:800;color:${Math.abs(diferencia)<0.01?'#166534':'#dc2626'};">Q ${diferencia.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+        <div style="font-size:11px;color:${Math.abs(diferencia)<0.01?'#166534':'#dc2626'};margin-top:2px;">${Math.abs(diferencia)<0.01?'✅ Conciliado':'⚠ Diferencia pendiente'}</div>
+      </div>`;
+  }
+
+  // Tabla de movimientos
+  const tbody = document.getElementById('concil-tbody');
+  if (!tbody) return;
+
+  const movsOrdenados = [...movsDelMes].sort((a,b) => a.fecha.localeCompare(b.fecha));
+  if (!movsOrdenados.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:40px;">No hay movimientos en este período</td></tr>`;
+    return;
+  }
+
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago Factura' };
+  tbody.innerHTML = movsOrdenados.map(m => {
+    const monto = parseFloat(m.monto) || 0;
+    const esCredito = m.tipo === 'deposito';
+    const esDebito  = !esCredito;
+    const esConcil  = !!m.conciliado;
+    const rowStyle  = esConcil ? 'background:rgba(22,101,52,0.04);' : '';
+    const textStyle = esConcil ? '' : 'color:#374151;';
+    const checkHtml = `<input type="checkbox" ${esConcil?'checked':''} onchange="toggleConciliado('${m.id}')"
+      style="width:16px;height:16px;cursor:pointer;accent-color:#166534;">`;
+    const estadoChip = esConcil
+      ? `<span style="font-size:10px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:10px;font-weight:600;">✓ Conciliado</span>`
+      : `<span style="font-size:10px;background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-weight:600;">Pendiente</span>`;
+    return `<tr style="${rowStyle}">
+      <td style="text-align:center;">${checkHtml}</td>
+      <td style="font-size:12px;${textStyle}">${m.fecha}</td>
+      <td style="font-size:12px;${textStyle}">${m.descripcion}</td>
+      <td style="font-size:11px;color:#64748b;font-family:monospace;">${m.referencia||'—'}</td>
+      <td style="text-align:right;font-size:12px;color:#dc2626;">${esDebito?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
+      <td style="text-align:right;font-size:12px;color:#166534;">${esCredito?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
+      <td style="text-align:center;">${estadoChip}</td>
+    </tr>`;
+  }).join('');
+}
+
+function imprimirConciliacion() {
+  const bancoId = bancoPanelActualId;
+  if (!bancoId) return;
+  const banco = getBancos().find(b => b.id === bancoId);
+  if (!banco) return;
+  const mes = document.getElementById('concil-mes')?.value || '';
+  const mesLabel = mes ? (() => {
+    const [a,m2] = mes.split('-');
+    const MESES = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    return `${MESES[parseInt(m2)]} ${a}`;
+  })() : 'Todos los períodos';
+  const resumen = document.getElementById('concil-resumen')?.innerHTML || '';
+  const tabla   = document.getElementById('concil-tbody')?.innerHTML || '';
+  const win = window.open('','_blank');
+  win.document.write(`<!DOCTYPE html><html><head><title>Conciliación Bancaria - ${banco.nombre}</title>
+  <style>body{font-family:Arial,sans-serif;padding:30px;color:#1e293b;}h2{color:#1e3a5f;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;}th{background:#f8fafc;}input[type=checkbox]{display:none;}</style>
+  </head><body>
+  <h2>🔍 Conciliación Bancaria — ${banco.nombre}</h2>
+  <p><strong>Período:</strong> ${mesLabel} &nbsp;&nbsp; <strong>Impreso:</strong> ${new Date().toLocaleDateString('es-GT')}</p>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0;">${resumen}</div>
+  <table><thead><tr><th>Conciliado</th><th>Fecha</th><th>Descripción</th><th>Referencia</th><th>Débito</th><th>Crédito</th><th>Estado</th></tr></thead>
+  <tbody>${tabla}</tbody></table></body></html>`);
+  win.document.close();
+  win.print();
 }
 
 function renderDetalleBanco() {
