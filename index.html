@@ -4100,7 +4100,7 @@ function renderCxC() {
   // Tarjetas resumen globales
   const totalPendiente = facturasData.filter(f=>f.estadoCxC!=='pagada').reduce((s,f)=>s+f.saldo,0);
   const totalVencido   = facturasData.filter(f=>f.estadoCxC==='vencida').reduce((s,f)=>s+f.saldo,0);
-  const totalCobrado   = facturasData.filter(f=>f.estadoCxC==='pagada').reduce((s,f)=>s+(parseFloat(f.total)||0),0);
+  const totalCobrado   = facturasData.reduce((s,f)=>s+(parseFloat(f.totalPagado)||0),0);
   const resumenEl = document.getElementById('cxc-resumen');
   if (resumenEl) {
     resumenEl.innerHTML = `
@@ -4163,7 +4163,7 @@ function renderCxC() {
   contenedor.innerHTML = grupos.map(g => {
     // Totales del cliente
     const saldoCliente    = g.facturas.filter(f=>f.estadoCxC!=='pagada').reduce((s,f)=>s+f.saldo,0);
-    const cobradoCliente  = g.facturas.filter(f=>f.estadoCxC==='pagada').reduce((s,f)=>s+(parseFloat(f.total)||0),0);
+    const cobradoCliente  = g.facturas.reduce((s,f)=>s+(parseFloat(f.totalPagado)||0),0);
     const tieneVencida    = g.facturas.some(f=>f.estadoCxC==='vencida');
     const factsOrden      = [...g.facturas].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
 
