@@ -1347,6 +1347,21 @@
             <input class="form-control" id="cfg-lema" placeholder="Arquitectura & Construcción">
           </div>
         </div>
+        <!-- Descripción, Misión y Visión -->
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;margin-top:16px;padding-top:16px;border-top:1px solid var(--borde);">
+          <div>
+            <label class="form-label">Descripción de la empresa</label>
+            <textarea class="form-control" id="cfg-descripcion" rows="3" placeholder="Breve descripción de la empresa, servicios que ofrece y mercado al que atiende..." style="resize:vertical;min-height:70px;"></textarea>
+          </div>
+          <div>
+            <label class="form-label">🎯 Misión</label>
+            <textarea class="form-control" id="cfg-mision" rows="3" placeholder="Propósito fundamental de la empresa — ¿por qué existe y a quién sirve?" style="resize:vertical;min-height:70px;"></textarea>
+          </div>
+          <div>
+            <label class="form-label">🔭 Visión</label>
+            <textarea class="form-control" id="cfg-vision" rows="3" placeholder="Proyección a futuro — ¿qué quiere llegar a ser la empresa?" style="resize:vertical;min-height:70px;"></textarea>
+          </div>
+        </div>
       </div>
 
       <!-- Tarjeta: Contacto -->
@@ -7542,7 +7557,7 @@ function setLeads(arr) { localStorage.setItem('dt_crm_leads', JSON.stringify(arr
 // ── CONFIGURACIÓN — funciones ──────────────────────────────────────────────
 function cargarConfig() {
   const cfg = getConfig();
-  const campos = ['nombreEmpresa','razonSocial','nit','lema','direccion','telefono','email','sitioWeb','moneda','simboloMoneda'];
+  const campos = ['nombreEmpresa','razonSocial','nit','lema','descripcion','mision','vision','direccion','telefono','email','sitioWeb','moneda','simboloMoneda'];
   campos.forEach(c => {
     const el = document.getElementById('cfg-' + c);
     if (el) el.value = cfg[c] || '';
@@ -7585,6 +7600,9 @@ function guardarConfig() {
     razonSocial:    document.getElementById('cfg-razonSocial')?.value.trim()    || '',
     nit:            document.getElementById('cfg-nit')?.value.trim()            || '',
     lema:           document.getElementById('cfg-lema')?.value.trim()           || '',
+    descripcion:    document.getElementById('cfg-descripcion')?.value.trim()    || '',
+    mision:         document.getElementById('cfg-mision')?.value.trim()         || '',
+    vision:         document.getElementById('cfg-vision')?.value.trim()         || '',
     direccion:      document.getElementById('cfg-direccion')?.value.trim()      || '',
     telefono:       document.getElementById('cfg-telefono')?.value.trim()       || '',
     email:          document.getElementById('cfg-email')?.value.trim()          || '',
