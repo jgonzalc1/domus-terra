@@ -2046,22 +2046,39 @@
       <div class="page-title">📋 Cuentas por Cobrar</div>
     </div>
 
-    <!-- Resumen -->
-    <div id="cxc-resumen" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;"></div>
+    <!-- Resumen KPIs -->
+    <div id="cxc-resumen" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;"></div>
 
-    <!-- Filtros -->
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
-      <input type="text" id="cxc-buscar" class="search-bar" style="width:220px;" placeholder="Buscar cliente..." oninput="renderCxC()">
-      <select id="cxc-filtro-estado" class="search-bar" style="width:160px;" onchange="renderCxC()">
-        <option value="">Todos los estados</option>
-        <option value="pendiente">Con pendientes</option>
-        <option value="vencida">Con vencidas</option>
-        <option value="pagada">Solo pagadas</option>
-      </select>
+    <!-- Pestañas -->
+    <div style="display:flex;gap:0;border-bottom:2px solid #e2e8f0;margin-bottom:20px;">
+      <button id="cxc-tab-resumen" onclick="cxcCambiarTab('resumen')"
+        style="padding:9px 22px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#1A56DB;border-bottom:2px solid #1A56DB;margin-bottom:-2px;transition:.2s;">
+        📄 Facturas por Cliente
+      </button>
+      <button id="cxc-tab-antiguedad" onclick="cxcCambiarTab('antiguedad')"
+        style="padding:9px 22px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#64748b;border-bottom:2px solid transparent;margin-bottom:-2px;transition:.2s;">
+        📊 Antigüedad de Saldos
+      </button>
     </div>
 
-    <!-- Lista por cliente -->
-    <div id="cxc-lista-clientes"></div>
+    <!-- Panel: Facturas por cliente -->
+    <div id="cxc-panel-resumen">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <input type="text" id="cxc-buscar" class="search-bar" style="width:220px;" placeholder="Buscar cliente..." oninput="renderCxC()">
+        <select id="cxc-filtro-estado" class="search-bar" style="width:160px;" onchange="renderCxC()">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Con pendientes</option>
+          <option value="vencida">Con vencidas</option>
+          <option value="pagada">Solo pagadas</option>
+        </select>
+      </div>
+      <div id="cxc-lista-clientes"></div>
+    </div>
+
+    <!-- Panel: Antigüedad de Saldos -->
+    <div id="cxc-panel-antiguedad" style="display:none;">
+      <div id="cxc-antiguedad-content"></div>
+    </div>
   </div>
 
   <!-- Modal: Movimiento Bancario -->
@@ -5555,6 +5572,155 @@ function renderCxC() {
       </table>
     </div>`;
   }).join('');
+}
+
+// =====================================================================
+// CxC — Cambio de pestañas
+function cxcCambiarTab(tab) {
+  const panelRes = document.getElementById('cxc-panel-resumen');
+  const panelAnt = document.getElementById('cxc-panel-antiguedad');
+  const tabRes   = document.getElementById('cxc-tab-resumen');
+  const tabAnt   = document.getElementById('cxc-tab-antiguedad');
+  if (!panelRes || !panelAnt) return;
+  if (tab === 'resumen') {
+    panelRes.style.display = '';
+    panelAnt.style.display = 'none';
+    tabRes.style.color = '#1A56DB'; tabRes.style.borderBottomColor = '#1A56DB';
+    tabAnt.style.color = '#64748b'; tabAnt.style.borderBottomColor = 'transparent';
+  } else {
+    panelRes.style.display = 'none';
+    panelAnt.style.display = '';
+    tabAnt.style.color = '#1A56DB'; tabAnt.style.borderBottomColor = '#1A56DB';
+    tabRes.style.color = '#64748b'; tabRes.style.borderBottomColor = 'transparent';
+    renderAntiguedadCxC();
+  }
+}
+
+function renderAntiguedadCxC() {
+  const el = document.getElementById('cxc-antiguedad-content');
+  if (!el) return;
+  const ingresos = getIngresos();
+  const clientes = getClientes();
+  const hoy = new Date();
+  const hoyStr = hoy.toISOString().split('T')[0];
+
+  // Solo facturas con saldo pendiente
+  const facturas = ingresos.filter(i => i.tipo === 'factura').map(f => {
+    const recibos = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id);
+    const totalPagado = recibos.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+    const saldo = (parseFloat(f.total)||0) - totalPagado;
+    const pagada = f.estado === 'pagado' || saldo <= 0;
+    // Días de atraso (desde vencimiento; si no tiene vencimiento, desde fecha)
+    const refDate = f.vencimiento || f.fecha || hoyStr;
+    const diff = Math.floor((hoy - new Date(refDate)) / 86400000);
+    return { ...f, saldo, totalPagado, pagada, diasAtraso: diff };
+  }).filter(f => !f.pagada && f.saldo > 0);
+
+  // Bandas: Corriente (≤0 días), 1-30, 31-60, 61-90, +90
+  const banda = d => d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : d <= 90 ? 3 : 4;
+  const bandaLabel = ['Corriente','1-30 días','31-60 días','61-90 días','+90 días'];
+  const bandaColor = ['#166534','#d97706','#ea580c','#dc2626','#7f1d1d'];
+  const bandaBg    = ['#dcfce7','#fef9c3','#ffedd5','#fee2e2','#fce7f3'];
+
+  // Agrupar por cliente
+  const porCliente = {};
+  facturas.forEach(f => {
+    const cid = f.clienteId || '__sin__';
+    if (!porCliente[cid]) {
+      const cli = clientes.find(c => c.id === cid);
+      porCliente[cid] = {
+        nombre: cli?.nombre || 'Sin cliente',
+        tel: cli?.telefono || '',
+        bandas: [0,0,0,0,0],
+        facturas: [],
+        total: 0
+      };
+    }
+    const b = banda(f.diasAtraso);
+    porCliente[cid].bandas[b] += f.saldo;
+    porCliente[cid].total += f.saldo;
+    porCliente[cid].facturas.push(f);
+  });
+
+  const grupos = Object.values(porCliente).sort((a,b) => b.total - a.total);
+
+  // Totales por banda
+  const totBandas = [0,0,0,0,0];
+  grupos.forEach(g => g.bandas.forEach((v,i) => totBandas[i] += v));
+  const gran = totBandas.reduce((s,v) => s+v, 0);
+
+  const fmtQ = v => 'Q ' + (v||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  if (!grupos.length) {
+    el.innerHTML = `<div style="text-align:center;color:#94a3b8;padding:60px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;">
+      <div style="font-size:40px;margin-bottom:12px;">🎉</div>
+      <div style="font-size:16px;font-weight:600;">Sin saldos pendientes</div>
+      <div style="font-size:13px;margin-top:6px;">Todas las facturas están al día</div>
+    </div>`;
+    return;
+  }
+
+  // Barra de composición visual
+  const barraSegmentos = [0,1,2,3,4].map(i => {
+    const pct = gran > 0 ? (totBandas[i]/gran*100).toFixed(1) : 0;
+    return pct > 0 ? `<div title="${bandaLabel[i]}: ${fmtQ(totBandas[i])}" style="width:${pct}%;background:${bandaColor[i]};height:100%;transition:width .4s;min-width:${pct>0?2:0}px;"></div>` : '';
+  }).join('');
+
+  el.innerHTML = `
+    <!-- Barra composición -->
+    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 22px;margin-bottom:16px;">
+      <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em;">Composición del saldo total — ${fmtQ(gran)}</div>
+      <div style="height:14px;border-radius:8px;overflow:hidden;display:flex;background:#f1f5f9;margin-bottom:14px;">${barraSegmentos}</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+        ${[0,1,2,3,4].map(i => totBandas[i]>0 ? `
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div style="width:10px;height:10px;border-radius:50%;background:${bandaColor[i]};flex-shrink:0;"></div>
+          <span style="font-size:11px;color:#64748b;">${bandaLabel[i]}</span>
+          <span style="font-size:12px;font-weight:700;color:${bandaColor[i]};">${fmtQ(totBandas[i])}</span>
+        </div>` : '').join('')}
+      </div>
+    </div>
+
+    <!-- Tabla antigüedad -->
+    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead>
+          <tr style="background:#1e3a5f;color:#fff;">
+            <th style="padding:11px 16px;text-align:left;font-weight:600;">Cliente</th>
+            ${bandaLabel.map((l,i) => `<th style="padding:11px 12px;text-align:right;font-weight:600;font-size:11px;">${l}</th>`).join('')}
+            <th style="padding:11px 14px;text-align:right;font-weight:600;">Total</th>
+            <th style="padding:11px 10px;text-align:center;font-weight:600;font-size:11px;">Riesgo</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${grupos.map((g,ri) => {
+            // Riesgo: % vencido (bandas 1-4) sobre total
+            const pctVencido = g.total > 0 ? (g.bandas.slice(1).reduce((s,v)=>s+v,0)/g.total*100) : 0;
+            const riesgo = pctVencido === 0 ? {label:'Bajo',bg:'#dcfce7',color:'#166534'} :
+                           pctVencido < 30  ? {label:'Medio',bg:'#fef9c3',color:'#a16207'} :
+                           pctVencido < 70  ? {label:'Alto',bg:'#ffedd5',color:'#c2410c'} :
+                                              {label:'Crítico',bg:'#fee2e2',color:'#dc2626'};
+            return `<tr style="border-top:1px solid #f1f5f9;${ri%2===1?'background:#f8fafc;':''}">
+              <td style="padding:10px 16px;">
+                <div style="font-weight:600;color:#1e293b;">${g.nombre}</div>
+                ${g.tel?`<div style="font-size:10px;color:#94a3b8;">${g.tel}</div>`:''}
+              </td>
+              ${g.bandas.map((v,bi) => `<td style="padding:10px 12px;text-align:right;font-weight:${v>0?'600':'400'};color:${v>0?bandaColor[bi]:'#cbd5e1'};">${v>0?fmtQ(v):'—'}</td>`).join('')}
+              <td style="padding:10px 14px;text-align:right;font-weight:700;color:#1e3a5f;">${fmtQ(g.total)}</td>
+              <td style="padding:10px 10px;text-align:center;"><span style="background:${riesgo.bg};color:${riesgo.color};padding:2px 9px;border-radius:10px;font-size:11px;font-weight:700;">${riesgo.label}</span></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+        <tfoot>
+          <tr style="background:#1e3a5f;color:#fff;border-top:2px solid #1e3a5f;">
+            <td style="padding:10px 16px;font-weight:700;font-size:12px;">TOTAL</td>
+            ${totBandas.map((v,i) => `<td style="padding:10px 12px;text-align:right;font-weight:700;color:${v>0?bandaBg[i]:'rgba(255,255,255,.4)'};">${v>0?fmtQ(v):'—'}</td>`).join('')}
+            <td style="padding:10px 14px;text-align:right;font-weight:700;">${fmtQ(gran)}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>`;
 }
 
 // =====================================================================
