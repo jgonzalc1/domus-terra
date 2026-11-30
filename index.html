@@ -1806,12 +1806,13 @@
           <!-- Totales y cuenta contable -->
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
             <div>
-              <label class="form-label">Cuenta de ingreso (contable)</label>
-              <select id="ing-cuenta-ingreso" class="form-control"></select>
-              <label class="form-label" style="margin-top:12px;">Cuenta de cobro (banco / caja)</label>
-              <select id="ing-cuenta-cobro" class="form-control"></select>
-              <label class="form-label" style="margin-top:12px;">Notas / Observaciones</label>
-              <textarea id="ing-notas" class="form-control" rows="2" placeholder="Condiciones de pago, referencias..."></textarea>
+              <!-- Cuentas asignadas automáticamente según tipo de documento -->
+              <select id="ing-cuenta-ingreso" style="display:none;"></select>
+              <select id="ing-cuenta-cobro"   style="display:none;"></select>
+              <!-- Info visual de partida automática -->
+              <div id="ing-partida-info" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px;color:#1e40af;"></div>
+              <label class="form-label">Notas / Observaciones</label>
+              <textarea id="ing-notas" class="form-control" rows="3" placeholder="Condiciones de pago, referencias..."></textarea>
             </div>
             <div style="background:#f9fafb;border-radius:8px;padding:16px;border:1px solid var(--borde);">
               <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
@@ -3451,9 +3452,35 @@ function siguienteNumIngreso(tipo) {
   return `${pref}-${String(next).padStart(4,'0')}`;
 }
 
+// Cuentas fijas según tipo de documento (Juancarlos, 2026-11-29)
+// Factura  → Débito 1120 Cuentas x Cobrar  / Crédito 4101 Ingresos por Servicios
+// Recibo   → Débito 1110 Caja/Banco         / Crédito 1120 Cuentas x Cobrar
+// Nota Cr. → Débito 4101 Ingresos           / Crédito 1120 Cuentas x Cobrar
+const CUENTAS_INGRESO = {
+  factura:      { debito: { cod:'1120', nom:'Cuentas por Cobrar' },      credito: { cod:'4101', nom:'Ingresos por Servicios' } },
+  recibo:       { debito: { cod:'1110', nom:'Caja / Banco' },             credito: { cod:'1120', nom:'Cuentas por Cobrar' } },
+  nota_credito: { debito: { cod:'4101', nom:'Ingresos por Servicios' },   credito: { cod:'1120', nom:'Cuentas por Cobrar' } },
+};
+// Al marcar una Factura como Pagada → segunda partida (cobra la CxC)
+const CUENTA_COBRO_PAGO = { debito: { cod:'1110', nom:'Caja / Banco' }, credito: { cod:'1120', nom:'Cuentas por Cobrar' } };
+
 function actualizarPrefijo() {
   const tipo = document.getElementById('ing-tipo').value;
   document.getElementById('ing-num').value = siguienteNumIngreso(tipo);
+  mostrarPartidaInfo(tipo);
+}
+
+function mostrarPartidaInfo(tipo) {
+  const info = document.getElementById('ing-partida-info');
+  if (!info) return;
+  const c = CUENTAS_INGRESO[tipo];
+  if (!c) { info.innerHTML = ''; return; }
+  const extra = tipo === 'factura'
+    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1110</strong> Caja/Banco → Crédito <strong>1120</strong> Cuentas por Cobrar</div>'
+    : '';
+  info.innerHTML = `<strong>Partida automática:</strong><br>
+    Débito &nbsp;<strong>${c.debito.cod}</strong> ${c.debito.nom}<br>
+    Crédito <strong>${c.credito.cod}</strong> ${c.credito.nom}${extra}`;
 }
 
 function agregarLineaIngreso(desc='', cant=1, precio=0) {
@@ -3564,6 +3591,8 @@ function abrirModalIngreso(id = null) {
     agregarLineaIngreso();
     calcularTotalesIngreso();
   }
+  // Mostrar info de partida automática según tipo actual
+  mostrarPartidaInfo(document.getElementById('ing-tipo').value);
   abrirModal('modal-ingreso');
 }
 
@@ -3580,8 +3609,6 @@ function guardarIngreso() {
   const cuentaCobro  = document.getElementById('ing-cuenta-cobro').value;
 
   if (!fecha) { mostrarToast('Selecciona una fecha', 'error'); return; }
-  if (!cuentaIngreso) { mostrarToast('Selecciona la cuenta de ingreso', 'error'); return; }
-  if (!cuentaCobro)   { mostrarToast('Selecciona la cuenta de cobro', 'error'); return; }
 
   // Leer líneas
   const lineas = [];
@@ -3597,6 +3624,11 @@ function guardarIngreso() {
   const subtotal = lineas.reduce((s,l) => s + l.cant * l.precio, 0);
   const iva      = aplicaIva ? subtotal * 0.12 : 0;
   const total    = subtotal + iva;
+
+  // Cuentas automáticas según tipo
+  const partida = CUENTAS_INGRESO[tipo] || CUENTAS_INGRESO['factura'];
+  const cuentaIngreso = partida.credito.cod;
+  const cuentaCobro   = partida.debito.cod;
 
   // Nombre cliente
   const clientes = getClientes();
@@ -3621,30 +3653,24 @@ function guardarIngreso() {
     lista.push(nuevo);
     setIngresos(lista);
 
-    // Generar asiento contable automático si está pagado o pendiente
+    // Asiento automático según tipo
     if (estado !== 'anulado') {
-      const descripcionAsiento = `${tipo === 'recibo' ? 'Recibo' : 'Factura'} ${numero} — ${clienteNombre}`;
-      // Débito: cuenta de cobro (Caja/Banco o Cuentas x Cobrar si pendiente)
-      // Crédito: cuenta de ingreso
-      const cuentas = getCuentas();
-      const cCobro  = cuentas.find(c => c.codigo === cuentaCobro);
-      const cIngr   = cuentas.find(c => c.codigo === cuentaIngreso);
-      if (cCobro && cIngr) {
-        const asientos = getAsientos();
-        asientos.push({
-          id: 'asto_' + Date.now(),
-          fecha,
-          descripcion: descripcionAsiento,
-          debitoCodigo:  cuentaCobro,
-          debitoNombre:  cCobro.nombre,
-          creditoCodigo: cuentaIngreso,
-          creditoNombre: cIngr.nombre,
-          monto: total,
-          referencia: numero,
-          origen: 'ingreso'
-        });
-        setAsientos(asientos);
-      }
+      const tipoLabel = { factura:'Factura', recibo:'Recibo', nota_credito:'Nota de Crédito' };
+      const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
+      const asientos = getAsientos();
+      asientos.push({
+        id: 'asto_' + Date.now(),
+        fecha,
+        descripcion: desc,
+        debitoCodigo:  partida.debito.cod,
+        debitoNombre:  partida.debito.nom,
+        creditoCodigo: partida.credito.cod,
+        creditoNombre: partida.credito.nom,
+        monto: total,
+        referencia: numero,
+        origen: 'ingreso'
+      });
+      setAsientos(asientos);
     }
     mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
   }
@@ -3785,13 +3811,33 @@ function marcarIngresoComoPagado() {
   if (!_verIngresoId) return;
   const lista = getIngresos();
   const idx = lista.findIndex(i => i.id === _verIngresoId);
-  if (idx !== -1) {
-    lista[idx].estado = 'pagado';
-    setIngresos(lista);
-    mostrarToast('✅ Documento marcado como pagado', 'success');
-    cerrarModal('modal-ver-ingreso');
-    renderIngresos();
+  if (idx === -1) return;
+
+  const ing = lista[idx];
+  lista[idx].estado = 'pagado';
+  setIngresos(lista);
+
+  // Segunda partida solo para Facturas: Débito 1110 Caja/Banco / Crédito 1120 CxC
+  if (ing.tipo === 'factura') {
+    const asientos = getAsientos();
+    asientos.push({
+      id: 'asto_pago_' + Date.now(),
+      fecha: new Date().toISOString().slice(0,10),
+      descripcion: `Cobro Factura ${ing.numero} — ${ing.clienteNombre}`,
+      debitoCodigo:  CUENTA_COBRO_PAGO.debito.cod,
+      debitoNombre:  CUENTA_COBRO_PAGO.debito.nom,
+      creditoCodigo: CUENTA_COBRO_PAGO.credito.cod,
+      creditoNombre: CUENTA_COBRO_PAGO.credito.nom,
+      monto: ing.total,
+      referencia: ing.numero,
+      origen: 'cobro'
+    });
+    setAsientos(asientos);
   }
+
+  mostrarToast('✅ Documento marcado como pagado y asiento de cobro generado', 'success');
+  cerrarModal('modal-ver-ingreso');
+  renderIngresos();
 }
 
 function eliminarIngreso(id) {
