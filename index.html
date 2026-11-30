@@ -3497,6 +3497,18 @@ function actualizarPrefijo() {
   document.getElementById('ing-num').value = siguienteNumIngreso(tipo);
   mostrarPartidaInfo(tipo);
   cargarFacturasPendientesRecibo();
+
+  // Recibo y Nota de Crédito no llevan IVA (ya fue contabilizado en la factura)
+  const ivaRow  = document.getElementById('ing-aplica-iva')?.closest('label');
+  const ivaCheck = document.getElementById('ing-aplica-iva');
+  if (tipo === 'recibo' || tipo === 'nota_credito') {
+    if (ivaCheck) { ivaCheck.checked = false; ivaCheck.disabled = true; }
+    if (ivaRow)   ivaRow.style.opacity = '0.4';
+  } else {
+    if (ivaCheck) { ivaCheck.checked = true; ivaCheck.disabled = false; }
+    if (ivaRow)   ivaRow.style.opacity = '1';
+  }
+  calcularTotalesIngreso();
 }
 
 function cargarFacturasPendientesRecibo() {
@@ -3798,7 +3810,12 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-fecha').value       = ing.fecha;
     document.getElementById('ing-vencimiento').value = ing.vencimiento || venc;
     document.getElementById('ing-cliente').value     = ing.clienteId || '';
-    document.getElementById('ing-aplica-iva').checked = ing.aplicaIva !== false;
+    // Recibo/Nota de Crédito: IVA deshabilitado
+    const esRecibo = ing.tipo === 'recibo' || ing.tipo === 'nota_credito';
+    const ivaCheckE = document.getElementById('ing-aplica-iva');
+    const ivaRowE   = ivaCheckE?.closest('label');
+    if (ivaCheckE) { ivaCheckE.checked = !esRecibo && ing.aplicaIva !== false; ivaCheckE.disabled = esRecibo; }
+    if (ivaRowE)   ivaRowE.style.opacity = esRecibo ? '0.4' : '1';
     document.getElementById('ing-estado').value      = ing.estado || 'pendiente';
     document.getElementById('ing-notas').value       = ing.notas || '';
     document.getElementById('ing-cuenta-ingreso').value = ing.cuentaIngreso || '';
