@@ -4977,9 +4977,32 @@ function guardarMovBanco() {
 function eliminarMovBanco(id) {
   const mov = getMovBancos().find(m => m.id === id);
   if (!mov) return;
-  if (!confirm(`¿Eliminar movimiento "${mov.descripcion}" por Q ${parseFloat(mov.monto).toFixed(2)}?\n\nEsta acción no se puede deshacer.`)) return;
+
+  // Si el movimiento está asociado a un gasto (pago de factura), avisar que se revertirá
+  const tieneGasto = !!mov.referenciaGastoId;
+  const msg = tieneGasto
+    ? `¿Eliminar este pago de factura?\n\nMonto: Q ${parseFloat(mov.monto).toFixed(2)}\n\nLa factura volverá a quedar como PENDIENTE DE PAGO.`
+    : `¿Eliminar movimiento "${mov.descripcion}" por Q ${parseFloat(mov.monto).toFixed(2)}?\n\nEsta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
+
+  // Eliminar el movimiento bancario
   setMovBancos(getMovBancos().filter(m => m.id !== id));
-  mostrarToast('Movimiento eliminado', 'info');
+
+  // Si era un pago de factura, revertir el gasto a pendiente
+  if (tieneGasto && getGastos && setGastos) {
+    const gastos = getGastos();
+    const idx = gastos.findIndex(g => g.id === mov.referenciaGastoId);
+    if (idx >= 0) {
+      gastos[idx] = { ...gastos[idx], estado: 'pendiente', bancoId: '', cuentaPago: '2101', referencia: '', fechaPago: '' };
+      setGastos(gastos);
+      mostrarToast('Pago eliminado — la factura vuelve a estar pendiente', 'info');
+    } else {
+      mostrarToast('Movimiento eliminado', 'info');
+    }
+  } else {
+    mostrarToast('Movimiento eliminado', 'info');
+  }
+
   if (bancoPanelActualId) renderDetalleBanco(); else renderBancos();
 }
 
