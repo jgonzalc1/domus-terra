@@ -3474,15 +3474,15 @@ function siguienteNumIngreso(tipo) {
 
 // Cuentas fijas según tipo de documento — alineadas al catálogo Domus Terra
 // Factura  → Débito 1110 CxC Clientes       / Crédito 4101 Ingresos por Diseño
-// Recibo   → Débito 1101 Caja               / Crédito 1110 CxC Clientes
+// Recibo   → Débito 1102 Bancos C/C         / Crédito 1110 CxC Clientes
 // Nota Cr. → Débito 4101 Ingresos           / Crédito 1110 CxC Clientes
 const CUENTAS_INGRESO = {
   factura:      { debito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' },        credito: { cod:'4101', nom:'Ingresos por Diseño Arquitectónico' } },
-  recibo:       { debito: { cod:'1101', nom:'Caja' },                               credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } },
+  recibo:       { debito: { cod:'1102', nom:'Bancos — Cuenta Corriente' },          credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } },
   nota_credito: { debito: { cod:'4101', nom:'Ingresos por Diseño Arquitectónico' }, credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } },
 };
-// Al marcar una Factura como Pagada → segunda partida (cobra la CxC)
-const CUENTA_COBRO_PAGO = { debito: { cod:'1101', nom:'Caja' }, credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } };
+// Al marcar una Factura como Pagada → segunda partida (cobra la CxC al banco)
+const CUENTA_COBRO_PAGO = { debito: { cod:'1102', nom:'Bancos — Cuenta Corriente' }, credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } };
 
 function actualizarPrefijo() {
   const tipo = document.getElementById('ing-tipo').value;
@@ -3496,7 +3496,7 @@ function mostrarPartidaInfo(tipo) {
   const c = CUENTAS_INGRESO[tipo];
   if (!c) { info.innerHTML = ''; return; }
   const extra = tipo === 'factura'
-    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1101</strong> Caja → Crédito <strong>1110</strong> Cuentas por Cobrar Clientes</div>'
+    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1102</strong> Bancos C/C → Crédito <strong>1110</strong> Cuentas por Cobrar Clientes</div>'
     : '';
   info.innerHTML = `<strong>Partida automática:</strong><br>
     Débito &nbsp;<strong>${c.debito.cod}</strong> ${c.debito.nom}<br>
