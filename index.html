@@ -5022,7 +5022,7 @@ function renderBancos() {
     const monto = parseFloat(m.monto) || 0;
     if (!bid || saldosLibros[bid] === undefined) return;
     if (m.tipo === 'deposito')    saldosLibros[bid] += monto;
-    else if (m.tipo === 'retiro') saldosLibros[bid] -= monto;
+    else if (m.tipo === 'retiro' || m.tipo === 'egreso') saldosLibros[bid] -= monto;
     else if (m.tipo === 'transferencia') {
       saldosLibros[bid] -= monto;
       if (m.bancoDestinoId && saldosLibros[m.bancoDestinoId] !== undefined)
@@ -5103,7 +5103,7 @@ function renderDetalleBanco() {
   [...todosMovs].sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(m => {
     const monto = parseFloat(m.monto) || 0;
     if (m.tipo === 'deposito') saldoLibros += monto;
-    else if (m.tipo === 'retiro') saldoLibros -= monto;
+    else if (m.tipo === 'retiro' || m.tipo === 'egreso') saldoLibros -= monto;
     else if (m.tipo === 'transferencia') saldoLibros -= monto;
   });
   const saldoBanco = banco.saldoBanco || 0;
@@ -5135,15 +5135,15 @@ function renderDetalleBanco() {
 
   // Saldo acumulado partiendo del saldo inicial
   let acum = banco.saldoInicial || 0;
-  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia' };
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago Factura' };
   tbody.innerHTML = lista.map(m => {
     const monto = parseFloat(m.monto) || 0;
     if (m.tipo === 'deposito') acum += monto;
-    else if (m.tipo === 'retiro') acum -= monto;
+    else if (m.tipo === 'retiro' || m.tipo === 'egreso') acum -= monto;
     else if (m.tipo === 'transferencia') acum -= monto;
-    const esDebito  = m.tipo === 'retiro' || m.tipo === 'transferencia';
+    const esDebito  = m.tipo === 'retiro' || m.tipo === 'transferencia' || m.tipo === 'egreso';
     const esCredito = m.tipo === 'deposito';
-    const tipoChip  = { deposito:'background:#dcfce7;color:#166534', retiro:'background:#fee2e2;color:#dc2626', transferencia:'background:#dbeafe;color:#1e40af' }[m.tipo] || '';
+    const tipoChip  = { deposito:'background:#dcfce7;color:#166534', retiro:'background:#fee2e2;color:#dc2626', transferencia:'background:#dbeafe;color:#1e40af', egreso:'background:#fef3c7;color:#92400e' }[m.tipo] || '';
     const esAutoRecibo = !!m.reciboId;
     const refCell = m.referencia
       ? `<span style="font-family:monospace;font-size:11px;">${m.referencia}</span>${esAutoRecibo?'<span style="margin-left:4px;font-size:10px;background:#ede9fe;color:#6d28d9;padding:1px 6px;border-radius:8px;">Recibo</span>':''}`
