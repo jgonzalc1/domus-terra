@@ -3605,10 +3605,38 @@ function previsualizarCotizacion() {
   const cot  = cots.find(c => c.id === cotId);
   if (!cot)  { preview.style.display = 'none'; return; }
 
-  const lineas = (cot.items || []).map(it =>
-    `• ${it.titulo || it.desc || '—'} × ${it.cantidad} @ Q${parseFloat(it.sub||0).toFixed(2)}`
-  ).join('<br>');
-  preview.innerHTML = `<strong>Servicios incluidos:</strong><br>${lineas}<br><span style="margin-top:4px;display:block;font-weight:700;">Total cotización: Q${parseFloat(cot.totalTotal||0).toFixed(2)}</span>`;
+  // Recalcular desde items para precisión
+  let subCot = 0;
+  const lineas = (cot.items || []).map(it => {
+    const sub  = parseFloat(it.sub||0);
+    const cant = parseFloat(it.cantidad||1);
+    const lineaTotal = sub * cant;
+    subCot += lineaTotal;
+    return `<tr>
+      <td style="padding:3px 6px;">${it.titulo || it.desc || '—'}</td>
+      <td style="padding:3px 6px;text-align:center;">${cant}</td>
+      <td style="padding:3px 6px;text-align:right;">Q${sub.toFixed(2)}</td>
+      <td style="padding:3px 6px;text-align:right;font-weight:600;">Q${lineaTotal.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+  const ivaCot   = subCot * 0.12;
+  const totCot   = subCot + ivaCot;
+
+  preview.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
+      <thead><tr style="border-bottom:1px solid #bbf7d0;">
+        <th style="padding:3px 6px;text-align:left;">Servicio</th>
+        <th style="padding:3px 6px;text-align:center;width:50px;">Cant.</th>
+        <th style="padding:3px 6px;text-align:right;width:90px;">P.Unit.</th>
+        <th style="padding:3px 6px;text-align:right;width:90px;">Subtotal</th>
+      </tr></thead>
+      <tbody>${lineas}</tbody>
+      <tfoot style="border-top:1px solid #bbf7d0;">
+        <tr><td colspan="3" style="padding:3px 6px;text-align:right;color:#166534;">Subtotal:</td><td style="padding:3px 6px;text-align:right;">Q${subCot.toFixed(2)}</td></tr>
+        <tr><td colspan="3" style="padding:3px 6px;text-align:right;color:#166534;">IVA (12%):</td><td style="padding:3px 6px;text-align:right;">Q${ivaCot.toFixed(2)}</td></tr>
+        <tr><td colspan="3" style="padding:3px 6px;text-align:right;font-weight:700;color:#166534;">TOTAL:</td><td style="padding:3px 6px;text-align:right;font-weight:700;">Q${totCot.toFixed(2)}</td></tr>
+      </tfoot>
+    </table>`;
   preview.style.display = 'block';
 }
 
@@ -3622,15 +3650,30 @@ function importarCotizacion() {
   const cot  = cots.find(c => c.id === cotId);
   if (!cot)  return;
 
+  // Activar IVA para que coincida con la cotización (siempre 12%)
+  const ivaCheck = document.getElementById('ing-aplica-iva');
+  if (ivaCheck) ivaCheck.checked = true;
+
   // Limpiar líneas actuales y cargar desde la cotización
   document.getElementById('ing-lineas-tbody').innerHTML = '';
   (cot.items || []).forEach(it => {
-    const desc  = [it.titulo, it.desc].filter(Boolean).join(' — ');
-    const cant  = parseFloat(it.cantidad) || 1;
-    const precio = parseFloat(it.sub) || 0;
+    // titulo + desc juntos como descripción de la línea
+    const desc   = [it.titulo, it.desc].filter(Boolean).join(' — ');
+    const cant   = parseFloat(it.cantidad) || 1;
+    const precio = parseFloat(it.sub) || 0;   // precio SIN IVA, igual que cot
     agregarLineaIngreso(desc, cant, precio);
   });
   calcularTotalesIngreso();
+
+  // Validar que el total calculado en Ingresos cuadre con la cotización
+  const totIngEl = document.getElementById('ing-tot-total');
+  const totIng   = parseFloat((totIngEl?.textContent || '0').replace(/[^\d.]/g,'')) || 0;
+  const totCot   = parseFloat(cot.totalTotal) || 0;
+  const diferencia = Math.abs(totIng - totCot);
+  if (diferencia > 0.02) {
+    // Puede haber redondeos; solo avisar si es significativo
+    mostrarToast(`⚠ Total importado Q${totIng.toFixed(2)} difiere de cotización Q${totCot.toFixed(2)} — revisa redondeos`, 'warning');
+  }
 
   // Referencia en notas
   const notasEl = document.getElementById('ing-notas');
@@ -3638,7 +3681,7 @@ function importarCotizacion() {
     notasEl.value = `Ref. cotización ${cot.numero}${notasEl.value ? '\n' + notasEl.value : ''}`;
   }
 
-  mostrarToast(`✅ Importadas ${(cot.items||[]).length} líneas de ${cot.numero}`, 'success');
+  mostrarToast(`✅ ${(cot.items||[]).length} líneas importadas de ${cot.numero} — Total: Q${totCot.toFixed(2)}`, 'success');
 }
 // ────────────────────────────────────────────────────────────────────────────
 
