@@ -1675,9 +1675,9 @@
             <th style="width:90px;">Fecha</th>
             <th>Cliente</th>
             <th>Concepto</th>
-            <th style="width:100px;text-align:right;">Subtotal</th>
-            <th style="width:80px;text-align:right;">IVA</th>
-            <th style="width:110px;text-align:right;">Total</th>
+            <th style="width:120px;text-align:right;">Subtotal</th>
+            <th style="width:120px;text-align:right;">IVA</th>
+            <th style="width:130px;text-align:right;">Total</th>
             <th style="width:95px;text-align:center;">Estado</th>
             <th style="width:80px;text-align:center;">Acciones</th>
           </tr>
@@ -4524,8 +4524,8 @@ function renderIngresos() {
       <td>${i.fecha||''}</td>
       <td>${i.clienteNombre||'—'}</td>
       <td style="color:var(--gris);font-size:12px;">${(i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—'}</td>
-      <td style="text-align:right;">${sym} ${(i.subtotal||0).toFixed(2)}</td>
-      <td style="text-align:right;color:var(--gris);">${sym} ${(i.iva||0).toFixed(2)}</td>
+      <td style="text-align:right;">${sym} ${(i.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      <td style="text-align:right;color:var(--gris);">${sym} ${(i.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:right;font-weight:700;">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:center;">${badgeEst[i.estado||'pendiente']||''}</td>
       <td style="text-align:center;">
