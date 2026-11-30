@@ -1587,8 +1587,8 @@
   </div>
 
   <!-- Modal: Crear / Editar Banco -->
-  <div id="modal-banco" class="modal">
-    <div class="modal-content" style="max-width:520px;">
+  <div id="modal-banco" class="modal-overlay" onclick="if(event.target===this)cerrarModal('modal-banco')">
+    <div class="modal" style="max-width:520px;">
       <div class="modal-header">
         <h3 id="modal-banco-titulo">Nuevo Banco</h3>
         <button class="modal-close" onclick="cerrarModal('modal-banco')">✕</button>
