@@ -5604,17 +5604,20 @@ function renderAntiguedadCxC() {
   const hoy = new Date();
   const hoyStr = hoy.toISOString().split('T')[0];
 
-  // Solo facturas con saldo pendiente
+  // Solo facturas con saldo pendiente (misma lógica que renderCxC)
   const facturas = ingresos.filter(i => i.tipo === 'factura').map(f => {
     const recibos = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id);
     const totalPagado = recibos.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
     const saldo = (parseFloat(f.total)||0) - totalPagado;
-    const pagada = f.estado === 'pagado' || saldo <= 0;
-    // Días de atraso (desde vencimiento; si no tiene vencimiento, desde fecha)
+    // Estado CxC igual que renderCxC
+    let estadoCxC = f.estado || 'pendiente';
+    if (f.estado === 'pagado' || saldo <= 0.005) estadoCxC = 'pagada';
+    else if (estadoCxC === 'pendiente' && f.vencimiento && f.vencimiento < hoyStr) estadoCxC = 'vencida';
+    // Días desde vencimiento (negativo = aún no vence)
     const refDate = f.vencimiento || f.fecha || hoyStr;
     const diff = Math.floor((hoy - new Date(refDate)) / 86400000);
-    return { ...f, saldo, totalPagado, pagada, diasAtraso: diff };
-  }).filter(f => !f.pagada && f.saldo > 0);
+    return { ...f, saldo, totalPagado, estadoCxC, diasAtraso: diff };
+  }).filter(f => f.estadoCxC !== 'pagada' && f.saldo > 0.005);
 
   // Bandas: Corriente (≤0 días), 1-30, 31-60, 61-90, +90
   const banda = d => d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : d <= 90 ? 3 : 4;
