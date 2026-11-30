@@ -4263,6 +4263,11 @@ function actualizarPrefijo() {
   const tipo = document.getElementById('ing-tipo').value;
   document.getElementById('ing-num').value = siguienteNumIngreso(tipo);
   mostrarPartidaInfo(tipo);
+  // Ocultar panel cotización si tipo es Recibo
+  if (tipo === 'recibo') {
+    const cotRow = document.getElementById('ing-cot-row');
+    if (cotRow) cotRow.style.display = 'none';
+  }
   cargarFacturasPendientesRecibo();
 
   // Recibo y Nota de Crédito no llevan IVA (ya fue contabilizado en la factura)
@@ -4498,7 +4503,9 @@ function cargarCotizacionesAprobadas() {
   // Siempre refrescar facturas pendientes al cambiar cliente
   cargarFacturasPendientesRecibo();
 
-  if (!clienteId) { row.style.display = 'none'; return; }
+  // En Recibo no aplica importar cotización — solo en Factura
+  const tipoActual = document.getElementById('ing-tipo')?.value;
+  if (!clienteId || tipoActual === 'recibo') { row.style.display = 'none'; return; }
 
   const key   = 'dt_cotizaciones_' + clienteId;
   const todas = JSON.parse(localStorage.getItem(key) || '[]');
