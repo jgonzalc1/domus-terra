@@ -1773,13 +1773,27 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
             <div>
               <label class="form-label">Cliente</label>
-              <select id="ing-cliente" class="form-control">
+              <select id="ing-cliente" class="form-control" onchange="cargarCotizacionesAprobadas()">
                 <option value="">— Seleccionar cliente —</option>
               </select>
             </div>
             <div>
               <label class="form-label">Fecha de vencimiento</label>
               <input type="date" id="ing-vencimiento" class="form-control">
+            </div>
+          </div>
+
+          <!-- Fila 3: Importar desde Cotización Aprobada -->
+          <div id="ing-cot-row" style="display:none;margin-bottom:14px;">
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 16px;">
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:600;color:#166534;">📄 Importar desde cotización aprobada:</span>
+                <select id="ing-cot-select" class="form-control" style="flex:1;min-width:220px;max-width:380px;" onchange="previsualizarCotizacion()">
+                  <option value="">— Sin cotización (manual) —</option>
+                </select>
+                <button type="button" class="btn btn-sm" style="background:#16a34a;color:#fff;border-color:#16a34a;white-space:nowrap;" onclick="importarCotizacion()">⬇ Importar líneas</button>
+              </div>
+              <div id="ing-cot-preview" style="display:none;margin-top:10px;font-size:12px;color:#166534;border-top:1px solid #bbf7d0;padding-top:8px;"></div>
             </div>
           </div>
 
@@ -3556,6 +3570,78 @@ function cargarCuentasSelectIngreso() {
 
 let _ingresoEditandoId = null;
 
+// ── Cotización → Factura ────────────────────────────────────────────────────
+function cargarCotizacionesAprobadas() {
+  const clienteId = document.getElementById('ing-cliente').value;
+  const row       = document.getElementById('ing-cot-row');
+  const sel       = document.getElementById('ing-cot-select');
+  if (!clienteId) { row.style.display = 'none'; return; }
+
+  const key   = 'dt_cotizaciones_' + clienteId;
+  const todas = JSON.parse(localStorage.getItem(key) || '[]');
+  const aprobadas = todas.filter(c => c.aprobada);
+
+  row.style.display = aprobadas.length ? 'flex' : 'none';
+  if (!aprobadas.length) return;
+  row.style.display = 'block';
+
+  sel.innerHTML = '<option value="">— Sin cotización (manual) —</option>';
+  aprobadas.forEach(c => {
+    const fecha = c.fecha || '';
+    const total = c.totalTotal ? `Q${parseFloat(c.totalTotal).toFixed(2)}` : '';
+    sel.innerHTML += `<option value="${c.id}">${c.numero} — ${fecha} — ${total}</option>`;
+  });
+  document.getElementById('ing-cot-preview').style.display = 'none';
+}
+
+function previsualizarCotizacion() {
+  const clienteId = document.getElementById('ing-cliente').value;
+  const cotId     = document.getElementById('ing-cot-select').value;
+  const preview   = document.getElementById('ing-cot-preview');
+  if (!cotId) { preview.style.display = 'none'; return; }
+
+  const key  = 'dt_cotizaciones_' + clienteId;
+  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cot  = cots.find(c => c.id === cotId);
+  if (!cot)  { preview.style.display = 'none'; return; }
+
+  const lineas = (cot.items || []).map(it =>
+    `• ${it.titulo || it.desc || '—'} × ${it.cantidad} @ Q${parseFloat(it.sub||0).toFixed(2)}`
+  ).join('<br>');
+  preview.innerHTML = `<strong>Servicios incluidos:</strong><br>${lineas}<br><span style="margin-top:4px;display:block;font-weight:700;">Total cotización: Q${parseFloat(cot.totalTotal||0).toFixed(2)}</span>`;
+  preview.style.display = 'block';
+}
+
+function importarCotizacion() {
+  const clienteId = document.getElementById('ing-cliente').value;
+  const cotId     = document.getElementById('ing-cot-select').value;
+  if (!cotId) { mostrarToast('Selecciona una cotización aprobada primero', 'warning'); return; }
+
+  const key  = 'dt_cotizaciones_' + clienteId;
+  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cot  = cots.find(c => c.id === cotId);
+  if (!cot)  return;
+
+  // Limpiar líneas actuales y cargar desde la cotización
+  document.getElementById('ing-lineas-tbody').innerHTML = '';
+  (cot.items || []).forEach(it => {
+    const desc  = [it.titulo, it.desc].filter(Boolean).join(' — ');
+    const cant  = parseFloat(it.cantidad) || 1;
+    const precio = parseFloat(it.sub) || 0;
+    agregarLineaIngreso(desc, cant, precio);
+  });
+  calcularTotalesIngreso();
+
+  // Referencia en notas
+  const notasEl = document.getElementById('ing-notas');
+  if (notasEl && !notasEl.value.includes(cot.numero)) {
+    notasEl.value = `Ref. cotización ${cot.numero}${notasEl.value ? '\n' + notasEl.value : ''}`;
+  }
+
+  mostrarToast(`✅ Importadas ${(cot.items||[]).length} líneas de ${cot.numero}`, 'success');
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 function abrirModalIngreso(id = null) {
   _ingresoEditandoId = id;
   const hoy = new Date().toISOString().split('T')[0];
@@ -3592,6 +3678,9 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-aplica-iva').checked = true;
     document.getElementById('ing-estado').value      = 'pendiente';
     document.getElementById('ing-notas').value       = '';
+    // Resetear panel cotización
+    document.getElementById('ing-cot-row').style.display = 'none';
+    document.getElementById('ing-cot-preview').style.display = 'none';
     // Línea vacía por defecto
     document.getElementById('ing-lineas-tbody').innerHTML = '';
     agregarLineaIngreso();
