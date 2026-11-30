@@ -1286,8 +1286,8 @@
               <option value="2">2 — Pasivos</option>
               <option value="3">3 — Capital</option>
               <option value="4">4 — Ingresos</option>
-              <option value="5">5 — Gastos de Operación</option>
-              <option value="6">6 — Costos de Producción</option>
+              <option value="5">5 — Costos de Producción</option>
+              <option value="6">6 — Gastos de Operación</option>
             </select>
           </div>
           <div class="form-group">
@@ -1522,8 +1522,8 @@
               <option value="2">2 — Pasivos</option>
               <option value="3">3 — Capital</option>
               <option value="4">4 — Ingresos</option>
-              <option value="5">5 — Gastos</option>
-              <option value="6">6 — Costos</option>
+              <option value="5">5 — Costos</option>
+              <option value="6">6 — Gastos</option>
             </select>
           </div>
           <div style="display:flex;gap:8px;">
@@ -3334,11 +3334,11 @@ function cargarCuentasSelectGasto() {
   const selGasto = document.getElementById('gasto-cuenta-gasto');
   const selPago  = document.getElementById('gasto-cuenta-pago');
   if (!selGasto || !selPago) return;
-  // Cuentas 6 = Gastos | Cuentas 5 = Costos (ambas son débito en un gasto)
+  // Cuentas 6 = Gastos | Cuentas 5 = Costos (ambas son débito en un gasto/costo)
   const cuentas6 = cuentas.filter(c => c.activa && c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
   const cuentas5 = cuentas.filter(c => c.activa && c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
   const pagos    = cuentas.filter(c => c.activa && c.tipo === '1').sort((a,b)=>a.codigo.localeCompare(b.codigo));
-  // Selector de cuenta débito: separado por grupo (Gastos primero, luego Costos)
+  // Selector de cuenta débito: Gastos (6) primero, Costos (5) segundo
   selGasto.innerHTML = '<option value="">Seleccionar cuenta...</option>';
   if (cuentas6.length) {
     const grp6 = document.createElement('optgroup');
@@ -5710,32 +5710,33 @@ const CATALOGO_DEFAULT = [
   { codigo:'4104', nombre:'Ingresos por Consultoría',      tipo:'4', naturaleza:'acreedora', descripcion:'Asesorías técnicas y de gestión',          activa:true },
   { codigo:'4105', nombre:'Ingresos por Supervisión de Obra', tipo:'4', naturaleza:'acreedora', descripcion:'Honorarios por supervisión',           activa:true },
   { codigo:'4190', nombre:'Otros Ingresos',                tipo:'4', naturaleza:'acreedora', descripcion:'Ingresos no clasificados en rubros anteriores', activa:true },
-  // 5 GASTOS
-  { codigo:'5000', nombre:'GASTOS DE OPERACIÓN',           tipo:'5', naturaleza:'deudora',   descripcion:'Grupo: Gastos',                            activa:true, grupo:true },
-  { codigo:'5101', nombre:'Sueldos y Salarios',            tipo:'5', naturaleza:'deudora',   descripcion:'Remuneraciones al personal administrativo',activa:true },
-  { codigo:'5102', nombre:'Honorarios Profesionales',      tipo:'5', naturaleza:'deudora',   descripcion:'Pagos a consultores y profesionales externos', activa:true },
-  { codigo:'5103', nombre:'Alquiler de Oficina',           tipo:'5', naturaleza:'deudora',   descripcion:'Arrendamiento de instalaciones',           activa:true },
-  { codigo:'5104', nombre:'Servicios Básicos (Agua/Luz/Tel)',tipo:'5',naturaleza:'deudora',  descripcion:'Servicios de utilidad pública y telefonía', activa:true },
-  { codigo:'5105', nombre:'Internet y Comunicaciones',     tipo:'5', naturaleza:'deudora',   descripcion:'Servicios de internet, paquetería digital', activa:true },
-  { codigo:'5106', nombre:'Combustible y Transporte',      tipo:'5', naturaleza:'deudora',   descripcion:'Gasolina, peajes, transporte',             activa:true },
-  { codigo:'5107', nombre:'Publicidad y Marketing',        tipo:'5', naturaleza:'deudora',   descripcion:'Redes sociales, impresos, publicidad',     activa:true },
-  { codigo:'5108', nombre:'Papelería y Útiles',            tipo:'5', naturaleza:'deudora',   descripcion:'Material de oficina y consumibles',        activa:true },
-  { codigo:'5109', nombre:'Software y Suscripciones',      tipo:'5', naturaleza:'deudora',   descripcion:'Licencias, software, herramientas digitales', activa:true },
-  { codigo:'5110', nombre:'Seguros',                       tipo:'5', naturaleza:'deudora',   descripcion:'Pólizas de seguro empresarial',            activa:true },
-  { codigo:'5111', nombre:'Depreciación del Período',      tipo:'5', naturaleza:'deudora',   descripcion:'Depreciación de activos fijos',            activa:true },
-  { codigo:'5112', nombre:'Gastos Bancarios',              tipo:'5', naturaleza:'deudora',   descripcion:'Comisiones y cargos bancarios',            activa:true },
-  { codigo:'5190', nombre:'Otros Gastos de Operación',     tipo:'5', naturaleza:'deudora',   descripcion:'Gastos no clasificados en rubros anteriores', activa:true },
-  // 6 COSTOS
-  { codigo:'6000', nombre:'COSTOS DE PRODUCCIÓN',          tipo:'6', naturaleza:'deudora',   descripcion:'Grupo: Costos directos de obra',           activa:true, grupo:true },
-  { codigo:'6101', nombre:'Materiales de Construcción',    tipo:'6', naturaleza:'deudora',   descripcion:'Cemento, hierro, block, acabados, etc.',   activa:true },
-  { codigo:'6102', nombre:'Mano de Obra Directa',          tipo:'6', naturaleza:'deudora',   descripcion:'Pago a albañiles, operarios de obra',      activa:true },
-  { codigo:'6103', nombre:'Subcontratos de Obra',          tipo:'6', naturaleza:'deudora',   descripcion:'Pagos a subcontratistas especializados',   activa:true },
-  { codigo:'6104', nombre:'Alquiler de Equipo / Maquinaria',tipo:'6',naturaleza:'deudora',  descripcion:'Alquiler de andamios, mezcladora, equipo',  activa:true },
-  { codigo:'6105', nombre:'Gastos Indirectos de Obra',     tipo:'6', naturaleza:'deudora',   descripcion:'Gastos de obra no directamente imputables', activa:true },
+  // 5 COSTOS (Costos directos de producción y obra)
+  { codigo:'5000', nombre:'COSTOS DE PRODUCCIÓN / OBRA',    tipo:'5', naturaleza:'deudora',  descripcion:'Grupo: Costos directos de obra',              activa:true, grupo:true },
+  { codigo:'5101', nombre:'Materiales de Construcción',     tipo:'5', naturaleza:'deudora',  descripcion:'Cemento, hierro, block, acabados, etc.',      activa:true },
+  { codigo:'5102', nombre:'Mano de Obra Directa',           tipo:'5', naturaleza:'deudora',  descripcion:'Pago a albañiles, operarios de obra',         activa:true },
+  { codigo:'5103', nombre:'Subcontratos de Obra',           tipo:'5', naturaleza:'deudora',  descripcion:'Pagos a subcontratistas especializados',      activa:true },
+  { codigo:'5104', nombre:'Alquiler de Equipo / Maquinaria',tipo:'5', naturaleza:'deudora',  descripcion:'Alquiler de andamios, mezcladora, equipo',    activa:true },
+  { codigo:'5105', nombre:'Costos Indirectos de Obra',      tipo:'5', naturaleza:'deudora',  descripcion:'Costos de obra no directamente imputables',   activa:true },
+  { codigo:'5190', nombre:'Otros Costos de Producción',     tipo:'5', naturaleza:'deudora',  descripcion:'Costos no clasificados en rubros anteriores', activa:true },
+  // 6 GASTOS (Gastos de operación y administración)
+  { codigo:'6000', nombre:'GASTOS DE OPERACIÓN',            tipo:'6', naturaleza:'deudora',  descripcion:'Grupo: Gastos de operación y administración', activa:true, grupo:true },
+  { codigo:'6101', nombre:'Sueldos y Salarios',             tipo:'6', naturaleza:'deudora',  descripcion:'Remuneraciones al personal administrativo',   activa:true },
+  { codigo:'6102', nombre:'Honorarios Profesionales',       tipo:'6', naturaleza:'deudora',  descripcion:'Pagos a consultores y profesionales externos', activa:true },
+  { codigo:'6103', nombre:'Alquiler de Oficina',            tipo:'6', naturaleza:'deudora',  descripcion:'Arrendamiento de instalaciones',              activa:true },
+  { codigo:'6104', nombre:'Servicios Básicos (Agua/Luz/Tel)',tipo:'6', naturaleza:'deudora', descripcion:'Servicios de utilidad pública y telefonía',   activa:true },
+  { codigo:'6105', nombre:'Internet y Comunicaciones',      tipo:'6', naturaleza:'deudora',  descripcion:'Servicios de internet, paquetería digital',   activa:true },
+  { codigo:'6106', nombre:'Combustible y Transporte',       tipo:'6', naturaleza:'deudora',  descripcion:'Gasolina, peajes, transporte administrativo', activa:true },
+  { codigo:'6107', nombre:'Publicidad y Marketing',         tipo:'6', naturaleza:'deudora',  descripcion:'Redes sociales, impresos, publicidad',        activa:true },
+  { codigo:'6108', nombre:'Papelería y Útiles',             tipo:'6', naturaleza:'deudora',  descripcion:'Material de oficina y consumibles',           activa:true },
+  { codigo:'6109', nombre:'Software y Suscripciones',       tipo:'6', naturaleza:'deudora',  descripcion:'Licencias, software, herramientas digitales', activa:true },
+  { codigo:'6110', nombre:'Seguros',                        tipo:'6', naturaleza:'deudora',  descripcion:'Pólizas de seguro empresarial',               activa:true },
+  { codigo:'6111', nombre:'Depreciación del Período',       tipo:'6', naturaleza:'deudora',  descripcion:'Depreciación de activos fijos',               activa:true },
+  { codigo:'6112', nombre:'Gastos Bancarios',               tipo:'6', naturaleza:'deudora',  descripcion:'Comisiones y cargos bancarios',               activa:true },
+  { codigo:'6190', nombre:'Otros Gastos de Operación',      tipo:'6', naturaleza:'deudora',  descripcion:'Gastos no clasificados en rubros anteriores', activa:true },
 ];
 
-const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5':'Gastos','6':'Costos' };
-const TIPO_COLOR = { '1':'#3b82f6','2':'#f59e0b','3':'#8b5cf6','4':'#22c55e','5':'#ef4444','6':'#f97316' };
+const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5':'Costos','6':'Gastos' };
+const TIPO_COLOR = { '1':'#3b82f6','2':'#f59e0b','3':'#8b5cf6','4':'#22c55e','5':'#f97316','6':'#ef4444' };
 
 function getCuentas() {
   const raw = localStorage.getItem(CUENTAS_KEY);
@@ -6305,8 +6306,8 @@ function renderEstadoResultadosMultimes(meses) {
   const getSaldo = (saldos, id) => saldos[id]?.saldo || 0;
 
   const ingresosCtas = Object.values(cuentasSet).filter(c => c.tipo === '4').sort((a,b)=>a.codigo.localeCompare(b.codigo));
-  const costosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
-  const gastosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const costosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
+  const gastosCtas   = Object.values(cuentasSet).filter(c => c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
 
   // Cabeceras de mes
   const labMeses = meses.map(m => { const [y,mo]=m.split('-'); return MESES_NOMBRES[parseInt(mo)-1].substring(0,3)+' '+y.substring(2); });
