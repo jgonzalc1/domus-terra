@@ -4009,36 +4009,39 @@ function marcarGastoComoPagado(id) {
   renderGastos();
 }
 
-function eliminarGasto(id) {
+function anularGasto(id) {
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
-  if (!confirm(`¿Eliminar la factura "${g.concepto}"? Esta acción no se puede deshacer.`)) return;
+  if (g.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
+  if (!confirm(`¿Anular la factura "${g.concepto}"?\n\nEl documento quedará como ANULADO y se conservará en el historial. Los asientos contables vinculados también serán anulados.`)) return;
 
-  // Eliminar el gasto
-  setGastos(getGastos().filter(x => x.id !== id));
-
-  // Si tenía movimiento bancario vinculado, eliminarlo también
-  if (getMovBancos && setMovBancos) {
-    const movs = getMovBancos();
-    const movVinculado = movs.find(m => m.referenciaGastoId === id);
-    if (movVinculado) {
-      setMovBancos(movs.filter(m => m.referenciaGastoId !== id));
-    }
+  // Marcar el gasto como anulado (no se borra)
+  const gastos = getGastos();
+  const idx = gastos.findIndex(x => x.id === id);
+  if (idx !== -1) {
+    gastos[idx].estado = 'anulado';
+    gastos[idx].fechaAnulacion = new Date().toISOString();
+    setGastos(gastos);
   }
 
-  // Eliminar TODOS los asientos vinculados a este gasto (creación + pago)
+  // Anular los asientos contables vinculados (no se borran)
   if (getAsientos && setAsientos) {
     const asientos = getAsientos();
-    setAsientos(asientos.filter(a =>
-      a.referenciaGastoId !== id &&
-      a.id !== ('asi-gasto-' + id) &&
-      !(a.origen === 'pago-facturas' && a.id && a.id.includes(id))
-    ));
+    const actualizados = asientos.map(a => {
+      const esVinculado = a.referenciaGastoId === id ||
+                          a.id === ('asi-gasto-' + id) ||
+                          (a.origen === 'pago-facturas' && a.id && a.id.includes(id));
+      return esVinculado ? { ...a, anulado: true, fechaAnulacion: new Date().toISOString() } : a;
+    });
+    setAsientos(actualizados);
   }
 
-  mostrarToast('Factura eliminada', 'info');
+  mostrarToast('⊘ Factura anulada y conservada en historial', 'info');
   renderGastos();
 }
+
+// Alias para compatibilidad (se mantiene para no romper referencias antiguas)
+function eliminarGasto(id) { anularGasto(id); }
 
 function verGasto(id) {
   const g = getGastos().find(x => x.id === id);
@@ -4095,7 +4098,9 @@ function verGasto(id) {
     bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${g.id}')">✏️ Editar</button>`;
     bts += ` <button class="btn btn-primary" onclick="cerrarModal('modal-gasto-ver');marcarGastoComoPagado('${g.id}')">✔ Marcar Pagado</button>`;
   }
-  bts += ` <button class="btn" style="background:#ef4444;color:#fff;" onclick="cerrarModal('modal-gasto-ver');eliminarGasto('${g.id}')">🗑 Eliminar</button>`;
+  if (g.estado !== 'anulado') {
+    bts += ` <button class="btn" style="background:#ef4444;color:#fff;" onclick="cerrarModal('modal-gasto-ver');anularGasto('${g.id}')">⊘ Anular</button>`;
+  }
   document.getElementById('modal-gasto-ver-footer').innerHTML = bts;
   abrirModal('modal-gasto-ver');
 }
@@ -4167,16 +4172,17 @@ function renderGastos() {
   const kpis  = document.getElementById('gasto-kpis');
   if (!tbody) return;
 
-  // KPIs
-  const totalMes  = lista.reduce((s,g) => s + (g.total||0), 0);
-  const pendiente = lista.filter(g => g.estado === 'pendiente').reduce((s,g) => s + (g.total||0), 0);
-  const pagado    = lista.filter(g => g.estado === 'pagado').reduce((s,g) => s + (g.total||0), 0);
+  // KPIs — excluir anulados de los totales
+  const listaActiva = lista.filter(g => g.estado !== 'anulado');
+  const totalMes  = listaActiva.reduce((s,g) => s + (g.total||0), 0);
+  const pendiente = listaActiva.filter(g => g.estado === 'pendiente').reduce((s,g) => s + (g.total||0), 0);
+  const pagado    = listaActiva.filter(g => g.estado === 'pagado').reduce((s,g) => s + (g.total||0), 0);
   const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   if (kpis) kpis.innerHTML = [
     { label:'Total egresos',    valor: fmtQ(totalMes),  color:'#e53e3e' },
     { label:'Pendiente de pago',valor: fmtQ(pendiente), color:'#d97706' },
     { label:'Pagado',           valor: fmtQ(pagado),    color:'#166534' },
-    { label:'Documentos',       valor: lista.length,    color:'#1A56DB' },
+    { label:'Documentos',       valor: listaActiva.length,    color:'#1A56DB' },
   ].map(k => `<div class="panel" style="padding:16px 20px;">
     <div style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">${k.label}</div>
     <div style="font-size:22px;font-weight:700;color:${k.color};">${k.valor}</div>
@@ -4190,26 +4196,32 @@ function renderGastos() {
   const estadoBadge = { pendiente:'badge-pending', pagado:'badge-active', anulado:'badge-done' };
 
   tbody.innerHTML = lista.map(g => {
-    const prov = getProveedores().find(p => p.id === g.proveedor);
-    const badge = `<span class="badge ${estadoBadge[g.estado]||'badge-pending'}">${g.estado}</span>`;
-    const pagarBtn = g.estado === 'pendiente'
+    const prov      = getProveedores().find(p => p.id === g.proveedor);
+    const esAnulado = g.estado === 'anulado';
+    const badge     = `<span class="badge ${estadoBadge[g.estado]||'badge-pending'}">${esAnulado ? '⊘ Anulado' : g.estado}</span>`;
+    const pagarBtn  = g.estado === 'pendiente'
       ? `<button class="btn btn-sm" onclick="marcarGastoComoPagado('${g.id}')" title="Marcar pagado" style="background:rgba(22,101,52,0.08);color:#166534;border:1px solid rgba(22,101,52,0.3);">✔</button>`
       : '';
-    return `<tr>
-      <td style="font-size:12px;font-weight:500;">${g.num||'—'}</td>
-      <td style="font-size:12px;">${g.fecha||'—'}</td>
-      <td>${prov ? prov.nombre : g.proveedor ? '—' : '<span style="color:var(--gris);font-size:12px;">Caja chica</span>'}</td>
+    const anularBtn = !esAnulado
+      ? `<button class="btn btn-sm" onclick="anularGasto('${g.id}')" title="Anular documento" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">⊘</button>`
+      : '';
+    const rowStyle  = esAnulado ? 'opacity:0.55;' : '';
+    const textStyle = esAnulado ? 'text-decoration:line-through;color:#9ca3af;' : '';
+    return `<tr style="${rowStyle}">
+      <td style="font-size:12px;font-weight:500;${textStyle}">${g.num||'—'}</td>
+      <td style="font-size:12px;${textStyle}">${g.fecha||'—'}</td>
+      <td style="${textStyle}">${prov ? prov.nombre : g.proveedor ? '—' : '<span style="color:var(--gris);font-size:12px;">Caja chica</span>'}</td>
       <td><span style="font-size:11px;background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 8px;border-radius:4px;">${catLabel[g.categoria]||g.categoria||'—'}</span></td>
-      <td>${g.concepto||'—'}</td>
+      <td style="${textStyle}">${g.concepto||'—'}</td>
       <td style="font-size:11px;">${g.centroCosto ? `<span style="background:rgba(26,86,219,0.08);color:#1A56DB;padding:2px 7px;border-radius:4px;font-weight:600;">${g.centroCosto}</span>` : '<span style="color:#9ca3af;">—</span>'}</td>
       <td style="font-size:11px;color:#1A56DB;">${g.ocId ? (getOCs().find(o=>o.id===g.ocId)?.numero||'—') : '—'}</td>
-      <td style="text-align:right;font-weight:600;">${fmtQ(g.total||0)}</td>
+      <td style="text-align:right;font-weight:600;${textStyle}">${fmtQ(g.total||0)}</td>
       <td>${badge}</td>
       <td style="display:flex;gap:4px;">
         <button class="btn btn-sm btn-secondary" onclick="verGasto('${g.id}')" title="Ver detalle">👁</button>
         ${pagarBtn}
-        <button class="btn btn-sm btn-secondary" onclick="abrirModalGasto('${g.id}')" title="Editar">✏️</button>
-        <button class="btn btn-sm" onclick="eliminarGasto('${g.id}')" title="Eliminar" style="background:rgba(229,62,62,0.08);color:#e53e3e;border:1px solid rgba(229,62,62,0.3);">🗑</button>
+        ${!esAnulado ? `<button class="btn btn-sm btn-secondary" onclick="abrirModalGasto('${g.id}')" title="Editar">✏️</button>` : ''}
+        ${anularBtn}
       </td>
     </tr>`;
   }).join('');
@@ -6768,25 +6780,29 @@ function renderIngresos() {
     return;
   }
 
-  tbody.innerHTML = lista.map(i => `
-    <tr style="${i.estado==='anulado'?'opacity:0.5;':''}">
-      <td style="font-weight:600;font-family:monospace;">${i.numero||''}</td>
-      <td>${i.fecha||''}</td>
-      <td>${i.clienteNombre||'—'}</td>
-      <td style="color:var(--gris);font-size:12px;">${(i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—'}</td>
-      <td style="text-align:right;">${sym} ${(i.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-      <td style="text-align:right;color:var(--gris);">${sym} ${(i.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-      <td style="text-align:right;font-weight:700;">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+  tbody.innerHTML = lista.map(i => {
+    const esAnulado = i.estado === 'anulado' || i.anulado;
+    const rowStyle  = esAnulado ? 'opacity:0.55;' : '';
+    const txtStyle  = esAnulado ? 'text-decoration:line-through;color:#9ca3af;' : '';
+    return `
+    <tr style="${rowStyle}">
+      <td style="font-weight:600;font-family:monospace;${txtStyle}">${i.numero||''}</td>
+      <td style="${txtStyle}">${i.fecha||''}</td>
+      <td style="${txtStyle}">${i.clienteNombre||'—'}</td>
+      <td style="color:var(--gris);font-size:12px;${txtStyle}">${(i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—'}</td>
+      <td style="text-align:right;${txtStyle}">${sym} ${(i.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      <td style="text-align:right;color:var(--gris);${txtStyle}">${sym} ${(i.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+      <td style="text-align:right;font-weight:700;${txtStyle}">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:center;">${badgeEst[i.estado||'pendiente']||''}</td>
       <td style="text-align:center;">
         <div style="display:flex;gap:4px;justify-content:center;">
           <button onclick="verIngreso('${i.id}')" title="Ver detalle" style="background:none;border:none;cursor:pointer;font-size:15px;">👁</button>
-          <button onclick="abrirModalIngreso('${i.id}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:15px;">✏️</button>
-          <button onclick="eliminarIngreso('${i.id}')" title="Eliminar" style="background:none;border:none;cursor:pointer;font-size:15px;">🗑</button>
+          ${!esAnulado ? `<button onclick="abrirModalIngreso('${i.id}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:15px;">✏️</button>` : ''}
+          ${!esAnulado ? `<button onclick="anularIngreso('${i.id}')" title="Anular documento" style="background:none;border:none;cursor:pointer;font-size:15px;color:#e53e3e;">⊘</button>` : ''}
         </div>
       </td>
-    </tr>
-  `).join('');
+    </tr>`;
+  }).join('');
 }
 
 let _verIngresoId = null;
@@ -6835,6 +6851,26 @@ function verIngreso(id) {
   `;
   const btnPag = document.getElementById('btn-marcar-pagado');
   if (btnPag) btnPag.style.display = (ing.estado !== 'pagado' && ing.estado !== 'anulado') ? '' : 'none';
+
+  // Botón Anular dinámico
+  const footerEl = document.querySelector('#modal-ver-ingreso .modal-footer');
+  const btnAnularExist = document.getElementById('btn-anular-ingreso');
+  if (btnAnularExist) btnAnularExist.remove();
+  if (footerEl && ing.estado !== 'anulado') {
+    const btnAn = document.createElement('button');
+    btnAn.id = 'btn-anular-ingreso';
+    btnAn.className = 'btn';
+    btnAn.style.cssText = 'background:#ef4444;color:#fff;';
+    btnAn.textContent = '⊘ Anular';
+    btnAn.onclick = () => { cerrarModal('modal-ver-ingreso'); anularIngreso(id); };
+    footerEl.appendChild(btnAn);
+  }
+  // Banner anulado
+  const bodyEl = document.getElementById('modal-ver-ing-body');
+  if (bodyEl && ing.anulado) {
+    bodyEl.insertAdjacentHTML('afterbegin',
+      `<div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:8px;padding:10px 16px;margin-bottom:14px;font-weight:600;color:#dc2626;font-size:13px;">⊘ Documento ANULADO el ${new Date(ing.fechaAnulacion).toLocaleDateString('es-GT')}</div>`);
+  }
   abrirModal('modal-ver-ingreso');
 }
 
@@ -6876,7 +6912,7 @@ function marcarIngresoComoPagado() {
   renderIngresos();
 }
 
-function eliminarIngreso(id) {
+function anularIngreso(id) {
   const ing = getIngresos().find(i => i.id === id);
   if (!ing) return;
 
@@ -6891,20 +6927,33 @@ function eliminarIngreso(id) {
     ? `\n\nSe eliminarán también ${asientosDoc.length} partida(s) contable(s) generada(s) por este documento.`
     : '';
 
-  if (!confirm(`¿Desea eliminar ${tipo} ${ing.numero}?\n\nEsta acción no se puede deshacer.${msgAsientos}`)) return;
+  if (ing.anulado) { mostrarToast('Este documento ya está anulado', 'info'); return; }
+  if (!confirm(`¿Anular ${tipo} ${ing.numero}?\n\nEl documento quedará como ANULADO y se conservará en el historial.${msgAsientos ? '\n\nLos asientos contables vinculados también serán anulados.' : ''}`)) return;
 
-  // Eliminar el documento
-  setIngresos(getIngresos().filter(i => i.id !== id));
-
-  // Eliminar sus asientos contables vinculados
-  if (asientosDoc.length) {
-    const idsEliminar = new Set(asientosDoc.map(a => a.id));
-    setAsientos(asientos.filter(a => !idsEliminar.has(a.id)));
+  // Marcar el ingreso como anulado (no se borra)
+  const ingresos = getIngresos();
+  const idx = ingresos.findIndex(i => i.id === id);
+  if (idx !== -1) {
+    ingresos[idx].anulado = true;
+    ingresos[idx].estado  = 'anulado';
+    ingresos[idx].fechaAnulacion = new Date().toISOString();
+    setIngresos(ingresos);
   }
 
-  mostrarToast(`${tipo} ${ing.numero} eliminado${asientosDoc.length ? ` y ${asientosDoc.length} partida(s) contable(s) removida(s)` : ''}`, 'info');
+  // Anular sus asientos contables vinculados (no se borran)
+  if (asientosDoc.length) {
+    const idsAnular = new Set(asientosDoc.map(a => a.id));
+    const actualizados = getAsientos().map(a =>
+      idsAnular.has(a.id) ? { ...a, anulado: true, fechaAnulacion: new Date().toISOString() } : a
+    );
+    setAsientos(actualizados);
+  }
+
+  mostrarToast(`⊘ ${tipo} ${ing.numero} anulado y conservado en historial`, 'info');
   renderIngresos();
 }
+
+function eliminarIngreso(id) { anularIngreso(id); }
 
 function imprimirIngresoActual() {
   if (!_verIngresoId) return;
@@ -7191,6 +7240,8 @@ const DIARIO_KEY = 'dt_conta_diario';
 function getAsientos() {
   try { return JSON.parse(localStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
 }
+// Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
+function getAsientosActivos() { return getAsientos().filter(a => !a.anulado); }
 function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); }
 
 function poblarSelectsCuentas() {
@@ -7301,12 +7352,21 @@ function guardarAsiento() {
   renderDiario();
 }
 
-function eliminarAsiento(id) {
-  if (!confirm('¿Eliminar este asiento del diario?\nEsta acción no se puede deshacer.')) return;
-  setAsientos(getAsientos().filter(a => a.id !== id));
+function anularAsiento(id) {
+  const asientos = getAsientos();
+  const a = asientos.find(x => x.id === id);
+  if (!a) return;
+  if (a.anulado) { mostrarToast('Este asiento ya está anulado', 'info'); return; }
+  if (!confirm(`¿Anular el asiento "${a.descripcion}"?\n\nEl asiento quedará como ANULADO. No se borrará del historial contable.`)) return;
+  const actualizados = asientos.map(x =>
+    x.id === id ? { ...x, anulado: true, fechaAnulacion: new Date().toISOString() } : x
+  );
+  setAsientos(actualizados);
   renderDiario();
-  mostrarToast('🗑 Asiento eliminado', 'success');
+  mostrarToast('⊘ Asiento anulado y conservado en historial', 'info');
 }
+
+function eliminarAsiento(id) { anularAsiento(id); }
 
 function renderDiario() {
   initCuentasIfEmpty();
@@ -7326,11 +7386,12 @@ function renderDiario() {
   // Ordenar por fecha desc
   filtrados.sort((a,b) => b.fecha.localeCompare(a.fecha));
 
-  // Resumen del mes
+  // Resumen del mes — excluir anulados de totales
   const resumenEl = document.getElementById('diario-resumen-mes');
   if (resumenEl) {
-    const totalMes   = filtrados.reduce((s,a) => s + a.monto, 0);
-    const countMes   = filtrados.length;
+    const activos    = filtrados.filter(a => !a.anulado);
+    const totalMes   = activos.reduce((s,a) => s + a.monto, 0);
+    const countMes   = activos.length;
     resumenEl.innerHTML = `
       <div style="background:#fff;border:1px solid var(--borde);border-radius:8px;padding:12px 20px;min-width:140px;">
         <div style="font-size:11px;color:var(--gris);margin-bottom:4px;">ASIENTOS</div>
@@ -7354,29 +7415,35 @@ function renderDiario() {
     return;
   }
 
-  tbody.innerHTML = filtrados.map((a, i) => `
-    <tr>
+  tbody.innerHTML = filtrados.map((a) => {
+    const esAnulado = !!a.anulado;
+    const rowStyle  = esAnulado ? 'opacity:0.5;' : '';
+    const txtStyle  = esAnulado ? 'text-decoration:line-through;color:#9ca3af;' : '';
+    return `
+    <tr style="${rowStyle}">
       <td style="font-size:11px;color:var(--gris);font-family:monospace;">${asientos.indexOf(a)+1}</td>
-      <td style="font-size:12px;white-space:nowrap;">${formatearFechaCorta(a.fecha)}</td>
+      <td style="font-size:12px;white-space:nowrap;${txtStyle}">${formatearFechaCorta(a.fecha)}</td>
       <td>
-        <div style="font-weight:500;">${a.descripcion}</div>
+        <div style="font-weight:500;${txtStyle}">${a.descripcion}</div>
         ${a.referencia ? `<div style="font-size:11px;color:var(--gris);">Ref: ${a.referencia}</div>` : ''}
+        ${esAnulado ? `<div style="font-size:10px;color:#dc2626;font-weight:600;">⊘ ANULADO</div>` : ''}
       </td>
-      <td style="font-size:12px;color:#1e40af;">${a.debitoNombre}</td>
-      <td style="font-size:12px;color:#166534;">${a.creditoNombre}</td>
-      <td style="text-align:right;font-weight:600;">Q ${fmt(a.monto)}</td>
+      <td style="font-size:12px;color:#1e40af;${txtStyle}">${a.debitoNombre}</td>
+      <td style="font-size:12px;color:#166534;${txtStyle}">${a.creditoNombre}</td>
+      <td style="text-align:right;font-weight:600;${txtStyle}">Q ${fmt(a.monto)}</td>
       <td style="text-align:center;white-space:nowrap;">
-        <button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>
-        <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="eliminarAsiento('${a.id}')" title="Eliminar">🗑</button>
+        ${!esAnulado ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>` : ''}
+        ${!esAnulado ? `<button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="anularAsiento('${a.id}')" title="Anular asiento">⊘</button>` : ''}
       </td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 }
 
 // --- Mayor Contable ---
 function renderMayor() {
   initCuentasIfEmpty();
   const cuentas  = getCuentas().filter(c => !c.grupo);
-  const asientos = getAsientos();
+  const asientos = getAsientosActivos(); // excluye anulados
   const mes      = document.getElementById('mayor-mes')?.value || '';
   const cuentaSel = document.getElementById('mayor-cuenta-sel')?.value || '';
 
@@ -7472,7 +7539,7 @@ function verDetalleMayor(cuentaId, saldoData) {
 
   const data = saldoData || (() => {
     const cuentas  = getCuentas().filter(c => !c.grupo);
-    const asientos = getAsientos();
+    const asientos = getAsientosActivos(); // excluye anulados
     const mes      = document.getElementById('mayor-mes')?.value || '';
     const aFiltrados = mes ? asientos.filter(a => a.fecha.startsWith(mes)) : asientos;
     const c = cuentas.find(x => x.id === cuentaId);
@@ -7586,7 +7653,7 @@ function filtrarAsientosPeriodo() {
   const tipo  = document.getElementById('estados-periodo-tipo')?.value || 'mes';
   const mes   = document.getElementById('estados-mes')?.value || '';
   const anio  = document.getElementById('estados-anio')?.value || '';
-  const todos = getAsientos();
+  const todos = getAsientosActivos(); // excluye anulados
   if (tipo === 'mes'  && mes)  return todos.filter(a => a.fecha.startsWith(mes));
   if (tipo === 'anio' && anio) return todos.filter(a => a.fecha.startsWith(anio));
   return todos;
@@ -7650,7 +7717,7 @@ function renderEstados() {
       document.getElementById('est-resultados-render') && (()=>{})(); // ya renderizado
       // Balance general usa período completo del año seleccionado
       const anio = document.getElementById('estados-multimes-anio')?.value;
-      const asAll = getAsientos().filter(a => anio ? a.fecha.startsWith(anio) : true);
+      const asAll = getAsientosActivos().filter(a => anio ? a.fecha.startsWith(anio) : true);
       renderBalanceGeneral(calcSaldosCuentas(asAll), `Año ${anio||''}`);
       return;
     }
@@ -7673,7 +7740,7 @@ function renderEstadoResultadosMultimes(meses) {
 
   const cfg = getConfig();
   const sym = cfg.simboloMoneda || 'Q';
-  const todos = getAsientos();
+  const todos = getAsientosActivos(); // excluye anulados
 
   // Calcular saldos por mes
   const saldosPorMes = meses.map(m => calcSaldosCuentas(todos.filter(a => a.fecha.startsWith(m))));
