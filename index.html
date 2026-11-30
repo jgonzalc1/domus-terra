@@ -4912,8 +4912,19 @@ function abrirModalCuenta(id) {
   document.getElementById('cuenta-descripcion').value= '';
   document.getElementById('cuenta-activa').checked   = true;
   document.getElementById('modal-cuenta-title').textContent = '📂 Nueva Cuenta';
+  // Asegurar que el campo código esté desbloqueado para cuentas nuevas
+  const inputCodigo = document.getElementById('cuenta-codigo');
+  inputCodigo.readOnly = false;
+  inputCodigo.style.background = '';
+  inputCodigo.style.color = '';
+  inputCodigo.title = '';
+  const aviso = document.getElementById('aviso-cuenta-protegida');
+  if (aviso) aviso.style.display = 'none';
   abrirModal('modal-cuenta');
 }
+
+// Cuentas cuyo código no puede modificarse (usadas en partidas automáticas)
+const CUENTAS_PROTEGIDAS = new Set(['1101','1102','1103','1110','4101']);
 
 function editarCuenta(id) {
   initCuentasIfEmpty();
@@ -4927,6 +4938,33 @@ function editarCuenta(id) {
   document.getElementById('cuenta-descripcion').value= c.descripcion || '';
   document.getElementById('cuenta-activa').checked   = c.activa !== false;
   document.getElementById('modal-cuenta-title').textContent = '✏️ Editar Cuenta';
+
+  // Bloquear código si es cuenta protegida
+  const inputCodigo = document.getElementById('cuenta-codigo');
+  if (CUENTAS_PROTEGIDAS.has(c.codigo)) {
+    inputCodigo.readOnly = true;
+    inputCodigo.style.background = '#f1f5f9';
+    inputCodigo.style.color = '#64748b';
+    inputCodigo.title = 'Este código no puede modificarse — es usado en partidas contables automáticas';
+    // Mostrar advertencia visual
+    let aviso = document.getElementById('aviso-cuenta-protegida');
+    if (!aviso) {
+      aviso = document.createElement('div');
+      aviso.id = 'aviso-cuenta-protegida';
+      aviso.style.cssText = 'font-size:11px;color:#b45309;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:6px 10px;margin-top:4px;';
+      inputCodigo.parentNode.appendChild(aviso);
+    }
+    aviso.style.display = 'block';
+    aviso.textContent = '🔒 Código protegido — usado en partidas automáticas del sistema';
+  } else {
+    inputCodigo.readOnly = false;
+    inputCodigo.style.background = '';
+    inputCodigo.style.color = '';
+    inputCodigo.title = '';
+    const aviso = document.getElementById('aviso-cuenta-protegida');
+    if (aviso) aviso.style.display = 'none';
+  }
+
   abrirModal('modal-cuenta');
 }
 
@@ -4949,7 +4987,14 @@ function guardarCuenta() {
   if (id) {
     // Editar existente
     const idx = cuentas.findIndex(c => c.id === id);
-    if (idx !== -1) cuentas[idx] = { ...cuentas[idx], codigo, nombre, tipo, naturaleza, descripcion, activa };
+    if (idx !== -1) {
+      // Si la cuenta original era protegida, conservar su código original sin importar lo que venga
+      const codigoFinal = CUENTAS_PROTEGIDAS.has(cuentas[idx].codigo) ? cuentas[idx].codigo : codigo;
+      if (CUENTAS_PROTEGIDAS.has(cuentas[idx].codigo) && codigo !== cuentas[idx].codigo) {
+        mostrarToast('🔒 El código de esta cuenta no puede modificarse', 'warning');
+      }
+      cuentas[idx] = { ...cuentas[idx], codigo: codigoFinal, nombre, tipo, naturaleza, descripcion, activa };
+    }
     mostrarToast('✅ Cuenta actualizada', 'success');
   } else {
     // Verificar código único
