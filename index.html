@@ -1811,7 +1811,13 @@
     <div id="bancos-panel-lista">
       <div class="view-header">
         <div class="page-title">🏦 Bancos</div>
-        <button class="btn btn-primary" onclick="abrirModalBanco()">+ Crear Banco</button>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-secondary" onclick="abrirPanelPagarFacturas()" id="btn-pagar-facturas" style="display:flex;align-items:center;gap:6px;">
+            💳 Pagar Facturas Pendientes
+            <span id="badge-facturas-pendientes" style="background:#e53e3e;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;display:none;">0</span>
+          </button>
+          <button class="btn btn-primary" onclick="abrirModalBanco()">+ Crear Banco</button>
+        </div>
       </div>
       <!-- Tarjetas de bancos -->
       <div id="bancos-cards" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;"></div>
@@ -1885,6 +1891,83 @@
           </thead>
           <tbody id="bancos-tbody"></tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel: Pagar Facturas Pendientes -->
+  <div id="bancos-panel-pagar" style="display:none;">
+    <div class="view-header">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button onclick="cerrarPanelPagarFacturas()" style="background:none;border:1px solid var(--borde);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px;color:var(--texto);">← Bancos</button>
+        <div class="page-title">💳 Pagar Facturas Pendientes</div>
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
+      <input type="text" id="pagar-buscar" class="search-bar" placeholder="Buscar proveedor o concepto..." style="width:260px;" oninput="renderFacturasPendientes()">
+      <select id="pagar-filtro-proveedor" class="search-bar" style="width:200px;" onchange="renderFacturasPendientes()">
+        <option value="">Todos los proveedores</option>
+      </select>
+      <button class="btn btn-sm btn-secondary" onclick="seleccionarTodasFacturas(true)">☑ Seleccionar todas</button>
+      <button class="btn btn-sm btn-secondary" onclick="seleccionarTodasFacturas(false)">☐ Deseleccionar</button>
+    </div>
+
+    <!-- Tabla de facturas pendientes -->
+    <div class="table-container" style="margin-bottom:20px;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="width:40px;"><input type="checkbox" id="chk-todas-facturas" onchange="seleccionarTodasFacturas(this.checked)" style="width:16px;height:16px;cursor:pointer;"></th>
+            <th>No. Documento</th>
+            <th>Fecha</th>
+            <th>Proveedor</th>
+            <th>Concepto</th>
+            <th style="text-align:right;">Total</th>
+            <th>Días</th>
+          </tr>
+        </thead>
+        <tbody id="pagar-facturas-tbody"></tbody>
+        <tfoot id="pagar-facturas-tfoot"></tfoot>
+      </table>
+    </div>
+    <div id="pagar-facturas-empty" style="display:none;" class="empty">
+      <div class="empty-icon">✅</div>
+      <div class="empty-text">No hay facturas pendientes de pago.</div>
+    </div>
+
+    <!-- Panel de pago -->
+    <div id="pagar-panel-accion" style="display:none;background:#fff;border:1px solid var(--borde);border-radius:12px;padding:20px 24px;">
+      <div style="font-size:14px;font-weight:700;color:var(--azul);margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--borde);">
+        📤 Registrar Pago
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;">
+        <div>
+          <label class="form-label">Banco / Cuenta bancaria <span style="color:#e53e3e;">*</span></label>
+          <select class="form-control" id="pagar-banco">
+            <option value="">Seleccionar banco...</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">No. Transferencia / Boleta / Cheque</label>
+          <input type="text" class="form-control" id="pagar-referencia" placeholder="Ej: TRF-00123">
+        </div>
+        <div>
+          <label class="form-label">Fecha de pago</label>
+          <input type="date" class="form-control" id="pagar-fecha">
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <span style="font-size:13px;color:#64748b;">Facturas seleccionadas: </span>
+          <span id="pagar-count" style="font-weight:700;color:#1A56DB;">0</span>
+          <span style="font-size:13px;color:#64748b;margin-left:16px;">Total a pagar: </span>
+          <span id="pagar-total" style="font-weight:700;font-size:18px;color:#e53e3e;">Q 0.00</span>
+        </div>
+        <button class="btn btn-primary" onclick="ejecutarPagoFacturas()" style="background:#166534;border-color:#166534;padding:10px 28px;">
+          ✅ Confirmar Pago
+        </button>
       </div>
     </div>
   </div>
@@ -4619,7 +4702,196 @@ function volverListaBancos() {
   bancoPanelActualId = null;
   document.getElementById('bancos-panel-lista').style.display   = 'block';
   document.getElementById('bancos-panel-detalle').style.display = 'none';
+  document.getElementById('bancos-panel-pagar').style.display   = 'none';
   renderBancos();
+}
+
+// ── Pagar Facturas Pendientes ───────────────────────────────────────────────
+function abrirPanelPagarFacturas() {
+  document.getElementById('bancos-panel-lista').style.display   = 'none';
+  document.getElementById('bancos-panel-detalle').style.display = 'none';
+  document.getElementById('bancos-panel-pagar').style.display   = 'block';
+  // Cargar selector de proveedores para filtrar
+  const provSel = document.getElementById('pagar-filtro-proveedor');
+  if (provSel) {
+    const provs = getProveedores ? getProveedores() : [];
+    provSel.innerHTML = '<option value="">Todos los proveedores</option>'
+      + provs.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
+  }
+  // Cargar bancos en el selector de pago
+  const bancoSel = document.getElementById('pagar-banco');
+  if (bancoSel) {
+    const bancos = getBancos();
+    bancoSel.innerHTML = '<option value="">Seleccionar banco...</option>'
+      + bancos.map(b => `<option value="${b.id}">${b.nombre}${b.cuentaNum ? ' — ' + b.cuentaNum : ''}</option>`).join('');
+  }
+  // Fecha de hoy
+  const fechaEl = document.getElementById('pagar-fecha');
+  if (fechaEl) fechaEl.value = new Date().toISOString().slice(0, 10);
+
+  renderFacturasPendientes();
+}
+
+function cerrarPanelPagarFacturas() {
+  document.getElementById('bancos-panel-pagar').style.display = 'none';
+  document.getElementById('bancos-panel-lista').style.display = 'block';
+  renderBancos();
+}
+
+function renderFacturasPendientes() {
+  const buscar  = (document.getElementById('pagar-buscar')?.value || '').toLowerCase();
+  const provFil = document.getElementById('pagar-filtro-proveedor')?.value || '';
+  const tbody   = document.getElementById('pagar-facturas-tbody');
+  const tfoot   = document.getElementById('pagar-facturas-tfoot');
+  const empty   = document.getElementById('pagar-facturas-empty');
+  if (!tbody) return;
+
+  const hoy = new Date();
+  const fmtQ = v => 'Q ' + Number(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+  // Gastos pendientes de pago (facturas y recibos de compra)
+  let gastos = (getGastos ? getGastos() : []).filter(g => g.estado === 'pendiente');
+  if (provFil) gastos = gastos.filter(g => g.proveedor === provFil);
+  if (buscar) {
+    const provs = getProveedores ? getProveedores() : [];
+    gastos = gastos.filter(g => {
+      const prov = provs.find(p => p.id === g.proveedor);
+      return [(g.concepto||''),(g.num||''),(prov?.nombre||'')].join(' ').toLowerCase().includes(buscar);
+    });
+  }
+
+  // Actualizar badge del botón
+  const totalPend = (getGastos ? getGastos() : []).filter(g => g.estado === 'pendiente').length;
+  const badge = document.getElementById('badge-facturas-pendientes');
+  if (badge) { badge.textContent = totalPend; badge.style.display = totalPend > 0 ? 'inline' : 'none'; }
+
+  if (!gastos.length) {
+    tbody.innerHTML = '';
+    if (tfoot) tfoot.innerHTML = '';
+    empty.style.display = 'block';
+    document.getElementById('pagar-panel-accion').style.display = 'none';
+    return;
+  }
+  empty.style.display = 'none';
+  document.getElementById('pagar-panel-accion').style.display = 'block';
+
+  const provs = getProveedores ? getProveedores() : [];
+  tbody.innerHTML = gastos.map(g => {
+    const prov = provs.find(p => p.id === g.proveedor);
+    const dias = Math.floor((hoy - new Date(g.fecha)) / 86400000);
+    const diasColor = dias > 30 ? '#e53e3e' : dias > 15 ? '#d97706' : '#166534';
+    return `<tr>
+      <td style="text-align:center;">
+        <input type="checkbox" class="chk-factura" data-id="${g.id}" data-total="${g.total||0}"
+          style="width:16px;height:16px;cursor:pointer;" onchange="actualizarResumenPago()">
+      </td>
+      <td style="font-size:12px;font-weight:600;">${g.num||'—'}</td>
+      <td style="font-size:12px;">${g.fecha||'—'}</td>
+      <td style="font-size:13px;">${prov ? prov.nombre : '<span style="color:#9ca3af;">Sin proveedor</span>'}</td>
+      <td style="font-size:13px;">${g.concepto||'—'}</td>
+      <td style="text-align:right;font-weight:700;color:#e53e3e;">${fmtQ(g.total||0)}</td>
+      <td style="text-align:center;font-size:12px;font-weight:600;color:${diasColor};">${dias}d</td>
+    </tr>`;
+  }).join('');
+
+  actualizarResumenPago();
+}
+
+function seleccionarTodasFacturas(marcar) {
+  document.querySelectorAll('.chk-factura').forEach(c => c.checked = marcar);
+  const chkTodas = document.getElementById('chk-todas-facturas');
+  if (chkTodas) chkTodas.checked = marcar;
+  actualizarResumenPago();
+}
+
+function actualizarResumenPago() {
+  const checks = [...document.querySelectorAll('.chk-factura:checked')];
+  const count  = checks.length;
+  const total  = checks.reduce((s, c) => s + parseFloat(c.dataset.total || 0), 0);
+  const fmtQ   = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const countEl = document.getElementById('pagar-count');
+  const totalEl = document.getElementById('pagar-total');
+  if (countEl) countEl.textContent = count;
+  if (totalEl) totalEl.textContent = fmtQ(total);
+}
+
+function ejecutarPagoFacturas() {
+  const checks  = [...document.querySelectorAll('.chk-factura:checked')];
+  if (!checks.length) { mostrarToast('Seleccione al menos una factura', 'error'); return; }
+  const bancoId = document.getElementById('pagar-banco')?.value || '';
+  if (!bancoId) { mostrarToast('Seleccione el banco con que se realizará el pago', 'error'); return; }
+  const ref     = (document.getElementById('pagar-referencia')?.value || '').trim();
+  const fecha   = document.getElementById('pagar-fecha')?.value || new Date().toISOString().slice(0, 10);
+
+  const banco   = getBancos().find(b => b.id === bancoId);
+  if (!banco) { mostrarToast('Banco no encontrado', 'error'); return; }
+
+  const ids   = checks.map(c => c.dataset.id);
+  const total = checks.reduce((s, c) => s + parseFloat(c.dataset.total || 0), 0);
+  const fmtQ  = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+  if (!confirm(`¿Confirmar pago de ${ids.length} factura(s) por ${fmtQ(total)} desde ${banco.nombre}?\n\nReferencia: ${ref || '(sin referencia)'}`)) return;
+
+  const gastos   = getGastos ? getGastos() : [];
+  const asientos = getAsientos ? getAsientos() : [];
+  const movs     = getMovBancos ? getMovBancos() : [];
+  const cuentas  = getCuentas ? getCuentas() : [];
+  const cuentaBanco = cuentas.find(c =>
+    c.codigo === (banco.cuentaContable || banco.cuentaContableId || '1110')
+  );
+  const cuenta2101 = cuentas.find(c => c.codigo === '2101');
+
+  ids.forEach(id => {
+    const idx = gastos.findIndex(g => g.id === id);
+    if (idx < 0) return;
+    const g = gastos[idx];
+
+    // 1. Marcar gasto como pagado
+    gastos[idx] = { ...g, estado: 'pagado', bancoId, cuentaPago: banco.cuentaContable || '1110', referencia: ref, fechaPago: fecha };
+
+    // 2. Asiento contable: Débito 2101 CxP / Crédito Banco (cancela el pasivo)
+    asientos.push({
+      id:           'asi-pago-' + id + '-' + Date.now(),
+      numero:       asientos.length + 1,
+      fecha,
+      descripcion:  `Pago factura: ${g.num||''} — ${g.concepto||''}`,
+      debitoId:     cuenta2101 ? cuenta2101.id : '2101',
+      debitoNombre: cuenta2101 ? `${cuenta2101.codigo} ${cuenta2101.nombre}` : '2101 Cuentas por Pagar Proveedores',
+      creditoId:    cuentaBanco ? cuentaBanco.id : (banco.cuentaContable || '1110'),
+      creditoNombre:cuentaBanco ? `${cuentaBanco.codigo} ${cuentaBanco.nombre}` : (banco.nombre || 'Banco'),
+      monto:        parseFloat(g.total) || 0,
+      referencia:   ref,
+      creadoEn:     new Date().toISOString(),
+      origen:       'pago-facturas',
+    });
+
+    // 3. Movimiento bancario de egreso
+    if (!movs.find(m => m.referenciaGastoId === id)) {
+      movs.push({
+        id:                Date.now().toString() + Math.random().toString(36).slice(2,6),
+        bancoId,
+        fecha,
+        tipo:              'egreso',
+        descripcion:       `Pago: ${g.num||''} — ${g.concepto||''}`,
+        monto:             parseFloat(g.total) || 0,
+        referencia:        ref,
+        referenciaGastoId: id,
+        generadoAuto:      true,
+      });
+    }
+  });
+
+  if (setGastos)   setGastos(gastos);
+  if (setAsientos) setAsientos(asientos);
+  if (setMovBancos) setMovBancos(movs);
+
+  mostrarToast(`✅ ${ids.length} factura(s) pagadas desde ${banco.nombre} — ${fmtQ(total)}`, 'success');
+  renderFacturasPendientes();
+
+  // Actualizar badge
+  const totalPend = gastos.filter(g => g.estado === 'pendiente').length;
+  const badge = document.getElementById('badge-facturas-pendientes');
+  if (badge) { badge.textContent = totalPend; badge.style.display = totalPend > 0 ? 'inline' : 'none'; }
 }
 
 function cargarBancosSelectMov(selectId, valorActual) {
@@ -4715,9 +4987,16 @@ function renderBancos() {
   // Asegurar panel lista visible
   const panelLista   = document.getElementById('bancos-panel-lista');
   const panelDetalle = document.getElementById('bancos-panel-detalle');
+  const panelPagar   = document.getElementById('bancos-panel-pagar');
   if (panelLista)   panelLista.style.display   = 'block';
   if (panelDetalle) panelDetalle.style.display = 'none';
+  if (panelPagar)   panelPagar.style.display   = 'none';
   bancoPanelActualId = null;
+
+  // Actualizar badge de facturas pendientes
+  const totalPend = (getGastos ? getGastos() : []).filter(g => g.estado === 'pendiente').length;
+  const badge = document.getElementById('badge-facturas-pendientes');
+  if (badge) { badge.textContent = totalPend; badge.style.display = totalPend > 0 ? 'inline' : 'none'; }
 
   const bancos      = getBancos();
   const movimientos = getMovBancos();
