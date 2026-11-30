@@ -2419,13 +2419,14 @@
           <label class="form-label">Mensaje</label>
           <textarea id="oc-email-mensaje" class="form-control" rows="6" style="resize:vertical;"></textarea>
         </div>
-        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;margin-top:4px;">
-          ℹ️ Se abrirá su cliente de correo con la OC adjunta en el cuerpo del mensaje. Para adjuntar el PDF, primero imprima la OC como PDF y luego adjúntela manualmente.
+        <div id="oc-email-status" style="display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 14px;font-size:12px;color:#166534;margin-top:4px;"></div>
+        <div id="oc-email-info" style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;margin-top:4px;">
+          📋 Al hacer clic, Jarvis guardará la solicitud y preparará el correo en Outlook. Luego dígale a Jarvis <strong>"Envía la OC pendiente"</strong> para procesar el envío. Para adjuntar el PDF, primero imprima la OC como PDF y adjúntela en Outlook.
         </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-oc-email')">Cancelar</button>
-        <button class="btn btn-primary" onclick="enviarOCCorreo()">✉️ Abrir en Correo</button>
+        <button class="btn btn-primary" id="btn-enviar-oc-outlook" onclick="enviarOCOutlook()">✉️ Preparar en Outlook</button>
       </div>
     </div>
   </div>
@@ -4053,6 +4054,31 @@ function verGasto(id) {
 }
 
 // Limpia asientos del mayor que ya no tienen gasto vinculado
+// Función utilitaria para que Jarvis consulte solicitudes de correo pendientes
+function getSolicitudesCorreoPendientes() {
+  return JSON.parse(localStorage.getItem('dt_solicitudes_correo') || '[]').filter(s => s.estado === 'pendiente');
+}
+function marcarSolicitudCorreoEnviada(id) {
+  const todas = JSON.parse(localStorage.getItem('dt_solicitudes_correo') || '[]');
+  const idx = todas.findIndex(s => s.id === id);
+  if (idx >= 0) { todas[idx].estado = 'enviado'; todas[idx].fechaEnvio = new Date().toISOString(); }
+  localStorage.setItem('dt_solicitudes_correo', JSON.stringify(todas));
+  // Actualizar estado de la OC
+  const sol = todas[idx];
+  if (sol && sol.ocId) {
+    const ocs = getOCs();
+    const oi = ocs.findIndex(o => o.id === sol.ocId);
+    if (oi >= 0) {
+      ocs[oi].correoEnviado = new Date().toISOString();
+      ocs[oi].correoDestinatario = sol.para;
+      if (ocs[oi].estado === 'borrador') ocs[oi].estado = 'aprobada';
+      setOCs(ocs);
+      renderOC();
+    }
+  }
+  mostrarToast('✅ OC marcada como enviada', 'success');
+}
+
 function limpiarAsientosHuerfanos() {
   if (!getAsientos || !setAsientos) return 0;
   const gastos  = getGastos();
@@ -9613,15 +9639,96 @@ function abrirEmailOC(id) {
   abrirModal('modal-oc-email');
 }
 
-function enviarOCCorreo() {
+function enviarOCCorreo() { enviarOCOutlook(); } // alias legacy
+
+async function enviarOCOutlook() {
   const para    = document.getElementById('oc-email-para').value.trim();
   const asunto  = document.getElementById('oc-email-asunto').value.trim();
   const mensaje = document.getElementById('oc-email-mensaje').value.trim();
   if (!para) { mostrarToast('Ingresa el correo del proveedor', 'error'); return; }
-  const mailto = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(mensaje)}`;
-  window.location.href = mailto;
-  cerrarModal('modal-oc-email');
-  mostrarToast('✉️ Correo abierto en su cliente de email', 'success');
+
+  const btn    = document.getElementById('btn-enviar-oc-outlook');
+  const status = document.getElementById('oc-email-status');
+  const info   = document.getElementById('oc-email-info');
+
+  // UI: enviando...
+  btn.disabled = true;
+  btn.textContent = '⏳ Enviando...';
+  status.style.display = 'none';
+
+  // Obtener datos de OC para el cuerpo HTML
+  const ocId = document.getElementById('oc-email-para').dataset.ocId;
+  const oc   = getOCs().find(o => o.id === ocId) || {};
+  const cfg  = getConfig();
+
+  // Construir cuerpo HTML con plantilla
+  const lineasHTML = (oc.lineas||[]).map(l =>
+    `<tr>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">${l.descripcion||''}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${l.cantidad||0} ${l.unidad||''}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Q ${parseFloat(l.precioUnitario||0).toFixed(2)}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Q ${parseFloat(l.total||0).toFixed(2)}</td>
+    </tr>`
+  ).join('');
+
+  const cuerpoHTML = `
+<div style="font-family:Arial,sans-serif;max-width:700px;margin:0 auto;color:#1a202c;">
+  <div style="background:#0F2142;padding:24px 32px;border-radius:8px 8px 0 0;">
+    <h2 style="color:#ffffff;margin:0;font-size:20px;letter-spacing:1px;">DOMUS TERRA</h2>
+    <p style="color:#93c5fd;margin:4px 0 0;font-size:13px;">Diseño · Arquitectura · Construcción</p>
+  </div>
+  <div style="background:#f8fafc;padding:24px 32px;border:1px solid #e2e8f0;border-top:none;">
+    <p style="margin:0 0 16px;">${mensaje.replace(/\n/g,'<br>')}</p>
+    <table style="width:100%;border-collapse:collapse;margin-top:20px;font-size:14px;">
+      <thead>
+        <tr style="background:#0F2142;color:#fff;">
+          <th style="padding:10px 12px;text-align:left;">Descripción</th>
+          <th style="padding:10px 12px;text-align:center;">Cant.</th>
+          <th style="padding:10px 12px;text-align:right;">Precio Unit.</th>
+          <th style="padding:10px 12px;text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${lineasHTML}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" style="padding:12px;text-align:right;font-weight:bold;font-size:15px;">TOTAL:</td>
+          <td style="padding:12px;text-align:right;font-weight:bold;font-size:15px;color:#0F2142;">Q ${parseFloat(oc.total||0).toFixed(2)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    ${oc.notas ? `<p style="margin-top:16px;font-size:13px;color:#64748b;"><strong>Notas:</strong> ${oc.notas}</p>` : ''}
+  </div>
+  <div style="background:#f1f5f9;padding:16px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px;font-size:12px;color:#64748b;">
+    <strong>${cfg.nombreEmpresa||'Domus Terra'}</strong> &nbsp;|&nbsp; ${cfg.telefono||'5101-9957'} &nbsp;|&nbsp; ${cfg.email||'info@domusterragt.com'} &nbsp;|&nbsp; www.domusterra.net
+  </div>
+</div>`;
+
+  // Guardar solicitud de envío en localStorage para que Jarvis la procese
+  const solicitud = {
+    id: 'oc-send-' + Date.now(),
+    tipo: 'envio-oc',
+    ocId,
+    para,
+    asunto,
+    mensaje,
+    cuerpoHTML,
+    fechaSolicitud: new Date().toISOString(),
+    estado: 'pendiente'
+  };
+  const solicitudes = JSON.parse(localStorage.getItem('dt_solicitudes_correo') || '[]');
+  solicitudes.push(solicitud);
+  localStorage.setItem('dt_solicitudes_correo', JSON.stringify(solicitudes));
+
+  // Mostrar confirmación con instrucción
+  status.style.display = 'block';
+  status.style.background = '#f0f9ff';
+  status.style.borderColor = '#bae6fd';
+  status.style.color = '#0369a1';
+  status.innerHTML = `📋 <strong>Solicitud registrada.</strong> Dígale a Jarvis: <em>"Envía la OC pendiente via Outlook"</em> para que procese el envío.`;
+  info.style.display = 'none';
+  btn.textContent = '✅ Solicitud enviada a Jarvis';
+  btn.disabled = false;
+  mostrarToast('📋 Solicitud de envío registrada — dígaselo a Jarvis', 'success');
 }
 
 function renderOC() {
