@@ -514,9 +514,6 @@
       <div class="nav-item nav-subitem" onclick="showView('gastos')" id="nav-gastos">
         <span class="nav-icon">💸</span> Gastos
       </div>
-      <div class="nav-item nav-subitem" onclick="showView('libros-contables')" id="nav-libros-contables">
-        <span class="nav-icon">📒</span> Libros Contables
-      </div>
     </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
     <div class="nav-item" onclick="showView('conectores')">
@@ -1498,6 +1495,7 @@
       <button id="conta-tab-diario"    onclick="showContaTab('diario')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Diario General</button>
       <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
+      <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libros Contables</button>
     </div>
 
     <!-- Panel: Resumen -->
@@ -1671,6 +1669,72 @@
         <!-- Balance General -->
         <div id="est-panel-balance" style="display:none;">
           <div id="est-balance-render"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Libros Contables -->
+    <div id="conta-panel-libros" style="display:none;">
+      <div id="conta-libros-content">
+        <!-- Toolbar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label style="font-size:13px;font-weight:500;">Período:</label>
+            <input type="month" id="libro-mes" class="search-bar" style="width:160px;" onchange="renderLibros()">
+            <span id="libro-total-label" style="margin-left:8px;font-size:13px;font-weight:600;color:#1A56DB;"></span>
+          </div>
+          <button class="btn btn-secondary" onclick="imprimirLibro()">🖨️ Imprimir</button>
+        </div>
+        <!-- Sub-tabs Libros -->
+        <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #e2e8f0;">
+          <button id="tab-lib-ventas" onclick="activarTabLibro('ventas')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#1A56DB;border-bottom:2px solid #1A56DB;margin-bottom:-2px;">📗 Libro de Ventas</button>
+          <button id="tab-lib-compras" onclick="activarTabLibro('compras')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:500;color:#6b7280;">📘 Libro de Compras</button>
+        </div>
+        <!-- Tabla Ventas -->
+        <div id="lib-ventas-panel">
+          <div class="panel" style="padding:0;overflow-x:auto;">
+            <table class="table" style="font-size:12px;min-width:900px;">
+              <thead>
+                <tr style="background:#f0fdf4;">
+                  <th>Fecha</th>
+                  <th>Tipo Doc.</th>
+                  <th>Serie/No.</th>
+                  <th>NIT Cliente</th>
+                  <th>Cliente</th>
+                  <th style="text-align:right;">Base s/IVA</th>
+                  <th style="text-align:right;">IVA (12%)</th>
+                  <th style="text-align:right;">Exento</th>
+                  <th style="text-align:right;">Peq. Contribuy.</th>
+                  <th style="text-align:right;">Total</th>
+                </tr>
+              </thead>
+              <tbody id="lib-ventas-tbody"></tbody>
+              <tfoot id="lib-ventas-tfoot"></tfoot>
+            </table>
+          </div>
+        </div>
+        <!-- Tabla Compras -->
+        <div id="lib-compras-panel" style="display:none;">
+          <div class="panel" style="padding:0;overflow-x:auto;">
+            <table class="table" style="font-size:12px;min-width:900px;">
+              <thead>
+                <tr style="background:#eff6ff;">
+                  <th>Fecha</th>
+                  <th>Tipo Doc.</th>
+                  <th>Serie/No.</th>
+                  <th>NIT Proveedor</th>
+                  <th>Proveedor</th>
+                  <th style="text-align:right;">Base s/IVA</th>
+                  <th style="text-align:right;">IVA (12%)</th>
+                  <th style="text-align:right;">Exento</th>
+                  <th style="text-align:right;">Peq. Contribuy.</th>
+                  <th style="text-align:right;">Total</th>
+                </tr>
+              </thead>
+              <tbody id="lib-compras-tbody"></tbody>
+              <tfoot id="lib-compras-tfoot"></tfoot>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -2104,77 +2168,6 @@
   </div>
 
   <!-- LIBROS CONTABLES -->
-  <div id="view-libros-contables" class="view">
-    <div class="topbar">
-      <div>
-        <div class="page-title">📒 Libros Contables</div>
-        <div class="page-subtitle">Libro de Compras y Libro de Ventas — Formato SAT Guatemala</div>
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;">
-        <button class="btn btn-secondary" onclick="imprimirLibro()">🖨️ Imprimir</button>
-      </div>
-    </div>
-    <!-- Tabs -->
-    <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #e2e8f0;">
-      <button id="tab-lib-ventas" onclick="activarTabLibro('ventas')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#1A56DB;border-bottom:2px solid #1A56DB;margin-bottom:-2px;">📗 Libro de Ventas</button>
-      <button id="tab-lib-compras" onclick="activarTabLibro('compras')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:500;color:#6b7280;">📘 Libro de Compras</button>
-    </div>
-    <!-- Filtros -->
-    <div style="display:flex;gap:10px;margin-bottom:16px;align-items:center;">
-      <label style="font-size:13px;font-weight:500;">Período:</label>
-      <input type="month" id="libro-mes" class="search-bar" style="width:160px;" onchange="renderLibros()">
-      <select id="libro-anno" class="search-bar" style="width:120px;" onchange="renderLibros()">
-      </select>
-      <span id="libro-total-label" style="margin-left:auto;font-size:13px;font-weight:600;color:#1A56DB;"></span>
-    </div>
-    <!-- Tabla Ventas -->
-    <div id="lib-ventas-panel">
-      <div class="panel" style="padding:0;overflow-x:auto;">
-        <table class="table" style="font-size:12px;min-width:900px;">
-          <thead>
-            <tr style="background:#f0fdf4;">
-              <th>Fecha</th>
-              <th>Tipo Doc.</th>
-              <th>Serie/No.</th>
-              <th>NIT Cliente</th>
-              <th>Cliente</th>
-              <th style="text-align:right;">Base s/IVA</th>
-              <th style="text-align:right;">IVA (12%)</th>
-              <th style="text-align:right;">Exento</th>
-              <th style="text-align:right;">Peq. Contribuy.</th>
-              <th style="text-align:right;">Total</th>
-            </tr>
-          </thead>
-          <tbody id="lib-ventas-tbody"></tbody>
-          <tfoot id="lib-ventas-tfoot"></tfoot>
-        </table>
-      </div>
-    </div>
-    <!-- Tabla Compras -->
-    <div id="lib-compras-panel" style="display:none;">
-      <div class="panel" style="padding:0;overflow-x:auto;">
-        <table class="table" style="font-size:12px;min-width:900px;">
-          <thead>
-            <tr style="background:#eff6ff;">
-              <th>Fecha</th>
-              <th>Tipo Doc.</th>
-              <th>Serie/No.</th>
-              <th>NIT Proveedor</th>
-              <th>Proveedor</th>
-              <th style="text-align:right;">Base s/IVA</th>
-              <th style="text-align:right;">IVA (12%)</th>
-              <th style="text-align:right;">Exento</th>
-              <th style="text-align:right;">Peq. Contribuy.</th>
-              <th style="text-align:right;">Total</th>
-            </tr>
-          </thead>
-          <tbody id="lib-compras-tbody"></tbody>
-          <tfoot id="lib-compras-tfoot"></tfoot>
-        </table>
-      </div>
-    </div>
-  </div>
-
   <!-- GASTOS -->
   <div id="view-gastos" class="view">
     <div class="topbar">
@@ -3026,7 +3019,7 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','bancos','cxc','ingresos','gastos','libros-contables'];
+  const finanzasViews = ['contabilidad','bancos','cxc','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
@@ -3035,12 +3028,10 @@ function showView(id) {
     const navCxC     = document.getElementById('nav-cxc');
     const navIng     = document.getElementById('nav-ingresos');
     const navGasto   = document.getElementById('nav-gastos');
-    const navLibros  = document.getElementById('nav-libros-contables');
     if (navBancos)  navBancos.classList.toggle('active',  id === 'bancos');
     if (navCxC)     navCxC.classList.toggle('active',     id === 'cxc');
     if (navIng)     navIng.classList.toggle('active',     id === 'ingresos');
     if (navGasto)   navGasto.classList.toggle('active',   id === 'gastos');
-    if (navLibros)  navLibros.classList.toggle('active',  id === 'libros-contables');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
@@ -3069,7 +3060,6 @@ function showView(id) {
     if (navOC) navOC.classList.add('active');
     renderOC();
   }
-  if (id === 'libros-contables') initLibros();
   if (id === 'ingresos') {
     const mesInput = document.getElementById('ing-mes');
     if (mesInput && !mesInput.value) {
@@ -5614,7 +5604,7 @@ function imprimirIngresoActual() {
 }
 
 // ========== CONTABILIDAD ==========
-const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados'];
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros'];
 
 function showContaTab(tab) {
   CONTA_TABS.forEach(t => {
@@ -5651,6 +5641,14 @@ function showContaTab(tab) {
       mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
     }
     renderEstados();
+  }
+  if (tab === 'libros') {
+    const mesInput = document.getElementById('libro-mes');
+    if (mesInput && !mesInput.value) {
+      const hoy = new Date();
+      mesInput.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+    }
+    initLibros();
   }
 }
 
@@ -8234,8 +8232,7 @@ function activarTabLibro(tab) {
 
 function renderLibros() {
   const mesEl  = document.getElementById('libro-mes');
-  const annoEl = document.getElementById('libro-anno');
-  if (!mesEl || !annoEl) return;
+  if (!mesEl) return;
   if (_libroActivo === 'ventas') renderLibroVentas(mesEl.value);
   else renderLibroCompras(mesEl.value);
 }
@@ -8243,6 +8240,8 @@ function renderLibros() {
 function renderLibroVentas(mesFiltro) {
   let ingresos = getIngresos ? getIngresos() : [];
   if (mesFiltro) ingresos = ingresos.filter(i => i.fecha && i.fecha.startsWith(mesFiltro));
+  // SAT Guatemala: solo facturas en el Libro de Ventas (no recibos u otros tipos)
+  ingresos = ingresos.filter(i => (i.tipo||'').toLowerCase() === 'factura');
   ingresos = ingresos.filter(i => i.estado !== 'anulado');
   ingresos.sort((a,b)=>a.fecha>b.fecha?1:-1);
   const cfg = getConfig ? getConfig() : {};
@@ -8345,19 +8344,13 @@ function imprimirLibro() {
   window.print();
 }
 
-// Inicializar selector de año en libros al abrir la vista
+// Inicializar libros contables al abrir el tab dentro de Contabilidad
 function initLibros() {
-  const mesEl  = document.getElementById('libro-mes');
-  const annoEl = document.getElementById('libro-anno');
-  if (!mesEl || !annoEl) return;
-  const hoy = new Date();
-  mesEl.value = hoy.toISOString().slice(0,7);
-  const annoActual = hoy.getFullYear();
-  annoEl.innerHTML = '';
-  for (let y = annoActual; y >= annoActual-5; y--) {
-    const o = document.createElement('option');
-    o.value = y; o.textContent = y;
-    annoEl.appendChild(o);
+  const mesEl = document.getElementById('libro-mes');
+  if (!mesEl) return;
+  if (!mesEl.value) {
+    const hoy = new Date();
+    mesEl.value = hoy.toISOString().slice(0,7);
   }
   renderLibros();
 }
