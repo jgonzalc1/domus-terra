@@ -499,6 +499,12 @@
     </div>
     <!-- Submenú Finanzas -->
     <div id="submenu-finanzas" style="display:none;">
+      <div class="nav-item nav-subitem" onclick="showView('bancos')" id="nav-bancos">
+        <span class="nav-icon">🏦</span> Bancos
+      </div>
+      <div class="nav-item nav-subitem" onclick="showView('cxc')" id="nav-cxc">
+        <span class="nav-icon">📋</span> Cuentas por Cobrar
+      </div>
       <div class="nav-item nav-subitem" onclick="showView('ingresos')" id="nav-ingresos">
         <span class="nav-icon">💰</span> Ingresos
       </div>
@@ -1496,6 +1502,160 @@
 
   </div>
 
+  <!-- BANCOS -->
+  <div id="view-bancos" class="view">
+    <div class="view-header">
+      <div class="page-title">🏦 Bancos</div>
+      <button class="btn btn-primary" onclick="abrirModalMovBanco()">+ Nuevo movimiento</button>
+    </div>
+
+    <!-- Tarjetas resumen de cuentas -->
+    <div id="bancos-cards" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;"></div>
+
+    <!-- Filtros -->
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <select id="banco-filtro-cuenta" class="search-bar" style="width:200px;" onchange="renderBancos()">
+        <option value="">Todas las cuentas</option>
+      </select>
+      <select id="banco-filtro-tipo" class="search-bar" style="width:160px;" onchange="renderBancos()">
+        <option value="">Todos los movimientos</option>
+        <option value="deposito">Depósitos</option>
+        <option value="retiro">Retiros</option>
+        <option value="transferencia">Transferencias</option>
+      </select>
+      <input type="month" id="banco-mes" class="search-bar" style="width:150px;" onchange="renderBancos()">
+      <input type="text" id="banco-buscar" class="search-bar" style="width:200px;" placeholder="Buscar descripción..." oninput="renderBancos()">
+    </div>
+
+    <!-- Tabla movimientos -->
+    <div class="table-container">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Cuenta</th>
+            <th>Tipo</th>
+            <th>Descripción</th>
+            <th>Referencia</th>
+            <th style="text-align:right">Débito</th>
+            <th style="text-align:right">Crédito</th>
+            <th style="text-align:right">Saldo</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="bancos-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CUENTAS POR COBRAR -->
+  <div id="view-cxc" class="view">
+    <div class="view-header">
+      <div class="page-title">📋 Cuentas por Cobrar</div>
+    </div>
+
+    <!-- Resumen -->
+    <div id="cxc-resumen" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;"></div>
+
+    <!-- Filtros -->
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <input type="text" id="cxc-buscar" class="search-bar" style="width:220px;" placeholder="Buscar cliente o No. factura..." oninput="renderCxC()">
+      <select id="cxc-filtro-estado" class="search-bar" style="width:160px;" onchange="renderCxC()">
+        <option value="">Todos los estados</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="vencida">Vencida</option>
+        <option value="pagada">Pagada</option>
+      </select>
+      <select id="cxc-filtro-cliente" class="search-bar" style="width:200px;" onchange="renderCxC()">
+        <option value="">Todos los clientes</option>
+      </select>
+    </div>
+
+    <!-- Tabla -->
+    <div class="table-container">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>No. Factura</th>
+            <th>Cliente</th>
+            <th>Fecha Emisión</th>
+            <th>Vencimiento</th>
+            <th style="text-align:right">Total</th>
+            <th style="text-align:right">Pagado</th>
+            <th style="text-align:right">Saldo</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="cxc-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal: Movimiento Bancario -->
+  <div id="modal-mov-banco" class="modal-overlay" onclick="if(event.target===this)cerrarModal('modal-mov-banco')">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Movimiento Bancario</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-mov-banco')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="form-group">
+            <label class="form-label">Fecha *</label>
+            <input type="date" id="mb-fecha" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tipo *</label>
+            <select id="mb-tipo" class="form-control" onchange="actualizarCamposMB()">
+              <option value="deposito">Depósito</option>
+              <option value="retiro">Retiro</option>
+              <option value="transferencia">Transferencia</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="form-group">
+            <label class="form-label">Cuenta bancaria *</label>
+            <select id="mb-cuenta" class="form-control">
+              <option value="1102">1102 — Bancos / Cuenta Corriente</option>
+              <option value="1103">1103 — Bancos / Cuenta de Ahorro</option>
+            </select>
+          </div>
+          <div id="mb-cuenta-destino-row" class="form-group" style="display:none;">
+            <label class="form-label">Cuenta destino</label>
+            <select id="mb-cuenta-destino" class="form-control">
+              <option value="1102">1102 — Bancos / Cuenta Corriente</option>
+              <option value="1103">1103 — Bancos / Cuenta de Ahorro</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Descripción *</label>
+          <input type="text" id="mb-descripcion" class="form-control" placeholder="Ej: Depósito cheque cliente">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="form-group">
+            <label class="form-label">Monto (Q) *</label>
+            <input type="number" id="mb-monto" class="form-control" min="0" step="0.01" placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">No. Referencia</label>
+            <input type="text" id="mb-referencia" class="form-control" placeholder="Cheque, transferencia, etc.">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notas</label>
+          <textarea id="mb-notas" class="form-control" rows="2" placeholder="Observaciones adicionales"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-mov-banco')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarMovBanco()">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- INGRESOS -->
   <div id="view-ingresos" class="view">
     <div class="topbar">
@@ -2372,18 +2532,24 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','ingresos','gastos'];
+  const finanzasViews = ['contabilidad','bancos','cxc','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
     if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
-    const navIng   = document.getElementById('nav-ingresos');
-    const navGasto = document.getElementById('nav-gastos');
-    if (navIng)   navIng.classList.toggle('active',   id === 'ingresos');
-    if (navGasto) navGasto.classList.toggle('active', id === 'gastos');
+    const navBancos = document.getElementById('nav-bancos');
+    const navCxC    = document.getElementById('nav-cxc');
+    const navIng    = document.getElementById('nav-ingresos');
+    const navGasto  = document.getElementById('nav-gastos');
+    if (navBancos) navBancos.classList.toggle('active', id === 'bancos');
+    if (navCxC)    navCxC.classList.toggle('active',    id === 'cxc');
+    if (navIng)    navIng.classList.toggle('active',    id === 'ingresos');
+    if (navGasto)  navGasto.classList.toggle('active',  id === 'gastos');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
+  if (id === 'bancos')  renderBancos();
+  if (id === 'cxc')     renderCxC();
 
   if (id === 'dashboard') renderDashboard();
   if (id === 'clientes') renderClientes();
@@ -3465,6 +3631,276 @@ function cargarSeguimiento() {
 }
 
 // ========== INGRESOS (Facturas / Recibos) ==========
+// =====================================================================
+// MÓDULO BANCOS
+// =====================================================================
+const BANCOS_MOV_KEY = 'dt_bancos_movimientos';
+function getMovBancos() { return JSON.parse(localStorage.getItem(BANCOS_MOV_KEY) || '[]'); }
+function setMovBancos(arr) { localStorage.setItem(BANCOS_MOV_KEY, JSON.stringify(arr)); }
+
+function abrirModalMovBanco(id = null) {
+  const hoy = new Date().toISOString().split('T')[0];
+  document.getElementById('mb-fecha').value = id ? '' : hoy;
+  document.getElementById('mb-tipo').value = 'deposito';
+  document.getElementById('mb-cuenta').value = '1102';
+  document.getElementById('mb-cuenta-destino').value = '1103';
+  document.getElementById('mb-descripcion').value = '';
+  document.getElementById('mb-monto').value = '';
+  document.getElementById('mb-referencia').value = '';
+  document.getElementById('mb-notas').value = '';
+  if (id) {
+    const mov = getMovBancos().find(m => m.id === id);
+    if (mov) {
+      document.getElementById('mb-fecha').value = mov.fecha;
+      document.getElementById('mb-tipo').value = mov.tipo;
+      document.getElementById('mb-cuenta').value = mov.cuenta;
+      if (mov.cuentaDestino) document.getElementById('mb-cuenta-destino').value = mov.cuentaDestino;
+      document.getElementById('mb-descripcion').value = mov.descripcion;
+      document.getElementById('mb-monto').value = mov.monto;
+      document.getElementById('mb-referencia').value = mov.referencia || '';
+      document.getElementById('mb-notas').value = mov.notas || '';
+    }
+  }
+  actualizarCamposMB();
+  document.getElementById('modal-mov-banco').dataset.editId = id || '';
+  abrirModal('modal-mov-banco');
+}
+
+function actualizarCamposMB() {
+  const tipo = document.getElementById('mb-tipo').value;
+  const row = document.getElementById('mb-cuenta-destino-row');
+  if (row) row.style.display = tipo === 'transferencia' ? 'block' : 'none';
+}
+
+function guardarMovBanco() {
+  const fecha = document.getElementById('mb-fecha').value;
+  const tipo  = document.getElementById('mb-tipo').value;
+  const cuenta = document.getElementById('mb-cuenta').value;
+  const desc  = document.getElementById('mb-descripcion').value.trim();
+  const monto = parseFloat(document.getElementById('mb-monto').value) || 0;
+  if (!fecha || !desc || monto <= 0) { mostrarToast('Complete todos los campos requeridos', 'error'); return; }
+
+  const editId = document.getElementById('modal-mov-banco').dataset.editId;
+  const mov = {
+    id: editId || crypto.randomUUID(),
+    fecha, tipo, cuenta,
+    cuentaDestino: tipo === 'transferencia' ? document.getElementById('mb-cuenta-destino').value : null,
+    descripcion: desc,
+    monto,
+    referencia: document.getElementById('mb-referencia').value.trim(),
+    notas: document.getElementById('mb-notas').value.trim(),
+    creadoEn: editId ? undefined : new Date().toISOString(),
+  };
+
+  const lista = getMovBancos();
+  if (editId) {
+    const idx = lista.findIndex(m => m.id === editId);
+    if (idx >= 0) lista[idx] = { ...lista[idx], ...mov };
+  } else {
+    lista.push(mov);
+  }
+  setMovBancos(lista);
+  cerrarModal('modal-mov-banco');
+  mostrarToast(`Movimiento ${editId ? 'actualizado' : 'guardado'}`, 'success');
+  renderBancos();
+}
+
+function eliminarMovBanco(id) {
+  const mov = getMovBancos().find(m => m.id === id);
+  if (!mov) return;
+  if (!confirm(`¿Eliminar movimiento "${mov.descripcion}" por Q ${parseFloat(mov.monto).toFixed(2)}?\n\nEsta acción no se puede deshacer.`)) return;
+  setMovBancos(getMovBancos().filter(m => m.id !== id));
+  mostrarToast('Movimiento eliminado', 'info');
+  renderBancos();
+}
+
+function renderBancos() {
+  const movimientos = getMovBancos();
+  const hoy = new Date().toISOString().split('T')[0];
+
+  // Calcular saldos por cuenta
+  const cuentas = { '1102': 'Cuenta Corriente', '1103': 'Cuenta de Ahorro' };
+  const saldos  = { '1102': 0, '1103': 0 };
+  movimientos.forEach(m => {
+    const monto = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito')      { saldos[m.cuenta] = (saldos[m.cuenta] || 0) + monto; }
+    else if (m.tipo === 'retiro')   { saldos[m.cuenta] = (saldos[m.cuenta] || 0) - monto; }
+    else if (m.tipo === 'transferencia') {
+      saldos[m.cuenta] = (saldos[m.cuenta] || 0) - monto;
+      if (m.cuentaDestino) saldos[m.cuentaDestino] = (saldos[m.cuentaDestino] || 0) + monto;
+    }
+  });
+
+  // Tarjetas resumen
+  const cardsEl = document.getElementById('bancos-cards');
+  if (cardsEl) {
+    const totalBancos = Object.values(saldos).reduce((a,b)=>a+b,0);
+    cardsEl.innerHTML = Object.entries(cuentas).map(([cod, nom]) => `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;min-width:200px;flex:1;">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:600;margin-bottom:4px;">1${cod.slice(1)} ${nom}</div>
+        <div style="font-size:22px;font-weight:700;color:${saldos[cod]>=0?'#166534':'#dc2626'};">Q ${saldos[cod].toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      </div>
+    `).join('') + `
+      <div style="background:#1e3a5f;border-radius:12px;padding:16px 20px;min-width:200px;flex:1;">
+        <div style="font-size:11px;color:rgba(255,255,255,0.7);text-transform:uppercase;font-weight:600;margin-bottom:4px;">Total Bancos</div>
+        <div style="font-size:22px;font-weight:700;color:#fff;">Q ${totalBancos.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      </div>`;
+  }
+
+  // Actualizar select de cuentas en filtro
+  const selCuenta = document.getElementById('banco-filtro-cuenta');
+  if (selCuenta && selCuenta.options.length <= 1) {
+    Object.entries(cuentas).forEach(([cod, nom]) => {
+      const o = document.createElement('option'); o.value = cod; o.textContent = `${cod} — ${nom}`; selCuenta.appendChild(o);
+    });
+  }
+
+  // Filtros
+  const filtCuenta = document.getElementById('banco-filtro-cuenta')?.value || '';
+  const filtTipo   = document.getElementById('banco-filtro-tipo')?.value || '';
+  const filtMes    = document.getElementById('banco-mes')?.value || '';
+  const filtBuscar = (document.getElementById('banco-buscar')?.value || '').toLowerCase();
+
+  let lista = [...movimientos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  if (filtCuenta) lista = lista.filter(m => m.cuenta === filtCuenta);
+  if (filtTipo)   lista = lista.filter(m => m.tipo === filtTipo);
+  if (filtMes)    lista = lista.filter(m => (m.fecha||'').startsWith(filtMes));
+  if (filtBuscar) lista = lista.filter(m => m.descripcion.toLowerCase().includes(filtBuscar));
+
+  // Calcular saldo acumulado en vista filtrada
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia' };
+  const tbody = document.getElementById('bancos-tbody');
+  if (!tbody) return;
+  if (!lista.length) { tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:32px;">No hay movimientos registrados</td></tr>`; return; }
+
+  let saldoAcum = 0;
+  const rows = [...lista].reverse();
+  const saldosPorFila = [];
+  rows.forEach(m => {
+    const monto = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito') saldoAcum += monto;
+    else if (m.tipo === 'retiro') saldoAcum -= monto;
+    saldosPorFila.push(saldoAcum);
+  });
+  rows.reverse(); saldosPorFila.reverse();
+
+  tbody.innerHTML = rows.map((m, i) => {
+    const monto = parseFloat(m.monto) || 0;
+    const esDebito  = m.tipo === 'retiro';
+    const esCredito = m.tipo === 'deposito' || m.tipo === 'transferencia';
+    const saldoFila = saldosPorFila[i];
+    const tipoChip = { deposito:'background:#dcfce7;color:#166534', retiro:'background:#fee2e2;color:#dc2626', transferencia:'background:#dbeafe;color:#1e40af' }[m.tipo] || '';
+    return `<tr>
+      <td style="font-size:12px;">${m.fecha}</td>
+      <td style="font-size:12px;">${cuentas[m.cuenta]||m.cuenta}</td>
+      <td><span style="font-size:11px;padding:2px 8px;border-radius:12px;${tipoChip}">${tiposLabel[m.tipo]||m.tipo}</span></td>
+      <td style="font-size:12px;">${m.descripcion}</td>
+      <td style="font-size:12px;color:#64748b;">${m.referencia||'—'}</td>
+      <td style="text-align:right;font-size:12px;color:#dc2626;">${esDebito?'Q '+monto.toFixed(2):'—'}</td>
+      <td style="text-align:right;font-size:12px;color:#166534;">${esCredito?'Q '+monto.toFixed(2):'—'}</td>
+      <td style="text-align:right;font-size:12px;font-weight:600;color:${saldoFila>=0?'#166534':'#dc2626'};">Q ${saldoFila.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+      <td style="white-space:nowrap;">
+        <button onclick="abrirModalMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:14px;" title="Editar">✏️</button>
+        <button onclick="eliminarMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#e53e3e;font-size:14px;" title="Eliminar">🗑️</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// =====================================================================
+// MÓDULO CUENTAS POR COBRAR
+// =====================================================================
+function renderCxC() {
+  const ingresos  = getIngresos();
+  const clientes  = getClientes();
+
+  // Solo facturas (no recibos ni notas)
+  const facturas  = ingresos.filter(i => i.tipo === 'factura');
+  const hoy       = new Date().toISOString().split('T')[0];
+
+  // Poblar select de clientes
+  const selCli = document.getElementById('cxc-filtro-cliente');
+  if (selCli && selCli.options.length <= 1) {
+    const clientesConFactura = [...new Set(facturas.map(f => f.clienteId))];
+    clientesConFactura.forEach(cid => {
+      const cli = clientes.find(c => c.id === cid);
+      if (cli) { const o = document.createElement('option'); o.value = cid; o.textContent = cli.nombre; selCli.appendChild(o); }
+    });
+  }
+
+  // Filtros
+  const buscar      = (document.getElementById('cxc-buscar')?.value || '').toLowerCase();
+  const filtEstado  = document.getElementById('cxc-filtro-estado')?.value || '';
+  const filtCliente = document.getElementById('cxc-filtro-cliente')?.value || '';
+
+  // Calcular saldo de cada factura (descontar recibos asociados)
+  const facturasData = facturas.map(f => {
+    const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id);
+    const totalPagado = recibosAsoc.reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+    const saldo = (parseFloat(f.total) || 0) - totalPagado;
+    let estado = f.estado || 'pendiente';
+    if (estado === 'pendiente' && f.vencimiento && f.vencimiento < hoy) estado = 'vencida';
+    if (saldo <= 0) estado = 'pagada';
+    const cli = clientes.find(c => c.id === f.clienteId);
+    return { ...f, saldo, totalPagado, estadoCxC: estado, clienteNombre: cli?.nombre || 'Sin cliente' };
+  });
+
+  // Resumen
+  const totalPendiente = facturasData.filter(f=>f.estadoCxC!=='pagada').reduce((s,f)=>s+f.saldo,0);
+  const totalVencido   = facturasData.filter(f=>f.estadoCxC==='vencida').reduce((s,f)=>s+f.saldo,0);
+  const totalCobrado   = facturasData.filter(f=>f.estadoCxC==='pagada').reduce((s,f)=>s+(parseFloat(f.total)||0),0);
+  const resumenEl = document.getElementById('cxc-resumen');
+  if (resumenEl) {
+    resumenEl.innerHTML = `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;min-width:180px;flex:1;">
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:600;margin-bottom:4px;">Por Cobrar</div>
+        <div style="font-size:22px;font-weight:700;color:#1e3a5f;">Q ${totalPendiente.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      </div>
+      <div style="background:#fff;border:1px solid #fca5a5;border-radius:12px;padding:16px 20px;min-width:180px;flex:1;">
+        <div style="font-size:11px;color:#dc2626;text-transform:uppercase;font-weight:600;margin-bottom:4px;">⚠ Vencido</div>
+        <div style="font-size:22px;font-weight:700;color:#dc2626;">Q ${totalVencido.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      </div>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:16px 20px;min-width:180px;flex:1;">
+        <div style="font-size:11px;color:#166534;text-transform:uppercase;font-weight:600;margin-bottom:4px;">✔ Cobrado</div>
+        <div style="font-size:22px;font-weight:700;color:#166534;">Q ${totalCobrado.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      </div>`;
+  }
+
+  // Filtrar
+  let lista = facturasData;
+  if (buscar)      lista = lista.filter(f => f.numero?.toLowerCase().includes(buscar) || f.clienteNombre.toLowerCase().includes(buscar));
+  if (filtEstado)  lista = lista.filter(f => f.estadoCxC === filtEstado);
+  if (filtCliente) lista = lista.filter(f => f.clienteId === filtCliente);
+  lista.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+
+  const estadoChip = {
+    pendiente: 'background:#fef9c3;color:#a16207',
+    vencida:   'background:#fee2e2;color:#dc2626',
+    pagada:    'background:#dcfce7;color:#166534',
+  };
+  const estadoLabel = { pendiente:'Pendiente', vencida:'Vencida', pagada:'Pagada' };
+
+  const tbody = document.getElementById('cxc-tbody');
+  if (!tbody) return;
+  if (!lista.length) { tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#94a3b8;padding:32px;">No hay facturas registradas</td></tr>`; return; }
+
+  tbody.innerHTML = lista.map(f => `
+    <tr>
+      <td style="font-size:12px;font-weight:600;">${f.numero||'—'}</td>
+      <td style="font-size:12px;">${f.clienteNombre}</td>
+      <td style="font-size:12px;">${f.fecha||'—'}</td>
+      <td style="font-size:12px;${f.vencimiento && f.vencimiento < hoy && f.estadoCxC!=='pagada' ? 'color:#dc2626;font-weight:600;' : ''}">${f.vencimiento || '—'}${f.vencimiento && f.vencimiento < hoy && f.estadoCxC!=='pagada' ? ' ⚠' : ''}</td>
+      <td style="text-align:right;font-size:12px;">Q ${parseFloat(f.total||0).toFixed(2)}</td>
+      <td style="text-align:right;font-size:12px;color:#166534;">Q ${parseFloat(f.totalPagado||0).toFixed(2)}</td>
+      <td style="text-align:right;font-size:12px;font-weight:700;color:${f.saldo>0?'#1e3a5f':'#166534'};">Q ${parseFloat(f.saldo||0).toFixed(2)}</td>
+      <td><span style="font-size:11px;padding:2px 8px;border-radius:12px;${estadoChip[f.estadoCxC]||''}">${estadoLabel[f.estadoCxC]||f.estadoCxC}</span></td>
+      <td style="white-space:nowrap;">
+        <button onclick="showView('ingresos');setTimeout(()=>verIngreso('${f.id}'),300)" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:13px;" title="Ver factura">👁️</button>
+      </td>
+    </tr>`).join('');
+}
+
+// =====================================================================
 const INGRESOS_KEY = 'dt_ingresos';
 
 function getIngresos() { return JSON.parse(localStorage.getItem(INGRESOS_KEY) || '[]'); }
