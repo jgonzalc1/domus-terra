@@ -3605,8 +3605,6 @@ function guardarIngreso() {
   const aplicaIva    = document.getElementById('ing-aplica-iva').checked;
   const estado       = document.getElementById('ing-estado').value;
   const notas        = document.getElementById('ing-notas').value.trim();
-  const cuentaIngreso= document.getElementById('ing-cuenta-ingreso').value;
-  const cuentaCobro  = document.getElementById('ing-cuenta-cobro').value;
 
   if (!fecha) { mostrarToast('Selecciona una fecha', 'error'); return; }
 
