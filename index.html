@@ -3472,17 +3472,17 @@ function siguienteNumIngreso(tipo) {
   return `${pref}-${String(next).padStart(4,'0')}`;
 }
 
-// Cuentas fijas según tipo de documento (Juancarlos, 2026-11-29)
-// Factura  → Débito 1120 Cuentas x Cobrar  / Crédito 4101 Ingresos por Servicios
-// Recibo   → Débito 1110 Caja/Banco         / Crédito 1120 Cuentas x Cobrar
-// Nota Cr. → Débito 4101 Ingresos           / Crédito 1120 Cuentas x Cobrar
+// Cuentas fijas según tipo de documento — alineadas al catálogo Domus Terra
+// Factura  → Débito 1110 CxC Clientes       / Crédito 4101 Ingresos por Diseño
+// Recibo   → Débito 1101 Caja               / Crédito 1110 CxC Clientes
+// Nota Cr. → Débito 4101 Ingresos           / Crédito 1110 CxC Clientes
 const CUENTAS_INGRESO = {
-  factura:      { debito: { cod:'1120', nom:'Cuentas por Cobrar' },      credito: { cod:'4101', nom:'Ingresos por Servicios' } },
-  recibo:       { debito: { cod:'1110', nom:'Caja / Banco' },             credito: { cod:'1120', nom:'Cuentas por Cobrar' } },
-  nota_credito: { debito: { cod:'4101', nom:'Ingresos por Servicios' },   credito: { cod:'1120', nom:'Cuentas por Cobrar' } },
+  factura:      { debito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' },        credito: { cod:'4101', nom:'Ingresos por Diseño Arquitectónico' } },
+  recibo:       { debito: { cod:'1101', nom:'Caja' },                               credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } },
+  nota_credito: { debito: { cod:'4101', nom:'Ingresos por Diseño Arquitectónico' }, credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } },
 };
 // Al marcar una Factura como Pagada → segunda partida (cobra la CxC)
-const CUENTA_COBRO_PAGO = { debito: { cod:'1110', nom:'Caja / Banco' }, credito: { cod:'1120', nom:'Cuentas por Cobrar' } };
+const CUENTA_COBRO_PAGO = { debito: { cod:'1101', nom:'Caja' }, credito: { cod:'1110', nom:'Cuentas por Cobrar Clientes' } };
 
 function actualizarPrefijo() {
   const tipo = document.getElementById('ing-tipo').value;
@@ -3496,7 +3496,7 @@ function mostrarPartidaInfo(tipo) {
   const c = CUENTAS_INGRESO[tipo];
   if (!c) { info.innerHTML = ''; return; }
   const extra = tipo === 'factura'
-    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1110</strong> Caja/Banco → Crédito <strong>1120</strong> Cuentas por Cobrar</div>'
+    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1101</strong> Caja → Crédito <strong>1110</strong> Cuentas por Cobrar Clientes</div>'
     : '';
   info.innerHTML = `<strong>Partida automática:</strong><br>
     Débito &nbsp;<strong>${c.debito.cod}</strong> ${c.debito.nom}<br>
@@ -3963,7 +3963,7 @@ function marcarIngresoComoPagado() {
   lista[idx].estado = 'pagado';
   setIngresos(lista);
 
-  // Segunda partida solo para Facturas: Débito 1110 Caja/Banco / Crédito 1120 CxC
+  // Segunda partida solo para Facturas pagadas: Débito 1101 Caja / Crédito 1110 CxC Clientes
   if (ing.tipo === 'factura') {
     const cuentas = getCuentas();
     const cD = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.debito.cod);
