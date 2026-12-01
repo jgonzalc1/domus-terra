@@ -1018,7 +1018,6 @@
         <button id="proy-tab-btn-presupuesto" onclick="showProyTab('presupuesto')" class="cfg-tab-btn">💰 Presupuesto</button>
         <button id="proy-tab-btn-costos"      onclick="showProyTab('costos')"      class="cfg-tab-btn">📊 Costos Reales</button>
         <button id="proy-tab-btn-gantt"       onclick="showProyTab('gantt')"       class="cfg-tab-btn">📅 Cronograma</button>
-        <button id="proy-tab-btn-hitos"       onclick="showProyTab('hitos')"       class="cfg-tab-btn">🏁 Hitos</button>
         <button id="proy-tab-btn-bitacora"    onclick="showProyTab('bitacora')"    class="cfg-tab-btn">📔 Bitácora</button>
         <button id="proy-tab-btn-cambios"     onclick="showProyTab('cambios')"     class="cfg-tab-btn">🔄 Cambios</button>
         <button id="proy-tab-btn-garantias"   onclick="showProyTab('garantias')"   class="cfg-tab-btn">🛡️ Garantías</button>
@@ -1167,44 +1166,6 @@
         <div class="card" style="overflow-x:auto;">
           <div style="font-size:12px;font-weight:700;color:#64748b;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Vista de línea de tiempo</div>
           <div id="gantt-visual" style="min-width:600px;"></div>
-        </div>
-      </div>
-
-      <!-- TAB: HITOS Y FACTURACIÓN POR AVANCE -->
-      <div id="proy-tab-hitos" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1100px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-          <div>
-            <div style="font-size:14px;font-weight:600;">Hitos del proyecto</div>
-            <div style="font-size:12px;color:#64748b;margin-top:2px;">Control de etapas, cobros y facturación por avance aprobado</div>
-          </div>
-          <button class="btn btn-primary" onclick="abrirModalHito()" style="font-size:12px;">+ Hito</button>
-        </div>
-        <!-- KPI hitos -->
-        <div id="hitos-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
-        <!-- Tabla de hitos -->
-        <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;">
-          <table class="table" style="min-width:900px;">
-            <thead>
-              <tr>
-                <th style="width:30px;">#</th>
-                <th>Hito / Etapa</th>
-                <th style="width:110px;">Fecha plan</th>
-                <th style="width:110px;">Fecha real</th>
-                <th style="width:90px;text-align:right;">% plan</th>
-                <th style="width:90px;text-align:right;">% real</th>
-                <th style="width:120px;text-align:right;">Monto cobro</th>
-                <th style="width:110px;text-align:center;">Estado</th>
-                <th style="width:80px;"></th>
-              </tr>
-            </thead>
-            <tbody id="hitos-tbody"></tbody>
-          </table>
-          <div id="hitos-empty" style="text-align:center;padding:32px;color:#9ca3af;display:none;">Sin hitos definidos. Agregue el primero con <strong>+ Hito</strong>.</div>
-        </div>
-        <!-- Gráfica avance planificado vs real -->
-        <div class="card">
-          <div style="font-size:12px;font-weight:700;color:#64748b;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">Avance planificado vs. real</div>
-          <div id="hitos-grafica" style="min-height:160px;"></div>
         </div>
       </div>
 
@@ -1467,63 +1428,6 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-actividad')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarActividad()">💾 Guardar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Hito -->
-  <div id="modal-hito" class="modal-overlay" style="display:none;">
-    <div class="modal" style="max-width:560px;width:95%;">
-      <div class="modal-header">
-        <span class="modal-title" id="hito-modal-titulo">Nuevo Hito</span>
-        <button class="modal-close" onclick="cerrarModal('modal-hito')">✕</button>
-      </div>
-      <div class="modal-body">
-        <input type="hidden" id="hito-id">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
-          <div style="grid-column:1/-1;">
-            <label class="form-label">Nombre del hito / etapa *</label>
-            <input class="form-input" id="hito-nombre" placeholder="Ej: Cimentación completa, Estructura terminada">
-          </div>
-          <div>
-            <label class="form-label">Fecha planificada</label>
-            <input class="form-input" type="date" id="hito-fechaPlan">
-          </div>
-          <div>
-            <label class="form-label">Fecha real de cumplimiento</label>
-            <input class="form-input" type="date" id="hito-fechaReal">
-          </div>
-          <div>
-            <label class="form-label">Avance planificado (%)</label>
-            <input class="form-input" type="number" min="0" max="100" id="hito-avancePlan" placeholder="0-100">
-          </div>
-          <div>
-            <label class="form-label">Avance real (%)</label>
-            <input class="form-input" type="number" min="0" max="100" id="hito-avanceReal" placeholder="0-100">
-          </div>
-          <div>
-            <label class="form-label">Monto de cobro asociado</label>
-            <input class="form-input" type="number" min="0" id="hito-monto" placeholder="0.00">
-          </div>
-          <div>
-            <label class="form-label">Estado</label>
-            <select class="form-input" id="hito-estado">
-              <option value="pendiente">⏳ Pendiente</option>
-              <option value="en_progreso">▶ En progreso</option>
-              <option value="completado">✔ Completado</option>
-              <option value="aprobado">✅ Aprobado por cliente</option>
-              <option value="facturado">🧾 Facturado</option>
-            </select>
-          </div>
-          <div style="grid-column:1/-1;">
-            <label class="form-label">Notas</label>
-            <textarea class="form-input" id="hito-notas" rows="2" placeholder="Observaciones del hito..."></textarea>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-hito')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarHito()">💾 Guardar</button>
       </div>
     </div>
   </div>
@@ -11765,7 +11669,7 @@ function generarCodigoProy() {
 
 /* ── Estado de módulo ── */
 function showProyTab(tab) {
-  ['ficha','presupuesto','costos','gantt','hitos','bitacora','cambios','garantias'].forEach(t => {
+  ['ficha','presupuesto','costos','gantt','bitacora','cambios','garantias'].forEach(t => {
     const p = document.getElementById('proy-tab-' + t);
     const b = document.getElementById('proy-tab-btn-' + t);
     if (p) p.style.display = t === tab ? 'block' : 'none';
@@ -11774,7 +11678,6 @@ function showProyTab(tab) {
   if (tab === 'presupuesto') renderPresupuestoProyecto();
   if (tab === 'costos')      renderCostosProyecto();
   if (tab === 'gantt')       renderGanttProyecto();
-  if (tab === 'hitos')       renderHitos();
   if (tab === 'bitacora')    renderBitacora();
   if (tab === 'cambios')     renderCambios();
   if (tab === 'garantias')   renderGarantias();
@@ -12765,174 +12668,6 @@ function actualizarAvanceAct(actId, valor) {
   const pctEl = document.getElementById('gantt-pct-' + actId);
   if (barEl) { barEl.style.width = v + '%'; barEl.style.background = c.bg; }
   if (pctEl) { pctEl.textContent = v + '%'; pctEl.style.color = c.text; }
-}
-
-/* ══════════════════════════════════════════
-   4.3A — HITOS Y FACTURACIÓN POR AVANCE
-   ══════════════════════════════════════════ */
-
-function getHitos(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_hitos')||'[]').filter(h => h.proyectoId === (proyId||proyectoActualId)); }
-  catch(e){ return []; }
-}
-function setHitosAll(arr) { localStorage.setItem('dt_hitos', JSON.stringify(arr)); }
-
-function abrirModalHito(id) {
-  const p = getProyecto(proyectoActualId);
-  document.getElementById('hito-modal-titulo').textContent = id ? 'Editar Hito' : 'Nuevo Hito';
-  document.getElementById('hito-id').value = '';
-  ['hito-nombre','hito-notas'].forEach(f => { const el=document.getElementById(f); if(el) el.value=''; });
-  ['hito-fechaPlan','hito-fechaReal','hito-monto','hito-avancePlan','hito-avanceReal'].forEach(f => { const el=document.getElementById(f); if(el) el.value=''; });
-  document.getElementById('hito-estado').value = 'pendiente';
-  if (id) {
-    const todos = JSON.parse(localStorage.getItem('dt_hitos')||'[]');
-    const h = todos.find(x => x.id === id);
-    if (h) {
-      document.getElementById('hito-id').value = h.id;
-      document.getElementById('hito-nombre').value = h.nombre||'';
-      document.getElementById('hito-fechaPlan').value = h.fechaPlan||'';
-      document.getElementById('hito-fechaReal').value = h.fechaReal||'';
-      document.getElementById('hito-avancePlan').value = h.avancePlan||'';
-      document.getElementById('hito-avanceReal').value = h.avanceReal||'';
-      document.getElementById('hito-monto').value = h.monto||'';
-      document.getElementById('hito-estado').value = h.estado||'pendiente';
-      document.getElementById('hito-notas').value = h.notas||'';
-    }
-  }
-  document.getElementById('modal-hito').style.display = 'flex';
-}
-
-function guardarHito() {
-  const nombre = document.getElementById('hito-nombre').value.trim();
-  if (!nombre) { mostrarToast('El nombre del hito es obligatorio','error'); return; }
-  const todos = JSON.parse(localStorage.getItem('dt_hitos')||'[]');
-  const id    = document.getElementById('hito-id').value;
-  const hito  = {
-    id: id || 'h_' + Date.now(),
-    proyectoId:  proyectoActualId,
-    nombre,
-    fechaPlan:   document.getElementById('hito-fechaPlan').value,
-    fechaReal:   document.getElementById('hito-fechaReal').value,
-    avancePlan:  parseFloat(document.getElementById('hito-avancePlan').value)||0,
-    avanceReal:  parseFloat(document.getElementById('hito-avanceReal').value)||0,
-    monto:       parseFloat(document.getElementById('hito-monto').value)||0,
-    estado:      document.getElementById('hito-estado').value,
-    notas:       document.getElementById('hito-notas').value.trim(),
-    creadoEn:    id ? undefined : new Date().toISOString(),
-  };
-  if (id) { const i = todos.findIndex(x=>x.id===id); if(i>=0) todos[i]={...todos[i],...hito}; else todos.push(hito); }
-  else todos.push(hito);
-  setHitosAll(todos);
-  cerrarModal('modal-hito');
-  renderHitos();
-  mostrarToast('Hito guardado','success');
-}
-
-function eliminarHito(id) {
-  if (!confirm('¿Eliminar este hito?')) return;
-  const todos = JSON.parse(localStorage.getItem('dt_hitos')||'[]').filter(h=>h.id!==id);
-  setHitosAll(todos);
-  renderHitos();
-  mostrarToast('Hito eliminado','info');
-}
-
-function hitoEstadoBadge(estado) {
-  const map = {
-    pendiente:   ['#f1f5f9','#64748b','⏳ Pendiente'],
-    en_progreso: ['#dbeafe','#1d4ed8','▶ En progreso'],
-    completado:  ['#dcfce7','#15803d','✔ Completado'],
-    aprobado:    ['#d1fae5','#065f46','✅ Aprobado'],
-    facturado:   ['#ede9fe','#6d28d9','🧾 Facturado'],
-  };
-  const [bg,color,label] = map[estado]||map['pendiente'];
-  return `<span style="background:${bg};color:${color};font-size:10px;padding:2px 8px;border-radius:12px;font-weight:600;">${label}</span>`;
-}
-
-function renderHitos() {
-  const hitos  = getHitos();
-  const tbody  = document.getElementById('hitos-tbody');
-  const empty  = document.getElementById('hitos-empty');
-  const kpisEl = document.getElementById('hitos-kpis');
-  if (!tbody) return;
-
-  /* KPIs */
-  const total      = hitos.length;
-  const completados = hitos.filter(h=>h.estado==='completado'||h.estado==='aprobado'||h.estado==='facturado').length;
-  const montoTotal = hitos.reduce((s,h)=>s+(h.monto||0),0);
-  const montoCobrado = hitos.filter(h=>h.estado==='facturado').reduce((s,h)=>s+(h.monto||0),0);
-  const fmt = n => n.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
-  if (kpisEl) kpisEl.innerHTML = [
-    {icon:'🏁',label:'Total hitos',val:total,color:'#1e3a5f'},
-    {icon:'✅',label:'Completados',val:completados+' / '+total,color:'#166534'},
-    {icon:'💰',label:'Total a cobrar',val:'Q '+fmt(montoTotal),color:'#1e3a5f'},
-    {icon:'🧾',label:'Facturado',val:'Q '+fmt(montoCobrado),color:'#6d28d9'},
-  ].map(k=>`<div class="card" style="padding:14px;text-align:center;">
-    <div style="font-size:22px;">${k.icon}</div>
-    <div style="font-size:18px;font-weight:700;color:${k.color};margin:2px 0;">${k.val}</div>
-    <div style="font-size:11px;color:#64748b;">${k.label}</div>
-  </div>`).join('');
-
-  if (hitos.length === 0) { tbody.innerHTML=''; if(empty) empty.style.display='block'; renderHitosGrafica([]); return; }
-  if (empty) empty.style.display='none';
-
-  const p = getProyecto(proyectoActualId);
-  const moneda = p?.moneda||'Q';
-
-  tbody.innerHTML = hitos.map((h,i) => {
-    const avPlan = parseFloat(h.avancePlan||0);
-    const avReal = parseFloat(h.avanceReal||0);
-    const diff   = avReal - avPlan;
-    const diffColor = diff >= 0 ? '#16a34a' : '#dc2626';
-    const diffStr  = (diff>=0?'+':'')+diff.toFixed(0)+'%';
-    return `<tr>
-      <td style="font-size:12px;color:#94a3b8;text-align:center;">${i+1}</td>
-      <td>
-        <strong style="font-size:13px;">${h.nombre}</strong>
-        ${h.notas ? `<div style="font-size:11px;color:#94a3b8;">${h.notas}</div>` : ''}
-      </td>
-      <td style="font-size:12px;">${h.fechaPlan ? new Date(h.fechaPlan+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short',year:'2-digit'}) : '—'}</td>
-      <td style="font-size:12px;">${h.fechaReal ? new Date(h.fechaReal+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short',year:'2-digit'}) : '—'}</td>
-      <td style="text-align:right;font-size:12px;color:#0369a1;font-weight:600;">${avPlan}%</td>
-      <td style="text-align:right;font-size:12px;">
-        <span style="font-weight:700;">${avReal}%</span>
-        <span style="font-size:10px;color:${diffColor};margin-left:4px;">${diffStr}</span>
-      </td>
-      <td style="text-align:right;font-weight:700;font-family:monospace;font-size:12px;">${h.monto>0?moneda+' '+fmt(h.monto):'—'}</td>
-      <td style="text-align:center;">${hitoEstadoBadge(h.estado)}</td>
-      <td style="text-align:center;">
-        <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;" onclick="abrirModalHito('${h.id}')">✏️</button>
-        <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;color:#dc2626;" onclick="eliminarHito('${h.id}')">✕</button>
-      </td>
-    </tr>`;
-  }).join('');
-
-  renderHitosGrafica(hitos);
-}
-
-function renderHitosGrafica(hitos) {
-  const el = document.getElementById('hitos-grafica');
-  if (!el || hitos.length === 0) { if(el) el.innerHTML='<div style="text-align:center;color:#9ca3af;font-size:12px;padding:20px;">Sin hitos para graficar.</div>'; return; }
-  const maxW = 100;
-  el.innerHTML = `<div style="display:grid;gap:10px;">` +
-    hitos.map(h => {
-      const plan = parseFloat(h.avancePlan||0);
-      const real = parseFloat(h.avanceReal||0);
-      const diff = real - plan;
-      const diffColor = diff>=0 ? '#16a34a' : '#ef4444';
-      return `<div>
-        <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px;">
-          <span style="font-weight:600;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${h.nombre}</span>
-          <span style="color:${diffColor};font-weight:700;white-space:nowrap;">${real}% real · ${plan}% plan</span>
-        </div>
-        <div style="position:relative;height:18px;background:#e2e8f0;border-radius:6px;overflow:hidden;">
-          <div style="position:absolute;left:0;top:0;bottom:0;width:${plan}%;background:#bfdbfe;border-radius:6px;"></div>
-          <div style="position:absolute;left:0;top:3px;bottom:3px;width:${real}%;background:${diff>=0?'#3b82f6':'#f59e0b'};border-radius:4px;transition:width .3s;"></div>
-        </div>
-      </div>`;
-    }).join('') + `</div>
-    <div style="display:flex;gap:16px;margin-top:10px;font-size:11px;color:#64748b;">
-      <span>🔵 Avance real &nbsp;🟦 Planificado</span>
-    </div>`;
 }
 
 /* ══════════════════════════════════════════
