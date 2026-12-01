@@ -3530,6 +3530,47 @@
           <label class="form-label">Notas / condiciones de compra</label>
           <textarea class="form-input" id="oc-notas" rows="2" placeholder="Condiciones de pago, instrucciones de entrega..." style="resize:vertical;"></textarea>
         </div>
+
+        <!-- ══ HORAS MÁQUINA ══ -->
+        <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
+            <input type="checkbox" id="oc-es-maquinaria" onchange="toggleOCMaquinaria()" style="width:16px;height:16px;accent-color:#16a34a;">
+            🚜 Esta OC incluye servicio de horas máquina
+          </label>
+          <div id="oc-maquinaria-panel" style="display:none;margin-top:12px;">
+            <div style="font-size:11px;color:#166534;margin-bottom:10px;">Las horas quedarán pre-registradas en el tab Maquinaria del proyecto seleccionado. Al vincular la factura se marcarán como facturadas.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div>
+                <label class="form-label">Tipo de equipo *</label>
+                <input type="text" class="form-input" id="oc-maq-tipo" placeholder="Excavadora, Retroexcavadora…">
+              </div>
+              <div>
+                <label class="form-label">Turno</label>
+                <select class="form-input" id="oc-maq-turno">
+                  <option value="Diurno">Diurno</option>
+                  <option value="Nocturno">Nocturno</option>
+                  <option value="Completo">Completo</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label">Horas contratadas *</label>
+                <input type="number" class="form-input" id="oc-maq-hrs" min="0" step="0.5" placeholder="0" oninput="calcOCMaqTotal()">
+              </div>
+              <div>
+                <label class="form-label">Costo / hora (Q) *</label>
+                <input type="number" class="form-input" id="oc-maq-costo" min="0" step="0.01" placeholder="0.00" oninput="calcOCMaqTotal()">
+              </div>
+              <div>
+                <label class="form-label">Total estimado (Q)</label>
+                <input type="text" class="form-input" id="oc-maq-total" readonly style="background:#f8fafc;font-weight:700;">
+              </div>
+              <div>
+                <label class="form-label">Operador</label>
+                <input type="text" class="form-input" id="oc-maq-operador" placeholder="Nombre del operador">
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-oc')">Cancelar</button>
@@ -5181,6 +5222,21 @@ function guardarGasto() {
   // Fase 1: si se marcó como pagado, generar movimiento bancario automático
   if (gasto.estado === 'pagado' && estadoPrev !== 'pagado') {
     generarMovBancarioDeGasto(gasto);
+  }
+
+  // ── Marcar horas máquina como facturadas si el gasto está vinculado a una OC con maquinaria ──
+  if (gasto.ocId) {
+    const oc = getOCs().find(o => o.id === gasto.ocId);
+    if (oc && oc.maquinaria) {
+      const arrMaq = getHorasMaquina();
+      const idxMaq = arrMaq.findIndex(r => r.ocId === gasto.ocId);
+      if (idxMaq >= 0) {
+        arrMaq[idxMaq].facturado  = true;
+        arrMaq[idxMaq].gastoId    = gasto.id;
+        arrMaq[idxMaq].gastoNum   = gasto.num;
+        saveHorasMaquina(arrMaq);
+      }
+    }
   }
 
   // ── Crear Activo Fijo automáticamente si se marcó el checkbox ──
@@ -11477,7 +11533,42 @@ function abrirModalOC(id = null) {
   // Líneas
   renderLineasOC(oc ? (oc.lineas||[]) : []);
   calcularTotalesOC();
+
+  // Resetear / restaurar panel de maquinaria
+  const chkMaq = document.getElementById('oc-es-maquinaria');
+  const panelMaq = document.getElementById('oc-maquinaria-panel');
+  if (chkMaq && panelMaq) {
+    const tieneMaq = oc && oc.maquinaria;
+    chkMaq.checked = !!tieneMaq;
+    panelMaq.style.display = tieneMaq ? 'block' : 'none';
+    if (tieneMaq) {
+      document.getElementById('oc-maq-tipo').value     = oc.maquinaria.tipoEquipo || '';
+      document.getElementById('oc-maq-turno').value    = oc.maquinaria.turno      || 'Diurno';
+      document.getElementById('oc-maq-hrs').value      = oc.maquinaria.hrsTrabajas|| '';
+      document.getElementById('oc-maq-costo').value    = oc.maquinaria.costoHora  || '';
+      document.getElementById('oc-maq-operador').value = oc.maquinaria.operador   || '';
+      calcOCMaqTotal();
+    } else {
+      ['oc-maq-tipo','oc-maq-hrs','oc-maq-costo','oc-maq-operador','oc-maq-total'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
+      });
+    }
+  }
+
   abrirModal('modal-oc');
+}
+
+function toggleOCMaquinaria() {
+  const checked = document.getElementById('oc-es-maquinaria')?.checked;
+  const panel   = document.getElementById('oc-maquinaria-panel');
+  if (panel) panel.style.display = checked ? 'block' : 'none';
+}
+
+function calcOCMaqTotal() {
+  const hrs   = parseFloat(document.getElementById('oc-maq-hrs')?.value  || 0);
+  const costo = parseFloat(document.getElementById('oc-maq-costo')?.value|| 0);
+  const el    = document.getElementById('oc-maq-total');
+  if (el) el.value = 'Q ' + fmt(hrs * costo);
 }
 
 function poblarSelectProyectosOC(selId, valorActual='') {
@@ -11564,6 +11655,24 @@ function guardarOC() {
   const id  = document.getElementById('oc-id').value;
   const total = lineas.reduce((s,l)=>s+(parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0),0);
   const provNombre = document.getElementById('oc-proveedor').options[document.getElementById('oc-proveedor').selectedIndex]?.textContent || '';
+  // Datos de maquinaria si aplica
+  const esMaq    = document.getElementById('oc-es-maquinaria')?.checked;
+  const maqTipo  = (document.getElementById('oc-maq-tipo')?.value||'').trim();
+  const maqHrs   = parseFloat(document.getElementById('oc-maq-hrs')?.value||0);
+  const maqCosto = parseFloat(document.getElementById('oc-maq-costo')?.value||0);
+  let maquinariaData = null;
+  if (esMaq && maqTipo && maqHrs > 0 && maqCosto > 0) {
+    maquinariaData = {
+      tipoEquipo: maqTipo,
+      turno:      document.getElementById('oc-maq-turno')?.value || 'Diurno',
+      hrsTrabajas: maqHrs,
+      costoHora:  maqCosto,
+      total:      maqHrs * maqCosto,
+      operador:   (document.getElementById('oc-maq-operador')?.value||'').trim(),
+    };
+  }
+
+  const proyectoId = document.getElementById('oc-proyecto').value;
   const oc = {
     id:           id || Date.now().toString(),
     numero:       document.getElementById('oc-num').value,
@@ -11571,11 +11680,12 @@ function guardarOC() {
     fechaEntrega: document.getElementById('oc-fecha-entrega').value,
     proveedorId:  prov,
     proveedor:    provNombre,
-    proyectoId:   document.getElementById('oc-proyecto').value,
+    proyectoId,
     proyecto:     document.getElementById('oc-proyecto').options[document.getElementById('oc-proyecto').selectedIndex]?.textContent?.replace(/^— |—$/g,'').trim() || '',
     lineas,
     total,
     notas:        document.getElementById('oc-notas').value.trim(),
+    maquinaria:   maquinariaData,
     estado:       id ? (ocs.find(o=>o.id===id)?.estado||'borrador') : 'borrador',
     creadoEn:     id ? (ocs.find(o=>o.id===id)?.creadoEn||new Date().toISOString()) : new Date().toISOString()
   };
@@ -11586,6 +11696,43 @@ function guardarOC() {
     ocs.push(oc);
   }
   setOCs(ocs);
+
+  // ── Pre-registrar horas máquina en el proyecto ──
+  if (maquinariaData && proyectoId && !id) {
+    // Solo al crear OC nueva (no al editar, para no duplicar)
+    const regMaq = {
+      id:          'maq_oc_' + oc.id,
+      proyectoId,
+      ocId:        oc.id,
+      ocNumero:    oc.numero,
+      fecha:       fecha,
+      tipoEquipo:  maquinariaData.tipoEquipo,
+      turno:       maquinariaData.turno,
+      equipo:      provNombre,
+      propiedad:   'rentado',
+      hrsTrabajas: maquinariaData.hrsTrabajas,
+      hrsEspera:   0,
+      costoHora:   maquinariaData.costoHora,
+      total:       maquinariaData.total,
+      operador:    maquinariaData.operador,
+      facturado:   false,
+      obs:         `Pre-registrado desde OC ${oc.numero}`,
+      creadoEn:    new Date().toISOString(),
+    };
+    const arrMaq = getHorasMaquina();
+    arrMaq.push(regMaq);
+    saveHorasMaquina(arrMaq);
+    mostrarToast(`🚜 Horas pre-registradas en el proyecto desde OC ${oc.numero}`, 'success');
+  } else if (maquinariaData && proyectoId && id) {
+    // Al editar OC, actualizar el registro de horas vinculado si existe
+    const arrMaq = getHorasMaquina();
+    const idxMaq = arrMaq.findIndex(r => r.ocId === id);
+    if (idxMaq >= 0) {
+      arrMaq[idxMaq] = { ...arrMaq[idxMaq], ...maquinariaData, equipo: provNombre };
+      saveHorasMaquina(arrMaq);
+    }
+  }
+
   cerrarModal('modal-oc');
   renderOC();
   mostrarToast(`✅ OC ${oc.numero} guardada`, 'success');
@@ -14461,9 +14608,14 @@ function renderMaquinaria() {
     const propiedad = r.propiedad === 'propio'
       ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;">Propio</span>`
       : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;">Rentado</span>`;
-    return `<tr style="border-bottom:1px solid #f1f5f9;">
+    const facturadoBadge = r.ocId
+      ? (r.facturado
+          ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;display:block;margin-top:2px;">✓ Facturado</span>`
+          : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;display:block;margin-top:2px;">⏳ ${r.ocNumero||'OC'}</span>`)
+      : '';
+    return `<tr style="border-bottom:1px solid #f1f5f9;${!r.facturado && r.ocId ? 'background:#fffbeb;' : ''}">
       <td style="padding:8px 10px;">${r.fecha||''}</td>
-      <td style="padding:8px 10px;font-weight:500;">${r.equipo||''}</td>
+      <td style="padding:8px 10px;font-weight:500;">${r.equipo||''}<br>${facturadoBadge}</td>
       <td style="padding:8px 10px;color:#64748b;">${r.tipoEquipo||''}</td>
       <td style="padding:8px 10px;">${r.turno||''}</td>
       <td style="padding:8px 10px;text-align:right;">${parseFloat(r.hrsTrabajas||0).toFixed(1)}</td>
