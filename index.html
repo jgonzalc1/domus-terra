@@ -4269,14 +4269,12 @@ function cargarProveedoresSelectGasto() {
 }
 
 function cargarCuentasSelectGasto() {
-  const cuentas = getCuentas ? getCuentas() : [];
+  const cuentas  = getCuentas ? getCuentas() : [];
   const selGasto = document.getElementById('gasto-cuenta-gasto');
-  const selPago  = document.getElementById('gasto-cuenta-pago');
-  if (!selGasto || !selPago) return;
+  if (!selGasto) return;
   // Cuentas 6 = Gastos | Cuentas 5 = Costos (ambas son débito en un gasto/costo)
   const cuentas6 = cuentas.filter(c => c.activa && c.tipo === '6').sort((a,b)=>a.codigo.localeCompare(b.codigo));
   const cuentas5 = cuentas.filter(c => c.activa && c.tipo === '5').sort((a,b)=>a.codigo.localeCompare(b.codigo));
-  const pagos    = cuentas.filter(c => c.activa && c.tipo === '1').sort((a,b)=>a.codigo.localeCompare(b.codigo));
   // Selector de cuenta débito: Gastos (6) primero, Costos (5) segundo
   selGasto.innerHTML = '<option value="">Seleccionar cuenta...</option>';
   if (cuentas6.length) {
@@ -4291,13 +4289,9 @@ function cargarCuentasSelectGasto() {
     cuentas5.forEach(c => { const o=document.createElement('option'); o.value=c.codigo; o.textContent=`${c.codigo} — ${c.nombre}`; grp5.appendChild(o); });
     selGasto.appendChild(grp5);
   }
-  selPago.innerHTML = '<option value="">Seleccionar cuenta...</option>'
-    + pagos.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
-  // Defaults: primera cuenta 6 para gastos, cuenta 1110 para pago
+  // gasto-cuenta-pago es un <input type="hidden"> — no es un select, se gestiona por actualizarPanelPago()
   const defGasto = cuentas6[0] || cuentas5[0];
-  const defPago  = pagos.find(c => c.codigo === '1110') || pagos[0];
-  if (defGasto) selGasto.value = defGasto.codigo;
-  if (defPago)  selPago.value  = defPago.codigo;
+  if (defGasto && !selGasto.value) selGasto.value = defGasto.codigo;
 }
 
 // Muestra/oculta los paneles de pago según el estado seleccionado
