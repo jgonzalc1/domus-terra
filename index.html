@@ -1600,7 +1600,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
             <label class="form-label">Número OC</label>
-            <input class="form-input" id="cambio-numero" placeholder="OC-001" style="background:#f8fafc;">
+            <input class="form-input" id="cambio-numero" placeholder="ODC-001" style="background:#f8fafc;">
           </div>
           <div>
             <label class="form-label">Fecha</label>
@@ -12978,7 +12978,7 @@ function abrirModalOC_cambio(id) {
   document.getElementById('cambio-id').value='';
   /* Número auto */
   const todos = JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===proyectoActualId);
-  document.getElementById('cambio-numero').value = id ? '' : 'OC-' + String(todos.length+1).padStart(3,'0');
+  document.getElementById('cambio-numero').value = id ? '' : 'ODC-' + String(todos.length+1).padStart(3,'0');
   document.getElementById('cambio-fecha').value = new Date().toISOString().slice(0,10);
   document.getElementById('cambio-estado').value = 'pendiente';
   ['cambio-descripcion','cambio-notas','cambio-solicitante'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
