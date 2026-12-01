@@ -1073,8 +1073,10 @@
           <div id="pdet-sharepoint-info" style="font-size:13px;color:#475569;"></div>
           <button class="btn btn-secondary" style="margin-top:10px;font-size:12px;" onclick="crearCarpetaProyecto()">📁 Crear / Abrir carpeta</button>
         </div>
-        <div style="display:flex;gap:12px;">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="guardarFichaProyecto()">💾 Guardar ficha</button>
+          <button class="btn btn-secondary" onclick="abrirReporteProyecto()" style="background:#1e3a5f;color:#fff;border:none;">📄 Generar Reporte</button>
+          <button class="btn btn-secondary" onclick="descargarReportePDF()" style="background:#0369a1;color:#fff;border:none;">⬇️ Descargar PDF</button>
           <button class="btn btn-secondary" onclick="confirmarEliminarProyecto()" style="color:#dc2626;">🗑 Eliminar proyecto</button>
         </div>
       </div>
@@ -1683,6 +1685,23 @@
         <button class="btn btn-secondary" onclick="cerrarModal('modal-licencia')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarLicencia()">💾 Guardar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Reporte de Proyecto -->
+  <div id="modal-reporte" class="modal-overlay" style="display:none;align-items:flex-start;padding:0;">
+    <div style="background:#fff;width:100%;max-width:900px;margin:0 auto;min-height:100vh;position:relative;">
+      <!-- Barra de acciones del reporte -->
+      <div style="position:sticky;top:0;z-index:100;background:#1e3a5f;color:#fff;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;" id="reporte-toolbar">
+        <span style="font-weight:700;font-size:14px;letter-spacing:.5px;">📄 REPORTE DE PROYECTO — DOMUS TERRA</span>
+        <div style="display:flex;gap:8px;">
+          <button onclick="descargarReportePDF()" style="background:#0369a1;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-weight:600;">⬇️ Descargar PDF</button>
+          <button onclick="imprimirReporte()" style="background:#166534;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-weight:600;">🖨️ Imprimir</button>
+          <button onclick="cerrarModal('modal-reporte')" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">✕ Cerrar</button>
+        </div>
+      </div>
+      <!-- Contenido del reporte -->
+      <div id="reporte-contenido" style="padding:32px 40px;font-family:'Segoe UI',system-ui,sans-serif;"></div>
     </div>
   </div>
 
@@ -12668,6 +12687,416 @@ function actualizarAvanceAct(actId, valor) {
   const pctEl = document.getElementById('gantt-pct-' + actId);
   if (barEl) { barEl.style.width = v + '%'; barEl.style.background = c.bg; }
   if (pctEl) { pctEl.textContent = v + '%'; pctEl.style.color = c.text; }
+}
+
+/* ══════════════════════════════════════════
+   REPORTE PROFESIONAL DE PROYECTO
+   ══════════════════════════════════════════ */
+
+function abrirReporteProyecto() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('Seleccione un proyecto primero','error'); return; }
+  document.getElementById('reporte-contenido').innerHTML = generarHTMLReporte(p);
+  document.getElementById('modal-reporte').style.display = 'flex';
+}
+
+function imprimirReporte() {
+  const toolbar = document.getElementById('reporte-toolbar');
+  toolbar.style.display = 'none';
+  window.print();
+  toolbar.style.display = 'flex';
+}
+
+function descargarReportePDF() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('Seleccione un proyecto primero','error'); return; }
+  const html = generarHTMLReporteCompleto(p);
+  const blob  = new Blob([html], {type:'text/html;charset=utf-8'});
+  const url   = URL.createObjectURL(blob);
+  const a     = document.createElement('a');
+  a.href      = url;
+  a.download  = `Reporte_${(p.codigo||p.nombre).replace(/[^a-z0-9]/gi,'_')}_${new Date().toISOString().slice(0,10)}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+  mostrarToast('Reporte descargado — ábralo en el navegador y use Archivo › Imprimir para guardar como PDF','info');
+}
+
+function generarHTMLReporte(p) {
+  const fmt = n => (parseFloat(n)||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtFecha = s => s ? new Date(s+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'}) : '—';
+  const hoy = new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+
+  /* — datos base — */
+  const moneda  = p.moneda || 'Q';
+  const estado  = {planificacion:'📋 Planificación',activo:'🟢 Activo',pausado:'🟡 Pausado',finalizado:'✅ Finalizado',cancelado:'🔴 Cancelado'}[p.estado] || p.estado;
+  const avance  = parseFloat(p.avance||0);
+  const avColor = avance>=80?'#166534':avance>=50?'#0369a1':avance>=25?'#b45309':'#64748b';
+
+  /* — presupuesto — */
+  const caps       = (p.capitulos||[]);
+  const totalPres  = caps.reduce((s,c)=>s+c.renglones.reduce((ss,r)=>ss+(r.total||0),0),0);
+
+  /* — costos reales — */
+  const gastos   = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id);
+  const compras  = JSON.parse(localStorage.getItem('dt_compras')||'[]').filter(c=>c.proyectoId===p.id&&c.estado==='aprobada');
+  const totalGastos  = gastos.reduce((s,g)=>s+(g.monto||0),0);
+  const totalCompras = compras.reduce((s,c)=>s+(c.total||0),0);
+  const totalCosto   = totalGastos + totalCompras;
+  const desviacion   = totalCosto - totalPres;
+  const pctCosto     = totalPres>0 ? Math.round((totalCosto/totalPres)*100) : 0;
+
+  /* — cronograma — */
+  const acts    = (p.actividades||[]);
+  const avProm  = acts.length ? Math.round(acts.reduce((s,a)=>s+(parseFloat(a.avance)||0),0)/acts.length) : avance;
+
+  /* — bitácora — */
+  const bitac = JSON.parse(localStorage.getItem('dt_bitacora')||'[]').filter(b=>b.proyectoId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,5);
+
+  /* — cambios ODC — */
+  const cambios = JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===p.id);
+  const odc_aprobadas = cambios.filter(c=>c.estado==='aprobada');
+  const odc_costo = odc_aprobadas.reduce((s,c)=>s+(parseFloat(c.costoAdicional)||0),0);
+
+  /* — garantías — */
+  const fianzas = JSON.parse(localStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===p.id);
+  const licencias = JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===p.id);
+
+  /* — colores barra presupuesto — */
+  const pctColor = pctCosto > 100 ? '#dc2626' : pctCosto > 85 ? '#d97706' : '#166534';
+  const pctBg    = pctCosto > 100 ? '#fef2f2' : pctCosto > 85 ? '#fffbeb' : '#f0fdf4';
+
+  /* ── SECCIÓN: CRONOGRAMA ── */
+  const ganttHTML = acts.length === 0 ? '<p style="color:#94a3b8;text-align:center;padding:16px;">Sin actividades registradas en el cronograma.</p>' :
+    `<table style="width:100%;border-collapse:collapse;font-size:11px;">
+      <thead>
+        <tr style="background:#1e3a5f;color:#fff;">
+          <th style="padding:6px 8px;text-align:left;">#</th>
+          <th style="padding:6px 8px;text-align:left;">Actividad</th>
+          <th style="padding:6px 8px;text-align:center;">Inicio</th>
+          <th style="padding:6px 8px;text-align:center;">Fin</th>
+          <th style="padding:6px 8px;text-align:center;">Responsable</th>
+          <th style="padding:6px 8px;text-align:center;min-width:140px;">Avance</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${acts.map((a,i)=>{
+          const av = parseFloat(a.avance||0);
+          const bc = av>=100?'#166534':av>=75?'#0369a1':av>=25?'#d97706':'#94a3b8';
+          const bg = i%2===0?'#f8fafc':'#fff';
+          return `<tr style="background:${bg};">
+            <td style="padding:5px 8px;color:#94a3b8;">${i+1}</td>
+            <td style="padding:5px 8px;font-weight:600;">${a.nombre||'—'}</td>
+            <td style="padding:5px 8px;text-align:center;">${a.inicio?new Date(a.inicio+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short'}):'—'}</td>
+            <td style="padding:5px 8px;text-align:center;">${a.fin?new Date(a.fin+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short'}):'—'}</td>
+            <td style="padding:5px 8px;text-align:center;">${a.responsable||'—'}</td>
+            <td style="padding:5px 8px;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <div style="flex:1;background:#e2e8f0;border-radius:4px;height:10px;overflow:hidden;">
+                  <div style="width:${av}%;height:100%;background:${bc};border-radius:4px;"></div>
+                </div>
+                <span style="font-weight:700;color:${bc};min-width:30px;">${av}%</span>
+              </div>
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+
+  /* ── SECCIÓN: PRESUPUESTO vs COSTOS ── */
+  const capFilas = caps.map(c=>{
+    const totalCap = c.renglones.reduce((s,r)=>s+(r.total||0),0);
+    return `<tr>
+      <td style="padding:6px 10px;">${c.nombre}</td>
+      <td style="padding:6px 10px;text-align:right;font-family:monospace;">${moneda} ${fmt(totalCap)}</td>
+      <td style="padding:6px 10px;text-align:center;font-size:10px;color:#64748b;">${c.renglones.length} renglones</td>
+    </tr>`;
+  }).join('');
+
+  /* ── SECCIÓN: BITÁCORA ── */
+  const bitHTML = bitac.length === 0 ? '<p style="color:#94a3b8;text-align:center;padding:12px;">Sin entradas de bitácora registradas.</p>' :
+    bitac.map(b=>`<div style="padding:10px 0;border-bottom:1px solid #f1f5f9;">
+      <div style="display:flex;gap:8px;align-items:flex-start;">
+        <span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:10px;white-space:nowrap;margin-top:1px;">${b.fecha}</span>
+        <div>
+          <div style="font-weight:600;font-size:12px;color:#1e293b;">${b.descripcion||'Sin descripción'}</div>
+          ${b.incidencias?`<div style="font-size:11px;color:#dc2626;margin-top:2px;">⚠️ ${b.incidencias}</div>`:''}
+          ${b.residente?`<div style="font-size:10px;color:#64748b;margin-top:2px;">Residente: ${b.residente}</div>`:''}
+        </div>
+      </div>
+    </div>`).join('');
+
+  /* ── SECCIÓN: ODC ── */
+  const odcHTML = cambios.length === 0 ? '<p style="color:#94a3b8;text-align:center;padding:12px;">Sin órdenes de cambio registradas.</p>' :
+    `<table style="width:100%;border-collapse:collapse;font-size:11px;">
+      <thead>
+        <tr style="background:#f1f5f9;">
+          <th style="padding:6px 8px;text-align:left;">No.</th>
+          <th style="padding:6px 8px;text-align:left;">Descripción</th>
+          <th style="padding:6px 8px;text-align:center;">Estado</th>
+          <th style="padding:6px 8px;text-align:right;">Costo adicional</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${cambios.map((c,i)=>{
+          const stColor = c.estado==='aprobada'?'#166534':c.estado==='rechazada'?'#dc2626':'#b45309';
+          const stBg    = c.estado==='aprobada'?'#dcfce7':c.estado==='rechazada'?'#fef2f2':'#fef3c7';
+          return `<tr style="background:${i%2===0?'#f8fafc':'#fff'};">
+            <td style="padding:5px 8px;font-weight:700;color:#1e3a5f;">${c.numero||('ODC-'+String(i+1).padStart(3,'0'))}</td>
+            <td style="padding:5px 8px;">${c.descripcion||'—'}</td>
+            <td style="padding:5px 8px;text-align:center;"><span style="background:${stBg};color:${stColor};font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">${c.estado||'pendiente'}</span></td>
+            <td style="padding:5px 8px;text-align:right;font-family:monospace;font-weight:600;">${parseFloat(c.costoAdicional||0)>0?moneda+' '+fmt(c.costoAdicional):'—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+    ${odc_costo>0?`<div style="text-align:right;margin-top:8px;font-size:12px;color:#dc2626;font-weight:700;">Total impacto en costo aprobado: ${moneda} ${fmt(odc_costo)}</div>`:''}`;
+
+  /* ── SECCIÓN: GARANTÍAS Y LICENCIAS ── */
+  const fzHTML = fianzas.length === 0 ? '<p style="color:#94a3b8;font-size:11px;">Sin garantías/fianzas registradas.</p>' :
+    fianzas.map(f=>{
+      const hoyMs = Date.now();
+      const vMs   = f.fechaVence ? new Date(f.fechaVence).getTime() : null;
+      const diff30 = vMs ? Math.round((vMs-hoyMs)/86400000) : null;
+      const semColor = diff30===null?'#64748b':diff30<0?'#dc2626':diff30<=30?'#d97706':'#166534';
+      const semTxt   = diff30===null?'Sin fecha':diff30<0?'VENCIDA':diff30<=30?`Por vencer (${diff30}d)`:'Vigente';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:11px;">
+        <div>
+          <span style="font-weight:600;">${f.tipo||'Garantía'}</span>
+          ${f.numero?` · ${f.numero}`:''}
+          ${f.aseguradora?` · ${f.aseguradora}`:''}
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <span style="color:#64748b;">Vence: ${f.fechaVence||'—'}</span>
+          <span style="font-weight:700;color:${semColor};">${semTxt}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+  const licHTML = licencias.length === 0 ? '<p style="color:#94a3b8;font-size:11px;">Sin licencias/permisos registrados.</p>' :
+    licencias.map(l=>{
+      const vMs   = l.fechaVence ? new Date(l.fechaVence).getTime() : null;
+      const diff30 = vMs ? Math.round((vMs-Date.now())/86400000) : null;
+      const semColor = diff30===null?'#64748b':diff30<0?'#dc2626':diff30<=30?'#d97706':'#166534';
+      const semTxt   = diff30===null?'Sin fecha':diff30<0?'VENCIDA':diff30<=30?`Por vencer (${diff30}d)`:'Vigente';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:11px;">
+        <div>
+          <span style="font-weight:600;">${l.tipo||'Licencia'}</span>
+          ${l.numero?` · ${l.numero}`:''}
+          ${l.entidad?` · ${l.entidad}`:''}
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <span style="color:#64748b;">Vence: ${l.fechaVence||'—'}</span>
+          <span style="font-weight:700;color:${semColor};">${semTxt}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+  /* ════ HTML FINAL DEL REPORTE ════ */
+  return `
+  <style>
+    @media print {
+      #reporte-toolbar { display:none !important; }
+      body { margin:0; }
+      .rpt-page-break { page-break-before: always; }
+    }
+    .rpt-seccion { margin-bottom:32px; }
+    .rpt-seccion-titulo {
+      font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;
+      color:#1e3a5f; border-bottom:2px solid #1e3a5f; padding-bottom:6px; margin-bottom:14px;
+    }
+    .rpt-kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:8px; }
+    .rpt-kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; text-align:center; }
+    .rpt-kpi-val { font-size:20px; font-weight:800; color:#1e3a5f; }
+    .rpt-kpi-lbl { font-size:10px; color:#64748b; margin-top:2px; }
+    .rpt-tabla { width:100%; border-collapse:collapse; font-size:11px; }
+    .rpt-tabla th { background:#f1f5f9; padding:6px 10px; text-align:left; color:#475569; font-weight:700; }
+    .rpt-tabla td { padding:6px 10px; border-bottom:1px solid #f1f5f9; }
+  </style>
+
+  <!-- ENCABEZADO -->
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;padding-bottom:20px;border-bottom:3px solid #1e3a5f;">
+    <div>
+      <div style="font-size:28px;font-weight:900;color:#1e3a5f;letter-spacing:-1px;">DOMUS TERRA</div>
+      <div style="font-size:11px;color:#64748b;letter-spacing:2px;text-transform:uppercase;">Diseño · Arquitectura · Construcción</div>
+      <div style="margin-top:12px;">
+        <div style="font-size:18px;font-weight:700;color:#0f172a;">${p.nombre}</div>
+        ${p.codigo?`<div style="font-size:11px;color:#64748b;margin-top:2px;">Código: ${p.codigo}</div>`:''}
+        ${p.contrato?`<div style="font-size:11px;color:#64748b;">Contrato: ${p.contrato}</div>`:''}
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:11px;color:#64748b;">Fecha del reporte</div>
+      <div style="font-weight:700;color:#1e3a5f;font-size:14px;">${hoy}</div>
+      <div style="margin-top:8px;background:#1e3a5f;color:#fff;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;display:inline-block;">${estado}</div>
+    </div>
+  </div>
+
+  <!-- 1. RESUMEN EJECUTIVO -->
+  <div class="rpt-seccion">
+    <div class="rpt-seccion-titulo">1. Resumen Ejecutivo</div>
+    <div class="rpt-kpi-grid">
+      <div class="rpt-kpi">
+        <div class="rpt-kpi-val" style="color:${avColor};">${avance}%</div>
+        <div class="rpt-kpi-lbl">Avance general</div>
+      </div>
+      <div class="rpt-kpi">
+        <div class="rpt-kpi-val">${acts.length}</div>
+        <div class="rpt-kpi-lbl">Actividades cronograma</div>
+      </div>
+      <div class="rpt-kpi">
+        <div class="rpt-kpi-val" style="color:${pctColor};">${pctCosto}%</div>
+        <div class="rpt-kpi-lbl">Costo vs presupuesto</div>
+      </div>
+      <div class="rpt-kpi">
+        <div class="rpt-kpi-val">${cambios.length}</div>
+        <div class="rpt-kpi-lbl">Órdenes de cambio</div>
+      </div>
+    </div>
+    <!-- Barra de avance -->
+    <div style="margin-top:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+        <span style="font-weight:600;">Avance general del proyecto</span>
+        <span style="font-weight:800;color:${avColor};font-size:16px;">${avance}%</span>
+      </div>
+      <div style="background:#e2e8f0;border-radius:6px;height:14px;overflow:hidden;">
+        <div style="width:${avance}%;height:100%;background:${avColor};border-radius:6px;"></div>
+      </div>
+    </div>
+    <!-- Datos generales -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:16px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;font-size:12px;">
+      ${[
+        ['Cliente',  p.clienteNombre||p.cliente||'—'],
+        ['Responsable', p.responsable||'—'],
+        ['Ubicación', p.ubicacion||'—'],
+        ['Inicio', fmtFecha(p.fechaInicio)],
+        ['Fin estimado', fmtFecha(p.fechaFin)],
+        ['Moneda', moneda],
+      ].map((r,i)=>`<div style="padding:8px 14px;background:${i%2===0?'#f8fafc':'#fff'};border-bottom:1px solid #f1f5f9;">
+        <span style="color:#64748b;font-weight:600;">${r[0]}:</span> ${r[1]}
+      </div>`).join('')}
+    </div>
+    ${p.descripcion?`<div style="margin-top:12px;background:#f8fafc;border-left:3px solid #1e3a5f;padding:12px 16px;border-radius:0 6px 6px 0;font-size:12px;color:#374151;line-height:1.6;">${p.descripcion}</div>`:''}
+  </div>
+
+  <!-- 2. CRONOGRAMA Y AVANCE -->
+  <div class="rpt-seccion rpt-page-break">
+    <div class="rpt-seccion-titulo">2. Cronograma y Avance de Actividades</div>
+    ${ganttHTML}
+    ${acts.length>0?`<div style="margin-top:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+      <div style="display:flex;justify-content:space-between;font-size:12px;">
+        <span>Avance promedio de actividades</span>
+        <strong>${avProm}%</strong>
+      </div>
+      <div style="background:#e2e8f0;border-radius:4px;height:8px;margin-top:6px;overflow:hidden;">
+        <div style="width:${avProm}%;height:100%;background:#1e3a5f;border-radius:4px;"></div>
+      </div>
+    </div>`:''}
+  </div>
+
+  <!-- 3. PRESUPUESTO vs COSTOS REALES -->
+  <div class="rpt-seccion">
+    <div class="rpt-seccion-titulo">3. Presupuesto vs. Costos Reales</div>
+    <!-- KPIs financieros -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+      <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px;text-align:center;">
+        <div style="font-size:11px;color:#0369a1;font-weight:700;margin-bottom:4px;">PRESUPUESTO</div>
+        <div style="font-size:17px;font-weight:800;color:#0c4a6e;">${moneda} ${fmt(totalPres)}</div>
+      </div>
+      <div style="background:${pctBg};border:1px solid ${pctColor}22;border-radius:8px;padding:14px;text-align:center;">
+        <div style="font-size:11px;color:${pctColor};font-weight:700;margin-bottom:4px;">COSTO REAL</div>
+        <div style="font-size:17px;font-weight:800;color:${pctColor};">${moneda} ${fmt(totalCosto)}</div>
+        <div style="font-size:10px;color:${pctColor};margin-top:2px;">${pctCosto}% del presupuesto</div>
+      </div>
+      <div style="background:${desviacion>0?'#fef2f2':'#f0fdf4'};border:1px solid ${desviacion>0?'#fecaca':'#bbf7d0'};border-radius:8px;padding:14px;text-align:center;">
+        <div style="font-size:11px;color:${desviacion>0?'#dc2626':'#166534'};font-weight:700;margin-bottom:4px;">${desviacion>0?'SOBRECOSTO':'AHORRO'}</div>
+        <div style="font-size:17px;font-weight:800;color:${desviacion>0?'#dc2626':'#166534'};">${moneda} ${fmt(Math.abs(desviacion))}</div>
+      </div>
+    </div>
+    <!-- Barra comparativa -->
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;margin-bottom:16px;">
+      <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px;">Ejecución presupuestal</div>
+      <div style="position:relative;background:#e2e8f0;border-radius:6px;height:20px;overflow:hidden;">
+        <div style="position:absolute;left:0;top:0;bottom:0;width:${Math.min(pctCosto,100)}%;background:${pctColor};border-radius:6px;transition:width .4s;"></div>
+        ${pctCosto>100?`<div style="position:absolute;right:0;top:0;bottom:0;width:${Math.min(pctCosto-100,50)}%;background:#991b1b;border-radius:0 6px 6px 0;"></div>`:''}
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:${pctCosto>50?'#fff':'#1e293b'};">${pctCosto}%</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:4px;"><span>0%</span><span>50%</span><span>100%</span></div>
+    </div>
+    <!-- Tabla de capítulos -->
+    ${caps.length>0?`<table class="rpt-tabla">
+      <thead><tr><th>Capítulo / Rubro</th><th style="text-align:right;">Monto presupuestado</th><th style="text-align:center;">Renglones</th></tr></thead>
+      <tbody>${capFilas}</tbody>
+      <tfoot><tr style="background:#1e3a5f;color:#fff;"><td style="padding:7px 10px;font-weight:700;">TOTAL</td><td style="padding:7px 10px;text-align:right;font-weight:800;font-family:monospace;">${moneda} ${fmt(totalPres)}</td><td></td></tr></tfoot>
+    </table>`:'<p style="color:#94a3b8;font-size:11px;text-align:center;padding:12px;">Sin capítulos de presupuesto registrados.</p>'}
+    ${odc_costo>0?`<div style="margin-top:10px;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:10px 14px;font-size:11px;color:#92400e;">
+      <strong>Órdenes de cambio aprobadas:</strong> impacto adicional de ${moneda} ${fmt(odc_costo)} sobre el presupuesto original.
+    </div>`:''}
+  </div>
+
+  <!-- 4. BITÁCORA, CAMBIOS Y GARANTÍAS -->
+  <div class="rpt-seccion rpt-page-break">
+    <div class="rpt-seccion-titulo">4. Bitácora de Obra — Últimas entradas</div>
+    ${bitHTML}
+  </div>
+
+  <div class="rpt-seccion">
+    <div class="rpt-seccion-titulo">5. Órdenes de Cambio (ODC)</div>
+    ${odcHTML}
+  </div>
+
+  <div class="rpt-seccion">
+    <div class="rpt-seccion-titulo">6. Garantías, Fianzas y Licencias</div>
+    <div style="font-size:12px;font-weight:600;color:#1e3a5f;margin-bottom:6px;">Garantías y Fianzas</div>
+    ${fzHTML}
+    <div style="font-size:12px;font-weight:600;color:#1e3a5f;margin:14px 0 6px;">Licencias y Permisos</div>
+    ${licHTML}
+  </div>
+
+  <!-- PIE DE PÁGINA -->
+  <div style="margin-top:40px;padding-top:16px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:flex-end;font-size:10px;color:#94a3b8;">
+    <div>
+      <div style="font-weight:700;color:#1e3a5f;font-size:12px;">DOMUS TERRA</div>
+      <div>Diseño, Arquitectura y Construcción · Guatemala</div>
+    </div>
+    <div style="text-align:right;">
+      <div>Generado el ${hoy}</div>
+      <div>Documento confidencial — uso interno y para el cliente</div>
+    </div>
+  </div>`;
+}
+
+function generarHTMLReporteCompleto(p) {
+  const contenido = generarHTMLReporte(p);
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reporte ${p.nombre} — Domus Terra</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Segoe UI',system-ui,sans-serif; background:#fff; color:#0f172a; padding:40px; max-width:900px; margin:0 auto; }
+    @media print {
+      body { padding:20px; }
+      .rpt-page-break { page-break-before:always; }
+    }
+    .rpt-seccion { margin-bottom:32px; }
+    .rpt-seccion-titulo { font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#1e3a5f;border-bottom:2px solid #1e3a5f;padding-bottom:6px;margin-bottom:14px; }
+    .rpt-kpi-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:8px; }
+    .rpt-kpi { background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;text-align:center; }
+    .rpt-kpi-val { font-size:20px;font-weight:800;color:#1e3a5f; }
+    .rpt-kpi-lbl { font-size:10px;color:#64748b;margin-top:2px; }
+    .rpt-tabla { width:100%;border-collapse:collapse;font-size:11px; }
+    .rpt-tabla th { background:#f1f5f9;padding:6px 10px;text-align:left;color:#475569;font-weight:700; }
+    .rpt-tabla td { padding:6px 10px;border-bottom:1px solid #f1f5f9; }
+    p { margin:4px 0; }
+  </style>
+</head>
+<body>
+${contenido}
+<div style="margin-top:40px;text-align:center;font-size:9px;color:#cbd5e1;">Para guardar como PDF: Archivo › Imprimir › Guardar como PDF</div>
+</body>
+</html>`;
 }
 
 /* ══════════════════════════════════════════
