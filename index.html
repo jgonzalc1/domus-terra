@@ -11851,19 +11851,27 @@ function importarDesdeCotizacion() {
 
     /* Crear un capítulo "Importado" si no existe */
     if (!lista[idx].capitulos) lista[idx].capitulos = [];
+    /* Nombre del capítulo con número de cotización */
+    const capNombre = `${cot.numero || 'COT'} — ${cot.clienteNombre || ''}`;
     const capImport = {
       id:         'cap_import_' + Date.now(),
-      nombre:     'Importado de cotización',
-      descripcion:'Renglones importados automáticamente',
-      renglones:  items.map(it => ({
-        id:          'ren_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
-        descripcion: it.descripcion || it.nombre || it.concepto || 'Ítem',
-        cantidad:    parseFloat(it.cantidad || it.cant || 1),
-        unidad:      it.unidad || 'global',
-        precioUnit:  parseFloat(it.precioUnitario || it.precio || it.pu || 0),
-        total:       parseFloat(it.total || it.subtotal || 0),
-        notas:       '',
-      })),
+      nombre:     capNombre.trim(),
+      descripcion: `Importado de cotización ${cot.numero || ''} (${cot.fechaDisplay || cot.fecha || ''})`,
+      renglones:  items.map(it => {
+        /* Estructura real: { titulo, cantidad, desc, sub } */
+        const cant  = parseFloat(it.cantidad || it.cant || 1);
+        const pu    = parseFloat(it.sub || it.precioUnitario || it.precio || it.pu || 0);
+        const total = cant * pu || parseFloat(it.total || it.subtotal || 0);
+        return {
+          id:          'ren_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
+          descripcion: it.titulo || it.descripcion || it.nombre || it.concepto || 'Ítem',
+          cantidad:    cant,
+          unidad:      it.unidad || 'global',
+          precioUnit:  pu,
+          total,
+          notas:       it.desc || it.notas || '',
+        };
+      }),
     };
     lista[idx].capitulos.push(capImport);
     setProyectos(lista);
