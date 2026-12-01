@@ -3531,6 +3531,55 @@
           <textarea class="form-input" id="oc-notas" rows="2" placeholder="Condiciones de pago, instrucciones de entrega..." style="resize:vertical;"></textarea>
         </div>
 
+        <!-- ══ TRASLADOS ══ -->
+        <div style="padding:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;margin-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#1d4ed8;">
+            <input type="checkbox" id="oc-es-traslado" onchange="toggleOCTraslado()" style="width:16px;height:16px;accent-color:#2563eb;">
+            🚛 Esta OC incluye traslados / viajes de material
+          </label>
+          <div id="oc-traslado-panel" style="display:none;margin-top:12px;">
+            <div style="font-size:11px;color:#1d4ed8;margin-bottom:10px;">Los viajes quedarán pre-registrados en el tab Traslados del proyecto. Al vincular la factura se marcarán como facturados.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div>
+                <label class="form-label">Material *</label>
+                <input type="text" class="form-input" id="oc-tras-material" placeholder="Tierra, Selecto, Piedrín, Arena…">
+              </div>
+              <div>
+                <label class="form-label">No. Viajes *</label>
+                <input type="number" class="form-input" id="oc-tras-viajes" min="1" value="1" oninput="calcOCTrasTotal()">
+              </div>
+              <div>
+                <label class="form-label">Capacidad m³/viaje</label>
+                <input type="number" class="form-input" id="oc-tras-cap" min="0" step="0.01" value="12" oninput="calcOCTrasTotal()">
+              </div>
+              <div>
+                <label class="form-label">Volumen total (m³)</label>
+                <input type="text" class="form-input" id="oc-tras-vol" readonly style="background:#f8fafc;">
+              </div>
+              <div>
+                <label class="form-label">Costo / viaje (Q) *</label>
+                <input type="number" class="form-input" id="oc-tras-costo" min="0" step="0.01" oninput="calcOCTrasTotal()">
+              </div>
+              <div>
+                <label class="form-label">Total estimado (Q)</label>
+                <input type="text" class="form-input" id="oc-tras-total" readonly style="background:#f8fafc;font-weight:700;">
+              </div>
+              <div>
+                <label class="form-label">Placa</label>
+                <input type="text" class="form-input" id="oc-tras-placa" placeholder="P-123ABC">
+              </div>
+              <div>
+                <label class="form-label">Piloto</label>
+                <input type="text" class="form-input" id="oc-tras-piloto" placeholder="Nombre del piloto">
+              </div>
+              <div style="grid-column:1/-1;">
+                <label class="form-label">Destino / sitio de descarga</label>
+                <input type="text" class="form-input" id="oc-tras-destino" placeholder="Proyecto, bodega, dirección…">
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- ══ HORAS MÁQUINA ══ -->
         <div style="padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#166534;">
@@ -5224,17 +5273,31 @@ function guardarGasto() {
     generarMovBancarioDeGasto(gasto);
   }
 
-  // ── Marcar horas máquina como facturadas si el gasto está vinculado a una OC con maquinaria ──
+  // ── Marcar horas máquina y traslados como facturados si el gasto está vinculado a una OC ──
   if (gasto.ocId) {
-    const oc = getOCs().find(o => o.id === gasto.ocId);
-    if (oc && oc.maquinaria) {
-      const arrMaq = getHorasMaquina();
-      const idxMaq = arrMaq.findIndex(r => r.ocId === gasto.ocId);
-      if (idxMaq >= 0) {
-        arrMaq[idxMaq].facturado  = true;
-        arrMaq[idxMaq].gastoId    = gasto.id;
-        arrMaq[idxMaq].gastoNum   = gasto.num;
-        saveHorasMaquina(arrMaq);
+    const ocVinc = getOCs().find(o => o.id === gasto.ocId);
+    if (ocVinc) {
+      // Maquinaria
+      if (ocVinc.maquinaria) {
+        const arrMaq = getHorasMaquina();
+        const idxMaq = arrMaq.findIndex(r => r.ocId === gasto.ocId);
+        if (idxMaq >= 0) {
+          arrMaq[idxMaq].facturado = true;
+          arrMaq[idxMaq].gastoId   = gasto.id;
+          arrMaq[idxMaq].gastoNum  = gasto.num;
+          saveHorasMaquina(arrMaq);
+        }
+      }
+      // Traslados
+      if (ocVinc.traslado) {
+        const arrTras = getTraslados();
+        const idxTras = arrTras.findIndex(r => r.ocId === gasto.ocId);
+        if (idxTras >= 0) {
+          arrTras[idxTras].facturado = true;
+          arrTras[idxTras].gastoId   = gasto.id;
+          arrTras[idxTras].gastoNum  = gasto.num;
+          saveTraslados(arrTras);
+        }
       }
     }
   }
@@ -11555,6 +11618,30 @@ function abrirModalOC(id = null) {
     }
   }
 
+  // Resetear / restaurar panel de traslados
+  const chkTras = document.getElementById('oc-es-traslado');
+  const panelTras = document.getElementById('oc-traslado-panel');
+  if (chkTras && panelTras) {
+    const tieneTras = oc && oc.traslado;
+    chkTras.checked = !!tieneTras;
+    panelTras.style.display = tieneTras ? 'block' : 'none';
+    if (tieneTras) {
+      document.getElementById('oc-tras-material').value = oc.traslado.material  || '';
+      document.getElementById('oc-tras-viajes').value   = oc.traslado.viajes    || '';
+      document.getElementById('oc-tras-cap').value      = oc.traslado.capacidad || '12';
+      document.getElementById('oc-tras-costo').value    = oc.traslado.costoViaje|| '';
+      document.getElementById('oc-tras-placa').value    = oc.traslado.placa     || '';
+      document.getElementById('oc-tras-piloto').value   = oc.traslado.piloto    || '';
+      document.getElementById('oc-tras-destino').value  = oc.traslado.destino   || '';
+      calcOCTrasTotal();
+    } else {
+      ['oc-tras-material','oc-tras-viajes','oc-tras-cap','oc-tras-costo',
+       'oc-tras-placa','oc-tras-piloto','oc-tras-destino','oc-tras-vol','oc-tras-total'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
+      });
+    }
+  }
+
   abrirModal('modal-oc');
 }
 
@@ -11569,6 +11656,22 @@ function calcOCMaqTotal() {
   const costo = parseFloat(document.getElementById('oc-maq-costo')?.value|| 0);
   const el    = document.getElementById('oc-maq-total');
   if (el) el.value = 'Q ' + fmt(hrs * costo);
+}
+
+function toggleOCTraslado() {
+  const checked = document.getElementById('oc-es-traslado')?.checked;
+  const panel   = document.getElementById('oc-traslado-panel');
+  if (panel) panel.style.display = checked ? 'block' : 'none';
+}
+
+function calcOCTrasTotal() {
+  const viajes = parseInt(document.getElementById('oc-tras-viajes')?.value || 0);
+  const cap    = parseFloat(document.getElementById('oc-tras-cap')?.value  || 0);
+  const costo  = parseFloat(document.getElementById('oc-tras-costo')?.value|| 0);
+  const vol    = document.getElementById('oc-tras-vol');
+  const total  = document.getElementById('oc-tras-total');
+  if (vol)   vol.value   = (viajes * cap).toFixed(2) + ' m³';
+  if (total) total.value = 'Q ' + fmt(viajes * costo);
 }
 
 function poblarSelectProyectosOC(selId, valorActual='') {
@@ -11672,6 +11775,27 @@ function guardarOC() {
     };
   }
 
+  // Datos de traslados si aplica
+  const esTras     = document.getElementById('oc-es-traslado')?.checked;
+  const trasMat    = (document.getElementById('oc-tras-material')?.value||'').trim();
+  const trasViajes = parseInt(document.getElementById('oc-tras-viajes')?.value||0);
+  const trasCosto  = parseFloat(document.getElementById('oc-tras-costo')?.value||0);
+  let trasladoData = null;
+  if (esTras && trasMat && trasViajes > 0 && trasCosto > 0) {
+    const trasCap = parseFloat(document.getElementById('oc-tras-cap')?.value||0);
+    trasladoData = {
+      material:   trasMat,
+      viajes:     trasViajes,
+      capacidad:  trasCap,
+      volTotal:   trasViajes * trasCap,
+      costoViaje: trasCosto,
+      total:      trasViajes * trasCosto,
+      placa:      (document.getElementById('oc-tras-placa')?.value||'').trim(),
+      piloto:     (document.getElementById('oc-tras-piloto')?.value||'').trim(),
+      destino:    (document.getElementById('oc-tras-destino')?.value||'').trim(),
+    };
+  }
+
   const proyectoId = document.getElementById('oc-proyecto').value;
   const oc = {
     id:           id || Date.now().toString(),
@@ -11686,6 +11810,7 @@ function guardarOC() {
     total,
     notas:        document.getElementById('oc-notas').value.trim(),
     maquinaria:   maquinariaData,
+    traslado:     trasladoData,
     estado:       id ? (ocs.find(o=>o.id===id)?.estado||'borrador') : 'borrador',
     creadoEn:     id ? (ocs.find(o=>o.id===id)?.creadoEn||new Date().toISOString()) : new Date().toISOString()
   };
@@ -11730,6 +11855,43 @@ function guardarOC() {
     if (idxMaq >= 0) {
       arrMaq[idxMaq] = { ...arrMaq[idxMaq], ...maquinariaData, equipo: provNombre };
       saveHorasMaquina(arrMaq);
+    }
+  }
+
+  // ── Pre-registrar traslados en el proyecto ──
+  if (trasladoData && proyectoId && !id) {
+    const regTras = {
+      id:          'tras_oc_' + oc.id,
+      proyectoId,
+      ocId:        oc.id,
+      ocNumero:    oc.numero,
+      fecha:       fecha,
+      material:    trasladoData.material,
+      proveedor:   provNombre,
+      viajes:      trasladoData.viajes,
+      capacidad:   trasladoData.capacidad,
+      volTotal:    trasladoData.volTotal,
+      costoViaje:  trasladoData.costoViaje,
+      total:       trasladoData.total,
+      placa:       trasladoData.placa,
+      piloto:      trasladoData.piloto,
+      destino:     trasladoData.destino,
+      propiedad:   'rentado',
+      facturado:   false,
+      obs:         `Pre-registrado desde OC ${oc.numero}`,
+      creadoEn:    new Date().toISOString(),
+    };
+    const arrTras = getTraslados();
+    arrTras.push(regTras);
+    saveTraslados(arrTras);
+    mostrarToast(`🚛 Traslados pre-registrados en el proyecto desde OC ${oc.numero}`, 'success');
+  } else if (trasladoData && proyectoId && id) {
+    // Al editar OC, actualizar el registro de traslados vinculado si existe
+    const arrTras = getTraslados();
+    const idxTras = arrTras.findIndex(r => r.ocId === id);
+    if (idxTras >= 0) {
+      arrTras[idxTras] = { ...arrTras[idxTras], ...trasladoData, proveedor: provNombre };
+      saveTraslados(arrTras);
     }
   }
 
@@ -14791,9 +14953,14 @@ function renderTraslados() {
     const propiedad = r.propiedad === 'propio'
       ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;">Propio</span>`
       : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;">Rentado</span>`;
-    return `<tr style="border-bottom:1px solid #f1f5f9;">
+    const facturadoBadge = r.ocId
+      ? (r.facturado
+          ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;display:block;margin-top:2px;">✓ Facturado</span>`
+          : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;display:block;margin-top:2px;">⏳ ${r.ocNumero||'OC'}</span>`)
+      : '';
+    return `<tr style="border-bottom:1px solid #f1f5f9;${!r.facturado && r.ocId ? 'background:#fffbeb;' : ''}">
       <td style="padding:8px 10px;">${r.fecha||''}</td>
-      <td style="padding:8px 10px;font-weight:500;">${r.material||''}</td>
+      <td style="padding:8px 10px;font-weight:500;">${r.material||''}<br>${facturadoBadge}</td>
       <td style="padding:8px 10px;color:#64748b;">${r.proveedor||'-'}</td>
       <td style="padding:8px 10px;text-align:right;">${r.viajes||0}</td>
       <td style="padding:8px 10px;text-align:right;">${parseFloat(r.capacidad||0).toFixed(2)}</td>
