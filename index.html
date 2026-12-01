@@ -11376,8 +11376,16 @@ function abrirModalProyecto() {
 }
 
 function crearNuevoProyecto() {
+  /* Deshabilitar botón para evitar doble envío */
+  const btnCrear = document.querySelector('#modal-proyecto .btn-primary');
+  if (btnCrear) { btnCrear.disabled = true; btnCrear.textContent = 'Creando…'; }
+
   const nombre = document.getElementById('nuevo-proy-nombre').value.trim();
-  if (!nombre) { mostrarToast('El nombre del proyecto es obligatorio', 'error'); return; }
+  if (!nombre) {
+    if (btnCrear) { btnCrear.disabled = false; btnCrear.textContent = '🏗️ Crear proyecto'; }
+    mostrarToast('El nombre del proyecto es obligatorio', 'error');
+    return;
+  }
 
   const clienteEl = document.getElementById('nuevo-proy-cliente');
   const clienteId = clienteEl?.value || '';
@@ -11408,6 +11416,7 @@ function crearNuevoProyecto() {
   setProyectos(lista);
 
   cerrarModal('modal-proyecto');
+  if (btnCrear) { btnCrear.disabled = false; btnCrear.textContent = '🏗️ Crear proyecto'; }
   mostrarToast(`✅ Proyecto "${nombre}" creado`, 'success');
   renderProyectos();
   abrirDetalleProy(p.id);
