@@ -2337,6 +2337,38 @@
         </div>
       </div>
 
+      <!-- Contador Autorizado -->
+      <div class="card" style="margin-bottom:20px;border:1px solid #d1fae5;">
+        <div class="cfg-card-title" style="color:#065f46;">👤 Contador Autorizado</div>
+        <p style="font-size:12px;color:#475569;margin:0 0 14px 0;">
+          Estos datos aparecen en el Libro Mayor, Diario General y demás libros contables para cumplimiento ante SAT.
+        </p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div>
+            <label class="form-label">Nombre completo del Contador *</label>
+            <input class="form-control" id="cfg-contador" placeholder="Lic. Juan Pérez García" oninput="actualizarPrevConfig()">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Nombre que aparecerá en los libros contables oficiales.</div>
+          </div>
+          <div>
+            <label class="form-label">NIT del Contador *</label>
+            <input class="form-control" id="cfg-nitContador" placeholder="1234567-8" oninput="actualizarPrevConfig()">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">NIT personal del contador autorizado.</div>
+          </div>
+          <div>
+            <label class="form-label">No. de Colegiado</label>
+            <input class="form-control" id="cfg-colegiadoContador" placeholder="Ej. CPA-12345">
+            <div style="font-size:11px;color:#64748b;margin-top:4px;">Número de colegiado activo ante el IGCPA.</div>
+          </div>
+          <div>
+            <label class="form-label">Teléfono / Email del Contador</label>
+            <input class="form-control" id="cfg-contactoContador" placeholder="Tel. o correo de contacto">
+          </div>
+        </div>
+        <div style="margin-top:12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 14px;font-size:12px;color:#065f46;">
+          ℹ️ Estos datos se imprimen automáticamente en el pie de firma del Libro Mayor y otros reportes contables legales.
+        </div>
+      </div>
+
       <!-- Seguridad Contable -->
       <div class="card" style="margin-bottom:20px;border:1px solid #fde68a;">
         <div class="cfg-card-title" style="color:#92400e;">🔑 Seguridad Contable</div>
@@ -9899,7 +9931,7 @@ ${cuentasHtml}
         <div style="font-weight:700;">CONTADOR AUTORIZADO</div>
         ${contador ? `<div style="font-size:10pt;color:#555;margin-top:4px;">${contador}</div>` : '<div style="font-size:10pt;color:#999;margin-top:4px;">___________________________</div>'}
         ${nitCont  ? `<div style="font-size:10pt;color:#555;">NIT: ${nitCont}</div>` : '<div style="font-size:10pt;color:#999;">NIT: _______________</div>'}
-        <div style="font-size:10pt;color:#555;">Colegiado No.: _______________</div>
+        ${cfg.colegiadoContador ? `<div style="font-size:10pt;color:#555;">Colegiado No.: ${cfg.colegiadoContador}</div>` : '<div style="font-size:10pt;color:#999;">Colegiado No.: _______________</div>'}
       </div>
     </div>
   </div>
@@ -11370,7 +11402,7 @@ function setLeads(arr) { localStorage.setItem('dt_crm_leads', JSON.stringify(arr
 // ── CONFIGURACIÓN — funciones ──────────────────────────────────────────────
 function cargarConfig() {
   const cfg = getConfig();
-  const campos = ['nombreEmpresa','razonSocial','nit','lema','descripcion','mision','vision','direccion','telefono','email','sitioWeb','moneda','simboloMoneda'];
+  const campos = ['nombreEmpresa','razonSocial','nit','lema','descripcion','mision','vision','direccion','telefono','email','sitioWeb','moneda','simboloMoneda','contador','nitContador','colegiadoContador','contactoContador'];
   campos.forEach(c => {
     const el = document.getElementById('cfg-' + c);
     if (el) el.value = cfg[c] || '';
@@ -11483,10 +11515,14 @@ function guardarConfig() {
     sitioWeb:       document.getElementById('cfg-sitioWeb')?.value.trim()       || '',
     moneda:         document.getElementById('cfg-moneda')?.value                || 'GTQ',
     simboloMoneda:  document.getElementById('cfg-simboloMoneda')?.value.trim()  || 'Q',
-    regimen:        document.getElementById('cfg-regimen')?.value               || 'pequeno',
-    limiteRegimen:  parseFloat(document.getElementById('cfg-limite-regimen')?.value) || 0,
+    regimen:           document.getElementById('cfg-regimen')?.value                    || 'pequeno',
+    limiteRegimen:     parseFloat(document.getElementById('cfg-limite-regimen')?.value)  || 0,
+    contador:          document.getElementById('cfg-contador')?.value.trim()             || '',
+    nitContador:       document.getElementById('cfg-nitContador')?.value.trim()          || '',
+    colegiadoContador: document.getElementById('cfg-colegiadoContador')?.value.trim()    || '',
+    contactoContador:  document.getElementById('cfg-contactoContador')?.value.trim()     || '',
     // Si se dejó vacío el campo contraseña, conservar la anterior; si se puso algo nuevo, usar el nuevo
-    claveCierre:    clave !== '' ? clave : (cfgActual.claveCierre || '')
+    claveCierre:       clave !== '' ? clave : (cfgActual.claveCierre || '')
   };
   setConfig(cfg);
   mostrarToast('✅ Configuración guardada correctamente', 'success');
