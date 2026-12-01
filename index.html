@@ -12732,18 +12732,25 @@ function generarHTMLReporte(p) {
   const avance  = parseFloat(p.avance||0);
   const avColor = avance>=80?'#166534':avance>=50?'#0369a1':avance>=25?'#b45309':'#64748b';
 
-  /* — presupuesto — */
-  const caps       = (p.capitulos||[]);
-  const totalPres  = caps.reduce((s,c)=>s+c.renglones.reduce((ss,r)=>ss+(r.total||0),0),0);
+  /* — presupuesto (misma lógica que calcPresupTotal) — */
+  const caps      = (p.capitulos||[]);
+  const totalPres = calcPresupTotal(p.id);
 
-  /* — costos reales — */
-  const gastos   = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id);
-  const compras  = JSON.parse(localStorage.getItem('dt_compras')||'[]').filter(c=>c.proyectoId===p.id&&c.estado==='aprobada');
-  const totalGastos  = gastos.reduce((s,g)=>s+(g.monto||0),0);
-  const totalCompras = compras.reduce((s,c)=>s+(c.total||0),0);
-  const totalCosto   = totalGastos + totalCompras;
-  const desviacion   = totalCosto - totalPres;
-  const pctCosto     = totalPres>0 ? Math.round((totalCosto/totalPres)*100) : 0;
+  /* — costos reales (misma lógica que calcCostoReal + renderCostosProyecto) — */
+  let _gastos = [];
+  try { _gastos = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado'); } catch(e){}
+  const totalGastos   = _gastos.reduce((s,g)=>s+(parseFloat(g.total)||0),0);
+  const _ocsCubiertas = new Set(_gastos.filter(g=>g.ocId).map(g=>g.ocId));
+  let _ocs = [];
+  try { _ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada' && !_ocsCubiertas.has(o.id)); } catch(e){}
+  const totalOCsPend  = _ocs.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
+  const totalCosto    = totalGastos + totalOCsPend;
+  const desviacion    = totalCosto - totalPres;
+  const pctCosto      = totalPres>0 ? Math.round((totalCosto/totalPres)*100) : 0;
+
+  /* — detalle gastos para tabla del reporte — */
+  let _gastosAll = [];
+  try { _gastosAll = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado'); } catch(e){}
 
   /* — cronograma — */
   const acts    = (p.actividades||[]);
@@ -13025,12 +13032,51 @@ function generarHTMLReporte(p) {
       </div>
       <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:4px;"><span>0%</span><span>50%</span><span>100%</span></div>
     </div>
-    <!-- Tabla de capítulos -->
+    <!-- Tabla de capítulos presupuestados -->
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Presupuesto por capítulos</div>
     ${caps.length>0?`<table class="rpt-tabla">
       <thead><tr><th>Capítulo / Rubro</th><th style="text-align:right;">Monto presupuestado</th><th style="text-align:center;">Renglones</th></tr></thead>
       <tbody>${capFilas}</tbody>
-      <tfoot><tr style="background:#1e3a5f;color:#fff;"><td style="padding:7px 10px;font-weight:700;">TOTAL</td><td style="padding:7px 10px;text-align:right;font-weight:800;font-family:monospace;">${moneda} ${fmt(totalPres)}</td><td></td></tr></tfoot>
+      <tfoot><tr style="background:#1e3a5f;color:#fff;"><td style="padding:7px 10px;font-weight:700;">TOTAL PRESUPUESTO</td><td style="padding:7px 10px;text-align:right;font-weight:800;font-family:monospace;">${moneda} ${fmt(totalPres)}</td><td></td></tr></tfoot>
     </table>`:'<p style="color:#94a3b8;font-size:11px;text-align:center;padding:12px;">Sin capítulos de presupuesto registrados.</p>'}
+
+    <!-- Tabla de costos reales (gastos + OCs pendientes) -->
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin:18px 0 8px;">Costos reales ejecutados</div>
+    ${_gastosAll.length===0 && _ocs.length===0 ? '<p style="color:#94a3b8;font-size:11px;text-align:center;padding:12px;">Sin gastos ni órdenes de compra registradas.</p>' :
+    `<table class="rpt-tabla">
+      <thead><tr><th>Concepto</th><th>Proveedor / Categoría</th><th style="text-align:center;">Fecha</th><th style="text-align:center;">Tipo</th><th style="text-align:right;">Monto</th></tr></thead>
+      <tbody>
+        ${_gastosAll.map((g,i)=>`<tr style="background:${i%2===0?'#f8fafc':'#fff'};">
+          <td style="padding:5px 8px;">${g.descripcion||g.concepto||'—'}</td>
+          <td style="padding:5px 8px;font-size:10px;color:#64748b;">${g.proveedor||g.categoria||'—'}</td>
+          <td style="padding:5px 8px;text-align:center;font-size:10px;">${g.fecha||'—'}</td>
+          <td style="padding:5px 8px;text-align:center;"><span style="background:#dbeafe;color:#1d4ed8;font-size:9px;padding:1px 6px;border-radius:8px;font-weight:600;">Gasto</span></td>
+          <td style="padding:5px 8px;text-align:right;font-family:monospace;font-weight:600;">${moneda} ${fmt(g.total||0)}</td>
+        </tr>`).join('')}
+        ${_ocs.map((o,i)=>`<tr style="background:${(_gastosAll.length+i)%2===0?'#f8fafc':'#fff'};">
+          <td style="padding:5px 8px;">${o.descripcion||o.concepto||o.numero||'—'}</td>
+          <td style="padding:5px 8px;font-size:10px;color:#64748b;">${o.proveedor||'—'}</td>
+          <td style="padding:5px 8px;text-align:center;font-size:10px;">${o.fecha||'—'}</td>
+          <td style="padding:5px 8px;text-align:center;"><span style="background:#fef3c7;color:#92400e;font-size:9px;padding:1px 6px;border-radius:8px;font-weight:600;">OC pendiente</span></td>
+          <td style="padding:5px 8px;text-align:right;font-family:monospace;font-weight:600;">${moneda} ${fmt(o.total||0)}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot>
+        <tr style="background:#f1f5f9;border-top:2px solid #e2e8f0;">
+          <td colspan="4" style="padding:7px 10px;font-weight:700;color:#64748b;">Gastos ejecutados</td>
+          <td style="padding:7px 10px;text-align:right;font-family:monospace;font-weight:700;">${moneda} ${fmt(totalGastos)}</td>
+        </tr>
+        <tr style="background:#f1f5f9;">
+          <td colspan="4" style="padding:7px 10px;font-weight:700;color:#64748b;">OC comprometidas (sin facturar)</td>
+          <td style="padding:7px 10px;text-align:right;font-family:monospace;font-weight:700;">${moneda} ${fmt(totalOCsPend)}</td>
+        </tr>
+        <tr style="background:#1e3a5f;color:#fff;">
+          <td colspan="4" style="padding:7px 10px;font-weight:700;">TOTAL COSTO REAL</td>
+          <td style="padding:7px 10px;text-align:right;font-weight:800;font-family:monospace;">${moneda} ${fmt(totalCosto)}</td>
+        </tr>
+      </tfoot>
+    </table>`}
+
     ${odc_costo>0?`<div style="margin-top:10px;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:10px 14px;font-size:11px;color:#92400e;">
       <strong>Órdenes de cambio aprobadas:</strong> impacto adicional de ${moneda} ${fmt(odc_costo)} sobre el presupuesto original.
     </div>`:''}
