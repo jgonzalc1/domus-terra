@@ -1058,9 +1058,6 @@
             <div><label class="form-label">Fecha de inicio</label><input class="form-control" type="date" id="pdet-fechaInicio"></div>
             <div><label class="form-label">Fecha estimada de fin</label><input class="form-control" type="date" id="pdet-fechaFin"></div>
             <div><label class="form-label">Número de contrato</label><input class="form-control" id="pdet-contrato" placeholder="Contrato No."></div>
-            <div><label class="form-label">Cotización de origen</label>
-              <select class="form-control" id="pdet-cotizacion"><option value="">Sin cotización ligada</option></select>
-            </div>
           </div>
           <div style="margin-top:14px;">
             <label class="form-label">Descripción / Alcance del proyecto</label>
@@ -1081,12 +1078,20 @@
 
       <!-- TAB: PRESUPUESTO -->
       <div id="proy-tab-presupuesto" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1000px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
           <div style="font-size:14px;font-weight:600;color:var(--texto);">Presupuesto por capítulos y renglones</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-secondary" onclick="importarDesdeCotizacion()" style="font-size:12px;">📄 Importar desde cotización</button>
             <button class="btn btn-primary" onclick="abrirModalCapitulo()" style="font-size:12px;">+ Capítulo</button>
           </div>
+        </div>
+        <!-- Importar cotizaciones -->
+        <div class="card" style="padding:12px 16px;margin-bottom:16px;background:#f0f9ff;border:1px solid #bae6fd;">
+          <div style="font-size:12px;font-weight:700;color:#0369a1;margin-bottom:8px;">📄 Importar desde cotización aprobada</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select class="form-control" id="pres-sel-cotizacion" style="max-width:340px;font-size:12px;"><option value="">Seleccione una cotización...</option></select>
+            <button class="btn btn-secondary" onclick="importarDesdeCotizacion()" style="font-size:12px;">⬇️ Importar como capítulo</button>
+          </div>
+          <div style="font-size:11px;color:#64748b;margin-top:6px;">Puede importar múltiples cotizaciones; cada una genera un capítulo separado.</div>
         </div>
         <!-- Resumen presupuestal -->
         <div id="pres-resumen" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;"></div>
@@ -11603,6 +11608,25 @@ function calcPresupTotal(proyId) {
 function renderPresupuestoProyecto() {
   const p = getProyecto(proyectoActualId);
   if (!p) return;
+
+  /* Poblar select de cotizaciones (todas las del localStorage) */
+  const selCot = document.getElementById('pres-sel-cotizacion');
+  if (selCot) {
+    selCot.innerHTML = '<option value="">Seleccione una cotización...</option>';
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('dt_cotizaciones_')) continue;
+      try {
+        const lista = JSON.parse(localStorage.getItem(key) || '[]');
+        lista.forEach(cot => {
+          const opt = document.createElement('option');
+          opt.value = cot.id;
+          opt.textContent = `${cot.numero || '#'} — ${cot.clienteNombre || ''} (${cot.fechaDisplay || cot.fecha || ''}) Q${fmt(cot.totalTotal||0)}`;
+          selCot.appendChild(opt);
+        });
+      } catch(e) {}
+    }
+  }
+
   const caps    = p.capitulos || [];
   const total   = calcPresupTotal(p.id);
   const moneda  = getMoneda();
@@ -11801,11 +11825,21 @@ function eliminarRenglon(capId, renId) {
 function importarDesdeCotizacion() {
   const p = getProyecto(proyectoActualId);
   if (!p) return;
-  if (!p.cotizacionId) { mostrarToast('⚠️ Primero vincule una cotización en la ficha del proyecto', 'error'); return; }
+
+  /* Leer cotización seleccionada en el select del tab Presupuesto */
+  const sel = document.getElementById('pres-sel-cotizacion');
+  const cotId = sel?.value || '';
+  if (!cotId) { mostrarToast('⚠️ Seleccione una cotización de la lista', 'error'); return; }
 
   try {
-    const presupuestos = JSON.parse(localStorage.getItem('dt_presupuestos') || '[]');
-    const cot = presupuestos.find(x => x.id === p.cotizacionId);
+    /* Buscar en todas las cotizaciones de todos los clientes */
+    let cot = null;
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('dt_cotizaciones_')) continue;
+      const lista = JSON.parse(localStorage.getItem(key) || '[]');
+      cot = lista.find(x => x.id === cotId);
+      if (cot) break;
+    }
     if (!cot) { mostrarToast('Cotización no encontrada', 'error'); return; }
 
     const items = cot.items || cot.partidas || [];
