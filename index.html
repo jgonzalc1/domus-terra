@@ -1021,6 +1021,8 @@
         <button id="proy-tab-btn-bitacora"    onclick="showProyTab('bitacora')"    class="cfg-tab-btn">📔 Bitácora</button>
         <button id="proy-tab-btn-cambios"     onclick="showProyTab('cambios')"     class="cfg-tab-btn">🔄 Cambios</button>
         <button id="proy-tab-btn-garantias"   onclick="showProyTab('garantias')"   class="cfg-tab-btn">🛡️ Garantías</button>
+        <button id="proy-tab-btn-maquinaria"  onclick="showProyTab('maquinaria')"  class="cfg-tab-btn">🚜 Maquinaria</button>
+        <button id="proy-tab-btn-traslados"   onclick="showProyTab('traslados')"   class="cfg-tab-btn">🚛 Traslados</button>
       </div>
 
       <!-- TAB: FICHA -->
@@ -1258,6 +1260,79 @@
           </div>
           <div id="entrega-lista"></div>
           <div id="entrega-empty" style="text-align:center;padding:20px;color:#9ca3af;font-size:13px;display:none;">Sin pendientes de entrega registrados.</div>
+        </div>
+      </div>
+
+      <!-- TAB: MAQUINARIA -->
+      <div id="proy-tab-maquinaria" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1200px;">
+        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Control de Horas Máquina</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">Registro de equipos, turnos y horas trabajadas en el proyecto</div>
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div class="cfg-card-title" style="margin:0;">🚜 Registros de maquinaria</div>
+            <button class="btn btn-primary" onclick="abrirModalHoraMaquina()" style="font-size:11px;padding:6px 14px;">+ Agregar registro</button>
+          </div>
+          <!-- Resumen KPI -->
+          <div id="maq-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
+          <!-- Tabla -->
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="background:#f1f5f9;border-bottom:2px solid #e2e8f0;">
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Fecha</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Equipo</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Tipo</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Turno</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Hrs Trab.</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Hrs Espera</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Operador</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Propiedad</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">C/Hora</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Total</th>
+                  <th style="padding:8px 10px;text-align:center;color:#374151;font-weight:600;">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="maq-tbody"></tbody>
+            </table>
+          </div>
+          <div id="maq-empty" style="text-align:center;padding:30px;color:#9ca3af;font-size:13px;display:none;">Sin registros de maquinaria. Use el botón para agregar el primero.</div>
+        </div>
+      </div>
+
+      <!-- TAB: TRASLADOS -->
+      <div id="proy-tab-traslados" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1200px;">
+        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Control de Traslados y Viajes</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">Registro de transporte de materiales, tierra, selecto y otros</div>
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div class="cfg-card-title" style="margin:0;">🚛 Registros de traslados</div>
+            <button class="btn btn-primary" onclick="abrirModalTraslado()" style="font-size:11px;padding:6px 14px;">+ Agregar traslado</button>
+          </div>
+          <!-- Resumen KPI -->
+          <div id="tras-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
+          <!-- Tabla -->
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="background:#f1f5f9;border-bottom:2px solid #e2e8f0;">
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Fecha</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Material</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Proveedor/Transp.</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">No. Viajes</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Cap. m³</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Vol. Total m³</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Placa</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Piloto</th>
+                  <th style="padding:8px 10px;text-align:left;color:#374151;font-weight:600;">Propiedad</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">C/Viaje</th>
+                  <th style="padding:8px 10px;text-align:right;color:#374151;font-weight:600;">Total</th>
+                  <th style="padding:8px 10px;text-align:center;color:#374151;font-weight:600;">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tras-tbody"></tbody>
+            </table>
+          </div>
+          <div id="tras-empty" style="text-align:center;padding:30px;color:#9ca3af;font-size:13px;display:none;">Sin registros de traslados. Use el botón para agregar el primero.</div>
         </div>
       </div>
 
@@ -12206,7 +12281,7 @@ function generarCodigoProy() {
 
 /* ── Estado de módulo ── */
 function showProyTab(tab) {
-  ['ficha','presupuesto','costos','gantt','bitacora','cambios','garantias'].forEach(t => {
+  ['ficha','presupuesto','costos','gantt','bitacora','cambios','garantias','maquinaria','traslados'].forEach(t => {
     const p = document.getElementById('proy-tab-' + t);
     const b = document.getElementById('proy-tab-btn-' + t);
     if (p) p.style.display = t === tab ? 'block' : 'none';
@@ -12218,6 +12293,8 @@ function showProyTab(tab) {
   if (tab === 'bitacora')    renderBitacora();
   if (tab === 'cambios')     renderCambios();
   if (tab === 'garantias')   renderGarantias();
+  if (tab === 'maquinaria')  renderMaquinaria();
+  if (tab === 'traslados')   renderTraslados();
 }
 
 /* ── RENDER LISTA ── */
@@ -12851,6 +12928,18 @@ function calcCostoReal(proyId) {
     const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
     total += gastos.filter(g => g.proyectoId === proyId && g.estado !== 'anulado' && !g.ocId)
                    .reduce((s,g) => s + (parseFloat(g.total)||0), 0);
+  } catch(e){}
+  try {
+    // Horas máquina del proyecto
+    const maq = JSON.parse(localStorage.getItem('dt_horas_maquina') || '[]');
+    total += maq.filter(r => r.proyectoId === proyId)
+                .reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+  } catch(e){}
+  try {
+    // Traslados/viajes del proyecto
+    const tras = JSON.parse(localStorage.getItem('dt_traslados') || '[]');
+    total += tras.filter(r => r.proyectoId === proyId)
+                 .reduce((s,r) => s + (parseFloat(r.total)||0), 0);
   } catch(e){}
   return total;
 }
@@ -14241,6 +14330,370 @@ function renderGarantias() {
         </div>`).join('') + '</div>';
     }
   }
+}
+
+/* ════════════════════════════════════════════
+   HORAS MÁQUINA
+   ════════════════════════════════════════════ */
+function getHorasMaquina()     { try { return JSON.parse(localStorage.getItem('dt_horas_maquina')||'[]'); } catch(e){ return []; } }
+function saveHorasMaquina(arr) { localStorage.setItem('dt_horas_maquina', JSON.stringify(arr)); }
+
+function renderMaquinaria() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) return;
+  const registros = getHorasMaquina().filter(r => r.proyectoId === p.id).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+  const tbody  = document.getElementById('maq-tbody');
+  const empty  = document.getElementById('maq-empty');
+  const kpisEl = document.getElementById('maq-kpis');
+  if (!tbody) return;
+
+  const totalHrs   = registros.reduce((s,r) => s + (parseFloat(r.hrsTrabajas)||0), 0);
+  const totalEsp   = registros.reduce((s,r) => s + (parseFloat(r.hrsEspera)||0), 0);
+  const totalCosto = registros.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+  if (kpisEl) {
+    kpisEl.innerHTML = [
+      {label:'Registros', val: registros.length, icon:'📋'},
+      {label:'Hrs trabajadas', val: totalHrs.toFixed(1)+' h', icon:'⏱️'},
+      {label:'Hrs en espera', val: totalEsp.toFixed(1)+' h', icon:'⏳'},
+      {label:'Costo total', val: 'Q '+fmt(totalCosto), icon:'💰'}
+    ].map(k=>`<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;text-align:center;">
+      <div style="font-size:20px;margin-bottom:4px;">${k.icon}</div>
+      <div style="font-size:18px;font-weight:700;color:#1e3a5f;">${k.val}</div>
+      <div style="font-size:11px;color:#64748b;">${k.label}</div>
+    </div>`).join('');
+  }
+
+  if (registros.length === 0) {
+    tbody.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  tbody.innerHTML = registros.map(r => {
+    const propiedad = r.propiedad === 'propio'
+      ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;">Propio</span>`
+      : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;">Rentado</span>`;
+    return `<tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="padding:8px 10px;">${r.fecha||''}</td>
+      <td style="padding:8px 10px;font-weight:500;">${r.equipo||''}</td>
+      <td style="padding:8px 10px;color:#64748b;">${r.tipoEquipo||''}</td>
+      <td style="padding:8px 10px;">${r.turno||''}</td>
+      <td style="padding:8px 10px;text-align:right;">${parseFloat(r.hrsTrabajas||0).toFixed(1)}</td>
+      <td style="padding:8px 10px;text-align:right;color:#64748b;">${parseFloat(r.hrsEspera||0).toFixed(1)}</td>
+      <td style="padding:8px 10px;">${r.operador||'-'}</td>
+      <td style="padding:8px 10px;">${propiedad}</td>
+      <td style="padding:8px 10px;text-align:right;">Q ${fmt(r.costoHora||0)}</td>
+      <td style="padding:8px 10px;text-align:right;font-weight:600;">Q ${fmt(r.total||0)}</td>
+      <td style="padding:8px 10px;text-align:center;">
+        <button onclick="eliminarHoraMaquina('${r.id}')" style="border:none;background:none;color:#ef4444;cursor:pointer;font-size:13px;" title="Eliminar">🗑️</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function eliminarHoraMaquina(id) {
+  if (!confirm('¿Eliminar este registro?')) return;
+  const arr = getHorasMaquina().filter(r => r.id !== id);
+  saveHorasMaquina(arr);
+  renderMaquinaria();
+  mostrarToast('Registro eliminado','ok');
+}
+
+function abrirModalHoraMaquina() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('Seleccione un proyecto','error'); return; }
+  const activos = getActivosOperativos();
+  const optsActivos = activos.map(a=>`<option value="${a.id}">${a.nombre} (${a.placa||a.serie||''})</option>`).join('');
+
+  const modal = document.getElementById('modal-gasto-ver') || document.createElement('div');
+  modal.id = 'modal-hrmaq';
+  modal.className = 'modal-overlay';
+  modal.style.cssText = 'display:flex;';
+  modal.innerHTML = `<div class="modal" style="max-width:520px;width:95%;max-height:90vh;overflow-y:auto;">
+    <div class="modal-header">
+      <span class="modal-title">🚜 Registrar Horas Máquina</span>
+      <button class="modal-close" onclick="document.getElementById('modal-hrmaq').style.display='none'">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group"><label class="form-label">Fecha *</label>
+          <input type="date" id="hrmaq-fecha" class="form-control" value="${new Date().toISOString().slice(0,10)}"></div>
+        <div class="form-group"><label class="form-label">Turno</label>
+          <select id="hrmaq-turno" class="form-control">
+            <option value="Diurno">Diurno</option>
+            <option value="Nocturno">Nocturno</option>
+            <option value="Completo">Completo</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Tipo de equipo *</label>
+          <input type="text" id="hrmaq-tipo" class="form-control" placeholder="Excavadora, Retroexcavadora, Compactador…"></div>
+        <div class="form-group"><label class="form-label">Propiedad *</label>
+          <select id="hrmaq-propiedad" class="form-control" onchange="toggleMaqActivo()">
+            <option value="rentado">Rentado</option>
+            <option value="propio">Propio (Activo Fijo)</option>
+          </select></div>
+        <div class="form-group"><label class="form-label">Nombre / Proveedor *</label>
+          <input type="text" id="hrmaq-equipo" class="form-control" placeholder="Nombre o empresa proveedora"></div>
+        <div class="form-group" id="hrmaq-row-activo" style="grid-column:1/-1;display:none;">
+          <label class="form-label">Activo Fijo vinculado</label>
+          <select id="hrmaq-activo" class="form-control">
+            <option value="">— Seleccione activo —</option>${optsActivos}</select></div>
+        <div class="form-group"><label class="form-label">Hrs trabajadas *</label>
+          <input type="number" id="hrmaq-hrs" class="form-control" min="0" step="0.5" value="8" oninput="calcTotalHrMaq()"></div>
+        <div class="form-group"><label class="form-label">Hrs en espera</label>
+          <input type="number" id="hrmaq-espera" class="form-control" min="0" step="0.5" value="0"></div>
+        <div class="form-group"><label class="form-label">Costo / hora (Q) *</label>
+          <input type="number" id="hrmaq-costo" class="form-control" min="0" step="0.01" oninput="calcTotalHrMaq()"></div>
+        <div class="form-group"><label class="form-label">Total (Q)</label>
+          <input type="number" id="hrmaq-total" class="form-control" style="background:#f8fafc;" readonly></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Operador / Piloto</label>
+          <input type="text" id="hrmaq-operador" class="form-control" placeholder="Nombre del operador"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Observaciones</label>
+          <textarea id="hrmaq-obs" class="form-control" rows="2"></textarea></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('modal-hrmaq').style.display='none'">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarHoraMaquina()">💾 Guardar</button>
+    </div>
+  </div>`;
+  if (!document.getElementById('modal-hrmaq')) document.body.appendChild(modal);
+  else { document.body.replaceChild(modal, document.getElementById('modal-hrmaq')); }
+  document.body.appendChild(modal);
+}
+
+function toggleMaqActivo() {
+  const propiedad = document.getElementById('hrmaq-propiedad')?.value;
+  const row = document.getElementById('hrmaq-row-activo');
+  if (row) row.style.display = propiedad === 'propio' ? 'block' : 'none';
+}
+
+function calcTotalHrMaq() {
+  const hrs   = parseFloat(document.getElementById('hrmaq-hrs')?.value||0);
+  const costo = parseFloat(document.getElementById('hrmaq-costo')?.value||0);
+  const total = document.getElementById('hrmaq-total');
+  if (total) total.value = (hrs * costo).toFixed(2);
+}
+
+function guardarHoraMaquina() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) return;
+  const fecha = document.getElementById('hrmaq-fecha')?.value;
+  const tipo  = (document.getElementById('hrmaq-tipo')?.value||'').trim();
+  const hrs   = parseFloat(document.getElementById('hrmaq-hrs')?.value||0);
+  const costo = parseFloat(document.getElementById('hrmaq-costo')?.value||0);
+  if (!fecha || !tipo || hrs <= 0 || costo <= 0) {
+    mostrarToast('Complete los campos requeridos','error'); return;
+  }
+  const reg = {
+    id: 'maq_' + Date.now(),
+    proyectoId: p.id,
+    fecha,
+    tipoEquipo: tipo,
+    turno:      document.getElementById('hrmaq-turno')?.value,
+    equipo:     (document.getElementById('hrmaq-equipo')?.value||'').trim(),
+    propiedad:  document.getElementById('hrmaq-propiedad')?.value,
+    activoId:   document.getElementById('hrmaq-activo')?.value||'',
+    hrsTrabajas: hrs,
+    hrsEspera:  parseFloat(document.getElementById('hrmaq-espera')?.value||0),
+    costoHora:  costo,
+    total:      hrs * costo,
+    operador:   (document.getElementById('hrmaq-operador')?.value||'').trim(),
+    obs:        (document.getElementById('hrmaq-obs')?.value||'').trim(),
+    creadoEn:   new Date().toISOString()
+  };
+  const arr = getHorasMaquina();
+  arr.push(reg);
+  saveHorasMaquina(arr);
+  document.getElementById('modal-hrmaq').style.display = 'none';
+  renderMaquinaria();
+  mostrarToast('Registro de maquinaria guardado','ok');
+}
+
+/* ════════════════════════════════════════════
+   TRASLADOS / VIAJES
+   ════════════════════════════════════════════ */
+function getTraslados()     { try { return JSON.parse(localStorage.getItem('dt_traslados')||'[]'); } catch(e){ return []; } }
+function saveTraslados(arr) { localStorage.setItem('dt_traslados', JSON.stringify(arr)); }
+
+function renderTraslados() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) return;
+  const registros = getTraslados().filter(r => r.proyectoId === p.id).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+  const tbody  = document.getElementById('tras-tbody');
+  const empty  = document.getElementById('tras-empty');
+  const kpisEl = document.getElementById('tras-kpis');
+  if (!tbody) return;
+
+  const totalViajes = registros.reduce((s,r) => s + (parseInt(r.viajes)||0), 0);
+  const totalVol    = registros.reduce((s,r) => s + (parseFloat(r.volTotal)||0), 0);
+  const totalCosto  = registros.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+  if (kpisEl) {
+    kpisEl.innerHTML = [
+      {label:'Registros', val: registros.length, icon:'📋'},
+      {label:'Total viajes', val: totalViajes, icon:'🔁'},
+      {label:'Volumen total', val: totalVol.toFixed(2)+' m³', icon:'📦'},
+      {label:'Costo total', val: 'Q '+fmt(totalCosto), icon:'💰'}
+    ].map(k=>`<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;text-align:center;">
+      <div style="font-size:20px;margin-bottom:4px;">${k.icon}</div>
+      <div style="font-size:18px;font-weight:700;color:#1e3a5f;">${k.val}</div>
+      <div style="font-size:11px;color:#64748b;">${k.label}</div>
+    </div>`).join('');
+  }
+
+  if (registros.length === 0) {
+    tbody.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  tbody.innerHTML = registros.map(r => {
+    const propiedad = r.propiedad === 'propio'
+      ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:10px;">Propio</span>`
+      : `<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-size:10px;">Rentado</span>`;
+    return `<tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="padding:8px 10px;">${r.fecha||''}</td>
+      <td style="padding:8px 10px;font-weight:500;">${r.material||''}</td>
+      <td style="padding:8px 10px;color:#64748b;">${r.proveedor||'-'}</td>
+      <td style="padding:8px 10px;text-align:right;">${r.viajes||0}</td>
+      <td style="padding:8px 10px;text-align:right;">${parseFloat(r.capacidad||0).toFixed(2)}</td>
+      <td style="padding:8px 10px;text-align:right;font-weight:500;">${parseFloat(r.volTotal||0).toFixed(2)}</td>
+      <td style="padding:8px 10px;">${r.placa||'-'}</td>
+      <td style="padding:8px 10px;">${r.piloto||'-'}</td>
+      <td style="padding:8px 10px;">${propiedad}</td>
+      <td style="padding:8px 10px;text-align:right;">Q ${fmt(r.costoViaje||0)}</td>
+      <td style="padding:8px 10px;text-align:right;font-weight:600;">Q ${fmt(r.total||0)}</td>
+      <td style="padding:8px 10px;text-align:center;">
+        <button onclick="eliminarTraslado('${r.id}')" style="border:none;background:none;color:#ef4444;cursor:pointer;font-size:13px;" title="Eliminar">🗑️</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function eliminarTraslado(id) {
+  if (!confirm('¿Eliminar este traslado?')) return;
+  const arr = getTraslados().filter(r => r.id !== id);
+  saveTraslados(arr);
+  renderTraslados();
+  mostrarToast('Traslado eliminado','ok');
+}
+
+function abrirModalTraslado() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('Seleccione un proyecto','error'); return; }
+  const activos = getActivosOperativos();
+  const optsActivos = activos.map(a=>`<option value="${a.id}">${a.nombre} (${a.placa||a.serie||''})</option>`).join('');
+
+  const existing = document.getElementById('modal-traslado');
+  if (existing) existing.remove();
+  const modal = document.createElement('div');
+  modal.id = 'modal-traslado';
+  modal.className = 'modal-overlay';
+  modal.style.cssText = 'display:flex;';
+  modal.innerHTML = `<div class="modal" style="max-width:540px;width:95%;max-height:90vh;overflow-y:auto;">
+    <div class="modal-header">
+      <span class="modal-title">🚛 Registrar Traslado / Viaje</span>
+      <button class="modal-close" onclick="document.getElementById('modal-traslado').style.display='none'">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="form-group"><label class="form-label">Fecha *</label>
+          <input type="date" id="tras-fecha" class="form-control" value="${new Date().toISOString().slice(0,10)}"></div>
+        <div class="form-group"><label class="form-label">Material *</label>
+          <input type="text" id="tras-material" class="form-control" placeholder="Tierra, Selecto, Arena, Piedrín…"></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Proveedor / Transportista</label>
+          <input type="text" id="tras-proveedor" class="form-control" placeholder="Empresa o nombre del transportista"></div>
+        <div class="form-group"><label class="form-label">No. Viajes *</label>
+          <input type="number" id="tras-viajes" class="form-control" min="1" value="1" oninput="calcTotalTraslado()"></div>
+        <div class="form-group"><label class="form-label">Capacidad m³/viaje</label>
+          <input type="number" id="tras-cap" class="form-control" min="0" step="0.01" value="12" oninput="calcTotalTraslado()"></div>
+        <div class="form-group"><label class="form-label">Volumen total (m³)</label>
+          <input type="number" id="tras-vol" class="form-control" style="background:#f8fafc;" readonly></div>
+        <div class="form-group"><label class="form-label">Costo / viaje (Q) *</label>
+          <input type="number" id="tras-costo" class="form-control" min="0" step="0.01" oninput="calcTotalTraslado()"></div>
+        <div class="form-group"><label class="form-label">Total (Q)</label>
+          <input type="number" id="tras-total" class="form-control" style="background:#f8fafc;" readonly></div>
+        <div class="form-group"><label class="form-label">Placa</label>
+          <input type="text" id="tras-placa" class="form-control" placeholder="P-123ABC"></div>
+        <div class="form-group"><label class="form-label">Piloto</label>
+          <input type="text" id="tras-piloto" class="form-control" placeholder="Nombre del piloto"></div>
+        <div class="form-group"><label class="form-label">Destino</label>
+          <input type="text" id="tras-destino" class="form-control" placeholder="Sitio de descarga"></div>
+        <div class="form-group"><label class="form-label">Propiedad *</label>
+          <select id="tras-propiedad" class="form-control" onchange="toggleTrasActivo()">
+            <option value="rentado">Rentado</option>
+            <option value="propio">Propio (Activo Fijo)</option>
+          </select></div>
+        <div class="form-group" id="tras-row-activo" style="grid-column:1/-1;display:none;">
+          <label class="form-label">Activo Fijo vinculado</label>
+          <select id="tras-activo" class="form-control">
+            <option value="">— Seleccione activo —</option>${optsActivos}</select></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Observaciones</label>
+          <textarea id="tras-obs" class="form-control" rows="2"></textarea></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('modal-traslado').style.display='none'">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarTraslado()">💾 Guardar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  calcTotalTraslado();
+}
+
+function toggleTrasActivo() {
+  const propiedad = document.getElementById('tras-propiedad')?.value;
+  const row = document.getElementById('tras-row-activo');
+  if (row) row.style.display = propiedad === 'propio' ? 'block' : 'none';
+}
+
+function calcTotalTraslado() {
+  const viajes = parseInt(document.getElementById('tras-viajes')?.value||0);
+  const cap    = parseFloat(document.getElementById('tras-cap')?.value||0);
+  const costo  = parseFloat(document.getElementById('tras-costo')?.value||0);
+  const vol    = document.getElementById('tras-vol');
+  const total  = document.getElementById('tras-total');
+  if (vol)   vol.value   = (viajes * cap).toFixed(2);
+  if (total) total.value = (viajes * costo).toFixed(2);
+}
+
+function guardarTraslado() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) return;
+  const fecha    = document.getElementById('tras-fecha')?.value;
+  const material = (document.getElementById('tras-material')?.value||'').trim();
+  const viajes   = parseInt(document.getElementById('tras-viajes')?.value||0);
+  const costo    = parseFloat(document.getElementById('tras-costo')?.value||0);
+  if (!fecha || !material || viajes <= 0 || costo <= 0) {
+    mostrarToast('Complete los campos requeridos','error'); return;
+  }
+  const cap = parseFloat(document.getElementById('tras-cap')?.value||0);
+  const reg = {
+    id: 'tras_' + Date.now(),
+    proyectoId: p.id,
+    fecha,
+    material,
+    proveedor:  (document.getElementById('tras-proveedor')?.value||'').trim(),
+    viajes,
+    capacidad:  cap,
+    volTotal:   viajes * cap,
+    costoViaje: costo,
+    total:      viajes * costo,
+    placa:      (document.getElementById('tras-placa')?.value||'').trim(),
+    piloto:     (document.getElementById('tras-piloto')?.value||'').trim(),
+    destino:    (document.getElementById('tras-destino')?.value||'').trim(),
+    propiedad:  document.getElementById('tras-propiedad')?.value,
+    activoId:   document.getElementById('tras-activo')?.value||'',
+    obs:        (document.getElementById('tras-obs')?.value||'').trim(),
+    creadoEn:   new Date().toISOString()
+  };
+  const arr = getTraslados();
+  arr.push(reg);
+  saveTraslados(arr);
+  document.getElementById('modal-traslado').style.display = 'none';
+  renderTraslados();
+  mostrarToast('Traslado guardado','ok');
 }
 
 function poblarSelectRenglones(selectId) {
