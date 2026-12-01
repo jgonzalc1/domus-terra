@@ -12323,21 +12323,16 @@ function importarDesdeCotizacion() {
 function calcCostoReal(proyId) {
   let total = 0;
   try {
-    const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
-    // Gastos reales ejecutados (excluir anulados)
-    total += gastos.filter(g => g.proyectoId === proyId && g.estado !== 'anulado')
-                   .reduce((s,g) => s + (parseFloat(g.total)||0), 0);
+    // OCs activas del proyecto (fuente principal de costos reales)
+    const ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra') || '[]');
+    total += ocs.filter(o => o.proyectoId === proyId && o.estado !== 'anulada')
+               .reduce((s,o) => s + (parseFloat(o.total)||0), 0);
   } catch(e){}
   try {
+    // Gastos directos (sin OC vinculada) — para gastos menores no formalizados en OC
     const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
-    // OCs: solo las que NO tienen gasto vinculado (compromisos aún sin facturar)
-    // Una OC cubierta por un gasto con ocId no debe sumarse para evitar duplicado
-    const ocsCubiertasIds = new Set(gastos.filter(g => g.ocId).map(g => g.ocId));
-    const ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra') || '[]');
-    total += ocs.filter(o => o.proyectoId === proyId
-                          && o.estado !== 'anulada'
-                          && !ocsCubiertasIds.has(o.id))
-               .reduce((s,o) => s + (parseFloat(o.total)||0), 0);
+    total += gastos.filter(g => g.proyectoId === proyId && g.estado !== 'anulado' && !g.ocId)
+                   .reduce((s,g) => s + (parseFloat(g.total)||0), 0);
   } catch(e){}
   return total;
 }
@@ -12362,21 +12357,18 @@ function renderCostosProyecto() {
   const moneda      = getMoneda();
   const presupTotal = calcPresupTotal(p.id);
 
-  /* Gastos (excluir anulados) */
-  let gastos = [];
-  try { gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]').filter(g => g.proyectoId === p.id && g.estado !== 'anulado'); } catch(e){}
-  const totalGastos = gastos.reduce((s,g) => s + (parseFloat(g.total)||0), 0);
-
-  /* OCs: solo las que NO tienen gasto vinculado (compromisos sin facturar) */
-  const ocsCubiertasIds = new Set(gastos.filter(g => g.ocId).map(g => g.ocId));
+  /* OCs activas del proyecto (fuente principal de costos reales) */
   let ocs = [];
   try { ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra') || '[]').filter(o => o.proyectoId === p.id && o.estado !== 'anulada'); } catch(e){}
-  const ocsPendientes  = ocs.filter(o => !ocsCubiertasIds.has(o.id));   // sin gasto → compromiso abierto
-  const ocsFacturadas  = ocs.filter(o =>  ocsCubiertasIds.has(o.id));   // ya tienen gasto → solo informativo
-  const totalOCsPend   = ocsPendientes.reduce((s,o) => s + (parseFloat(o.total)||0), 0);
+  const totalOCs = ocs.reduce((s,o) => s + (parseFloat(o.total)||0), 0);
 
-  // Costo real = gastos ejecutados + OCs aún sin facturar (sin duplicar)
-  const totalCosto = totalGastos + totalOCsPend;
+  /* Gastos directos sin OC vinculada */
+  let gastos = [];
+  try { gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]').filter(g => g.proyectoId === p.id && g.estado !== 'anulado' && !g.ocId); } catch(e){}
+  const totalGastos = gastos.reduce((s,g) => s + (parseFloat(g.total)||0), 0);
+
+  // Costo real = OCs activas + gastos directos sin OC
+  const totalCosto = totalOCs + totalGastos;
   const diferencia = presupTotal - totalCosto;
 
   /* Comparativo */
@@ -12736,21 +12728,16 @@ function generarHTMLReporte(p) {
   const caps      = (p.capitulos||[]);
   const totalPres = calcPresupTotal(p.id);
 
-  /* — costos reales (misma lógica que calcCostoReal + renderCostosProyecto) — */
-  let _gastos = [];
-  try { _gastos = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado'); } catch(e){}
-  const totalGastos   = _gastos.reduce((s,g)=>s+(parseFloat(g.total)||0),0);
-  const _ocsCubiertas = new Set(_gastos.filter(g=>g.ocId).map(g=>g.ocId));
+  /* — costos reales (OCs activas + gastos directos sin OC) — */
   let _ocs = [];
-  try { _ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada' && !_ocsCubiertas.has(o.id)); } catch(e){}
+  try { _ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada'); } catch(e){}
   const totalOCsPend  = _ocs.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
-  const totalCosto    = totalGastos + totalOCsPend;
+  let _gastosAll = [];
+  try { _gastosAll = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado' && !g.ocId); } catch(e){}
+  const totalGastos   = _gastosAll.reduce((s,g)=>s+(parseFloat(g.total)||0),0);
+  const totalCosto    = totalOCsPend + totalGastos;
   const desviacion    = totalCosto - totalPres;
   const pctCosto      = totalPres>0 ? Math.round((totalCosto/totalPres)*100) : 0;
-
-  /* — detalle gastos para tabla del reporte — */
-  let _gastosAll = [];
-  try { _gastosAll = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado'); } catch(e){}
 
   /* — cronograma — */
   const acts    = (p.actividades||[]);
