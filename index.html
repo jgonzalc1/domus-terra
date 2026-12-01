@@ -1332,6 +1332,23 @@
         <div style="font-size:14px;font-weight:700;color:var(--azul);margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--borde);">
           🏢 Identidad de la empresa
         </div>
+        <!-- Logo de la empresa -->
+        <div style="display:flex;align-items:center;gap:20px;margin-bottom:16px;padding:14px;background:#f8fafc;border:1px solid var(--borde);border-radius:8px;">
+          <div id="cfg-logo-preview" style="width:90px;height:60px;border:1px dashed #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;flex-shrink:0;">
+            <span style="font-size:11px;color:#94a3b8;text-align:center;">Sin logo</span>
+          </div>
+          <div style="flex:1;">
+            <label class="form-label" style="margin-bottom:6px;">Logo de la empresa <span style="font-size:10px;color:#64748b;font-weight:400;">(aparece en documentos impresos)</span></label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="cursor:pointer;">
+                <input type="file" id="cfg-logo-input" accept="image/*" style="display:none;" onchange="cargarLogoEmpresa(this)">
+                <span class="btn btn-secondary" style="font-size:12px;padding:6px 14px;">📁 Seleccionar imagen</span>
+              </label>
+              <button class="btn btn-secondary" style="font-size:12px;padding:6px 14px;color:#dc2626;display:none;" onclick="eliminarLogoEmpresa()" id="cfg-logo-eliminar">✕ Quitar logo</button>
+            </div>
+            <div style="font-size:10px;color:#94a3b8;margin-top:4px;">PNG, JPG o SVG — máx. 1 MB — se guarda localmente</div>
+          </div>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
             <label class="form-label">Nombre comercial *</label>
@@ -5735,15 +5752,18 @@ function imprimirConciliacion() {
 
   <!-- ENCABEZADO EMPRESA -->
   <div class="header">
-    <div>
-      <div class="empresa-nombre">${cfg.nombreEmpresa||'DOMUS TERRA'}</div>
-      <div class="empresa-razon">${cfg.razonSocial||''}</div>
-      <div class="empresa-datos">
-        ${cfg.nit ? `NIT: <strong>${cfg.nit}</strong><br>` : ''}
-        ${cfg.direccion ? cfg.direccion+'<br>' : ''}
-        ${cfg.telefono ? 'Tel: '+cfg.telefono+(cfg.email?' &nbsp;|&nbsp; ':''): ''}
-        ${cfg.email ? cfg.email : ''}
-        ${cfg.sitioWeb ? '<br>'+cfg.sitioWeb : ''}
+    <div style="display:flex;align-items:center;gap:16px;">
+      ${localStorage.getItem('dt_logo') ? `<img src="${localStorage.getItem('dt_logo')}" style="height:56px;max-width:120px;object-fit:contain;">` : ''}
+      <div>
+        <div class="empresa-nombre">${cfg.nombreEmpresa||'DOMUS TERRA'}</div>
+        <div class="empresa-razon">${cfg.razonSocial||''}</div>
+        <div class="empresa-datos">
+          ${cfg.nit ? `NIT: <strong>${cfg.nit}</strong><br>` : ''}
+          ${cfg.direccion ? cfg.direccion+'<br>' : ''}
+          ${cfg.telefono ? 'Tel: '+cfg.telefono+(cfg.email?' &nbsp;|&nbsp; ':''): ''}
+          ${cfg.email ? cfg.email : ''}
+          ${cfg.sitioWeb ? '<br>'+cfg.sitioWeb : ''}
+        </div>
       </div>
     </div>
     <div class="doc-titulo">
@@ -9408,6 +9428,19 @@ function cargarConfig() {
     const el = document.getElementById('cfg-' + c);
     if (el) el.value = cfg[c] || '';
   });
+  // Logo
+  const logoData = localStorage.getItem('dt_logo') || '';
+  const logoPreview = document.getElementById('cfg-logo-preview');
+  const logoBtnElim = document.getElementById('cfg-logo-eliminar');
+  if (logoPreview) {
+    if (logoData) {
+      logoPreview.innerHTML = `<img src="${logoData}" style="max-width:88px;max-height:58px;object-fit:contain;">`;
+      if (logoBtnElim) logoBtnElim.style.display = '';
+    } else {
+      logoPreview.innerHTML = '<span style="font-size:11px;color:#94a3b8;text-align:center;">Sin logo</span>';
+      if (logoBtnElim) logoBtnElim.style.display = 'none';
+    }
+  }
   actualizarPrevConfig();
   actualizarEstadoRespaldo();
   // Régimen fiscal
@@ -9424,6 +9457,38 @@ function cargarConfig() {
     claveCierreEl.placeholder = cfg.claveCierre ? '••••••••  (configurada — dejar vacío para conservar)' : 'Dejar vacío para sin contraseña';
   }
   if (claveCierreConfEl) { claveCierreConfEl.value = ''; }
+}
+
+function cargarLogoEmpresa(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    mostrarToast('❌ El logo no debe superar 1 MB', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const dataUrl = e.target.result;
+    localStorage.setItem('dt_logo', dataUrl);
+    const logoPreview = document.getElementById('cfg-logo-preview');
+    const logoBtnElim = document.getElementById('cfg-logo-eliminar');
+    if (logoPreview) logoPreview.innerHTML = `<img src="${dataUrl}" style="max-width:88px;max-height:58px;object-fit:contain;">`;
+    if (logoBtnElim) logoBtnElim.style.display = '';
+    mostrarToast('✅ Logo guardado correctamente', 'success');
+  };
+  reader.readAsDataURL(file);
+}
+
+function eliminarLogoEmpresa() {
+  if (!confirm('¿Quitar el logo de la empresa?')) return;
+  localStorage.removeItem('dt_logo');
+  const logoPreview = document.getElementById('cfg-logo-preview');
+  const logoBtnElim = document.getElementById('cfg-logo-eliminar');
+  const inputLogo   = document.getElementById('cfg-logo-input');
+  if (logoPreview) logoPreview.innerHTML = '<span style="font-size:11px;color:#94a3b8;text-align:center;">Sin logo</span>';
+  if (logoBtnElim) logoBtnElim.style.display = 'none';
+  if (inputLogo)   inputLogo.value = '';
+  mostrarToast('Logo eliminado', 'info');
 }
 
 function actualizarPrevConfig() {
