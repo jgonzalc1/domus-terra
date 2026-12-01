@@ -527,6 +527,9 @@
       <div class="nav-item nav-subitem" onclick="showView('bancos')" id="nav-bancos">
         <span class="nav-icon">🏦</span> Bancos
       </div>
+      <div class="nav-item nav-subitem" onclick="showView('activos-fijos')" id="nav-activos-fijos">
+        <span class="nav-icon">🏗️</span> Activos Fijos
+      </div>
       <div class="nav-item nav-subitem" onclick="showView('cxc')" id="nav-cxc">
         <span class="nav-icon">📋</span> Cuentas por Cobrar
       </div>
@@ -2462,7 +2465,6 @@
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
       <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libros Contables</button>
       <button id="conta-tab-cierre"   onclick="showContaTab('cierre')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🔒 Cierre de Períodos</button>
-      <button id="conta-tab-activos"  onclick="showContaTab('activos')"  style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🏗️ Activos Fijos</button>
     </div>
 
     <!-- Panel: Resumen -->
@@ -2747,51 +2749,12 @@
         </div>
       </div>
 
-      <!-- KPIs -->
-      <div id="activos-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;"></div>
-
-      <!-- Filtros -->
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
-        <input type="text" id="activos-buscar" class="search-bar" placeholder="Buscar activo..." style="width:220px;" oninput="renderActivos()">
-        <select id="activos-filtro-cat" class="search-bar" style="width:180px;" onchange="renderActivos()">
-          <option value="">Todas las categorías</option>
-          <option value="maquinaria">Maquinaria pesada</option>
-          <option value="vehiculo">Vehículos</option>
-          <option value="herramienta">Herramienta mayor</option>
-          <option value="oficina">Equipo de oficina</option>
-          <option value="otro">Otro</option>
-        </select>
-        <select id="activos-filtro-estado" class="search-bar" style="width:150px;" onchange="renderActivos()">
-          <option value="">Todos los estados</option>
-          <option value="operativo">Operativo</option>
-          <option value="mantenimiento">En mantenimiento</option>
-          <option value="baja">Dado de baja</option>
-        </select>
-      </div>
-
-      <!-- Tabla -->
-      <div class="card" style="padding:0;overflow:hidden;">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Activo</th>
-              <th>Categoría</th>
-              <th>Adquisición</th>
-              <th style="text-align:right;">Valor compra</th>
-              <th style="text-align:right;">Dep. acum.</th>
-              <th style="text-align:right;">Valor en libros</th>
-              <th style="text-align:center;">Estado</th>
-              <th style="text-align:center;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="activos-tbody"></tbody>
-        </table>
-        <div id="activos-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
-          <div style="font-size:36px;margin-bottom:10px;">🏗️</div>
-          <div style="font-weight:600;margin-bottom:4px;">Sin activos fijos registrados</div>
-          <div style="font-size:12px;">Registre su maquinaria, vehículos y equipos para controlar depreciación y uso.</div>
-        </div>
+      <!-- (contenido movido a view-activos-fijos en sidebar) -->
+      <div style="text-align:center;padding:40px;color:#64748b;">
+        <div style="font-size:32px;margin-bottom:12px;">🏗️</div>
+        <div style="font-weight:600;margin-bottom:6px;">Activos Fijos</div>
+        <div style="font-size:13px;">Este módulo ahora se encuentra directamente en el menú lateral.</div>
+        <button class="btn btn-primary" style="margin-top:16px;" onclick="showView('activos-fijos')">Ir a Activos Fijos →</button>
       </div>
     </div>
 
@@ -2921,6 +2884,65 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-mantenimiento')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarMantenimiento()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVOS FIJOS (view independiente en sidebar) -->
+  <div id="view-activos-fijos" class="view">
+    <div class="view-header">
+      <div class="page-title">🏗️ Activos Fijos</div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary" onclick="generarDepreciacionMensual()" style="font-size:12px;">📅 Generar depreciación del mes</button>
+        <button class="btn btn-primary" onclick="abrirModalActivo()">+ Nuevo Activo</button>
+      </div>
+    </div>
+    <div style="font-size:13px;color:#64748b;margin-bottom:20px;">Inventario, depreciación y control de uso de activos propios.</div>
+
+    <!-- KPIs -->
+    <div id="activos-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;"></div>
+
+    <!-- Filtros -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
+      <input type="text" id="activos-buscar" class="search-bar" placeholder="Buscar activo..." style="width:220px;" oninput="renderActivos()">
+      <select id="activos-filtro-cat" class="search-bar" style="width:180px;" onchange="renderActivos()">
+        <option value="">Todas las categorías</option>
+        <option value="maquinaria">Maquinaria pesada</option>
+        <option value="vehiculo">Vehículos</option>
+        <option value="herramienta">Herramienta mayor</option>
+        <option value="oficina">Equipo de oficina</option>
+        <option value="otro">Otro</option>
+      </select>
+      <select id="activos-filtro-estado" class="search-bar" style="width:150px;" onchange="renderActivos()">
+        <option value="">Todos los estados</option>
+        <option value="operativo">Operativo</option>
+        <option value="mantenimiento">En mantenimiento</option>
+        <option value="baja">Dado de baja</option>
+      </select>
+    </div>
+
+    <!-- Tabla -->
+    <div class="card" style="padding:0;overflow:hidden;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Activo</th>
+            <th>Categoría</th>
+            <th>Adquisición</th>
+            <th style="text-align:right;">Valor compra</th>
+            <th style="text-align:right;">Dep. acum.</th>
+            <th style="text-align:right;">Valor en libros</th>
+            <th style="text-align:center;">Estado</th>
+            <th style="text-align:center;">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="activos-tbody"></tbody>
+      </table>
+      <div id="activos-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
+        <div style="font-size:36px;margin-bottom:10px;">🏗️</div>
+        <div style="font-weight:600;margin-bottom:4px;">Sin activos fijos registrados</div>
+        <div style="font-size:12px;">Registre su maquinaria, vehículos y equipos para controlar depreciación y uso.</div>
       </div>
     </div>
   </div>
@@ -4723,27 +4745,30 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','bancos','cxc','cxp','ingresos','gastos'];
+  const finanzasViews = ['contabilidad','bancos','activos-fijos','cxc','cxp','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
     if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
     const navBancos  = document.getElementById('nav-bancos');
+    const navActivos = document.getElementById('nav-activos-fijos');
     const navCxC     = document.getElementById('nav-cxc');
     const navCxP     = document.getElementById('nav-cxp');
     const navIng     = document.getElementById('nav-ingresos');
     const navGasto   = document.getElementById('nav-gastos');
-    if (navBancos)  navBancos.classList.toggle('active',  id === 'bancos');
-    if (navCxC)     navCxC.classList.toggle('active',     id === 'cxc');
-    if (navCxP)     navCxP.classList.toggle('active',     id === 'cxp');
-    if (navIng)     navIng.classList.toggle('active',     id === 'ingresos');
-    if (navGasto)   navGasto.classList.toggle('active',   id === 'gastos');
+    if (navBancos)  navBancos.classList.toggle('active',       id === 'bancos');
+    if (navActivos) navActivos.classList.toggle('active',      id === 'activos-fijos');
+    if (navCxC)     navCxC.classList.toggle('active',          id === 'cxc');
+    if (navCxP)     navCxP.classList.toggle('active',          id === 'cxp');
+    if (navIng)     navIng.classList.toggle('active',          id === 'ingresos');
+    if (navGasto)   navGasto.classList.toggle('active',        id === 'gastos');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
-  if (id === 'bancos')  renderBancos();
-  if (id === 'cxc')     renderCxC();
-  if (id === 'cxp')     renderCxP();
+  if (id === 'bancos')        renderBancos();
+  if (id === 'activos-fijos') renderActivos();
+  if (id === 'cxc')           renderCxC();
+  if (id === 'cxp')           renderCxP();
 
   if (id === 'dashboard') renderDashboard();
   if (id === 'clientes') renderClientes();
