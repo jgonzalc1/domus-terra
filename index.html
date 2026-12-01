@@ -5659,25 +5659,183 @@ function imprimirConciliacion() {
   if (!bancoId) return;
   const banco = getBancos().find(b => b.id === bancoId);
   if (!banco) return;
+  const cfg = getConfig();
   const mes = document.getElementById('concil-mes')?.value || '';
   const mesLabel = mes ? (() => {
     const [a,m2] = mes.split('-');
     const MESES = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
     return `${MESES[parseInt(m2)]} ${a}`;
   })() : 'Todos los períodos';
-  const resumen = document.getElementById('concil-resumen')?.innerHTML || '';
-  const tabla   = document.getElementById('concil-tbody')?.innerHTML || '';
+
+  // Recolectar datos del resumen para impresión (sin HTML de chips/inputs)
+  const movsDelMes = getMovBancos().filter(m => m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes)));
+  const conciliados = movsDelMes.filter(m => m.conciliado);
+  const pendientes  = movsDelMes.filter(m => !m.conciliado);
+  let totalConcDebito=0, totalConcCredito=0, totalPendDebito=0, totalPendCredito=0;
+  conciliados.forEach(m=>{ const mt=parseFloat(m.monto)||0; m.tipo==='deposito'?totalConcCredito+=mt:totalConcDebito+=mt; });
+  pendientes.forEach(m=>{ const mt=parseFloat(m.monto)||0; m.tipo==='deposito'?totalPendCredito+=mt:totalPendDebito+=mt; });
+  const saldoBanco = banco.saldoBanco || 0;
+  const saldoInicial = banco.saldoInicial || 0;
+  const movsAnteriores = mes ? getMovBancos().filter(m=>m.bancoId===bancoId&&(m.fecha||'')<mes+'-01') : [];
+  let saldoInicioPeriodo = saldoInicial;
+  movsAnteriores.sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(m=>{ const mt=parseFloat(m.monto)||0; m.tipo==='deposito'?saldoInicioPeriodo+=mt:saldoInicioPeriodo-=mt; });
+  const saldoConciliado = saldoInicioPeriodo + totalConcCredito - totalConcDebito;
+  const diferencia = saldoConciliado - saldoBanco;
+  const diferenciaColor = Math.abs(diferencia)<0.01 ? '#166534' : '#dc2626';
+  const diferenciaLabel = Math.abs(diferencia)<0.01 ? 'CONCILIADO ✓' : 'DIFERENCIA PENDIENTE';
+
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago Factura' };
+  const movsOrdenados = [...movsDelMes].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  const filasTabla = movsOrdenados.map(m => {
+    const mt = parseFloat(m.monto)||0;
+    const esCredito = m.tipo==='deposito';
+    const bgRow = m.conciliado ? 'background:#f0fdf4;' : '';
+    return `<tr style="${bgRow}">
+      <td style="text-align:center;font-weight:700;color:${m.conciliado?'#166534':'#94a3b8'}">${m.conciliado?'✓':'○'}</td>
+      <td>${m.fecha}</td>
+      <td>${m.descripcion}</td>
+      <td style="font-family:monospace;font-size:11px;">${m.referencia||'—'}</td>
+      <td style="text-align:right;color:#dc2626;">${!esCredito?'Q '+mt.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
+      <td style="text-align:right;color:#166534;">${esCredito?'Q '+mt.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
+      <td style="text-align:center;font-size:11px;font-weight:600;color:${m.conciliado?'#166534':'#92400e'}">${m.conciliado?'Conciliado':'Pendiente'}</td>
+    </tr>`;
+  }).join('');
+
   const win = window.open('','_blank');
-  win.document.write(`<!DOCTYPE html><html><head><title>Conciliación Bancaria - ${banco.nombre}</title>
-  <style>body{font-family:Arial,sans-serif;padding:30px;color:#1e293b;}h2{color:#1e3a5f;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #e2e8f0;padding:8px 12px;font-size:12px;}th{background:#f8fafc;}input[type=checkbox]{display:none;}</style>
-  </head><body>
-  <h2>🔍 Conciliación Bancaria — ${banco.nombre}</h2>
-  <p><strong>Período:</strong> ${mesLabel} &nbsp;&nbsp; <strong>Impreso:</strong> ${new Date().toLocaleDateString('es-GT')}</p>
-  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0;">${resumen}</div>
-  <table><thead><tr><th>Conciliado</th><th>Fecha</th><th>Descripción</th><th>Referencia</th><th>Débito</th><th>Crédito</th><th>Estado</th></tr></thead>
-  <tbody>${tabla}</tbody></table></body></html>`);
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
+  <title>Conciliación Bancaria — ${banco.nombre} — ${mesLabel}</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'Arial',sans-serif;font-size:12px;color:#1e293b;padding:20px 30px;}
+    .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1e3a5f;padding-bottom:14px;margin-bottom:16px;}
+    .empresa-nombre{font-size:18px;font-weight:800;color:#1e3a5f;letter-spacing:-0.3px;}
+    .empresa-razon{font-size:11px;color:#475569;margin-top:3px;}
+    .empresa-datos{font-size:10px;color:#64748b;margin-top:6px;line-height:1.6;}
+    .doc-titulo{text-align:right;}
+    .doc-titulo h2{font-size:15px;font-weight:800;color:#1e3a5f;text-transform:uppercase;letter-spacing:0.5px;}
+    .doc-titulo p{font-size:10px;color:#64748b;margin-top:4px;line-height:1.6;}
+    .doc-no{font-size:11px;font-weight:700;color:#1e3a5f;border:1px solid #1e3a5f;display:inline-block;padding:3px 10px;border-radius:4px;margin-top:6px;}
+    .banco-info{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;margin-bottom:14px;display:flex;gap:30px;}
+    .banco-info span{font-size:10px;color:#64748b;display:block;}
+    .banco-info strong{font-size:12px;color:#1e293b;}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
+    .kpi{border:1px solid #e2e8f0;border-radius:6px;padding:10px;text-align:center;}
+    .kpi-label{font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:4px;}
+    .kpi-valor{font-size:14px;font-weight:800;}
+    .kpi-sub{font-size:9px;color:#64748b;margin-top:2px;}
+    table{width:100%;border-collapse:collapse;margin-bottom:14px;}
+    th{background:#1e3a5f;color:#fff;padding:7px 10px;font-size:10px;text-align:left;text-transform:uppercase;letter-spacing:0.4px;}
+    td{padding:6px 10px;border-bottom:1px solid #f1f5f9;font-size:11px;}
+    tr:last-child td{border-bottom:none;}
+    .firma-block{display:flex;gap:30px;margin-top:30px;}
+    .firma-linea{flex:1;border-top:1px solid #94a3b8;padding-top:6px;text-align:center;font-size:10px;color:#64748b;}
+    .footer{margin-top:20px;border-top:1px solid #e2e8f0;padding-top:8px;text-align:center;font-size:9px;color:#94a3b8;}
+    @media print{body{padding:10px 15px;}}
+  </style></head><body>
+
+  <!-- ENCABEZADO EMPRESA -->
+  <div class="header">
+    <div>
+      <div class="empresa-nombre">${cfg.nombreEmpresa||'DOMUS TERRA'}</div>
+      <div class="empresa-razon">${cfg.razonSocial||''}</div>
+      <div class="empresa-datos">
+        ${cfg.nit ? `NIT: <strong>${cfg.nit}</strong><br>` : ''}
+        ${cfg.direccion ? cfg.direccion+'<br>' : ''}
+        ${cfg.telefono ? 'Tel: '+cfg.telefono+(cfg.email?' &nbsp;|&nbsp; ':''): ''}
+        ${cfg.email ? cfg.email : ''}
+        ${cfg.sitioWeb ? '<br>'+cfg.sitioWeb : ''}
+      </div>
+    </div>
+    <div class="doc-titulo">
+      <h2>🔍 Conciliación Bancaria</h2>
+      <p><strong>Período:</strong> ${mesLabel}<br>
+         <strong>Fecha de emisión:</strong> ${new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'})}</p>
+      <div class="doc-no">CONCILIACIÓN — ${mes||'GENERAL'}</div>
+    </div>
+  </div>
+
+  <!-- DATOS DEL BANCO -->
+  <div class="banco-info">
+    <div><span>Banco / Cuenta</span><strong>🏦 ${banco.nombre}</strong></div>
+    <div><span>No. de Cuenta</span><strong style="font-family:monospace">${banco.cuentaNum||'—'}</strong></div>
+    <div><span>Tipo</span><strong>${({corriente:'Cuenta Corriente',ahorro:'Cuenta de Ahorro',monetaria:'Cuenta Monetaria',otro:'Otra'})[banco.tipoCuenta]||banco.tipoCuenta||'—'}</strong></div>
+    <div><span>Moneda</span><strong>${banco.moneda||'GTQ'}</strong></div>
+    <div><span>Saldo Inicial</span><strong>Q ${(banco.saldoInicial||0).toLocaleString('es-GT',{minimumFractionDigits:2})}</strong></div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Movimientos conciliados</div>
+      <div class="kpi-valor" style="color:#166534">${conciliados.length} / ${movsDelMes.length}</div>
+      <div class="kpi-sub">${pendientes.length} pendiente${pendientes.length!==1?'s':''}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Saldo conciliado</div>
+      <div class="kpi-valor" style="color:#1e3a5f">Q ${saldoConciliado.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      <div class="kpi-sub">Solo movimientos marcados</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Saldo según banco</div>
+      <div class="kpi-valor" style="color:#1e3a5f">Q ${saldoBanco.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      <div class="kpi-sub">Estado de cuenta bancario</div>
+    </div>
+    <div class="kpi" style="border-color:${diferenciaColor};">
+      <div class="kpi-label">Diferencia</div>
+      <div class="kpi-valor" style="color:${diferenciaColor}">Q ${diferencia.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      <div class="kpi-sub" style="color:${diferenciaColor};font-weight:700">${diferenciaLabel}</div>
+    </div>
+  </div>
+
+  <!-- DETALLE DE MOVIMIENTOS -->
+  <table>
+    <thead><tr>
+      <th style="width:30px;">✓</th>
+      <th style="width:90px;">Fecha</th>
+      <th>Descripción</th>
+      <th style="width:110px;">Referencia</th>
+      <th style="width:100px;text-align:right;">Débito</th>
+      <th style="width:100px;text-align:right;">Crédito</th>
+      <th style="width:90px;text-align:center;">Estado</th>
+    </tr></thead>
+    <tbody>${filasTabla}</tbody>
+    <tfoot>
+      <tr style="background:#f8fafc;font-weight:700;">
+        <td colspan="4" style="text-align:right;font-size:11px;padding:8px 10px;">TOTALES DEL PERÍODO</td>
+        <td style="text-align:right;color:#dc2626;">Q ${(totalConcDebito+totalPendDebito).toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td style="text-align:right;color:#166534;">Q ${(totalConcCredito+totalPendCredito).toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td></td>
+      </tr>
+      <tr style="background:#eff6ff;font-weight:700;">
+        <td colspan="4" style="text-align:right;font-size:11px;padding:8px 10px;">CONCILIADOS</td>
+        <td style="text-align:right;color:#dc2626;">Q ${totalConcDebito.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td style="text-align:right;color:#166534;">Q ${totalConcCredito.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td></td>
+      </tr>
+      <tr style="background:#fef9f0;font-weight:700;">
+        <td colspan="4" style="text-align:right;font-size:11px;padding:8px 10px;">PENDIENTES DE CONCILIAR</td>
+        <td style="text-align:right;color:#dc2626;">Q ${totalPendDebito.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td style="text-align:right;color:#166534;">Q ${totalPendCredito.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <!-- FIRMAS -->
+  <div class="firma-block">
+    <div class="firma-linea">Preparado por<br><br><br>Nombre: ____________________________<br>Firma: ____________________________<br>Fecha: ____________________________</div>
+    <div class="firma-linea">Revisado por<br><br><br>Nombre: ____________________________<br>Firma: ____________________________<br>Fecha: ____________________________</div>
+    <div class="firma-linea">Autorizado por<br><br><br>Nombre: ____________________________<br>Firma: ____________________________<br>Fecha: ____________________________</div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    ${cfg.razonSocial||cfg.nombreEmpresa||'Domus Terra'} — Documento de uso interno generado el ${new Date().toLocaleString('es-GT')} — CONFIDENCIAL
+  </div>
+
+  <script>window.onload=()=>window.print();<\/script>
+  </body></html>`);
   win.document.close();
-  win.print();
 }
 
 function renderDetalleBanco() {
