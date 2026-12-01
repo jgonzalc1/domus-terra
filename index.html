@@ -3707,6 +3707,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cotizacion')">Cerrar</button>
+      <button class="btn btn-primary" onclick="guardarCotizacion()" style="background:#166534;border-color:#166534;">💾 Guardar</button>
       <button class="btn btn-secondary" onclick="enviarCotizacionOutlook()" style="background:#0078D4;color:#fff;border-color:#0078D4;">✉ Enviar por Outlook</button>
       <button class="btn btn-primary" id="btn-imprimir-cot" onclick="imprimirCotizacion()">🖨 Imprimir / PDF</button>
     </div>
@@ -9214,6 +9215,73 @@ function calcularTotalesCotizacion() {
   document.getElementById('cot-total-sub').textContent = 'Q'+fmt(totalSub);
   document.getElementById('cot-total-iva').textContent = 'Q'+fmt(totalIva);
   document.getElementById('cot-total-total').textContent = 'Q'+fmt(totalTotal);
+}
+
+/* ── Recolecta datos del formulario de cotización ── */
+function _leerDatosCotizacion() {
+  const nombre       = document.getElementById('cot-nombre').textContent;
+  const proyecto     = document.getElementById('cot-proyecto').textContent;
+  const email        = document.getElementById('cot-email').textContent;
+  const tel          = document.getElementById('cot-tel').textContent;
+  const notas        = document.getElementById('cot-notas').value;
+  const numEl        = document.getElementById('cot-numero');
+  const numeroCot    = numEl.dataset.numero || numEl.textContent;
+  const fechaCotISO  = numEl.dataset.fecha || new Date().toISOString().slice(0,10);
+  const fechaCot     = numEl.dataset.fechaDisplay || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+  const totalSub     = parseFloat(document.getElementById('cot-total-sub').textContent.replace(/[Q,]/g,''))||0;
+  const totalIva     = parseFloat(document.getElementById('cot-total-iva').textContent.replace(/[Q,]/g,''))||0;
+  const totalTotal   = parseFloat(document.getElementById('cot-total-total').textContent.replace(/[Q,]/g,''))||0;
+  const itemsCot = [];
+  document.querySelectorAll('#cot-tbody tr').forEach(tr => {
+    const inputs = tr.querySelectorAll('input');
+    const titulo = inputs[0]?.value||''; const cantidad = inputs[1]?.value||'1';
+    const desc = inputs[2]?.value||''; const sub = parseFloat(inputs[3]?.value)||0;
+    if (!titulo && !sub) return;
+    itemsCot.push({ titulo, cantidad, desc, sub });
+  });
+  return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot };
+}
+
+/* ── Guardar cotización sin imprimir ── */
+function guardarCotizacion() {
+  const d = _leerDatosCotizacion();
+  if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return; }
+  const keyCots  = 'dt_cotizaciones_' + cotClienteId;
+  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+
+  if (cotEditandoId) {
+    const idx = historial.findIndex(c => c.id === cotEditandoId);
+    if (idx !== -1) {
+      historial[idx] = { ...historial[idx],
+        clienteNombre: d.nombre, proyecto: d.proyecto, email: d.email, tel: d.tel,
+        notas: d.notas, totalSub: d.totalSub, totalIva: d.totalIva,
+        totalTotal: d.totalTotal, items: d.itemsCot };
+    }
+    mostrarToast('✅ Cotización actualizada', 'success');
+  } else {
+    const cotData = {
+      id: 'cot_' + Date.now(), numero: d.numeroCot, fecha: d.fechaCotISO,
+      fechaDisplay: d.fechaCot, clienteId: cotClienteId, clienteNombre: d.nombre,
+      proyecto: d.proyecto, email: d.email, tel: d.tel, notas: d.notas,
+      totalSub: d.totalSub, totalIva: d.totalIva, totalTotal: d.totalTotal, items: d.itemsCot
+    };
+    historial.unshift(cotData);
+    /* Auto-avance CRM */
+    const leads = getLeads();
+    let avanzado = false;
+    leads.forEach(l => {
+      if (l.etapa === 'prospecto') {
+        const me = (d.email||'').toLowerCase().trim();
+        const mn = (d.nombre||'').toLowerCase().trim();
+        if ((me && l.email && l.email.toLowerCase().trim()===me) ||
+            (mn && l.nombre && l.nombre.toLowerCase().trim()===mn)) { l.etapa='cotizado'; avanzado=true; }
+      }
+    });
+    if (avanzado) { setLeads(leads); mostrarToast('📄 Lead CRM avanzado a "Cotizado"', 'success'); }
+    else mostrarToast('💾 Cotización guardada correctamente', 'success');
+  }
+  localStorage.setItem(keyCots, JSON.stringify(historial));
+  cerrarModal('modal-cotizacion');
 }
 
 function imprimirCotizacion() {
