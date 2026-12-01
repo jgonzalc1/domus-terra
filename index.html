@@ -13397,6 +13397,13 @@ function renderCostosProyecto() {
     if (gempty) gempty.style.display = gastos.length === 0 ? 'block' : 'none';
   }
 
+  /* IDs de OCs que ya tienen gasto vinculado (facturadas) */
+  const ocsCubiertasIds = new Set(
+    JSON.parse(localStorage.getItem('dt_gastos') || '[]')
+      .filter(g => g.proyectoId === p.id && g.ocId)
+      .map(g => g.ocId)
+  );
+
   /* Tabla OCs */
   const otbody = document.getElementById('cost-oc-tbody');
   const oempty = document.getElementById('cost-oc-empty');
