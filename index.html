@@ -530,6 +530,9 @@
       <div class="nav-item nav-subitem" onclick="showView('activos-fijos')" id="nav-activos-fijos">
         <span class="nav-icon">🏗️</span> Activos Fijos
       </div>
+      <div class="nav-item nav-subitem" onclick="showView('presupuesto-contable')" id="nav-presupuesto-contable">
+        <span class="nav-icon">🎯</span> Presupuesto
+      </div>
       <div class="nav-item nav-subitem" onclick="showView('cxc')" id="nav-cxc">
         <span class="nav-icon">📋</span> Cuentas por Cobrar
       </div>
@@ -2921,6 +2924,105 @@
     </div>
   </div>
 
+  <!-- PRESUPUESTO CONTABLE -->
+  <div id="view-presupuesto-contable" class="view">
+    <div class="view-header">
+      <div class="page-title">🎯 Presupuesto Contable</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select id="pc-anio" class="search-bar" style="width:110px;" onchange="renderPresupuestoContable()">
+        </select>
+        <button class="btn btn-secondary" style="font-size:12px;" onclick="imprimirPresupuestoContable()">🖨️ Reporte</button>
+        <button class="btn btn-primary" onclick="abrirModalPresupuesto()">✏️ Editar presupuesto</button>
+      </div>
+    </div>
+    <div style="font-size:13px;color:#64748b;margin-bottom:20px;">
+      Presupuesto anual por cuenta contable vs. movimientos reales del período.
+    </div>
+
+    <!-- KPIs globales -->
+    <div id="pc-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;"></div>
+
+    <!-- Gráfica de barras: top cuentas -->
+    <div class="card" style="margin-bottom:20px;padding:20px;">
+      <div style="font-size:14px;font-weight:600;margin-bottom:16px;color:var(--texto);">📊 Ejecución por cuenta</div>
+      <div id="pc-barras" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div id="pc-barras-empty" style="text-align:center;padding:20px;color:#9ca3af;display:none;">Sin movimientos en el año seleccionado.</div>
+    </div>
+
+    <!-- Selector de mes para detalle -->
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
+      <span style="font-size:13px;font-weight:600;color:var(--texto);">📋 Detalle mensual</span>
+      <select id="pc-mes-detalle" class="search-bar" style="width:160px;" onchange="renderDetallePresupuesto()">
+        <option value="">— Todo el año —</option>
+        <option value="01">Enero</option><option value="02">Febrero</option>
+        <option value="03">Marzo</option><option value="04">Abril</option>
+        <option value="05">Mayo</option><option value="06">Junio</option>
+        <option value="07">Julio</option><option value="08">Agosto</option>
+        <option value="09">Septiembre</option><option value="10">Octubre</option>
+        <option value="11">Noviembre</option><option value="12">Diciembre</option>
+      </select>
+      <span style="font-size:12px;color:#64748b;">Semáforo: 🟢 &lt;75% · 🟡 75-99% · 🔴 ≥100%</span>
+    </div>
+
+    <!-- Tabla detalle -->
+    <div class="card" style="padding:0;overflow:hidden;">
+      <table class="table" id="pc-tabla">
+        <thead>
+          <tr>
+            <th style="width:90px;">Código</th>
+            <th>Cuenta contable</th>
+            <th style="text-align:right;width:140px;">Presupuestado</th>
+            <th style="text-align:right;width:130px;">Real acumulado</th>
+            <th style="text-align:right;width:130px;">Variación</th>
+            <th style="text-align:center;width:100px;">% Ejec.</th>
+            <th style="text-align:center;width:60px;">Estado</th>
+          </tr>
+        </thead>
+        <tbody id="pc-tbody"></tbody>
+      </table>
+      <div id="pc-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
+        <div style="font-size:36px;margin-bottom:10px;">🎯</div>
+        <div style="font-weight:600;margin-bottom:4px;">Sin presupuesto configurado</div>
+        <div style="font-size:12px;">Haga clic en <strong>Editar presupuesto</strong> para asignar montos a las cuentas contables.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Presupuesto Contable -->
+  <div id="modal-presupuesto-contable" class="modal-overlay">
+    <div class="modal" style="max-width:860px;max-height:90vh;overflow-y:auto;">
+      <div class="modal-header">
+        <div class="modal-title">✏️ Editar Presupuesto Anual</div>
+        <button class="modal-close" onclick="cerrarModal('modal-presupuesto-contable')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
+          <div>
+            <label class="form-label">Año del presupuesto</label>
+            <select class="form-input" id="mpc-anio" style="width:120px;"></select>
+          </div>
+          <div style="flex:1;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;">
+            💡 Ingrese el monto anual por cuenta. Distribución mensual automática en 12 partes iguales (puede ajustar mes a mes).
+          </div>
+        </div>
+        <!-- Tabs por tipo de cuenta -->
+        <div style="display:flex;gap:0;margin-bottom:0;border-bottom:2px solid var(--borde);overflow-x:auto;">
+          <button id="mpc-tab-btn-4" onclick="showMpcTab('4')" class="cfg-tab-btn cfg-tab-active" style="font-size:12px;">💰 Ingresos (4)</button>
+          <button id="mpc-tab-btn-5" onclick="showMpcTab('5')" class="cfg-tab-btn" style="font-size:12px;">💼 Costos (5)</button>
+          <button id="mpc-tab-btn-6" onclick="showMpcTab('6')" class="cfg-tab-btn" style="font-size:12px;">💸 Gastos (6)</button>
+          <button id="mpc-tab-btn-1" onclick="showMpcTab('1')" class="cfg-tab-btn" style="font-size:12px;">🏦 Activos (1)</button>
+          <button id="mpc-tab-btn-2" onclick="showMpcTab('2')" class="cfg-tab-btn" style="font-size:12px;">📑 Pasivos (2)</button>
+          <button id="mpc-tab-btn-3" onclick="showMpcTab('3')" class="cfg-tab-btn" style="font-size:12px;">💎 Patrimonio (3)</button>
+        </div>
+        <div id="mpc-cuentas-container" style="max-height:420px;overflow-y:auto;padding:4px 0;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-presupuesto-contable')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarPresupuestoContable()">💾 Guardar presupuesto</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ACTIVOS FIJOS (view independiente en sidebar) -->
   <div id="view-activos-fijos" class="view">
     <div class="view-header">
@@ -4778,28 +4880,31 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','bancos','activos-fijos','cxc','cxp','ingresos','gastos'];
+  const finanzasViews = ['contabilidad','bancos','activos-fijos','presupuesto-contable','cxc','cxp','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
     if (navConta && id !== 'contabilidad') navConta.classList.remove('active');
     const navBancos  = document.getElementById('nav-bancos');
-    const navActivos = document.getElementById('nav-activos-fijos');
-    const navCxC     = document.getElementById('nav-cxc');
+    const navActivos  = document.getElementById('nav-activos-fijos');
+    const navPresup   = document.getElementById('nav-presupuesto-contable');
+    const navCxC      = document.getElementById('nav-cxc');
     const navCxP     = document.getElementById('nav-cxp');
     const navIng     = document.getElementById('nav-ingresos');
     const navGasto   = document.getElementById('nav-gastos');
     if (navBancos)  navBancos.classList.toggle('active',       id === 'bancos');
-    if (navActivos) navActivos.classList.toggle('active',      id === 'activos-fijos');
-    if (navCxC)     navCxC.classList.toggle('active',          id === 'cxc');
+    if (navActivos)  navActivos.classList.toggle('active',         id === 'activos-fijos');
+    if (navPresup)   navPresup.classList.toggle('active',          id === 'presupuesto-contable');
+    if (navCxC)      navCxC.classList.toggle('active',             id === 'cxc');
     if (navCxP)     navCxP.classList.toggle('active',          id === 'cxp');
     if (navIng)     navIng.classList.toggle('active',          id === 'ingresos');
     if (navGasto)   navGasto.classList.toggle('active',        id === 'gastos');
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
-  if (id === 'bancos')        renderBancos();
-  if (id === 'activos-fijos') renderActivos();
+  if (id === 'bancos')               renderBancos();
+  if (id === 'activos-fijos')        renderActivos();
+  if (id === 'presupuesto-contable') renderPresupuestoContable();
   if (id === 'cxc')           renderCxC();
   if (id === 'cxp')           renderCxP();
 
@@ -9948,6 +10053,414 @@ ${cuentasHtml}
   ventana.document.write(html);
   ventana.document.close();
   ventana.onload = () => ventana.focus();
+}
+
+// ══════════════════════════════════════════════════════
+// PRESUPUESTO CONTABLE
+// Clave localStorage: dt_presupuesto_contable
+// Estructura: { [anio]: { [cuentaId]: { anual: number, mensual: { '01':n, '02':n, ... } } } }
+// ══════════════════════════════════════════════════════
+function getPresupuestoContable() {
+  try { return JSON.parse(localStorage.getItem('dt_presupuesto_contable') || '{}'); } catch(e) { return {}; }
+}
+function savePresupuestoContable(data) {
+  localStorage.setItem('dt_presupuesto_contable', JSON.stringify(data));
+}
+
+function _pcAniosDisponibles() {
+  const hoy = new Date().getFullYear();
+  return [hoy - 1, hoy, hoy + 1];
+}
+
+function _poblarSelectAnioPC(selId, valActual) {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const hoy = new Date().getFullYear();
+  if (sel.options.length === 0) {
+    _pcAniosDisponibles().forEach(y => {
+      const o = document.createElement('option');
+      o.value = y; o.textContent = y;
+      sel.appendChild(o);
+    });
+  }
+  sel.value = valActual || hoy;
+}
+
+function renderPresupuestoContable() {
+  const hoy = new Date().getFullYear();
+  _poblarSelectAnioPC('pc-anio', hoy);
+  renderDetallePresupuesto();
+}
+
+function renderDetallePresupuesto() {
+  const anio     = document.getElementById('pc-anio')?.value || new Date().getFullYear();
+  const mes      = document.getElementById('pc-mes-detalle')?.value || '';
+  const presup   = getPresupuestoContable();
+  const pAnio    = presup[anio] || {};
+  const cuentas  = getCuentas().filter(c => !c.grupo).sort((a,b) => a.codigo.localeCompare(b.codigo));
+  const asientos = getAsientosActivos();
+  const moneda   = getMoneda();
+
+  // Filtrar asientos por año (y mes opcional)
+  const prefijo = mes ? `${anio}-${mes}` : `${anio}`;
+  const aFilt   = asientos.filter(a => a.fecha && a.fecha.startsWith(prefijo));
+
+  // Calcular real por cuenta
+  const real = {};
+  cuentas.forEach(c => { real[c.id] = 0; });
+  aFilt.forEach(a => {
+    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += a.monto;
+    if (real[a.creditoId] !== undefined) real[a.creditoId] += a.monto;
+  });
+
+  // Filas con presupuesto asignado o con movimiento real
+  const filas = cuentas.filter(c => pAnio[c.id] || real[c.id]);
+  if (filas.length === 0) {
+    document.getElementById('pc-empty').style.display = 'block';
+    document.getElementById('pc-tabla').style.display = 'none';
+    document.getElementById('pc-barras-empty').style.display = 'block';
+    document.getElementById('pc-barras').style.display = 'none';
+    document.getElementById('pc-kpis').innerHTML = '';
+    return;
+  }
+  document.getElementById('pc-empty').style.display = 'none';
+  document.getElementById('pc-tabla').style.display = '';
+
+  // — Tabla —
+  let totalPresup = 0, totalReal = 0;
+  const tbody = document.getElementById('pc-tbody');
+  tbody.innerHTML = filas.map(c => {
+    const presupAnual = parseFloat(pAnio[c.id]?.anual || 0);
+    // Si hay filtro de mes, usar 1/12 del anual (o valor mensual si existe)
+    const presupPeriodo = mes
+      ? parseFloat(pAnio[c.id]?.mensual?.[mes] ?? presupAnual / 12)
+      : presupAnual;
+    const realVal  = real[c.id] || 0;
+    const variacion = presupPeriodo - realVal;
+    const pct       = presupPeriodo > 0 ? (realVal / presupPeriodo) * 100 : (realVal > 0 ? 999 : 0);
+    const semaforo  = pct >= 100 ? '🔴' : pct >= 75 ? '🟡' : '🟢';
+    const colorVar  = variacion >= 0 ? '#166534' : '#991b1b';
+    totalPresup += presupPeriodo;
+    totalReal   += realVal;
+    return `<tr style="${pct>=100?'background:#fef2f2;':pct>=75?'background:#fffbeb;':''}">
+      <td style="font-family:monospace;font-size:12px;color:#1A56DB;">${c.codigo}</td>
+      <td>
+        <div style="font-size:13px;font-weight:500;">${c.nombre}</div>
+        <div style="font-size:11px;color:#64748b;">${_tipoNombre(c.tipo)}</div>
+      </td>
+      <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(presupPeriodo)}</td>
+      <td style="text-align:right;font-family:monospace;font-weight:600;">${moneda} ${fmt(realVal)}</td>
+      <td style="text-align:right;font-family:monospace;color:${colorVar};font-weight:600;">${variacion>=0?'+':''}${moneda} ${fmt(variacion)}</td>
+      <td style="text-align:center;">
+        <div style="display:flex;align-items:center;gap:6px;justify-content:center;">
+          <div style="background:#e2e8f0;border-radius:4px;height:8px;width:60px;overflow:hidden;">
+            <div style="background:${pct>=100?'#dc2626':pct>=75?'#f59e0b':'#16a34a'};height:100%;width:${Math.min(pct,100)}%;"></div>
+          </div>
+          <span style="font-size:12px;font-weight:600;">${fmt(Math.min(pct,999))}%</span>
+        </div>
+      </td>
+      <td style="text-align:center;font-size:16px;">${semaforo}</td>
+    </tr>`;
+  }).join('');
+
+  // Totales
+  const pctTotal = totalPresup > 0 ? (totalReal/totalPresup)*100 : 0;
+  tbody.innerHTML += `<tr style="background:#f0f4f8;font-weight:700;border-top:2px solid #1e3a5f;">
+    <td colspan="2" style="padding:10px 12px;">TOTALES</td>
+    <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(totalPresup)}</td>
+    <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(totalReal)}</td>
+    <td style="text-align:right;font-family:monospace;color:${totalPresup-totalReal>=0?'#166534':'#991b1b'};">
+      ${totalPresup-totalReal>=0?'+':''}${moneda} ${fmt(totalPresup-totalReal)}</td>
+    <td style="text-align:center;font-weight:700;">${fmt(pctTotal)}%</td>
+    <td style="text-align:center;">${pctTotal>=100?'🔴':pctTotal>=75?'🟡':'🟢'}</td>
+  </tr>`;
+
+  // — KPIs —
+  const kpiEl = document.getElementById('pc-kpis');
+  if (kpiEl) {
+    const sinPresup = filas.filter(c => !(pAnio[c.id]?.anual > 0) && real[c.id] > 0).length;
+    kpiEl.innerHTML = [
+      { lbl:'💰 Presupuestado', val:`${moneda} ${fmt(totalPresup)}`, sub:mes?'en el mes':'en el año', color:'#1A56DB' },
+      { lbl:'📊 Real ejecutado', val:`${moneda} ${fmt(totalReal)}`, sub:`${fmt(pctTotal)}% del presupuesto`, color:'#166534' },
+      { lbl:'📉 Variación', val:`${totalPresup-totalReal>=0?'+':''}${moneda} ${fmt(totalPresup-totalReal)}`, sub:totalPresup-totalReal>=0?'dentro del presupuesto':'excede el presupuesto', color:totalPresup-totalReal>=0?'#166534':'#dc2626' },
+      { lbl:'⚠️ Sin presupuesto', val:`${sinPresup} cuenta${sinPresup!==1?'s':''}`, sub:'con movimiento real sin monto asignado', color:'#d97706' },
+    ].map(k => `<div class="card" style="padding:16px 18px;border-left:4px solid ${k.color};">
+      <div style="font-size:12px;color:#64748b;margin-bottom:4px;">${k.lbl}</div>
+      <div style="font-size:18px;font-weight:700;color:${k.color};">${k.val}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${k.sub}</div>
+    </div>`).join('');
+  }
+
+  // — Barras —
+  const barrasEl  = document.getElementById('pc-barras');
+  const barrasEmp = document.getElementById('pc-barras-empty');
+  const topFil = [...filas]
+    .map(c => {
+      const p = mes
+        ? parseFloat(pAnio[c.id]?.mensual?.[mes] ?? (pAnio[c.id]?.anual||0)/12)
+        : parseFloat(pAnio[c.id]?.anual||0);
+      return { c, p, r: real[c.id]||0 };
+    })
+    .filter(x => x.p > 0 || x.r > 0)
+    .sort((a,b) => Math.max(b.p,b.r) - Math.max(a.p,a.r))
+    .slice(0,12);
+
+  if (topFil.length === 0) {
+    barrasEl.style.display = 'none';
+    barrasEmp.style.display = 'block';
+  } else {
+    barrasEl.style.display = 'flex';
+    barrasEmp.style.display = 'none';
+    const maxVal = Math.max(...topFil.map(x => Math.max(x.p, x.r)), 1);
+    barrasEl.innerHTML = topFil.map(({c,p,r}) => {
+      const pPct = Math.min((p/maxVal)*100,100);
+      const rPct = Math.min((r/maxVal)*100,100);
+      const pct  = p > 0 ? (r/p)*100 : (r>0?999:0);
+      const col  = pct>=100?'#dc2626':pct>=75?'#f59e0b':'#16a34a';
+      return `<div style="display:grid;grid-template-columns:180px 1fr 90px;gap:12px;align-items:center;">
+        <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${c.codigo} — ${c.nombre}">
+          <span style="font-family:monospace;color:#1A56DB;font-size:11px;">${c.codigo}</span> ${c.nombre}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div style="font-size:10px;width:70px;color:#64748b;">Presupuesto</div>
+            <div style="flex:1;background:#e2e8f0;border-radius:4px;height:10px;">
+              <div style="background:#93c5fd;height:100%;border-radius:4px;width:${pPct}%;"></div>
+            </div>
+            <div style="font-size:10px;width:80px;text-align:right;font-family:monospace;">${moneda} ${fmt(p)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div style="font-size:10px;width:70px;color:#64748b;">Real</div>
+            <div style="flex:1;background:#e2e8f0;border-radius:4px;height:10px;">
+              <div style="background:${col};height:100%;border-radius:4px;width:${rPct}%;"></div>
+            </div>
+            <div style="font-size:10px;width:80px;text-align:right;font-family:monospace;">${moneda} ${fmt(r)}</div>
+          </div>
+        </div>
+        <div style="text-align:right;font-size:13px;font-weight:700;color:${col};">${fmt(Math.min(pct,999))}%</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function _tipoNombre(t) {
+  return { '1':'Activos','2':'Pasivos','3':'Patrimonio','4':'Ingresos','5':'Costos','6':'Gastos' }[t] || '';
+}
+
+// Modal presupuesto
+let _mpcTabActiva = '4';
+function abrirModalPresupuesto() {
+  _poblarSelectAnioPC('mpc-anio', document.getElementById('pc-anio')?.value || new Date().getFullYear());
+  showMpcTab('4');
+  abrirModal('modal-presupuesto-contable');
+}
+
+function showMpcTab(tipo) {
+  _mpcTabActiva = tipo;
+  ['1','2','3','4','5','6'].forEach(t => {
+    const btn = document.getElementById('mpc-tab-btn-'+t);
+    if (btn) btn.classList.toggle('cfg-tab-active', t === tipo);
+  });
+  renderMpcCuentas();
+}
+
+function renderMpcCuentas() {
+  const anio   = document.getElementById('mpc-anio')?.value || new Date().getFullYear();
+  const presup = getPresupuestoContable();
+  const pAnio  = presup[anio] || {};
+  const moneda = getMoneda();
+  const cuentas = getCuentas()
+    .filter(c => !c.grupo && c.tipo === _mpcTabActiva)
+    .sort((a,b) => a.codigo.localeCompare(b.codigo));
+
+  const cont = document.getElementById('mpc-cuentas-container');
+  if (!cont) return;
+
+  if (cuentas.length === 0) {
+    cont.innerHTML = `<div style="text-align:center;padding:32px;color:#9ca3af;">No hay cuentas de este tipo en el catálogo.</div>`;
+    return;
+  }
+
+  cont.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <thead>
+      <tr style="background:#f1f5f9;">
+        <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--borde);">Código</th>
+        <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--borde);">Cuenta</th>
+        <th style="padding:8px 10px;text-align:right;border-bottom:1px solid var(--borde);width:160px;">Monto anual (${moneda})</th>
+        <th style="padding:8px 10px;text-align:right;border-bottom:1px solid var(--borde);width:130px;">Mensual equiv.</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${cuentas.map(c => {
+        const val = parseFloat(pAnio[c.id]?.anual || 0);
+        return `<tr>
+          <td style="padding:8px 10px;font-family:monospace;color:#1A56DB;font-size:12px;border-bottom:1px solid #f1f5f9;">${c.codigo}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #f1f5f9;">${c.nombre}</td>
+          <td style="padding:4px 10px;border-bottom:1px solid #f1f5f9;">
+            <input type="number" min="0" step="0.01" class="form-input" style="text-align:right;font-family:monospace;"
+              id="mpc-val-${c.id}" value="${val||''}" placeholder="0.00"
+              oninput="actualizarMensualMPC('${c.id}')">
+          </td>
+          <td style="padding:8px 10px;text-align:right;font-family:monospace;color:#64748b;border-bottom:1px solid #f1f5f9;" id="mpc-mens-${c.id}">
+            ${val > 0 ? moneda+' '+fmt(val/12) : '—'}
+          </td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+  </table>`;
+}
+
+function actualizarMensualMPC(cuentaId) {
+  const moneda = getMoneda();
+  const val = parseFloat(document.getElementById('mpc-val-'+cuentaId)?.value || 0);
+  const mens = document.getElementById('mpc-mens-'+cuentaId);
+  if (mens) mens.textContent = val > 0 ? `${moneda} ${fmt(val/12)}` : '—';
+}
+
+function guardarPresupuestoContable() {
+  const anio   = document.getElementById('mpc-anio')?.value || new Date().getFullYear();
+  const cuentas = getCuentas().filter(c => !c.grupo);
+  const presup  = getPresupuestoContable();
+  if (!presup[anio]) presup[anio] = {};
+
+  cuentas.forEach(c => {
+    const inp = document.getElementById('mpc-val-'+c.id);
+    if (!inp) return;
+    const val = parseFloat(inp.value) || 0;
+    if (val > 0) {
+      const mensual = {};
+      ['01','02','03','04','05','06','07','08','09','10','11','12'].forEach(m => {
+        mensual[m] = val / 12;
+      });
+      presup[anio][c.id] = { anual: val, mensual };
+    } else {
+      delete presup[anio][c.id];
+    }
+  });
+  savePresupuestoContable(presup);
+  cerrarModal('modal-presupuesto-contable');
+  renderPresupuestoContable();
+  mostrarToast('✅ Presupuesto guardado correctamente', 'success');
+}
+
+// Reporte imprimible del presupuesto
+function imprimirPresupuestoContable() {
+  const anio   = document.getElementById('pc-anio')?.value || new Date().getFullYear();
+  const mes    = document.getElementById('pc-mes-detalle')?.value || '';
+  const presup = getPresupuestoContable();
+  const pAnio  = presup[anio] || {};
+  const cfg    = getConfig ? getConfig() : {};
+  const empresa= cfg.empresa || cfg.nombreEmpresa || 'DOMUS TERRA';
+  const nit    = cfg.nit || '—';
+  const contador = cfg.contador || '';
+  const nitCont  = cfg.nitContador || '';
+  const colegiado = cfg.colegiadoContador || '';
+  const moneda = getMoneda();
+  const cuentas = getCuentas().filter(c => !c.grupo).sort((a,b) => a.codigo.localeCompare(b.codigo));
+  const asientos = getAsientosActivos();
+  const prefijo  = mes ? `${anio}-${mes}` : `${anio}`;
+  const aFilt    = asientos.filter(a => a.fecha?.startsWith(prefijo));
+  const real     = {};
+  cuentas.forEach(c => { real[c.id] = 0; });
+  aFilt.forEach(a => {
+    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += a.monto;
+    if (real[a.creditoId] !== undefined) real[a.creditoId] += a.monto;
+  });
+  const meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const periodoTxt = mes ? `${meses[parseInt(mes,10)]} ${anio}` : `Año ${anio}`;
+  const fechaImp = new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
+
+  const filas = cuentas.filter(c => pAnio[c.id] || real[c.id]);
+  let totalP = 0, totalR = 0;
+  const filasHtml = filas.map(c => {
+    const p   = mes ? parseFloat(pAnio[c.id]?.mensual?.[mes] ?? (pAnio[c.id]?.anual||0)/12) : parseFloat(pAnio[c.id]?.anual||0);
+    const r   = real[c.id]||0;
+    const var_ = p - r;
+    const pct  = p > 0 ? (r/p)*100 : (r>0?999:0);
+    const sem  = pct>=100?'EXCEDE':pct>=75?'EN RIESGO':'NORMAL';
+    const col  = pct>=100?'#dc2626':pct>=75?'#d97706':'#166534';
+    totalP += p; totalR += r;
+    return `<tr style="${pct>=100?'background:#fef2f2;':pct>=75?'background:#fffbeb;':''}">
+      <td style="padding:5px 8px;font-family:monospace;font-size:11px;">${c.codigo}</td>
+      <td style="padding:5px 8px;font-size:11px;">${c.nombre} <span style="color:#94a3b8;font-size:10px;">(${_tipoNombre(c.tipo)})</span></td>
+      <td style="padding:5px 8px;text-align:right;font-family:monospace;font-size:11px;">${moneda} ${fmt(p)}</td>
+      <td style="padding:5px 8px;text-align:right;font-family:monospace;font-size:11px;font-weight:600;">${moneda} ${fmt(r)}</td>
+      <td style="padding:5px 8px;text-align:right;font-family:monospace;font-size:11px;color:${col};">${var_>=0?'+':''}${moneda} ${fmt(var_)}</td>
+      <td style="padding:5px 8px;text-align:center;font-size:11px;font-weight:700;">${fmt(Math.min(pct,999))}%</td>
+      <td style="padding:5px 8px;text-align:center;font-size:10px;font-weight:700;color:${col};">${sem}</td>
+    </tr>`;
+  }).join('');
+  const pctTot = totalP>0?(totalR/totalP)*100:0;
+
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+  <title>Presupuesto Contable — ${empresa}</title>
+  <style>
+    @page { size:letter portrait; margin:2cm 1.8cm 2.5cm 2cm; }
+    *{box-sizing:border-box;margin:0;padding:0;} body{font-family:Arial,sans-serif;font-size:11pt;color:#111;}
+    table{width:100%;border-collapse:collapse;} th,td{border:1px solid #bbb;}
+    @media print{.no-print{display:none;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
+  </style></head><body>
+  <div class="no-print" style="text-align:center;padding:16px;background:#1e3a5f;margin-bottom:24px;">
+    <button onclick="window.print()" style="background:#fff;color:#1e3a5f;border:none;padding:10px 28px;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar como PDF</button>
+  </div>
+  <div style="text-align:center;margin-bottom:20px;">
+    <div style="font-size:15pt;font-weight:700;text-transform:uppercase;">${empresa}</div>
+    <div style="font-size:11pt;margin-top:4px;">NIT: ${nit}</div>
+    <div style="border-bottom:2px solid #1e3a5f;margin:10px 0;"></div>
+    <div style="font-size:14pt;font-weight:700;text-transform:uppercase;letter-spacing:2px;">PRESUPUESTO CONTABLE</div>
+    <div style="font-size:11pt;margin-top:6px;">Período: <strong>${periodoTxt}</strong></div>
+    <div style="font-size:10pt;color:#555;margin-top:4px;">Fecha de impresión: ${fechaImp}</div>
+    <div style="border-bottom:2px solid #1e3a5f;margin:10px 0;"></div>
+  </div>
+  <table style="margin-bottom:24px;">
+    <thead>
+      <tr style="background:#1e3a5f;color:#fff;">
+        <th style="padding:7px 8px;text-align:left;width:80px;">Código</th>
+        <th style="padding:7px 8px;text-align:left;">Cuenta Contable</th>
+        <th style="padding:7px 8px;text-align:right;width:120px;">Presupuestado</th>
+        <th style="padding:7px 8px;text-align:right;width:120px;">Real</th>
+        <th style="padding:7px 8px;text-align:right;width:110px;">Variación</th>
+        <th style="padding:7px 8px;text-align:center;width:70px;">% Ejec.</th>
+        <th style="padding:7px 8px;text-align:center;width:80px;">Estado</th>
+      </tr>
+    </thead>
+    <tbody>${filasHtml}</tbody>
+    <tfoot>
+      <tr style="background:#e8eff8;font-weight:700;">
+        <td colspan="2" style="padding:8px;">TOTALES</td>
+        <td style="padding:8px;text-align:right;">${moneda} ${fmt(totalP)}</td>
+        <td style="padding:8px;text-align:right;">${moneda} ${fmt(totalR)}</td>
+        <td style="padding:8px;text-align:right;color:${totalP-totalR>=0?'#166534':'#dc2626'};">${totalP-totalR>=0?'+':''}${moneda} ${fmt(totalP-totalR)}</td>
+        <td style="padding:8px;text-align:center;">${fmt(pctTot)}%</td>
+        <td style="padding:8px;text-align:center;">${pctTot>=100?'EXCEDE':pctTot>=75?'EN RIESGO':'NORMAL'}</td>
+      </tr>
+    </tfoot>
+  </table>
+  <div style="margin-top:48px;display:grid;grid-template-columns:1fr 1fr;gap:40px;">
+    <div style="text-align:center;">
+      <div style="border-top:1px solid #333;padding-top:8px;margin-top:50px;">
+        <div style="font-weight:700;">REPRESENTANTE LEGAL</div>
+        <div style="font-size:10pt;color:#555;margin-top:4px;">${empresa}</div>
+        <div style="font-size:10pt;color:#555;">NIT: ${nit}</div>
+      </div>
+    </div>
+    <div style="text-align:center;">
+      <div style="border-top:1px solid #333;padding-top:8px;margin-top:50px;">
+        <div style="font-weight:700;">CONTADOR AUTORIZADO</div>
+        <div style="font-size:10pt;color:#555;margin-top:4px;">${contador||'___________________________'}</div>
+        <div style="font-size:10pt;color:#555;">NIT: ${nitCont||'_______________'}</div>
+        <div style="font-size:10pt;color:#555;">Colegiado No.: ${colegiado||'_______________'}</div>
+      </div>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:28px;font-size:9pt;color:#777;border-top:1px solid #ddd;padding-top:10px;">
+    ${empresa} &nbsp;|&nbsp; NIT: ${nit} &nbsp;|&nbsp; Generado el ${fechaImp} &nbsp;|&nbsp; Sistema Domus Terra
+  </div>
+  </body></html>`;
+
+  const v = window.open('','_blank');
+  if (!v) { mostrarToast('Active las ventanas emergentes para imprimir.','warning'); return; }
+  v.document.write(html); v.document.close(); v.onload = () => v.focus();
 }
 
 // --- Estados Financieros ---
