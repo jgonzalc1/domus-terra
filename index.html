@@ -12107,6 +12107,25 @@ function calcAvanceGantt(proyId) {
   return Math.round(avg);
 }
 
+function ganttColorAvance(avance) {
+  if (avance >= 100) return { bg: '#16a34a', light: '#dcfce7', text: '#14532d' };
+  if (avance >= 75)  return { bg: '#0284c7', light: '#e0f2fe', text: '#0c4a6e' };
+  if (avance >= 25)  return { bg: '#f59e0b', light: '#fef3c7', text: '#78350f' };
+  return { bg: '#94a3b8', light: '#f1f5f9', text: '#475569' };
+}
+
+function ganttEstadoBadge(a) {
+  const avance = parseFloat(a.avance||0);
+  const hoy = Date.now();
+  const fin  = a.fin  ? new Date(a.fin).getTime()   : null;
+  const ini  = a.inicio ? new Date(a.inicio).getTime() : null;
+  if (avance >= 100) return `<span style="background:#dcfce7;color:#15803d;font-size:10px;padding:1px 7px;border-radius:12px;font-weight:600;">✔ Completada</span>`;
+  if (fin && hoy > fin && avance < 100) return `<span style="background:#fee2e2;color:#dc2626;font-size:10px;padding:1px 7px;border-radius:12px;font-weight:600;">⚠ Atrasada</span>`;
+  if (ini && hoy >= ini && (!fin || hoy <= fin)) return `<span style="background:#dbeafe;color:#1d4ed8;font-size:10px;padding:1px 7px;border-radius:12px;font-weight:600;">▶ En progreso</span>`;
+  if (ini && hoy < ini) return `<span style="background:#f1f5f9;color:#64748b;font-size:10px;padding:1px 7px;border-radius:12px;font-weight:600;">○ Pendiente</span>`;
+  return `<span style="background:#f1f5f9;color:#64748b;font-size:10px;padding:1px 7px;border-radius:12px;font-weight:600;">○ Pendiente</span>`;
+}
+
 function renderGanttProyecto() {
   const p = getProyecto(proyectoActualId);
   if (!p) return;
@@ -12128,26 +12147,34 @@ function renderGanttProyecto() {
 
   tbody.innerHTML = acts.map((a, i) => {
     const avance = parseFloat(a.avance||0);
-    const color  = avance >= 100 ? '#166534' : avance >= 50 ? '#0369a1' : '#475569';
-    return `<tr>
-      <td style="font-size:12px;color:#94a3b8;">${i+1}</td>
-      <td><strong style="font-size:13px;">${a.nombre||'—'}</strong>${a.notas ? `<br><small style="color:#94a3b8;">${a.notas}</small>` : ''}</td>
-      <td style="font-size:12px;">${a.inicio||'—'}</td>
-      <td style="font-size:12px;">${a.fin||'—'}</td>
-      <td style="text-align:right;font-weight:700;color:${color};">${avance}%</td>
-      <td style="font-size:12px;">${a.responsable||'—'}</td>
+    const c      = ganttColorAvance(avance);
+    const badge  = ganttEstadoBadge(a);
+    return `<tr id="gantt-row-${a.id}">
+      <td style="font-size:12px;color:#94a3b8;text-align:center;">${i+1}</td>
       <td>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <div style="flex:1;background:#e2e8f0;border-radius:4px;height:8px;overflow:hidden;">
-            <div style="width:${avance}%;background:${color};height:100%;border-radius:4px;transition:width .3s;"></div>
+        <strong style="font-size:13px;">${a.nombre||'—'}</strong>
+        <div style="margin-top:3px;">${badge}</div>
+        ${a.notas ? `<div style="font-size:11px;color:#94a3b8;margin-top:2px;">${a.notas}</div>` : ''}
+      </td>
+      <td style="font-size:12px;white-space:nowrap;">${a.inicio ? new Date(a.inicio+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short'}) : '—'}</td>
+      <td style="font-size:12px;white-space:nowrap;">${a.fin ? new Date(a.fin+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short'}) : '—'}</td>
+      <td style="font-size:12px;">${a.responsable||'—'}</td>
+      <td style="min-width:200px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:1;background:#e2e8f0;border-radius:6px;height:12px;overflow:hidden;cursor:pointer;" title="Haz clic para ajustar"
+               onclick="ganttClickBarra('${a.id}', event)">
+            <div id="gantt-bar-${a.id}" style="width:${avance}%;background:${c.bg};height:100%;border-radius:6px;transition:width .2s;"></div>
           </div>
-          <input type="number" min="0" max="100" value="${avance}" style="width:52px;font-size:11px;padding:2px 4px;border:1px solid var(--borde);border-radius:4px;text-align:center;"
+          <input type="range" min="0" max="100" value="${avance}"
+            style="width:70px;accent-color:${c.bg};cursor:pointer;"
+            oninput="ganttSliderInput('${a.id}', this.value)"
             onchange="actualizarAvanceAct('${a.id}', this.value)">
+          <span id="gantt-pct-${a.id}" style="font-size:12px;font-weight:700;color:${c.text};min-width:32px;text-align:right;">${avance}%</span>
         </div>
       </td>
-      <td>
-        <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;" onclick="abrirModalActividad('${a.id}')">✏️</button>
-        <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;color:#dc2626;" onclick="eliminarActividad('${a.id}')">✕</button>
+      <td style="text-align:center;">
+        <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="abrirModalActividad('${a.id}')">✏️</button>
+        <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;color:#dc2626;" onclick="eliminarActividad('${a.id}')">✕</button>
       </td>
     </tr>`;
   }).join('');
@@ -12155,58 +12182,124 @@ function renderGanttProyecto() {
   renderGanttVisual(acts);
 }
 
+/* Actualización en tiempo real mientras el usuario mueve el slider */
+function ganttSliderInput(actId, valor) {
+  const v = Math.min(100, Math.max(0, parseFloat(valor)||0));
+  const c = ganttColorAvance(v);
+  const barEl = document.getElementById('gantt-bar-' + actId);
+  const pctEl = document.getElementById('gantt-pct-' + actId);
+  if (barEl) { barEl.style.width = v + '%'; barEl.style.background = c.bg; }
+  if (pctEl) { pctEl.textContent = v + '%'; pctEl.style.color = c.text; }
+  /* Actualizar la barra visual del Gantt en tiempo real */
+  const p = getProyecto(proyectoActualId);
+  if (p) {
+    const mockActs = (p.actividades||[]).map(a => a.id === actId ? {...a, avance: v} : a);
+    renderGanttVisual(mockActs);
+  }
+}
+
+/* Clic directo en la barra para ajustar avance */
+function ganttClickBarra(actId, event) {
+  const bar = event.currentTarget;
+  const rect = bar.getBoundingClientRect();
+  const pct  = Math.round(((event.clientX - rect.left) / rect.width) * 100);
+  /* Actualizar slider de la fila */
+  const row = document.getElementById('gantt-row-' + actId);
+  if (row) {
+    const slider = row.querySelector('input[type="range"]');
+    if (slider) slider.value = pct;
+  }
+  ganttSliderInput(actId, pct);
+  actualizarAvanceAct(actId, pct);
+}
+
 function renderGanttVisual(acts) {
   const el = document.getElementById('gantt-visual');
   if (!el) return;
-  if (acts.length === 0) { el.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:24px;font-size:13px;">Sin actividades para mostrar</div>'; return; }
+  if (acts.length === 0) {
+    el.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:32px;font-size:13px;">Sin actividades para mostrar en la línea de tiempo</div>';
+    return;
+  }
 
   /* Calcular rango de fechas */
-  const fechas = acts.flatMap(a => [a.inicio, a.fin]).filter(Boolean).map(f => new Date(f).getTime()).filter(t => !isNaN(t));
-  if (fechas.length < 2) { el.innerHTML = '<div style="color:#9ca3af;font-size:12px;">Agregue fechas a las actividades para ver la línea de tiempo</div>'; return; }
+  const fechas = acts.flatMap(a => [a.inicio, a.fin]).filter(Boolean)
+    .map(f => new Date(f + 'T12:00:00').getTime()).filter(t => !isNaN(t));
+  if (fechas.length < 2) {
+    el.innerHTML = '<div style="color:#9ca3af;font-size:12px;padding:16px;text-align:center;">Agregue fechas de inicio y fin a las actividades para ver la línea de tiempo</div>';
+    return;
+  }
 
   const minT = Math.min(...fechas);
   const maxT = Math.max(...fechas);
   const rango = maxT - minT || 1;
   const hoy   = Date.now();
 
-  const pct = t => ((new Date(t).getTime() - minT) / rango * 100).toFixed(1) + '%';
+  /* Generar marcas de meses */
+  const marcasMeses = [];
+  let cursor = new Date(minT);
+  cursor.setDate(1);
+  while (cursor.getTime() <= maxT) {
+    const pct = ((cursor.getTime() - minT) / rango * 100);
+    if (pct >= 0 && pct <= 100) {
+      marcasMeses.push({ pct: pct.toFixed(1), label: cursor.toLocaleDateString('es-GT', {month:'short', year:'2-digit'}) });
+    }
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+
+  const fmtFecha = t => new Date(t).toLocaleDateString('es-GT', {day:'2-digit',month:'short'});
+  const rowH = 36;
+  const totalH = acts.length * (rowH + 6) + 50;
 
   el.innerHTML = `
-    <div style="position:relative;min-height:${acts.length*40+40}px;">
+    <div style="position:relative;min-height:${totalH}px;padding-top:36px;overflow-x:auto;">
+      <!-- Fondo cuadrícula de meses -->
+      ${marcasMeses.map((m,i) => `
+        <div style="position:absolute;left:${m.pct}%;top:0;bottom:0;border-left:1px dashed #e2e8f0;z-index:0;"></div>
+        <div style="position:absolute;left:${m.pct}%;top:4px;font-size:9px;color:#94a3b8;white-space:nowrap;transform:translateX(-50%);">${m.label}</div>
+      `).join('')}
       <!-- Línea de hoy -->
-      ${hoy >= minT && hoy <= maxT ? `<div style="position:absolute;left:${((hoy-minT)/rango*100).toFixed(1)}%;top:0;bottom:0;width:2px;background:#ef4444;z-index:2;">
-        <div style="position:absolute;top:-4px;left:-18px;font-size:9px;background:#ef4444;color:white;padding:1px 4px;border-radius:3px;white-space:nowrap;">HOY</div>
-      </div>` : ''}
-      <!-- Encabezados meses -->
-      <div style="height:30px;position:relative;margin-bottom:4px;border-bottom:1px solid var(--borde);">
-        <span style="font-size:10px;color:#64748b;">${new Date(minT).toLocaleDateString('es-GT',{month:'short',year:'numeric'})}</span>
-        <span style="font-size:10px;color:#64748b;position:absolute;right:0;">${new Date(maxT).toLocaleDateString('es-GT',{month:'short',year:'numeric'})}</span>
-      </div>
-      <!-- Barras -->
+      ${hoy >= minT && hoy <= maxT ? `
+        <div style="position:absolute;left:${((hoy-minT)/rango*100).toFixed(1)}%;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,#ef4444,rgba(239,68,68,.2));z-index:3;">
+          <div style="position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:9px;background:#ef4444;color:white;padding:1px 5px;border-radius:3px;white-space:nowrap;font-weight:700;">HOY</div>
+        </div>` : ''}
+      <!-- Barras de actividades -->
       ${acts.map((a, i) => {
-        if (!a.inicio || !a.fin) return `<div style="position:relative;height:34px;margin:3px 0;display:flex;align-items:center;gap:8px;">
-          <span style="font-size:12px;color:#94a3b8;white-space:nowrap;width:160px;overflow:hidden;text-overflow:ellipsis;">${a.nombre}</span>
-          <span style="font-size:11px;color:#9ca3af;">Sin fechas</span>
-        </div>`;
-        const left  = ((new Date(a.inicio).getTime() - minT) / rango * 100).toFixed(1);
-        const right = ((maxT - new Date(a.fin).getTime()) / rango * 100).toFixed(1);
         const avance = parseFloat(a.avance||0);
-        const color  = avance >= 100 ? '#22c55e' : avance >= 50 ? '#3b82f6' : '#94a3b8';
-        return `<div style="position:relative;height:34px;margin:3px 0;">
-          <div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);">
-            <!-- Carril fondo -->
-            <div style="margin-left:${left}%;margin-right:${right}%;background:#e2e8f0;border-radius:6px;height:20px;position:relative;overflow:hidden;">
-              <!-- Avance real -->
-              <div style="width:${avance}%;background:${color};height:100%;border-radius:6px;transition:width .3s;"></div>
-              <!-- Etiqueta -->
-              <div style="position:absolute;inset:0;display:flex;align-items:center;padding:0 8px;font-size:11px;font-weight:600;color:${avance>40?'white':'#475569'};white-space:nowrap;overflow:hidden;">
-                ${a.nombre} · ${avance}%
+        const c      = ganttColorAvance(avance);
+        const top    = 36 + i * (rowH + 6);
+        if (!a.inicio || !a.fin) {
+          return `<div style="position:absolute;top:${top}px;left:0;right:0;height:${rowH}px;display:flex;align-items:center;padding:0 8px;">
+            <span style="font-size:11px;color:#9ca3af;font-style:italic;">${a.nombre} — sin fechas</span>
+          </div>`;
+        }
+        const iniT   = new Date(a.inicio+'T12:00:00').getTime();
+        const finT   = new Date(a.fin+'T12:00:00').getTime();
+        const left   = ((iniT - minT) / rango * 100).toFixed(2);
+        const width  = ((finT - iniT) / rango * 100).toFixed(2);
+        const durDias = Math.round((finT - iniT) / 86400000) + 1;
+        return `
+          <div style="position:absolute;top:${top}px;left:${left}%;width:${width}%;height:${rowH}px;z-index:2;">
+            <!-- Carril total (fondo) -->
+            <div style="position:absolute;inset:4px 0;background:${c.light};border-radius:6px;border:1px solid ${c.bg}22;overflow:hidden;">
+              <!-- Progreso real -->
+              <div style="position:absolute;left:0;top:0;bottom:0;width:${avance}%;background:${c.bg};border-radius:6px;opacity:.85;transition:width .2s;"></div>
+              <!-- Etiqueta dentro de barra -->
+              <div style="position:absolute;inset:0;display:flex;align-items:center;padding:0 8px;gap:4px;">
+                <span style="font-size:11px;font-weight:600;color:${avance>45?'white':c.text};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">${a.nombre}</span>
+                <span style="font-size:11px;font-weight:700;color:${avance>70?'white':c.bg};white-space:nowrap;">${avance}%</span>
               </div>
             </div>
-          </div>
-        </div>`;
+            <!-- Tooltip al hover -->
+            <div style="position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:#1e293b;color:white;font-size:10px;padding:4px 8px;border-radius:4px;white-space:nowrap;z-index:10;opacity:0;pointer-events:none;transition:opacity .15s;"
+                 class="gantt-tooltip">
+              ${a.nombre} · ${durDias}d · ${fmtFecha(iniT)} → ${fmtFecha(finT)}<br>Avance: ${avance}%${a.responsable ? ' · '+a.responsable : ''}
+            </div>
+          </div>`;
       }).join('')}
-    </div>`;
+    </div>
+    <style>
+      #gantt-visual div:hover > .gantt-tooltip { opacity: 1 !important; }
+    </style>`;
 }
 
 function actualizarAvanceAct(actId, valor) {
@@ -12218,8 +12311,14 @@ function actualizarAvanceAct(actId, valor) {
   if (ai >= 0) lista[idx].actividades[ai].avance = v;
   setProyectos(lista);
   actualizarKpisDetalle(lista[idx]);
-  /* Redibujar visual sin re-renderizar toda la tabla */
+  /* Redibujar visual sincronizado */
   renderGanttVisual(lista[idx].actividades);
+  /* Actualizar fila visualmente sin re-renderizar toda la tabla */
+  const c = ganttColorAvance(v);
+  const barEl = document.getElementById('gantt-bar-' + actId);
+  const pctEl = document.getElementById('gantt-pct-' + actId);
+  if (barEl) { barEl.style.width = v + '%'; barEl.style.background = c.bg; }
+  if (pctEl) { pctEl.textContent = v + '%'; pctEl.style.color = c.text; }
 }
 
 function poblarSelectRenglones(selectId) {
