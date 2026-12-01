@@ -3820,6 +3820,47 @@
           <label class="form-label">Notas</label>
           <textarea class="form-input" id="gasto-notas" rows="2" placeholder="Observaciones adicionales" style="resize:vertical;"></textarea>
         </div>
+
+        <!-- ══ ACTIVO FIJO ══ -->
+        <div style="margin-top:4px;padding:14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#0369a1;">
+            <input type="checkbox" id="gasto-es-activo" onchange="toggleActivoFijoGasto()" style="width:16px;height:16px;accent-color:#0369a1;">
+            🏗️ Este gasto genera un Activo Fijo
+          </label>
+          <div id="gasto-activo-panel" style="display:none;margin-top:12px;">
+            <div style="font-size:11px;color:#0369a1;margin-bottom:10px;">Complete los datos del activo — se registrará automáticamente en el módulo de Activos Fijos al guardar.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div>
+                <label class="form-label">Categoría del activo *</label>
+                <select class="form-input" id="gasto-activo-cat">
+                  <option value="Maquinaria pesada">🚜 Maquinaria pesada</option>
+                  <option value="Vehículo">🚛 Vehículo / Camión</option>
+                  <option value="Equipo menor">🔧 Equipo menor / Herramienta</option>
+                  <option value="Equipo de oficina">💻 Equipo de oficina</option>
+                  <option value="Mobiliario">🪑 Mobiliario</option>
+                  <option value="Edificio / Mejora">🏢 Edificio / Mejora</option>
+                  <option value="Otro">📦 Otro</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label">Vida útil (años) *</label>
+                <input type="number" class="form-input" id="gasto-activo-vida" min="1" max="50" value="5" placeholder="5">
+              </div>
+              <div>
+                <label class="form-label">Valor residual (Q)</label>
+                <input type="number" class="form-input" id="gasto-activo-residual" min="0" step="0.01" value="0" placeholder="0.00">
+              </div>
+              <div>
+                <label class="form-label">Placa / Serie / Código</label>
+                <input type="text" class="form-input" id="gasto-activo-placa" placeholder="Ej: P-123ABC, SN-00456">
+              </div>
+              <div style="grid-column:1/-1;">
+                <label class="form-label">Ubicación del activo</label>
+                <input type="text" class="form-input" id="gasto-activo-ubicacion" placeholder="Bodega, proyecto, oficina…">
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto')">Cancelar</button>
@@ -5040,7 +5081,19 @@ function abrirModalGasto(id = null) {
     if (selProyN) { selProyN.disabled = false; selProyN.style.opacity = ''; selProyN.title = ''; selProyN.value = ''; }
     actualizarPanelPago();
   }
+  // Resetear panel activo fijo al abrir modal
+  const chkActivo = document.getElementById('gasto-es-activo');
+  if (chkActivo) chkActivo.checked = false;
+  const panelActivo = document.getElementById('gasto-activo-panel');
+  if (panelActivo) panelActivo.style.display = 'none';
+
   abrirModal('modal-gasto');
+}
+
+function toggleActivoFijoGasto() {
+  const checked = document.getElementById('gasto-es-activo')?.checked;
+  const panel   = document.getElementById('gasto-activo-panel');
+  if (panel) panel.style.display = checked ? 'block' : 'none';
 }
 
 function guardarGasto() {
@@ -5128,6 +5181,39 @@ function guardarGasto() {
   // Fase 1: si se marcó como pagado, generar movimiento bancario automático
   if (gasto.estado === 'pagado' && estadoPrev !== 'pagado') {
     generarMovBancarioDeGasto(gasto);
+  }
+
+  // ── Crear Activo Fijo automáticamente si se marcó el checkbox ──
+  const esActivo = document.getElementById('gasto-es-activo')?.checked;
+  if (esActivo && !document.getElementById('gasto-id').value) {
+    // Solo al crear nuevo gasto (no al editar, para evitar duplicar activos)
+    const catActivo    = document.getElementById('gasto-activo-cat')?.value     || 'Otro';
+    const vidaActivo   = parseInt(document.getElementById('gasto-activo-vida')?.value)    || 5;
+    const residual     = parseFloat(document.getElementById('gasto-activo-residual')?.value) || 0;
+    const placa        = (document.getElementById('gasto-activo-placa')?.value     || '').trim();
+    const ubicacion    = (document.getElementById('gasto-activo-ubicacion')?.value || '').trim();
+    const fechaAdq     = fecha.slice(0, 7); // YYYY-MM para el módulo de activos
+    const activoNuevo  = {
+      id:          'af_' + Date.now(),
+      nombre:      concepto,
+      categoria:   catActivo,
+      fechaAdq,
+      vidaUtil:    vidaActivo,
+      valorCompra: total,
+      valorResidual: residual,
+      serie:       placa,
+      placa,
+      ubicacion,
+      estado:      'operativo',
+      proveedor:   gasto.proveedor || '',
+      notas:       `Generado automáticamente desde Gasto ${gasto.num || gasto.id}`,
+      gastoId:     gasto.id,
+      creadoEn:    new Date().toISOString(),
+    };
+    const activos = getActivos();
+    activos.push(activoNuevo);
+    setActivos(activos);
+    mostrarToast(`Activo Fijo "${concepto}" creado en Contabilidad → Activos Fijos`, 'success');
   }
 
   cerrarModal('modal-gasto');
@@ -8836,6 +8922,7 @@ function verDetalleActivo(id) {
       <div><span style="color:#64748b;">Dep. mensual:</span> <strong style="color:#dc2626;">${moneda} ${fmt(dep.depMensual)}</strong></div>
       <div><span style="color:#64748b;">Dep. acumulada:</span> <strong style="color:#dc2626;">${moneda} ${fmt(dep.depAcum)}</strong></div>
       <div><span style="color:#64748b;">Valor en libros:</span> <strong style="color:#1e3a5f;font-size:14px;">${moneda} ${fmt(dep.valorLibros)}</strong></div>
+      ${a.gastoId ? `<div style="grid-column:1/-1;"><span style="color:#64748b;">Origen:</span> <strong style="color:#0369a1;">📄 ${a.notas}</strong></div>` : ''}
     </div>
 
     <div style="font-weight:700;font-size:12px;color:#1e3a5f;margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">📉 Tabla de depreciación anual (Línea Recta)</div>
