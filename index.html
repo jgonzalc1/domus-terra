@@ -4372,6 +4372,19 @@ function abrirModalGasto(id = null) {
     // Restaurar referencia (campo en panel pagado)
     const refEl = document.getElementById('gasto-referencia');
     if (refEl) refEl.value = g.referencia || '';
+    // Si tiene OC asociada, deshabilitar el select de proyecto
+    const selProy = document.getElementById('gasto-proyecto');
+    if (selProy) {
+      if (g.ocId) {
+        selProy.disabled = true;
+        selProy.style.opacity = '0.6';
+        selProy.title = 'El proyecto se hereda de la Orden de Compra seleccionada';
+      } else {
+        selProy.disabled = false;
+        selProy.style.opacity = '';
+        selProy.title = '';
+      }
+    }
     calcularTotalesGasto();
   } else {
     document.getElementById('modal-gasto-titulo').textContent = 'Nuevo Gasto';
@@ -4392,6 +4405,9 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-centro-costo').value   = '';
     const refEl = document.getElementById('gasto-referencia');
     if (refEl) refEl.value = '';
+    // Asegurar que el select de proyecto esté habilitado en modo nuevo
+    const selProyN = document.getElementById('gasto-proyecto');
+    if (selProyN) { selProyN.disabled = false; selProyN.style.opacity = ''; selProyN.title = ''; selProyN.value = ''; }
     actualizarPanelPago();
   }
   abrirModal('modal-gasto');
@@ -10892,19 +10908,40 @@ function poblarSelectOCEnGasto(proveedorId='') {
 }
 
 function importarLineasOCEnGasto() {
-  const ocId = document.getElementById('gasto-oc')?.value;
-  if (!ocId) return;
-  const oc = getOCs().find(o=>o.id===ocId);
+  const ocId     = document.getElementById('gasto-oc')?.value;
+  const selProy  = document.getElementById('gasto-proyecto');
+
+  // Si se limpió la OC → rehabilitar el select de proyecto
+  if (!ocId) {
+    if (selProy) { selProy.disabled = false; selProy.style.opacity = ''; selProy.title = ''; }
+    return;
+  }
+
+  const oc = getOCs().find(o => o.id === ocId);
   if (!oc) return;
+
   // Autocompletar concepto con la OC
   const concEl = document.getElementById('gasto-concepto');
-  if (concEl && !concEl.value) concEl.value = `${oc.numero} — ${oc.proyecto||oc.proveedor}`;
+  if (concEl && !concEl.value) concEl.value = `${oc.numero} — ${oc.proyecto||oc.proveedor||''}`;
+
   // Autocompletar proveedor
   const provSel = document.getElementById('gasto-proveedor');
   if (provSel && oc.proveedorId) provSel.value = oc.proveedorId;
+
   // Autocompletar subtotal
   const subEl = document.getElementById('gasto-subtotal');
-  if (subEl) { subEl.value = oc.total||0; calcularTotalesGasto && calcularTotalesGasto(); }
+  if (subEl) { subEl.value = oc.total || 0; calcularTotalesGasto && calcularTotalesGasto(); }
+
+  // Heredar proyecto de la OC y deshabilitar el select (evita duplicado)
+  if (selProy) {
+    if (oc.proyectoId) {
+      selProy.value = oc.proyectoId;
+    }
+    selProy.disabled = true;
+    selProy.style.opacity = '0.6';
+    selProy.title = 'El proyecto se hereda de la Orden de Compra seleccionada';
+  }
+
   mostrarToast(`Datos importados de ${oc.numero}`, 'success');
 }
 
