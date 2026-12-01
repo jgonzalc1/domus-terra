@@ -2387,6 +2387,7 @@
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
       <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libros Contables</button>
       <button id="conta-tab-cierre"   onclick="showContaTab('cierre')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🔒 Cierre de Períodos</button>
+      <button id="conta-tab-activos"  onclick="showContaTab('activos')"  style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🏗️ Activos Fijos</button>
     </div>
 
     <!-- Panel: Resumen -->
@@ -2658,6 +2659,195 @@
       </div>
     </div>
 
+    <!-- ══ PANEL: ACTIVOS FIJOS ══ -->
+    <div id="conta-panel-activos" style="display:none;padding:4px 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:17px;font-weight:700;color:var(--texto);">🏗️ Activos Fijos</div>
+          <div style="font-size:13px;color:#64748b;margin-top:2px;">Inventario, depreciación y control de uso de activos propios.</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary" onclick="generarDepreciacionMensual()" style="font-size:12px;">📅 Generar depreciación del mes</button>
+          <button class="btn btn-primary" onclick="abrirModalActivo()">+ Nuevo Activo</button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div id="activos-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;"></div>
+
+      <!-- Filtros -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
+        <input type="text" id="activos-buscar" class="search-bar" placeholder="Buscar activo..." style="width:220px;" oninput="renderActivos()">
+        <select id="activos-filtro-cat" class="search-bar" style="width:180px;" onchange="renderActivos()">
+          <option value="">Todas las categorías</option>
+          <option value="maquinaria">Maquinaria pesada</option>
+          <option value="vehiculo">Vehículos</option>
+          <option value="herramienta">Herramienta mayor</option>
+          <option value="oficina">Equipo de oficina</option>
+          <option value="otro">Otro</option>
+        </select>
+        <select id="activos-filtro-estado" class="search-bar" style="width:150px;" onchange="renderActivos()">
+          <option value="">Todos los estados</option>
+          <option value="operativo">Operativo</option>
+          <option value="mantenimiento">En mantenimiento</option>
+          <option value="baja">Dado de baja</option>
+        </select>
+      </div>
+
+      <!-- Tabla -->
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Activo</th>
+              <th>Categoría</th>
+              <th>Adquisición</th>
+              <th style="text-align:right;">Valor compra</th>
+              <th style="text-align:right;">Dep. acum.</th>
+              <th style="text-align:right;">Valor en libros</th>
+              <th style="text-align:center;">Estado</th>
+              <th style="text-align:center;">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="activos-tbody"></tbody>
+        </table>
+        <div id="activos-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
+          <div style="font-size:36px;margin-bottom:10px;">🏗️</div>
+          <div style="font-weight:600;margin-bottom:4px;">Sin activos fijos registrados</div>
+          <div style="font-size:12px;">Registre su maquinaria, vehículos y equipos para controlar depreciación y uso.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Modal Activo Fijo -->
+  <div id="modal-activo" class="modal-overlay">
+    <div class="modal" style="max-width:680px;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-activo-titulo">Nuevo Activo Fijo</div>
+        <button class="modal-close" onclick="cerrarModal('modal-activo')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="activo-id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="form-group">
+            <label class="form-label">Código interno *</label>
+            <input type="text" class="form-input" id="activo-codigo" placeholder="AF-001">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nombre del activo *</label>
+            <input type="text" class="form-input" id="activo-nombre" placeholder="Excavadora Caterpillar 320">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Categoría *</label>
+            <select class="form-input" id="activo-categoria">
+              <option value="maquinaria">Maquinaria pesada</option>
+              <option value="vehiculo">Vehículos</option>
+              <option value="herramienta">Herramienta mayor</option>
+              <option value="oficina">Equipo de oficina</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Estado</label>
+            <select class="form-input" id="activo-estado">
+              <option value="operativo">Operativo</option>
+              <option value="mantenimiento">En mantenimiento</option>
+              <option value="baja">Dado de baja</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Marca</label>
+            <input type="text" class="form-input" id="activo-marca" placeholder="Caterpillar">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Modelo / Año</label>
+            <input type="text" class="form-input" id="activo-modelo" placeholder="320 / 2020">
+          </div>
+          <div class="form-group">
+            <label class="form-label">No. Serie / Placa</label>
+            <input type="text" class="form-input" id="activo-serie" placeholder="CAT320-XXXXX / P-123ABC">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Fecha de adquisición *</label>
+            <input type="date" class="form-input" id="activo-fecha-adq">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Valor de compra (Q) *</label>
+            <input type="number" class="form-input" id="activo-valor-compra" min="0" step="0.01" placeholder="0.00" oninput="calcularDepActivo()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Valor residual (Q)</label>
+            <input type="number" class="form-input" id="activo-valor-residual" min="0" step="0.01" placeholder="0.00" oninput="calcularDepActivo()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Vida útil (años) *</label>
+            <input type="number" class="form-input" id="activo-vida-util" min="1" max="50" placeholder="5" oninput="calcularDepActivo()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Dep. mensual (calculado)</label>
+            <input type="text" class="form-input" id="activo-dep-mensual" readonly style="background:#f8f9fa;font-weight:700;color:#1e3a5f;">
+          </div>
+          <div class="form-group" style="grid-column:span 2;">
+            <label class="form-label">Cuenta contable (Activo Fijo)</label>
+            <select class="form-input" id="activo-cuenta"></select>
+          </div>
+          <div class="form-group" style="grid-column:span 2;">
+            <label class="form-label">Notas / Observaciones</label>
+            <textarea class="form-input" id="activo-notas" rows="2" style="resize:vertical;" placeholder="Condición actual, ubicación habitual, etc."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-activo')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarActivo()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Mantenimiento -->
+  <div id="modal-mantenimiento" class="modal-overlay">
+    <div class="modal" style="max-width:500px;">
+      <div class="modal-header">
+        <div class="modal-title">🔧 Registrar Mantenimiento</div>
+        <button class="modal-close" onclick="cerrarModal('modal-mantenimiento')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="mant-activo-id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="form-group">
+            <label class="form-label">Fecha *</label>
+            <input type="date" class="form-input" id="mant-fecha">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tipo</label>
+            <select class="form-input" id="mant-tipo">
+              <option value="preventivo">Preventivo</option>
+              <option value="correctivo">Correctivo</option>
+              <option value="mayor">Mayor</option>
+            </select>
+          </div>
+          <div class="form-group" style="grid-column:span 2;">
+            <label class="form-label">Descripción *</label>
+            <input type="text" class="form-input" id="mant-descripcion" placeholder="Cambio de aceite, revisión general...">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Proveedor / Taller</label>
+            <input type="text" class="form-input" id="mant-proveedor" placeholder="Taller ABC">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Costo (Q)</label>
+            <input type="number" class="form-input" id="mant-costo" min="0" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-mantenimiento')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarMantenimiento()">💾 Guardar</button>
+      </div>
+    </div>
   </div>
 
   <!-- BANCOS -->
@@ -8268,7 +8458,7 @@ function showCfgTab(tab) {
   if (tab === 'respaldo') actualizarEstadoRespaldo();
 }
 
-const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre'];
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre','activos'];
 
 function showContaTab(tab) {
   CONTA_TABS.forEach(t => {
@@ -8315,6 +8505,334 @@ function showContaTab(tab) {
     initLibros();
   }
   if (tab === 'cierre') renderCierrePeriodos();
+  if (tab === 'activos') renderActivos();
+}
+
+/* ══════════════════════════════════════════════════════
+   MÓDULO ACTIVOS FIJOS
+   ══════════════════════════════════════════════════════ */
+const ACTIVOS_KEY = 'dt_activos_fijos';
+const MANT_KEY    = 'dt_mantenimientos';
+
+function getActivos()   { try { return JSON.parse(localStorage.getItem(ACTIVOS_KEY)||'[]'); } catch(e){ return []; } }
+function setActivos(a)  { localStorage.setItem(ACTIVOS_KEY, JSON.stringify(a)); }
+function getMants()     { try { return JSON.parse(localStorage.getItem(MANT_KEY)||'[]'); } catch(e){ return []; } }
+function setMants(a)    { localStorage.setItem(MANT_KEY, JSON.stringify(a)); }
+
+const CAT_ACTIVO_LABEL = {
+  maquinaria: 'Maquinaria pesada', vehiculo: 'Vehículos',
+  herramienta: 'Herramienta mayor', oficina: 'Equipo de oficina', otro: 'Otro'
+};
+const ESTADO_ACTIVO_BADGE = {
+  operativo:     '<span style="background:#dcfce7;color:#166534;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">Operativo</span>',
+  mantenimiento: '<span style="background:#fef3c7;color:#92400e;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">Mantenimiento</span>',
+  baja:          '<span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">Dado de baja</span>'
+};
+
+function calcDepreciacion(activo, hastaFecha) {
+  const compra   = parseFloat(activo.valorCompra)   || 0;
+  const residual = parseFloat(activo.valorResidual) || 0;
+  const vidaUtil = parseInt(activo.vidaUtil)        || 1;
+  const depMensual = (compra - residual) / (vidaUtil * 12);
+  if (!activo.fechaAdq) return { depMensual, depAcum: 0, valorLibros: compra };
+  const inicio = new Date(activo.fechaAdq + '-01');
+  const hasta  = hastaFecha ? new Date(hastaFecha) : new Date();
+  const meses  = Math.max(0, (hasta.getFullYear() - inicio.getFullYear()) * 12 + (hasta.getMonth() - inicio.getMonth()));
+  const depAcum = Math.min(meses * depMensual, compra - residual);
+  return { depMensual, depAcum, valorLibros: compra - depAcum };
+}
+
+function renderActivos() {
+  const lista   = getActivos();
+  const buscar  = (document.getElementById('activos-buscar')?.value||'').toLowerCase();
+  const filCat  = document.getElementById('activos-filtro-cat')?.value  || '';
+  const filEst  = document.getElementById('activos-filtro-estado')?.value || '';
+  const moneda  = getMoneda();
+
+  const fil = lista.filter(a =>
+    (!buscar  || (a.nombre+a.codigo+a.marca+a.serie).toLowerCase().includes(buscar)) &&
+    (!filCat  || a.categoria === filCat) &&
+    (!filEst  || a.estado === filEst)
+  );
+
+  // KPIs
+  const totalCompra  = lista.reduce((s,a) => s + (parseFloat(a.valorCompra)||0), 0);
+  const totalLibros  = lista.reduce((s,a) => { const d = calcDepreciacion(a); return s + d.valorLibros; }, 0);
+  const totalDepAcum = totalCompra - totalLibros;
+  const kpiEl = document.getElementById('activos-kpis');
+  if (kpiEl) kpiEl.innerHTML = `
+    ${kpiCard('🏗️ Total activos', lista.length)}
+    ${kpiCard('💰 Valor de compra', moneda + ' ' + fmt(totalCompra))}
+    ${kpiCard('📉 Dep. acumulada', moneda + ' ' + fmt(totalDepAcum))}
+    ${kpiCard('📊 Valor en libros', moneda + ' ' + fmt(totalLibros))}`;
+
+  // Tabla
+  const tbody = document.getElementById('activos-tbody');
+  const empty = document.getElementById('activos-empty');
+  if (!tbody) return;
+  if (fil.length === 0) {
+    tbody.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  tbody.innerHTML = fil.map(a => {
+    const dep = calcDepreciacion(a);
+    return `<tr>
+      <td style="font-family:monospace;font-size:11px;color:#64748b;">${a.codigo||'—'}</td>
+      <td>
+        <div style="font-weight:600;">${a.nombre}</div>
+        <div style="font-size:11px;color:#64748b;">${a.marca||''} ${a.modelo||''} ${a.serie?'· '+a.serie:''}</div>
+      </td>
+      <td><span style="font-size:11px;">${CAT_ACTIVO_LABEL[a.categoria]||a.categoria}</span></td>
+      <td style="font-size:11px;">${a.fechaAdq||'—'}</td>
+      <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(a.valorCompra||0)}</td>
+      <td style="text-align:right;font-family:monospace;color:#dc2626;">${moneda} ${fmt(dep.depAcum)}</td>
+      <td style="text-align:right;font-family:monospace;font-weight:700;color:#1e3a5f;">${moneda} ${fmt(dep.valorLibros)}</td>
+      <td style="text-align:center;">${ESTADO_ACTIVO_BADGE[a.estado]||a.estado}</td>
+      <td style="text-align:center;">
+        <div style="display:flex;gap:4px;justify-content:center;">
+          <button class="btn btn-sm btn-secondary" onclick="abrirModalActivo('${a.id}')" title="Editar">✏️</button>
+          <button class="btn btn-sm btn-secondary" onclick="verDetalleActivo('${a.id}')" title="Detalle y mantenimientos">📋</button>
+          <button class="btn btn-sm btn-secondary" onclick="abrirModalMantenimiento('${a.id}')" title="Registrar mantenimiento" style="background:#fef3c7;">🔧</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function calcularDepActivo() {
+  const compra   = parseFloat(document.getElementById('activo-valor-compra')?.value)   || 0;
+  const residual = parseFloat(document.getElementById('activo-valor-residual')?.value) || 0;
+  const vida     = parseInt(document.getElementById('activo-vida-util')?.value)         || 0;
+  const depMensual = vida > 0 ? (compra - residual) / (vida * 12) : 0;
+  const el = document.getElementById('activo-dep-mensual');
+  if (el) el.value = getMoneda() + ' ' + fmt(depMensual) + ' / mes';
+}
+
+function abrirModalActivo(id = null) {
+  document.getElementById('modal-activo-titulo').textContent = id ? 'Editar Activo Fijo' : 'Nuevo Activo Fijo';
+  document.getElementById('activo-id').value = '';
+  ['activo-codigo','activo-nombre','activo-marca','activo-modelo','activo-serie','activo-notas'].forEach(f => { const el = document.getElementById(f); if(el) el.value=''; });
+  document.getElementById('activo-categoria').value  = 'maquinaria';
+  document.getElementById('activo-estado').value     = 'operativo';
+  document.getElementById('activo-fecha-adq').value  = new Date().toISOString().slice(0,10);
+  document.getElementById('activo-valor-compra').value   = '';
+  document.getElementById('activo-valor-residual').value = '';
+  document.getElementById('activo-vida-util').value      = '';
+  document.getElementById('activo-dep-mensual').value    = '';
+
+  // Poblar cuentas tipo 1 (activos)
+  const selCta = document.getElementById('activo-cuenta');
+  if (selCta) {
+    const cuentas = getCuentas().filter(c => c.tipo === '1' && !c.grupo && c.activa);
+    selCta.innerHTML = '<option value="">— Sin cuenta contable —</option>' +
+      cuentas.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+  }
+
+  if (id) {
+    const a = getActivos().find(x => x.id === id);
+    if (a) {
+      document.getElementById('activo-id').value             = a.id;
+      document.getElementById('activo-codigo').value         = a.codigo||'';
+      document.getElementById('activo-nombre').value         = a.nombre||'';
+      document.getElementById('activo-categoria').value      = a.categoria||'maquinaria';
+      document.getElementById('activo-estado').value         = a.estado||'operativo';
+      document.getElementById('activo-marca').value          = a.marca||'';
+      document.getElementById('activo-modelo').value         = a.modelo||'';
+      document.getElementById('activo-serie').value          = a.serie||'';
+      document.getElementById('activo-fecha-adq').value      = a.fechaAdq||'';
+      document.getElementById('activo-valor-compra').value   = a.valorCompra||'';
+      document.getElementById('activo-valor-residual').value = a.valorResidual||'';
+      document.getElementById('activo-vida-util').value      = a.vidaUtil||'';
+      document.getElementById('activo-notas').value          = a.notas||'';
+      if (selCta) selCta.value = a.cuentaContable||'';
+      calcularDepActivo();
+    }
+  }
+  abrirModal('modal-activo');
+}
+
+function guardarActivo() {
+  const nombre   = document.getElementById('activo-nombre').value.trim();
+  const fechaAdq = document.getElementById('activo-fecha-adq').value;
+  const compra   = parseFloat(document.getElementById('activo-valor-compra').value);
+  const vida     = parseInt(document.getElementById('activo-vida-util').value);
+  if (!nombre)   { mostrarToast('El nombre es obligatorio','error'); return; }
+  if (!fechaAdq) { mostrarToast('La fecha de adquisición es obligatoria','error'); return; }
+  if (!compra || compra <= 0) { mostrarToast('Ingrese el valor de compra','error'); return; }
+  if (!vida  || vida  <= 0)  { mostrarToast('Ingrese la vida útil en años','error'); return; }
+
+  const activos = getActivos();
+  const id      = document.getElementById('activo-id').value || 'af-' + Date.now();
+  const activo  = {
+    id, nombre,
+    codigo:         document.getElementById('activo-codigo').value.trim(),
+    categoria:      document.getElementById('activo-categoria').value,
+    estado:         document.getElementById('activo-estado').value,
+    marca:          document.getElementById('activo-marca').value.trim(),
+    modelo:         document.getElementById('activo-modelo').value.trim(),
+    serie:          document.getElementById('activo-serie').value.trim(),
+    fechaAdq,
+    valorCompra:    compra,
+    valorResidual:  parseFloat(document.getElementById('activo-valor-residual').value)||0,
+    vidaUtil:       vida,
+    cuentaContable: document.getElementById('activo-cuenta').value,
+    notas:          document.getElementById('activo-notas').value.trim(),
+    creadoEn:       new Date().toISOString()
+  };
+
+  const idx = activos.findIndex(a => a.id === id);
+  if (idx !== -1) activos[idx] = { ...activos[idx], ...activo };
+  else activos.push(activo);
+  setActivos(activos);
+  cerrarModal('modal-activo');
+  renderActivos();
+  mostrarToast('Activo guardado correctamente','success');
+}
+
+function abrirModalMantenimiento(activoId) {
+  document.getElementById('mant-activo-id').value  = activoId;
+  document.getElementById('mant-fecha').value       = new Date().toISOString().slice(0,10);
+  document.getElementById('mant-tipo').value        = 'preventivo';
+  document.getElementById('mant-descripcion').value = '';
+  document.getElementById('mant-proveedor').value   = '';
+  document.getElementById('mant-costo').value       = '';
+  abrirModal('modal-mantenimiento');
+}
+
+function guardarMantenimiento() {
+  const activoId = document.getElementById('mant-activo-id').value;
+  const fecha    = document.getElementById('mant-fecha').value;
+  const desc     = document.getElementById('mant-descripcion').value.trim();
+  if (!fecha) { mostrarToast('Ingrese la fecha','error'); return; }
+  if (!desc)  { mostrarToast('Ingrese una descripción','error'); return; }
+  const mants = getMants();
+  mants.push({
+    id:        'mant-' + Date.now(),
+    activoId,
+    fecha,
+    tipo:      document.getElementById('mant-tipo').value,
+    descripcion: desc,
+    proveedor: document.getElementById('mant-proveedor').value.trim(),
+    costo:     parseFloat(document.getElementById('mant-costo').value)||0,
+    creadoEn:  new Date().toISOString()
+  });
+  setMants(mants);
+  cerrarModal('modal-mantenimiento');
+  mostrarToast('Mantenimiento registrado','success');
+  renderActivos();
+}
+
+function verDetalleActivo(id) {
+  const a    = getActivos().find(x => x.id === id);
+  if (!a) return;
+  const dep  = calcDepreciacion(a);
+  const mants = getMants().filter(m => m.activoId === id).sort((x,y) => y.fecha.localeCompare(x.fecha));
+  const moneda = getMoneda();
+
+  // Tabla anual de depreciación
+  const compra   = parseFloat(a.valorCompra)||0;
+  const residual = parseFloat(a.valorResidual)||0;
+  const vida     = parseInt(a.vidaUtil)||1;
+  const depAnual = (compra - residual) / vida;
+  let tablaAnios = '';
+  for (let i = 1; i <= vida; i++) {
+    const depAcumAnio = Math.min(i * depAnual, compra - residual);
+    const valorLibros = compra - depAcumAnio;
+    tablaAnios += `<tr style="background:${i%2===0?'#f8fafc':'#fff'};">
+      <td style="padding:5px 10px;text-align:center;">Año ${i}</td>
+      <td style="padding:5px 10px;text-align:right;font-family:monospace;">${moneda} ${fmt(depAnual)}</td>
+      <td style="padding:5px 10px;text-align:right;font-family:monospace;">${moneda} ${fmt(depAcumAnio)}</td>
+      <td style="padding:5px 10px;text-align:right;font-family:monospace;font-weight:700;">${moneda} ${fmt(valorLibros)}</td>
+    </tr>`;
+  }
+
+  document.getElementById('modal-gasto-ver-titulo').textContent = `📋 ${a.nombre}`;
+  document.getElementById('modal-gasto-ver-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;font-size:12px;">
+      <div><span style="color:#64748b;">Código:</span> <strong>${a.codigo||'—'}</strong></div>
+      <div><span style="color:#64748b;">Categoría:</span> <strong>${CAT_ACTIVO_LABEL[a.categoria]||a.categoria}</strong></div>
+      <div><span style="color:#64748b;">Marca/Modelo:</span> <strong>${a.marca||''} ${a.modelo||''}</strong></div>
+      <div><span style="color:#64748b;">No. Serie/Placa:</span> <strong>${a.serie||'—'}</strong></div>
+      <div><span style="color:#64748b;">Fecha adq.:</span> <strong>${a.fechaAdq||'—'}</strong></div>
+      <div><span style="color:#64748b;">Vida útil:</span> <strong>${a.vidaUtil} años</strong></div>
+      <div><span style="color:#64748b;">Valor compra:</span> <strong>${moneda} ${fmt(a.valorCompra)}</strong></div>
+      <div><span style="color:#64748b;">Dep. mensual:</span> <strong style="color:#dc2626;">${moneda} ${fmt(dep.depMensual)}</strong></div>
+      <div><span style="color:#64748b;">Dep. acumulada:</span> <strong style="color:#dc2626;">${moneda} ${fmt(dep.depAcum)}</strong></div>
+      <div><span style="color:#64748b;">Valor en libros:</span> <strong style="color:#1e3a5f;font-size:14px;">${moneda} ${fmt(dep.valorLibros)}</strong></div>
+    </div>
+
+    <div style="font-weight:700;font-size:12px;color:#1e3a5f;margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">📉 Tabla de depreciación anual (Línea Recta)</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px;">
+      <thead><tr style="background:#1e3a5f;color:#fff;">
+        <th style="padding:5px 10px;text-align:center;">Período</th>
+        <th style="padding:5px 10px;text-align:right;">Dep. anual</th>
+        <th style="padding:5px 10px;text-align:right;">Dep. acum.</th>
+        <th style="padding:5px 10px;text-align:right;">Valor en libros</th>
+      </tr></thead>
+      <tbody>${tablaAnios}</tbody>
+    </table>
+
+    <div style="font-weight:700;font-size:12px;color:#1e3a5f;margin-bottom:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">🔧 Historial de mantenimientos (${mants.length})</div>
+    ${mants.length === 0 ? '<p style="color:#9ca3af;font-size:12px;text-align:center;padding:12px;">Sin mantenimientos registrados.</p>' :
+      `<table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <thead><tr style="background:#f1f5f9;"><th style="padding:5px 8px;">Fecha</th><th>Tipo</th><th>Descripción</th><th>Proveedor</th><th style="text-align:right;">Costo</th></tr></thead>
+        <tbody>${mants.map(m=>`<tr>
+          <td style="padding:4px 8px;">${m.fecha}</td>
+          <td style="padding:4px 8px;text-transform:capitalize;">${m.tipo}</td>
+          <td style="padding:4px 8px;">${m.descripcion}</td>
+          <td style="padding:4px 8px;color:#64748b;">${m.proveedor||'—'}</td>
+          <td style="padding:4px 8px;text-align:right;font-family:monospace;">${moneda} ${fmt(m.costo)}</td>
+        </tr>`).join('')}</tbody>
+        <tfoot><tr style="background:#f1f5f9;font-weight:700;">
+          <td colspan="4" style="padding:5px 8px;">Total mantenimientos</td>
+          <td style="padding:5px 8px;text-align:right;font-family:monospace;">${moneda} ${fmt(mants.reduce((s,m)=>s+(m.costo||0),0))}</td>
+        </tr></tfoot>
+      </table>`}`;
+  document.getElementById('modal-gasto-ver-footer').innerHTML =
+    `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalActivo('${id}')">✏️ Editar</button>
+     <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalMantenimiento('${id}')">🔧 Mantenimiento</button>
+     <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')" style="color:#dc2626;" onclick="confirmarEliminarActivo('${id}')">🗑 Dar de baja</button>`;
+  abrirModal('modal-gasto-ver');
+}
+
+function generarDepreciacionMensual() {
+  const activos = getActivos().filter(a => a.estado === 'operativo' && a.cuentaContable);
+  if (activos.length === 0) { mostrarToast('No hay activos operativos con cuenta contable asignada','info'); return; }
+  const hoy    = new Date();
+  const mes    = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+  const moneda = getMoneda();
+  let generados = 0;
+  activos.forEach(a => {
+    const dep = calcDepreciacion(a);
+    if (dep.depMensual <= 0) return;
+    // Verificar si ya existe asiento de este mes para este activo
+    const asientos = getAsientos();
+    const yaExiste = asientos.some(asi => asi.descripcion && asi.descripcion.includes(a.id) && asi.fecha && asi.fecha.startsWith(mes));
+    if (yaExiste) return;
+    // Crear asiento de depreciación
+    asientos.push({
+      id:          'dep-' + a.id + '-' + mes,
+      numero:      asientos.length + 1,
+      fecha:       hoy.toISOString().slice(0,10),
+      descripcion: `Depreciación mensual — ${a.nombre} [${a.id}]`,
+      partidas: [
+        { cuenta: '6700', debe: dep.depMensual, haber: 0 },
+        { cuenta: '1599', debe: 0, haber: dep.depMensual }
+      ],
+      creadoEn: new Date().toISOString()
+    });
+    setAsientos(asientos);
+    generados++;
+  });
+  if (generados > 0) mostrarToast(`${generados} asiento(s) de depreciación generados para ${mes}`, 'success');
+  else mostrarToast('Ya se generó la depreciación de este mes para todos los activos', 'info');
+}
+
+// Función para listar activos operativos (usada en Horas Máquina y Traslados)
+function getActivosOperativos() {
+  return getActivos().filter(a => a.estado === 'operativo');
 }
 
 // --- Catálogo de cuentas ---
