@@ -2855,7 +2855,9 @@
           </div>
           <div>
             <label class="form-label">Proyecto / Referencia</label>
-            <input type="text" class="form-input" id="oc-proyecto" placeholder="Nombre del proyecto o referencia">
+            <select class="form-input" id="oc-proyecto">
+              <option value="">— Sin proyecto asignado —</option>
+            </select>
           </div>
         </div>
         <!-- Líneas de detalle -->
@@ -10403,13 +10405,33 @@ function abrirModalOC(id = null) {
   document.getElementById('oc-num').value         = oc ? oc.numero : siguienteNumeroOC();
   document.getElementById('oc-fecha').value       = oc ? oc.fecha : new Date().toISOString().split('T')[0];
   document.getElementById('oc-fecha-entrega').value = oc ? (oc.fechaEntrega||'') : '';
-  document.getElementById('oc-proyecto').value    = oc ? (oc.proyecto||'') : '';
   document.getElementById('oc-notas').value       = oc ? (oc.notas||'') : '';
   poblarSelectProveedoresOC('oc-proveedor', oc ? oc.proveedorId : '');
+  poblarSelectProyectosOC('oc-proyecto', oc ? (oc.proyectoId||'') : '');
   // Líneas
   renderLineasOC(oc ? (oc.lineas||[]) : []);
   calcularTotalesOC();
   abrirModal('modal-oc');
+}
+
+function poblarSelectProyectosOC(selId, valorActual='') {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const proyectos = (getProyectos ? getProyectos() : []).filter(p => p.estado === 'activo');
+  sel.innerHTML = '<option value="">— Sin proyecto asignado —</option>';
+  if (proyectos.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = ''; opt.textContent = 'Ningún proyecto activo'; opt.disabled = true;
+    sel.appendChild(opt);
+  } else {
+    proyectos.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.codigo ? `${p.codigo} — ${p.nombre}` : p.nombre;
+      if (p.id === valorActual) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
 }
 
 function poblarSelectProveedoresOC(selId, valorActual='') {
@@ -10483,7 +10505,8 @@ function guardarOC() {
     fechaEntrega: document.getElementById('oc-fecha-entrega').value,
     proveedorId:  prov,
     proveedor:    provNombre,
-    proyecto:     document.getElementById('oc-proyecto').value.trim(),
+    proyectoId:   document.getElementById('oc-proyecto').value,
+    proyecto:     document.getElementById('oc-proyecto').options[document.getElementById('oc-proyecto').selectedIndex]?.textContent?.replace(/^— |—$/g,'').trim() || '',
     lineas,
     total,
     notas:        document.getElementById('oc-notas').value.trim(),
