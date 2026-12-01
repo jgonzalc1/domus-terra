@@ -12693,10 +12693,14 @@ function abrirReporteProyecto() {
 }
 
 function imprimirReporte() {
-  const toolbar = document.getElementById('reporte-toolbar');
-  toolbar.style.display = 'none';
-  window.print();
-  toolbar.style.display = 'flex';
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('Seleccione un proyecto primero','error'); return; }
+  const html = generarHTMLReporteCompleto(p);
+  const win = window.open('', '_blank', 'width=900,height=700');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { win.print(); }, 800);
 }
 
 function descargarReportePDF() {
@@ -12888,23 +12892,32 @@ function generarHTMLReporte(p) {
   /* ════ HTML FINAL DEL REPORTE ════ */
   return `
   <style>
+    * { box-sizing:border-box; }
+    body { margin:0; padding:0; font-family:Arial,sans-serif; font-size:12px; color:#1e293b; background:#fff; }
     @media print {
+      * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      body { margin:0; padding:0; }
       #reporte-toolbar { display:none !important; }
-      body { margin:0; }
-      .rpt-page-break { page-break-before: always; }
+      .rpt-page-break { page-break-before:always; break-before:page; }
+      .rpt-seccion { page-break-inside:avoid; break-inside:avoid; }
+      .rpt-tabla { page-break-inside:auto; }
+      .rpt-tabla tr { page-break-inside:avoid; break-inside:avoid; }
+      .rpt-kpi-grid { page-break-inside:avoid; break-inside:avoid; }
+      @page { margin:15mm 12mm; size:letter portrait; }
     }
-    .rpt-seccion { margin-bottom:32px; }
+    .rpt-seccion { margin-bottom:28px; }
     .rpt-seccion-titulo {
       font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase;
       color:#1e3a5f; border-bottom:2px solid #1e3a5f; padding-bottom:6px; margin-bottom:14px;
     }
-    .rpt-kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:8px; }
-    .rpt-kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; text-align:center; }
-    .rpt-kpi-val { font-size:20px; font-weight:800; color:#1e3a5f; }
+    .rpt-kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:8px; }
+    .rpt-kpi { background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; text-align:center; }
+    .rpt-kpi-val { font-size:18px; font-weight:800; color:#1e3a5f; }
     .rpt-kpi-lbl { font-size:10px; color:#64748b; margin-top:2px; }
     .rpt-tabla { width:100%; border-collapse:collapse; font-size:11px; }
-    .rpt-tabla th { background:#f1f5f9; padding:6px 10px; text-align:left; color:#475569; font-weight:700; }
-    .rpt-tabla td { padding:6px 10px; border-bottom:1px solid #f1f5f9; }
+    .rpt-tabla th { background:#f1f5f9; padding:6px 8px; text-align:left; color:#475569; font-weight:700; border-bottom:1px solid #cbd5e1; }
+    .rpt-tabla td { padding:5px 8px; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+    .rpt-tabla tfoot td, .rpt-tabla tfoot th { border-top:2px solid #cbd5e1; }
   </style>
 
   <!-- ENCABEZADO -->
@@ -13140,20 +13153,27 @@ function generarHTMLReporteCompleto(p) {
   <title>Reporte ${p.nombre} — Domus Terra</title>
   <style>
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:'Segoe UI',system-ui,sans-serif; background:#fff; color:#0f172a; padding:40px; max-width:900px; margin:0 auto; }
+    body { font-family:'Segoe UI',system-ui,sans-serif; background:#fff; color:#0f172a; padding:30px 40px; max-width:900px; margin:0 auto; }
     @media print {
-      body { padding:20px; }
-      .rpt-page-break { page-break-before:always; }
+      * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      body { padding:0; margin:0; max-width:100%; }
+      .rpt-page-break { page-break-before:always; break-before:page; }
+      .rpt-seccion { page-break-inside:avoid; break-inside:avoid; }
+      .rpt-tabla { page-break-inside:auto; }
+      .rpt-tabla tr { page-break-inside:avoid; break-inside:avoid; }
+      .rpt-kpi-grid { page-break-inside:avoid; break-inside:avoid; }
+      @page { margin:15mm 12mm; size:letter portrait; }
     }
-    .rpt-seccion { margin-bottom:32px; }
+    .rpt-seccion { margin-bottom:28px; }
     .rpt-seccion-titulo { font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#1e3a5f;border-bottom:2px solid #1e3a5f;padding-bottom:6px;margin-bottom:14px; }
-    .rpt-kpi-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:8px; }
-    .rpt-kpi { background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;text-align:center; }
-    .rpt-kpi-val { font-size:20px;font-weight:800;color:#1e3a5f; }
+    .rpt-kpi-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:8px; }
+    .rpt-kpi { background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px;text-align:center; }
+    .rpt-kpi-val { font-size:18px;font-weight:800;color:#1e3a5f; }
     .rpt-kpi-lbl { font-size:10px;color:#64748b;margin-top:2px; }
     .rpt-tabla { width:100%;border-collapse:collapse;font-size:11px; }
-    .rpt-tabla th { background:#f1f5f9;padding:6px 10px;text-align:left;color:#475569;font-weight:700; }
-    .rpt-tabla td { padding:6px 10px;border-bottom:1px solid #f1f5f9; }
+    .rpt-tabla th { background:#f1f5f9;padding:6px 8px;text-align:left;color:#475569;font-weight:700;border-bottom:1px solid #cbd5e1; }
+    .rpt-tabla td { padding:5px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top; }
+    .rpt-tabla tfoot td,.rpt-tabla tfoot th { border-top:2px solid #cbd5e1; }
     p { margin:4px 0; }
   </style>
 </head>
