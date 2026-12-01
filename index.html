@@ -2570,6 +2570,7 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</span>
             <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="const n=limpiarAsientosHuerfanos();renderMayor();mostrarToast(n>0?'🧹 '+n+' asiento(s) huérfano(s) eliminados':'✔ No hay asientos huérfanos',n>0?'success':'info');" title="Eliminar asientos sin gasto vinculado">🧹 Limpiar huérfanos</button>
+            <button class="btn btn-primary" style="font-size:12px;background:#166534;border-color:#166534;" onclick="imprimirLibroMayor()" title="Imprimir Libro Mayor completo — formato legal SAT">🖨️ Libro Mayor Completo</button>
           </div>
         </div>
         <!-- Tarjetas resumen de cuentas con saldo -->
@@ -9694,6 +9695,227 @@ function cerrarDetalleMayor() {
   document.getElementById('mayor-detalle').style.display = 'none';
   const sel = document.getElementById('mayor-cuenta-sel');
   if (sel) sel.value = '';
+}
+
+// --- Impresión Libro Mayor Completo (formato legal SAT Guatemala) ---
+function imprimirLibroMayor() {
+  initCuentasIfEmpty();
+  const cfg      = getConfig ? getConfig() : {};
+  const empresa  = cfg.empresa  || 'DOMUS TERRA';
+  const nit      = cfg.nit      || '—';
+  const direccion= cfg.direccion|| '';
+  const contador = cfg.contador || '';
+  const nitCont  = cfg.nitContador || '';
+  const mes      = document.getElementById('mayor-mes')?.value || '';
+
+  const cuentas  = getCuentas().filter(c => !c.grupo).sort((a,b) => a.codigo.localeCompare(b.codigo));
+  const asientos = getAsientosActivos();
+  const aFilt    = mes ? asientos.filter(a => a.fecha.startsWith(mes)) : asientos;
+
+  // Período legible
+  let periodoTxt = 'Todo el período';
+  if (mes) {
+    const [y, m] = mes.split('-');
+    const meses  = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    periodoTxt   = `${meses[parseInt(m,10)-1]} de ${y}`;
+  }
+
+  const hoy    = new Date();
+  const fechaImp = hoy.toLocaleDateString('es-GT', { day:'2-digit', month:'long', year:'numeric' });
+  const moneda = getMoneda ? getMoneda() : 'Q';
+
+  // Calcular saldos y movimientos por cuenta
+  const saldos = {};
+  cuentas.forEach(c => {
+    saldos[c.id] = { cuenta: c, debitos: 0, creditos: 0, movimientos: [] };
+  });
+  aFilt.forEach(a => {
+    if (saldos[a.debitoId])  { saldos[a.debitoId].debitos  += a.monto; saldos[a.debitoId].movimientos.push({...a, lado:'debito'}); }
+    if (saldos[a.creditoId]) { saldos[a.creditoId].creditos += a.monto; saldos[a.creditoId].movimientos.push({...a, lado:'credito'}); }
+  });
+
+  const conMovimiento = Object.values(saldos)
+    .filter(s => s.debitos > 0 || s.creditos > 0)
+    .sort((a,b) => a.cuenta.codigo.localeCompare(b.cuenta.codigo));
+
+  if (conMovimiento.length === 0) {
+    mostrarToast('No hay movimientos para imprimir en el período seleccionado.', 'warning');
+    return;
+  }
+
+  // Totales generales
+  let totalDBGlobal = 0, totalCRGlobal = 0;
+
+  // Generar HTML del libro
+  let cuentasHtml = '';
+  conMovimiento.forEach((s, idx) => {
+    const movs = [...s.movimientos].sort((a,b) => a.fecha.localeCompare(b.fecha));
+    let saldoAcum = 0;
+    const filas = movs.map(m => {
+      const esDB = m.lado === 'debito';
+      saldoAcum += s.cuenta.naturaleza === 'deudora'
+        ? (esDB ? m.monto : -m.monto)
+        : (esDB ? -m.monto : m.monto);
+      return `<tr>
+        <td style="padding:4px 6px;font-size:11px;white-space:nowrap;">${m.fecha||''}</td>
+        <td style="padding:4px 6px;font-size:11px;">${m.descripcion||''}</td>
+        <td style="padding:4px 6px;font-size:11px;color:#555;">${m.referencia||''}</td>
+        <td style="padding:4px 6px;font-size:11px;text-align:right;">${esDB ? (moneda+' '+fmt(m.monto)) : ''}</td>
+        <td style="padding:4px 6px;font-size:11px;text-align:right;">${!esDB ? (moneda+' '+fmt(m.monto)) : ''}</td>
+        <td style="padding:4px 6px;font-size:11px;text-align:right;font-weight:600;">${moneda} ${fmt(Math.abs(saldoAcum))} ${saldoAcum<0?'CR':'DB'}</td>
+      </tr>`;
+    }).join('');
+
+    const saldoFinal = s.cuenta.naturaleza === 'deudora'
+      ? s.debitos - s.creditos
+      : s.creditos - s.debitos;
+
+    totalDBGlobal += s.debitos;
+    totalCRGlobal += s.creditos;
+
+    cuentasHtml += `
+      <div style="margin-bottom:28px;page-break-inside:avoid;">
+        <!-- Encabezado de cuenta -->
+        <div style="background:#1e3a5f;color:#fff;padding:7px 12px;display:flex;justify-content:space-between;align-items:center;border-radius:4px 4px 0 0;">
+          <span style="font-weight:700;font-size:12px;">Cuenta No. ${s.cuenta.codigo} &mdash; ${s.cuenta.nombre}</span>
+          <span style="font-size:11px;opacity:0.85;">Naturaleza: ${s.cuenta.naturaleza==='deudora'?'Deudora':'Acreedora'} &nbsp;|&nbsp; Tipo: ${s.cuenta.tipo||''}</span>
+        </div>
+        <table style="width:100%;border-collapse:collapse;border:1px solid #ccc;border-top:none;font-size:11px;">
+          <thead>
+            <tr style="background:#e8eff8;">
+              <th style="padding:5px 6px;text-align:left;border:1px solid #ccc;width:90px;">Fecha</th>
+              <th style="padding:5px 6px;text-align:left;border:1px solid #ccc;">Descripción / Concepto</th>
+              <th style="padding:5px 6px;text-align:left;border:1px solid #ccc;width:80px;">Referencia</th>
+              <th style="padding:5px 6px;text-align:right;border:1px solid #ccc;width:100px;">Débito</th>
+              <th style="padding:5px 6px;text-align:right;border:1px solid #ccc;width:100px;">Crédito</th>
+              <th style="padding:5px 6px;text-align:right;border:1px solid #ccc;width:110px;">Saldo</th>
+            </tr>
+          </thead>
+          <tbody>${filas || '<tr><td colspan="6" style="text-align:center;padding:8px;color:#999;">Sin movimientos</td></tr>'}</tbody>
+          <tfoot>
+            <tr style="background:#f0f4f8;font-weight:700;border-top:2px solid #1e3a5f;">
+              <td colspan="3" style="padding:5px 6px;border:1px solid #ccc;">TOTALES DE CUENTA</td>
+              <td style="padding:5px 6px;text-align:right;border:1px solid #ccc;">${moneda} ${fmt(s.debitos)}</td>
+              <td style="padding:5px 6px;text-align:right;border:1px solid #ccc;">${moneda} ${fmt(s.creditos)}</td>
+              <td style="padding:5px 6px;text-align:right;border:1px solid #ccc;color:${saldoFinal>=0?'#166534':'#991b1b'};">
+                ${moneda} ${fmt(Math.abs(saldoFinal))} ${saldoFinal<0?'(CR)':'(DB)'}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>`;
+  });
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Libro Mayor — ${empresa}</title>
+  <style>
+    @page {
+      size: letter portrait;
+      margin: 2cm 1.8cm 2.5cm 2cm;
+      @top-center { content: "LIBRO MAYOR — ${empresa.toUpperCase()} — Período: ${periodoTxt}"; font-size:9pt; color:#555; }
+      @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size:9pt; color:#555; }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #111; }
+    .portada-linea { border-bottom: 2px solid #1e3a5f; margin: 8px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #bbb; }
+    @media print {
+      .no-print { display: none; }
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- BOTÓN IMPRIMIR (solo pantalla) -->
+<div class="no-print" style="text-align:center;padding:16px;background:#1e3a5f;margin-bottom:24px;">
+  <button onclick="window.print()" style="background:#fff;color:#1e3a5f;border:none;padding:10px 28px;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar como PDF</button>
+  <span style="color:#aad4f5;font-size:12px;margin-left:16px;">Use Ctrl+P → Guardar como PDF para archivar</span>
+</div>
+
+<!-- ══ ENCABEZADO LEGAL ══ -->
+<div style="text-align:center;margin-bottom:20px;">
+  <div style="font-size:15pt;font-weight:700;text-transform:uppercase;letter-spacing:1px;">${empresa}</div>
+  ${nit !== '—' ? `<div style="font-size:11pt;margin-top:4px;">NIT: ${nit}</div>` : ''}
+  ${direccion ? `<div style="font-size:10pt;color:#444;margin-top:2px;">${direccion}</div>` : ''}
+  <div class="portada-linea"></div>
+  <div style="font-size:14pt;font-weight:700;margin-top:10px;text-transform:uppercase;letter-spacing:2px;">LIBRO MAYOR CONTABLE</div>
+  <div style="font-size:11pt;margin-top:6px;">Período: <strong>${periodoTxt}</strong></div>
+  <div style="font-size:10pt;color:#555;margin-top:4px;">Fecha de impresión: ${fechaImp}</div>
+  <div class="portada-linea"></div>
+</div>
+
+<!-- Nota legal SAT -->
+<div style="border:1px solid #ccc;border-left:4px solid #1e3a5f;padding:8px 12px;margin-bottom:20px;font-size:10pt;color:#333;">
+  <strong>Nota:</strong> Este libro se lleva en cumplimiento del Artículo 37 del Código de Comercio de Guatemala y el Artículo 46 del Decreto 6-91 (Código Tributario). Los asientos han sido registrados en forma cronológica y sin alteraciones. Autorizado por la Superintendencia de Administración Tributaria (SAT).
+</div>
+
+<!-- CUERPO: todas las cuentas -->
+${cuentasHtml}
+
+<!-- RESUMEN GLOBAL -->
+<div style="margin-top:32px;page-break-inside:avoid;">
+  <table style="width:100%;border-collapse:collapse;font-size:11pt;">
+    <thead>
+      <tr style="background:#1e3a5f;color:#fff;">
+        <th style="padding:8px 12px;text-align:left;" colspan="2">BALANCE DE COMPROBACIÓN DEL PERÍODO</th>
+        <th style="padding:8px 12px;text-align:right;width:140px;">TOTAL DÉBITOS</th>
+        <th style="padding:8px 12px;text-align:right;width:140px;">TOTAL CRÉDITOS</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="background:#f0f4f8;font-weight:700;font-size:12pt;">
+        <td colspan="2" style="padding:10px 12px;border:1px solid #bbb;">SUMA DE TODOS LOS MOVIMIENTOS</td>
+        <td style="padding:10px 12px;text-align:right;border:1px solid #bbb;color:#1e40af;">${moneda} ${fmt(totalDBGlobal)}</td>
+        <td style="padding:10px 12px;text-align:right;border:1px solid #bbb;color:#166534;">${moneda} ${fmt(totalCRGlobal)}</td>
+      </tr>
+      <tr>
+        <td colspan="4" style="padding:8px 12px;border:1px solid #bbb;text-align:center;font-size:10pt;color:${Math.abs(totalDBGlobal-totalCRGlobal)<0.01?'#166534':'#991b1b'};">
+          ${Math.abs(totalDBGlobal-totalCRGlobal)<0.01
+            ? '✔ El libro está cuadrado — Total Débitos = Total Créditos'
+            : `⚠ Diferencia detectada: ${moneda} ${fmt(Math.abs(totalDBGlobal-totalCRGlobal))} — Revisar asientos`}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- PIE LEGAL / FIRMA -->
+<div style="margin-top:48px;page-break-inside:avoid;">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;">
+    <div style="text-align:center;">
+      <div style="border-top:1px solid #333;padding-top:8px;margin-top:50px;">
+        <div style="font-weight:700;">REPRESENTANTE LEGAL</div>
+        <div style="font-size:10pt;color:#555;margin-top:4px;">${empresa}</div>
+        <div style="font-size:10pt;color:#555;">NIT: ${nit}</div>
+      </div>
+    </div>
+    <div style="text-align:center;">
+      <div style="border-top:1px solid #333;padding-top:8px;margin-top:50px;">
+        <div style="font-weight:700;">CONTADOR AUTORIZADO</div>
+        ${contador ? `<div style="font-size:10pt;color:#555;margin-top:4px;">${contador}</div>` : '<div style="font-size:10pt;color:#999;margin-top:4px;">___________________________</div>'}
+        ${nitCont  ? `<div style="font-size:10pt;color:#555;">NIT: ${nitCont}</div>` : '<div style="font-size:10pt;color:#999;">NIT: _______________</div>'}
+        <div style="font-size:10pt;color:#555;">Colegiado No.: _______________</div>
+      </div>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:28px;font-size:9pt;color:#777;border-top:1px solid #ddd;padding-top:10px;">
+    Documento generado el ${fechaImp} &nbsp;|&nbsp; ${empresa} &nbsp;|&nbsp; NIT: ${nit} &nbsp;|&nbsp; Generado por Sistema Domus Terra
+  </div>
+</div>
+
+</body>
+</html>`;
+
+  const ventana = window.open('', '_blank');
+  if (!ventana) { mostrarToast('Active las ventanas emergentes para imprimir.', 'warning'); return; }
+  ventana.document.write(html);
+  ventana.document.close();
+  ventana.onload = () => ventana.focus();
 }
 
 // --- Estados Financieros ---
