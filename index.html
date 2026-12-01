@@ -1267,8 +1267,17 @@
 
       <!-- TAB: GARANTÍAS Y ENTREGA -->
       <div id="proy-tab-garantias" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1000px;">
-        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Garantías, fianzas y entrega</div>
-        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">Fechas de vencimiento de fianzas, alertas y lista de pendientes de entrega</div>
+        <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Garantías, licencias y entrega</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:16px;">Fianzas, permisos de construcción, alertas de vencimiento y lista de pendientes de entrega</div>
+        <!-- Licencias y permisos -->
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <div class="cfg-card-title" style="margin:0;">📋 Licencias y permisos</div>
+            <button class="btn btn-secondary" onclick="abrirModalLicencia()" style="font-size:11px;padding:4px 10px;">+ Licencia / Permiso</button>
+          </div>
+          <div id="licencias-lista"></div>
+          <div id="licencias-empty" style="text-align:center;padding:20px;color:#9ca3af;font-size:13px;display:none;">Sin licencias o permisos registrados.</div>
+        </div>
         <!-- Fianzas -->
         <div class="card" style="margin-bottom:16px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
@@ -1694,6 +1703,81 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-fianza')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarFianza()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Licencia / Permiso -->
+  <div id="modal-licencia" class="modal-overlay" style="display:none;">
+    <div class="modal" style="max-width:560px;width:95%;">
+      <div class="modal-header">
+        <span class="modal-title" id="lic-modal-titulo">Nueva Licencia / Permiso</span>
+        <button class="modal-close" onclick="cerrarModal('modal-licencia')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="lic-id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Tipo de licencia / permiso *</label>
+            <select class="form-input" id="lic-tipo">
+              <option value="licencia_construccion">🏗️ Licencia de construcción</option>
+              <option value="permiso_uso_suelo">🗺️ Permiso de uso de suelo</option>
+              <option value="permiso_ambiental">🌿 Licencia ambiental</option>
+              <option value="permiso_municipal">🏛️ Permiso municipal</option>
+              <option value="colegido">📜 Colegiado profesional</option>
+              <option value="inab">🌲 Permiso INAB / forestal</option>
+              <option value="conred">⛑️ Visto bueno CONRED</option>
+              <option value="sanitario">🏥 Permiso sanitario</option>
+              <option value="otro">📄 Otro</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Número / Código</label>
+            <input class="form-input" id="lic-numero" placeholder="Ej: LC-2024-00123">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label class="form-label">Descripción</label>
+            <input class="form-input" id="lic-descripcion" placeholder="Entidad emisora, notas adicionales...">
+          </div>
+          <div>
+            <label class="form-label">Entidad emisora</label>
+            <input class="form-input" id="lic-entidad" placeholder="Municipalidad, MARN, INAB...">
+          </div>
+          <div>
+            <label class="form-label">Responsable / Tramitador</label>
+            <input class="form-input" id="lic-responsable" placeholder="Nombre del profesional o gestor">
+          </div>
+          <div>
+            <label class="form-label">Fecha de emisión</label>
+            <input class="form-input" type="date" id="lic-fechaEmision">
+          </div>
+          <div>
+            <label class="form-label">Fecha de vencimiento</label>
+            <input class="form-input" type="date" id="lic-fechaVence">
+          </div>
+          <div>
+            <label class="form-label">Costo del trámite (Q)</label>
+            <input class="form-input" type="number" min="0" id="lic-costo" placeholder="0.00">
+          </div>
+          <div>
+            <label class="form-label">Estado</label>
+            <select class="form-input" id="lic-estado">
+              <option value="en_tramite">⏳ En trámite</option>
+              <option value="vigente">✅ Vigente</option>
+              <option value="por_vencer">⚠️ Por vencer</option>
+              <option value="vencida">❌ Vencida</option>
+              <option value="renovar">🔄 Pendiente renovación</option>
+            </select>
+          </div>
+          <div style="grid-column:1/-1;">
+            <label class="form-label">🔗 Enlace al documento en SharePoint</label>
+            <input class="form-input" id="lic-linkDoc" placeholder="https://cteigt2024-my.sharepoint.com/...">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-licencia')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarLicencia()">💾 Guardar</button>
       </div>
     </div>
   </div>
@@ -13159,6 +13243,75 @@ function eliminarFianza(id) {
   mostrarToast('Fianza eliminada','info');
 }
 
+/* ── LICENCIAS Y PERMISOS ── */
+function getLicencias(proyId) {
+  try { return JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===(proyId||proyectoActualId)); }
+  catch(e){ return []; }
+}
+function setLicenciasAll(arr) { localStorage.setItem('dt_licencias', JSON.stringify(arr)); }
+
+function abrirModalLicencia(id) {
+  document.getElementById('lic-modal-titulo').textContent = id ? 'Editar Licencia / Permiso' : 'Nueva Licencia / Permiso';
+  document.getElementById('lic-id').value = '';
+  document.getElementById('lic-tipo').value = 'licencia_construccion';
+  document.getElementById('lic-estado').value = 'en_tramite';
+  ['lic-numero','lic-descripcion','lic-entidad','lic-responsable',
+   'lic-fechaEmision','lic-fechaVence','lic-costo','lic-linkDoc'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
+  if (id) {
+    const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]');
+    const l = todos.find(x=>x.id===id);
+    if (l) {
+      document.getElementById('lic-id').value          = l.id;
+      document.getElementById('lic-tipo').value        = l.tipo||'licencia_construccion';
+      document.getElementById('lic-numero').value      = l.numero||'';
+      document.getElementById('lic-descripcion').value = l.descripcion||'';
+      document.getElementById('lic-entidad').value     = l.entidad||'';
+      document.getElementById('lic-responsable').value = l.responsable||'';
+      document.getElementById('lic-fechaEmision').value= l.fechaEmision||'';
+      document.getElementById('lic-fechaVence').value  = l.fechaVence||'';
+      document.getElementById('lic-costo').value       = l.costo||'';
+      document.getElementById('lic-estado').value      = l.estado||'en_tramite';
+      document.getElementById('lic-linkDoc').value     = l.linkDoc||'';
+    }
+  }
+  document.getElementById('modal-licencia').style.display = 'flex';
+}
+
+function guardarLicencia() {
+  const tipo = document.getElementById('lic-tipo').value;
+  if (!tipo) { mostrarToast('Seleccione el tipo de licencia','error'); return; }
+  const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]');
+  const id    = document.getElementById('lic-id').value;
+  const lic   = {
+    id:          id||'lic_'+Date.now(),
+    proyectoId:  proyectoActualId,
+    tipo,
+    numero:      document.getElementById('lic-numero').value.trim(),
+    descripcion: document.getElementById('lic-descripcion').value.trim(),
+    entidad:     document.getElementById('lic-entidad').value.trim(),
+    responsable: document.getElementById('lic-responsable').value.trim(),
+    fechaEmision:document.getElementById('lic-fechaEmision').value,
+    fechaVence:  document.getElementById('lic-fechaVence').value,
+    costo:       parseFloat(document.getElementById('lic-costo').value)||0,
+    estado:      document.getElementById('lic-estado').value,
+    linkDoc:     document.getElementById('lic-linkDoc').value.trim(),
+  };
+  if (id) { const i=todos.findIndex(x=>x.id===id); if(i>=0) todos[i]={...todos[i],...lic}; else todos.push(lic); }
+  else todos.push(lic);
+  setLicenciasAll(todos);
+  cerrarModal('modal-licencia');
+  renderGarantias();
+  mostrarToast('Licencia / Permiso guardado','success');
+}
+
+function eliminarLicencia(id) {
+  if (!confirm('¿Eliminar esta licencia o permiso?')) return;
+  const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.id!==id);
+  setLicenciasAll(todos);
+  renderGarantias();
+  mostrarToast('Licencia eliminada','info');
+}
+
 function agregarPendienteEntrega() {
   const desc = prompt('Descripción del pendiente de entrega:','');
   if (!desc || !desc.trim()) return;
@@ -13186,7 +13339,70 @@ function eliminarPendienteEntrega(id) {
 function renderGarantias() {
   const fianzas    = getFianzas().sort((a,b)=>(a.fechaVence||'').localeCompare(b.fechaVence||''));
   const pendientes = getPendientesEntrega();
+  const licencias  = getLicencias().sort((a,b)=>(a.fechaVence||'zzz').localeCompare(b.fechaVence||'zzz'));
   const hoy = new Date(); hoy.setHours(0,0,0,0);
+
+  /* Licencias y permisos */
+  const licEl = document.getElementById('licencias-lista');
+  const licEm = document.getElementById('licencias-empty');
+  if (licEl) {
+    if (licencias.length===0) { licEl.innerHTML=''; if(licEm) licEm.style.display='block'; }
+    else {
+      if (licEm) licEm.style.display='none';
+      const fmt = n=>n.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const tipoLabel = {
+        licencia_construccion:'🏗️ Licencia de construcción',
+        permiso_uso_suelo:'🗺️ Permiso de uso de suelo',
+        permiso_ambiental:'🌿 Licencia ambiental',
+        permiso_municipal:'🏛️ Permiso municipal',
+        colegido:'📜 Colegiado profesional',
+        inab:'🌲 Permiso INAB',
+        conred:'⛑️ Visto bueno CONRED',
+        sanitario:'🏥 Permiso sanitario',
+        otro:'📄 Otro',
+      };
+      const estadoBadge = {
+        en_tramite: ['#fef3c7','#92400e','⏳ En trámite'],
+        vigente:    ['#dcfce7','#15803d','✅ Vigente'],
+        por_vencer: ['#fef3c7','#b45309','⚠️ Por vencer'],
+        vencida:    ['#fee2e2','#991b1b','❌ Vencida'],
+        renovar:    ['#e0f2fe','#0369a1','🔄 Pendiente renovación'],
+      };
+      licEl.innerHTML = `<div style="display:grid;gap:10px;">` + licencias.map(l => {
+        const venceT = l.fechaVence ? new Date(l.fechaVence+'T12:00:00') : null;
+        const diasR  = venceT ? Math.round((venceT-hoy)/86400000) : null;
+        let bgCard='#f8fafc', alertaTexto='';
+        if (diasR!==null && (l.estado==='vigente'||l.estado==='por_vencer')) {
+          if (diasR<0)        { bgCard='#fee2e2'; alertaTexto=`<span style="color:#dc2626;font-size:11px;font-weight:700;">⚠️ Vencida hace ${Math.abs(diasR)} días</span>`; }
+          else if (diasR<=30) { bgCard='#fef3c7'; alertaTexto=`<span style="color:#b45309;font-size:11px;font-weight:700;">⚠️ Vence en ${diasR} días</span>`; }
+          else alertaTexto=`<span style="color:#16a34a;font-size:11px;">✅ Vigente — ${diasR} días restantes</span>`;
+        }
+        const [sbg,sc,sl] = estadoBadge[l.estado]||estadoBadge['en_tramite'];
+        return `<div style="border:1px solid var(--borde);border-radius:8px;padding:14px;background:${bgCard};display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div style="flex:1;">
+            <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${tipoLabel[l.tipo]||l.tipo}${l.numero?' · <span style="font-family:monospace;font-size:12px;color:#0369a1;">'+l.numero+'</span>':''}</div>
+            ${l.descripcion?`<div style="font-size:12px;color:#64748b;margin-bottom:4px;">${l.descripcion}</div>`:''}
+            <div style="font-size:12px;color:#475569;display:flex;flex-wrap:wrap;gap:12px;margin-bottom:6px;">
+              ${l.entidad?`<span>🏛️ ${l.entidad}</span>`:''}
+              ${l.responsable?`<span>👤 ${l.responsable}</span>`:''}
+              ${l.fechaEmision?`<span>📅 Emitido: ${new Date(l.fechaEmision+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short',year:'numeric'})}</span>`:''}
+              ${venceT?`<span>⏳ Vence: ${venceT.toLocaleDateString('es-GT',{day:'2-digit',month:'short',year:'numeric'})}</span>`:'<span style="color:#94a3b8;">Sin vencimiento</span>'}
+              ${l.costo>0?`<span>💵 Q ${fmt(l.costo)}</span>`:''}
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="background:${sbg};color:${sc};font-size:10px;padding:2px 8px;border-radius:12px;font-weight:600;">${sl}</span>
+              ${alertaTexto}
+            </div>
+            ${l.linkDoc?`<div style="margin-top:6px;"><a href="${l.linkDoc}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📄 Ver documento en SharePoint →</a></div>`:''}
+          </div>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;" onclick="abrirModalLicencia('${l.id}')">✏️</button>
+            <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;color:#dc2626;" onclick="eliminarLicencia('${l.id}')">✕</button>
+          </div>
+        </div>`;
+      }).join('') + '</div>';
+    }
+  }
 
   /* Fianzas */
   const fianzasEl = document.getElementById('fianzas-lista');
