@@ -3082,10 +3082,18 @@
           </div>
         </div>
 
-        <!-- Concepto -->
-        <div style="margin-bottom:14px;">
-          <label class="form-label">Concepto <span style="color:#e53e3e;">*</span></label>
-          <input type="text" class="form-input" id="gasto-concepto" placeholder="Descripción del gasto">
+        <!-- Concepto y Proyecto -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label class="form-label">Concepto <span style="color:#e53e3e;">*</span></label>
+            <input type="text" class="form-input" id="gasto-concepto" placeholder="Descripción del gasto">
+          </div>
+          <div>
+            <label class="form-label">Proyecto</label>
+            <select class="form-input" id="gasto-proyecto">
+              <option value="">— Sin proyecto asignado —</option>
+            </select>
+          </div>
         </div>
 
         <!-- Montos -->
@@ -4342,6 +4350,7 @@ function abrirModalGasto(id = null) {
   cargarCuentasSelectGasto();
   cargarSelectCentroCosto();
   poblarSelectOCEnGasto();
+  poblarSelectProyectosOC('gasto-proyecto');
   const hoy = new Date().toISOString().slice(0,10);
   if (id) {
     const g = getGastos().find(x => x.id === id);
@@ -4354,6 +4363,7 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-iva-pct').value = g.ivaPct || '12';
     document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
     document.getElementById('gasto-centro-costo').value = g.centroCosto || '';
+    poblarSelectProyectosOC('gasto-proyecto', g.proyectoId || '');
     // Restaurar panel de pago según estado guardado
     actualizarPanelPago();
     if (g.estado === 'pagado' && g.bancoId) {
@@ -4436,6 +4446,7 @@ function guardarGasto() {
     referencia:   document.getElementById('gasto-referencia')?.value.trim() || '',
     notas:        document.getElementById('gasto-notas').value.trim(),
     ocId:         document.getElementById('gasto-oc')?.value||'',
+    proyectoId:   document.getElementById('gasto-proyecto')?.value||'',
     creadoEn:     new Date().toISOString(),
   };
 
