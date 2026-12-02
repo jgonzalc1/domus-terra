@@ -4890,10 +4890,21 @@
           </div>
           <div>
             <label>IGSS Afiliado</label>
-            <select id="emp-igss" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularPrevisualizacion()">
+            <select id="emp-igss" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="onEmpIgssChange()">
               <option value="si">Sí (relación de dependencia)</option>
               <option value="no">No (honorarios / servicios)</option>
             </select>
+          </div>
+          <!-- Régimen tributario: solo visible para honorarios -->
+          <div id="emp-regimen-row" style="grid-column:1/-1;display:none;">
+            <label>Régimen Tributario (SAT) <span style="color:#c62828;font-size:11px;">* obligatorio para honorarios</span></label>
+            <select id="emp-regimen" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularPrevisualizacion()">
+              <option value="pequeno_contribuyente">Pequeño Contribuyente — IVA 5%, sin retención ISR</option>
+              <option value="rsu">RSU (Régimen sobre Utilidades) — paga trimestralmente, sin retención</option>
+              <option value="rosig">ROSIG (Opcional Simplificado) — sujeto a retención 5% / 7%</option>
+              <option value="rosig_resolucion">ROSIG con resolución SAT propia — sin retención</option>
+            </select>
+            <div id="emp-regimen-nota" style="margin-top:4px;font-size:11px;color:#666;"></div>
           </div>
           <div>
             <label>Teléfono</label>
@@ -19038,44 +19049,80 @@ function calcularISR_anual(salarioBrutoAnual, igssAnual) {
   return 300000 * 0.05 + (baseImponible - 300000) * 0.07;
 }
 
-function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
+function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTributario) {
   const salarioMensual   = parseFloat(salarioBase) || 0;
   const esHonorarios     = igssAfiliado === 'no';
-  // Bonificación: si el campo está vacío usa Q250 como default; si se escribió explícitamente (incluso 0) respeta ese valor
+  const regimen          = regimenTributario || 'pequeno_contribuyente';
+
+  // Bonificación: vacío = Q250 default; escrito explícitamente (incluso 0) se respeta
   const bonRaw = bonificacion === '' || bonificacion === null || bonificacion === undefined
     ? 250
     : (parseFloat(bonificacion) || 0);
-  // Honorarios no llevan bonificación incentivo (no hay relación de dependencia)
+  // Honorarios no llevan bonificación incentivo (Decreto 37-2001 solo aplica a relación de dependencia)
   const bono         = esHonorarios ? 0 : bonRaw;
   const totalMensual = salarioMensual + bono;
 
-  // IGSS laboral (solo relación de dependencia)
+  // ── IGSS laboral (solo relación de dependencia) ──
   const igssLaboralMes   = !esHonorarios ? salarioMensual * IGSS_LABORAL : 0;
   const igssLaboralAnual = igssLaboralMes * 12;
 
-  // ISR mensual (12avo del anual)
-  const salarioBrutoAnual = salarioMensual * 12;
-  const isrAnual   = calcularISR_anual(salarioBrutoAnual, igssLaboralAnual);
-  const isrMensual = isrAnual / 12;
+  // ── ISR según régimen tributario ──
+  let isrMensual = 0;
+  let isrEtiqueta = '';
+  let isrRetenido = false;
 
-  // Cargas patronales: solo aplican en relación de dependencia (no honorarios)
+  if (!esHonorarios) {
+    // Relación de dependencia — tabla ISR anual (Decreto 10-2012 Art. 73)
+    const salarioBrutoAnual = salarioMensual * 12;
+    const isrAnual = calcularISR_anual(salarioBrutoAnual, igssLaboralAnual);
+    isrMensual = isrAnual / 12;
+    isrEtiqueta = 'ISR laboral (retención mensual)';
+    isrRetenido = true;
+  } else {
+    // Honorarios — depende del régimen SAT
+    // Umbral mínimo de retención: Q2,500 sin IVA (Art. 47 LAT)
+    const sujetoARetencion = salarioMensual > 2500;
+    if (regimen === 'rosig' && sujetoARetencion) {
+      // ROSIG: 5% hasta Q30,000 / 7% sobre el excedente (Art. 44 LAT)
+      if (salarioMensual <= 30000) {
+        isrMensual = salarioMensual * 0.05;
+      } else {
+        isrMensual = (30000 * 0.05) + ((salarioMensual - 30000) * 0.07);
+      }
+      isrEtiqueta = 'ISR retención ROSIG (5%/7%)';
+      isrRetenido = true;
+    } else {
+      // Pequeño Contribuyente, RSU o ROSIG con resolución propia → sin retención
+      isrMensual = 0;
+      isrRetenido = false;
+      if (regimen === 'pequeno_contribuyente') isrEtiqueta = 'ISR: Pequeño Contribuyente — sin retención';
+      else if (regimen === 'rsu') isrEtiqueta = 'ISR: RSU — paga trimestralmente (sin retención)';
+      else if (regimen === 'rosig_resolucion') isrEtiqueta = 'ISR: ROSIG c/resolución SAT — sin retención';
+      else if (regimen === 'rosig' && !sujetoARetencion) isrEtiqueta = 'ISR: ROSIG — pago ≤ Q2,500, sin retención';
+    }
+  }
+
+  // ── Cargas patronales: solo relación de dependencia ──
   const igssPatronalMes = !esHonorarios ? salarioMensual * IGSS_PATRONAL : 0;
   const bono14Mes       = !esHonorarios ? salarioMensual * BONO14_ALICUOTA : 0;
   const aguinaldoMes    = !esHonorarios ? salarioMensual * AGUINALDO_ALICUOTA : 0;
 
   return {
-    salarioBase:     salarioMensual,
-    bonificacion:    bono,
-    totalDevengado:  totalMensual,
-    igssLaboral:     igssLaboralMes,
-    isrMensual:      isrMensual,
+    salarioBase:      salarioMensual,
+    bonificacion:     bono,
+    totalDevengado:   totalMensual,
+    igssLaboral:      igssLaboralMes,
+    isrMensual:       isrMensual,
+    isrEtiqueta:      isrEtiqueta,
+    isrRetenido:      isrRetenido,
     totalDeducciones: igssLaboralMes + isrMensual,
-    liquidoPagar:    totalMensual - igssLaboralMes - isrMensual,
-    igssPatronal:    igssPatronalMes,
-    bono14Mes:       bono14Mes,
-    aguinaldoMes:    aguinaldoMes,
+    liquidoPagar:     totalMensual - igssLaboralMes - isrMensual,
+    igssPatronal:     igssPatronalMes,
+    bono14Mes:        bono14Mes,
+    aguinaldoMes:     aguinaldoMes,
     costoTotalEmpresa: totalMensual + igssPatronalMes + bono14Mes + aguinaldoMes,
-    esHonorarios:    esHonorarios
+    esHonorarios:     esHonorarios,
+    regimen:          regimen
   };
 }
 
@@ -19092,6 +19139,13 @@ function renderNomina() {
   }
   // showNomTab resetea visibilidad de paneles y llama el render correspondiente
   showNomTab('empleados');
+}
+
+function onEmpIgssChange() {
+  const igss = document.getElementById('emp-igss')?.value;
+  const regimenRow = document.getElementById('emp-regimen-row');
+  if (regimenRow) regimenRow.style.display = igss === 'no' ? 'block' : 'none';
+  calcularPrevisualizacion();
 }
 
 function showNomTab(tab) {
@@ -19129,7 +19183,7 @@ function renderTablaEmpleados() {
 
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
   tbody.innerHTML = lista.map(e => {
-    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss);
+    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
     const estadoColor = e.estado === 'activo' ? 'var(--verde)' : e.estado === 'baja' ? 'var(--rojo)' : 'var(--gris)';
     return `<tr>
       <td style="font-weight:600;">${e.codigo||'—'}</td>
@@ -19150,14 +19204,14 @@ function renderTablaEmpleados() {
   // Resumen
   const activos = lista.filter(e => e.estado === 'activo');
   const totalSalarios = activos.reduce((s,e) => s + (parseFloat(e.salario)||0), 0);
-  const totalLiquidoEst = activos.reduce((s,e) => s + calcularDeducciones(e.salario,e.bonificacion,e.igss).liquidoPagar, 0);
+  const totalLiquidoEst = activos.reduce((s,e) => s + calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).liquidoPagar, 0);
   const resEl = document.getElementById('nom-resumen-empleados');
   if (resEl) {
     resEl.innerHTML = `
       <div class="kpi-mini" style="background:#e8f5e9;"><div class="kpi-mini-label">👤 Activos</div><div class="kpi-mini-valor">${activos.length}</div></div>
       <div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">💰 Masa salarial</div><div class="kpi-mini-valor">Q ${fmtMoney(totalSalarios)}</div></div>
       <div class="kpi-mini" style="background:#fff8e1;"><div class="kpi-mini-label">💵 Líquido estimado</div><div class="kpi-mini-valor">Q ${fmtMoney(totalLiquidoEst)}</div></div>
-      <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏛️ IGSS patronal est.</div><div class="kpi-mini-valor">Q ${fmtMoney(activos.reduce((s,e)=>s+calcularDeducciones(e.salario,e.bonificacion,e.igss).igssPatronal,0))}</div></div>
+      <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏛️ IGSS patronal est.</div><div class="kpi-mini-valor">Q ${fmtMoney(activos.reduce((s,e)=>s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).igssPatronal,0))}</div></div>
     `;
   }
 }
@@ -19178,6 +19232,12 @@ function abrirModalEmpleado(id = null) {
   document.getElementById('emp-salario').value      = emp ? emp.salario||''  : '';
   document.getElementById('emp-bonificacion').value = emp ? emp.bonificacion||'250' : '250';
   document.getElementById('emp-igss').value         = emp ? emp.igss||'si'   : 'si';
+  // Régimen tributario — solo visible para honorarios
+  const regimenRow = document.getElementById('emp-regimen-row');
+  const regimenSel = document.getElementById('emp-regimen');
+  const esHon = (emp ? emp.igss||'si' : 'si') === 'no';
+  if (regimenRow) regimenRow.style.display = esHon ? 'block' : 'none';
+  if (regimenSel && emp) regimenSel.value = emp.regimen || 'pequeno_contribuyente';
   document.getElementById('emp-tel').value          = emp ? emp.tel||''      : '';
   document.getElementById('emp-email').value        = emp ? emp.email||''    : '';
   document.getElementById('emp-cuenta').value       = emp ? emp.cuenta||''   : '';
@@ -19192,17 +19252,29 @@ function calcularPrevisualizacion() {
   const bonVal = document.getElementById('emp-bonificacion')?.value;
   const bon = bonVal === '' || bonVal === undefined ? 250 : (parseFloat(bonVal) || 0);
   const igss = document.getElementById('emp-igss')?.value || 'si';
+  const regimen = document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente';
   const box = document.getElementById('nom-preview-box');
   const content = document.getElementById('nom-preview-content');
   if (!sal || !content || !box) { if(box) box.style.display='none'; return; }
-  const d = calcularDeducciones(sal, bon, igss);
+  const d = calcularDeducciones(sal, bon, igss, regimen);
+  // Actualizar nota de régimen
+  const notaEl = document.getElementById('emp-regimen-nota');
+  if (notaEl && d.esHonorarios) {
+    const notas = {
+      pequeno_contribuyente: '📋 Solo IVA especial 5% (Decreto 4-2012). No sujeto a retención ISR por el pagador.',
+      rsu: '📋 Régimen Sobre Utilidades. Paga ISR trimestralmente ante SAT. Sin retención por el pagador.',
+      rosig: sal > 2500 ? `📋 ROSIG: se retendrá Q${fmtMoney(d.isrMensual)} (${sal<=30000?'5%':'5%/7%'}) sobre honorarios > Q2,500.` : '📋 ROSIG: honorarios ≤ Q2,500 — sin retención (Art. 47 LAT).',
+      rosig_resolucion: '📋 ROSIG con resolución SAT propia. El prestador auto-liquida. Sin retención por el pagador.'
+    };
+    notaEl.textContent = notas[regimen] || '';
+  }
   box.style.display = '';
   content.innerHTML = `
     <div style="color:#333;">Salario base</div><div style="text-align:right;">Q ${fmtMoney(d.salarioBase)}</div>
     ${!d.esHonorarios ? `<div style="color:#333;">Bonificación incentivo</div><div style="text-align:right;">Q ${fmtMoney(d.bonificacion)}</div>` : ''}
     <div style="color:#1565C0;font-weight:600;">Total devengado</div><div style="text-align:right;font-weight:600;">Q ${fmtMoney(d.totalDevengado)}</div>
     ${!d.esHonorarios ? `<div style="border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;color:#c62828;">(-) IGSS laboral 4.83%</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.igssLaboral)}</div>` : ''}
-    <div style="${!d.esHonorarios ? '' : 'border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;'}color:#c62828;">(-) ISR estimado mensual</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.isrMensual)}</div>
+    ${d.isrRetenido ? `<div style="${!d.esHonorarios?'':'border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;'}color:#c62828;">(-) ${d.isrEtiqueta}</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.isrMensual)}</div>` : `<div style="border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;color:#888;font-size:11px;grid-column:1/-1;">ℹ️ ${d.isrEtiqueta}</div>`}
     <div style="font-weight:700;color:#1b5e20;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">✅ Líquido a recibir</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(d.liquidoPagar)}</div>
     ${!d.esHonorarios ? `
     <div style="color:#666;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">IGSS patronal 12.67%</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.igssPatronal)}</div>
@@ -19232,6 +19304,7 @@ function guardarEmpleado() {
         ingreso, salario: parseFloat(salario),
         bonificacion: parseFloat(document.getElementById('emp-bonificacion').value)||250,
         igss: document.getElementById('emp-igss').value,
+        regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
         tel: document.getElementById('emp-tel').value.trim(),
         email: document.getElementById('emp-email').value.trim(),
         cuenta: document.getElementById('emp-cuenta').value.trim(),
@@ -19251,6 +19324,7 @@ function guardarEmpleado() {
       ingreso, salario: parseFloat(salario),
       bonificacion: parseFloat(document.getElementById('emp-bonificacion').value)||250,
       igss: document.getElementById('emp-igss').value,
+      regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
       tel: document.getElementById('emp-tel').value.trim(),
       email: document.getElementById('emp-email').value.trim(),
       cuenta: document.getElementById('emp-cuenta').value.trim(),
@@ -19275,7 +19349,7 @@ function eliminarEmpleado(id) {
 function verEmpleado(id) {
   const e = getEmpleados().find(x => x.id === id);
   if (!e) return;
-  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss);
+  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
   const html = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;font-size:13px;">
@@ -19336,7 +19410,7 @@ function cargarEmpleadosPlanilla() {
   }
 
   tbody.innerHTML = empleados.map(e => {
-    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss);
+    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
     const salF = ded.salarioBase * factor;
     const bonF = ded.bonificacion * factor;
     const igssF = ded.igssLaboral * factor;
@@ -19382,7 +19456,7 @@ function calcularTotalesPlanilla() {
     if (!chk || !chk.checked) return;
     const emp = empleados.find(e => e.id === empId);
     if (!emp) return;
-    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss);
+    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss, emp.regimen);
     const diasTrabajados = parseInt(tr.querySelector('[data-field="diasTrabajados"]')?.value||30);
     const totalDias = factor === 1 ? 30 : 15;
     const proporcion = Math.min(diasTrabajados, totalDias) / totalDias;
@@ -19467,7 +19541,7 @@ function procesarPlanilla() {
     if (!chk || !chk.checked) return;
     const emp = empleados.find(e => e.id === empId);
     if (!emp) return;
-    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss);
+    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss, emp.regimen);
     const diasTrabajados = parseInt(tr.querySelector('[data-field="diasTrabajados"]')?.value||30);
     const totalDias = factor === 1 ? 30 : 15;
     const proporcion = Math.min(diasTrabajados, totalDias) / totalDias;
