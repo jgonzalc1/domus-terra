@@ -18497,8 +18497,6 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
 
 // ── Render principal ────────────────────────────────────────────────────────
 function renderNomina() {
-  // Resetear tabs al abrir el módulo (evita que quede en blanco si los paneles están ocultos)
-  showNomTab('empleados');
   const hoy = new Date();
   const mesEl = document.getElementById('nom-mes');
   if (mesEl && !mesEl.value) {
@@ -18508,9 +18506,8 @@ function renderNomina() {
   if (planMesEl && !planMesEl.value) {
     planMesEl.value = mesEl ? mesEl.value : `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
   }
-  renderTablaEmpleados();
-  renderTablaPlanillas();
-  renderTablaVacaciones();
+  // showNomTab resetea visibilidad de paneles y llama el render correspondiente
+  showNomTab('empleados');
 }
 
 function showNomTab(tab) {
@@ -18518,8 +18515,9 @@ function showNomTab(tab) {
     const btn = document.getElementById('nom-tab-'+t);
     const panel = document.getElementById('nom-panel-'+t);
     if (btn) btn.className = 'nom-tab' + (t === tab ? ' nom-tab-active' : '');
-    if (panel) panel.style.display = t === tab ? '' : 'none';
+    if (panel) panel.style.display = t === tab ? 'block' : 'none';
   });
+  if (tab === 'empleados') renderTablaEmpleados();
   if (tab === 'planillas') renderTablaPlanillas();
   if (tab === 'vacaciones') renderTablaVacaciones();
 }
