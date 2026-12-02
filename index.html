@@ -11282,7 +11282,10 @@ function renderBalanceGeneral(saldos, periodo) {
                     - costos.reduce((s,c)   => s+c.saldo,0)
                     - gastos.reduce((s,c)   => s+c.saldo,0);
 
-  const totalActivos  = activos.reduce((s,c)  => s + c.saldo, 0);
+  // Cuentas de activo con naturaleza 'acreedora' (ej. 1210 Depreciación Acumulada)
+  // son contra-activos: su saldo se RESTA del total de activos
+  const totalActivos  = activos.reduce((s,c) =>
+    c.naturaleza === 'acreedora' ? s - c.saldo : s + c.saldo, 0);
   const totalPasivos  = pasivos.reduce((s,c)  => s + c.saldo, 0);
   const totalCapital  = capital.reduce((s,c)  => s + c.saldo, 0) + utilNeta;
   const totalPasCapital = totalPasivos + totalCapital;
@@ -11294,9 +11297,12 @@ function renderBalanceGeneral(saldos, periodo) {
   const activosCte    = activos.filter(c => c.codigo.startsWith('11'));
   const activosNoCte  = activos.filter(c => c.codigo.startsWith('12'));
   const activosOtros  = activos.filter(c => !c.codigo.startsWith('11') && !c.codigo.startsWith('12'));
-  if (activosCte.length)   { html += fila('Activo Corriente', null, 2, true, '#1e40af'); activosCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
-  if (activosNoCte.length) { html += fila('Activo No Corriente', null, 2, true, '#1e40af'); activosNoCte.forEach(c => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo)); }
-  activosOtros.forEach(c   => html += fila(c.nombre, c.saldo, 3, false, null, c.codigo));
+  // Helper: para contra-activos (naturaleza acreedora en tipo 1) mostrar saldo negativo
+  const saldoActivo = c => c.naturaleza === 'acreedora' ? -c.saldo : c.saldo;
+  const colorActivo = c => c.naturaleza === 'acreedora' ? '#dc2626' : null;
+  if (activosCte.length)   { html += fila('Activo Corriente', null, 2, true, '#1e40af'); activosCte.forEach(c => html += fila(c.nombre, saldoActivo(c), 3, false, colorActivo(c), c.codigo)); }
+  if (activosNoCte.length) { html += fila('Activo No Corriente', null, 2, true, '#1e40af'); activosNoCte.forEach(c => html += fila(c.nombre, saldoActivo(c), 3, false, colorActivo(c), c.codigo)); }
+  activosOtros.forEach(c   => html += fila(c.nombre, saldoActivo(c), 3, false, colorActivo(c), c.codigo));
   html += separador();
   html += fila('TOTAL ACTIVO', totalActivos, 1, true, '#1e40af');
   html += separador();
