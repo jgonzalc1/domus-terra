@@ -4721,6 +4721,583 @@
     </div>
   </div>
 
+
+  <!-- ═══════════════════════════════════════════════════════════
+       MÓDULO: NÓMINA / PLANILLA
+  ═══════════════════════════════════════════════════════════ -->
+  <div id="view-nomina" class="view">
+    <div class="view-header">
+      <h2>👥 Nómina / Planilla</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="month" id="nom-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderNomina()">
+        <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Empleado</button>
+        <button class="btn btn-secondary btn-sm" onclick="abrirModalPlanilla()">📋 Generar Planilla</button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
+      <button id="nom-tab-empleados" class="nom-tab nom-tab-active" onclick="showNomTab('empleados')">👤 Empleados</button>
+      <button id="nom-tab-planillas" class="nom-tab" onclick="showNomTab('planillas')">📊 Planillas</button>
+      <button id="nom-tab-vacaciones" class="nom-tab" onclick="showNomTab('vacaciones')">🌴 Vacaciones</button>
+    </div>
+
+    <!-- Panel: Empleados -->
+    <div id="nom-panel-empleados" style="display:block;">
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+        <input type="text" id="nom-search" placeholder="Buscar empleado..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaEmpleados()">
+        <select id="nom-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
+          <option value="">Todos</option>
+          <option value="activo">Activos</option>
+          <option value="inactivo">Inactivos</option>
+          <option value="baja">Baja</option>
+        </select>
+        <select id="nom-filtro-depto" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
+          <option value="">Todos los departamentos</option>
+          <option value="ADM">Administración</option>
+          <option value="OBR">Obra / Proyectos</option>
+          <option value="DIS">Diseño / Arquitectura</option>
+          <option value="VTA">Ventas / Comercial</option>
+        </select>
+      </div>
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Nombre Completo</th>
+              <th>Puesto</th>
+              <th>Departamento</th>
+              <th>Salario Base</th>
+              <th>Tipo</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="nom-tabla-empleados"></tbody>
+        </table>
+      </div>
+      <div id="nom-resumen-empleados" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
+    </div>
+
+    <!-- Panel: Planillas -->
+    <div id="nom-panel-planillas" style="display:none;">
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:13px;color:var(--gris);">Período:</span>
+        <input type="month" id="nom-planilla-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaPlanillas()">
+        <button class="btn btn-secondary btn-sm" onclick="exportarPlanillaCSV()">⬇️ Exportar CSV</button>
+      </div>
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>Período</th>
+              <th>Empleados</th>
+              <th>Total Salarios</th>
+              <th>IGSS Laboral</th>
+              <th>ISR Retenido</th>
+              <th>Total Deducciones</th>
+              <th>Líquido a Pagar</th>
+              <th>IGSS Patronal</th>
+              <th>Asiento</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="nom-tabla-planillas"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Panel: Vacaciones -->
+    <div id="nom-panel-vacaciones" style="display:none;">
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="nom-vac-search" placeholder="Buscar empleado..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaVacaciones()">
+      </div>
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>Empleado</th>
+              <th>Fecha Ingreso</th>
+              <th>Antigüedad</th>
+              <th>Días Generados</th>
+              <th>Días Tomados</th>
+              <th>Días Disponibles</th>
+              <th>Próximas Vacaciones</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="nom-tabla-vacaciones"></tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /view-nomina -->
+
+  <!-- Modal: Empleado -->
+  <div id="modal-empleado" class="modal-overlay">
+    <div class="modal" style="max-width:680px;width:95%;">
+      <div class="modal-header">
+        <h3 id="modal-empleado-titulo">Nuevo Empleado</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-empleado')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label>Código *</label>
+            <input type="text" id="emp-codigo" placeholder="EMP-001" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>DPI / NIT</label>
+            <input type="text" id="emp-dpi" placeholder="1234567890101" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label>Nombre Completo *</label>
+            <input type="text" id="emp-nombre" placeholder="Nombre y apellidos" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Puesto / Cargo *</label>
+            <input type="text" id="emp-puesto" placeholder="Ej: Arquitecto Senior" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Departamento *</label>
+            <select id="emp-departamento" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+              <option value="ADM">Administración</option>
+              <option value="OBR">Obra / Proyectos</option>
+              <option value="DIS">Diseño / Arquitectura</option>
+              <option value="VTA">Ventas / Comercial</option>
+            </select>
+          </div>
+          <div>
+            <label>Tipo de Contrato</label>
+            <select id="emp-tipo" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+              <option value="indefinido">Indefinido</option>
+              <option value="temporal">Temporal</option>
+              <option value="honorarios">Honorarios</option>
+            </select>
+          </div>
+          <div>
+            <label>Fecha de Ingreso *</label>
+            <input type="date" id="emp-ingreso" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Salario Base (Q) *</label>
+            <input type="number" id="emp-salario" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion()">
+          </div>
+          <div>
+            <label>Bonificación Incentivo (Q)</label>
+            <input type="number" id="emp-bonificacion" placeholder="250.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion()">
+          </div>
+          <div>
+            <label>IGSS Afiliado</label>
+            <select id="emp-igss" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularPrevisualizacion()">
+              <option value="si">Sí (relación de dependencia)</option>
+              <option value="no">No (honorarios / servicios)</option>
+            </select>
+          </div>
+          <div>
+            <label>Teléfono</label>
+            <input type="text" id="emp-tel" placeholder="5000-0000" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Correo</label>
+            <input type="email" id="emp-email" placeholder="empleado@correo.com" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Número de cuenta bancaria</label>
+            <input type="text" id="emp-cuenta" placeholder="000-000000-0" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Banco</label>
+            <input type="text" id="emp-banco" placeholder="Banco Industrial" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Estado</label>
+            <select id="emp-estado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+              <option value="activo">Activo</option>
+              <option value="inactivo">Inactivo (permiso/suspensión)</option>
+              <option value="baja">Baja</option>
+            </select>
+          </div>
+        </div>
+        <!-- Previsualización deducciones -->
+        <div id="nom-preview-box" style="margin-top:16px;background:#f0f4ff;border:1px solid #c7d7f8;border-radius:8px;padding:14px;display:none;">
+          <div style="font-weight:600;font-size:13px;margin-bottom:8px;color:#1A56DB;">💡 Previsualización mensual (salario base + bonificación)</div>
+          <div id="nom-preview-content" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:12px;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-empleado')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarEmpleado()">💾 Guardar Empleado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Generar Planilla -->
+  <div id="modal-planilla" class="modal-overlay">
+    <div class="modal" style="max-width:960px;width:97%;">
+      <div class="modal-header">
+        <h3>📋 Generar Planilla de Sueldos</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-planilla')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+          <div>
+            <label style="font-size:12px;">Período *</label>
+            <input type="month" id="plan-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="cargarEmpleadosPlanilla()">
+          </div>
+          <div>
+            <label style="font-size:12px;">Tipo</label>
+            <select id="plan-tipo" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="cargarEmpleadosPlanilla()">
+              <option value="mensual">Mensual</option>
+              <option value="quincenal1">Quincenal 1 (1-15)</option>
+              <option value="quincenal2">Quincenal 2 (16-fin)</option>
+            </select>
+          </div>
+          <div style="margin-top:16px;">
+            <button class="btn btn-secondary btn-sm" onclick="cargarEmpleadosPlanilla()">🔄 Recalcular</button>
+          </div>
+        </div>
+        <div class="table-container" style="max-height:420px;overflow-y:auto;">
+          <table class="tabla-datos" style="font-size:12px;">
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"></th>
+                <th>Empleado</th>
+                <th>Depto.</th>
+                <th>Salario Base</th>
+                <th>Bonificación</th>
+                <th>Días Trabajados</th>
+                <th>Horas Extra</th>
+                <th>Otros Ingresos</th>
+                <th>IGSS Laboral (4.83%)</th>
+                <th>ISR Estimado</th>
+                <th>Otras Deducc.</th>
+                <th style="background:#e8f5e9;"><b>Líquido</b></th>
+              </tr>
+            </thead>
+            <tbody id="plan-tabla-detalle"></tbody>
+            <tfoot id="plan-tabla-totales"></tfoot>
+          </table>
+        </div>
+        <div id="plan-resumen" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;"></div>
+        <div style="margin-top:12px;padding:10px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;font-size:12px;">
+          <b>📌 Cargas patronales (IGSS):</b>
+          Cuota patronal 12.67% sobre salarios afiliados — se genera asiento por separado.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-planilla')">Cancelar</button>
+        <button class="btn btn-primary" onclick="procesarPlanilla()">✅ Contabilizar y Guardar Planilla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Vacaciones -->
+  <div id="modal-vacaciones" class="modal-overlay">
+    <div class="modal" style="max-width:500px;width:95%;">
+      <div class="modal-header">
+        <h3>🌴 Registrar Vacaciones</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-vacaciones')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;gap:12px;">
+          <div>
+            <label>Empleado *</label>
+            <select id="vac-empleado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;"></select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div>
+              <label>Fecha inicio *</label>
+              <input type="date" id="vac-inicio" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+            </div>
+            <div>
+              <label>Fecha fin *</label>
+              <input type="date" id="vac-fin" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+            </div>
+          </div>
+          <div>
+            <label>Días hábiles</label>
+            <input type="number" id="vac-dias" min="1" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" placeholder="Calculado automáticamente">
+          </div>
+          <div>
+            <label>Observaciones</label>
+            <textarea id="vac-obs" rows="2" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-vacaciones')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarVacaciones()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ver Detalle Planilla -->
+  <div id="modal-ver-planilla" class="modal-overlay">
+    <div class="modal" style="max-width:960px;width:97%;">
+      <div class="modal-header">
+        <h3 id="ver-plan-titulo">Planilla</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-ver-planilla')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="ver-plan-contenido"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-planilla')">Cerrar</button>
+        <button class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════
+       MÓDULO: RETENCIONES — Domus Terra (Pequeño Contribuyente)
+       Registra retenciones RECIBIDAS de clientes agentes retenedores.
+  ═══════════════════════════════════════════════════════════════════════════ -->
+  <div id="view-retenciones" class="view">
+    <div class="view-header">
+      <h2>🧾 Retenciones</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="month" id="ret-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderRetenciones()">
+        <button class="btn btn-primary btn-sm" onclick="abrirModalRetencion()">➕ Nueva Retención</button>
+        <button class="btn btn-secondary btn-sm" onclick="exportarRetencionesCSV()">⬇️ Exportar CSV</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
+      <button id="ret-tab-todas" class="nom-tab nom-tab-active" onclick="showRetTab('todas')">📋 Todas</button>
+      <button id="ret-tab-iva" class="nom-tab" onclick="showRetTab('iva')">🏦 IVA</button>
+      <button id="ret-tab-isr" class="nom-tab" onclick="showRetTab('isr')">📑 ISR</button>
+      <button id="ret-tab-reporte" class="nom-tab" onclick="showRetTab('reporte')">📊 Reporte SAT</button>
+    </div>
+
+    <div id="ret-panel-todas">
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+        <input type="text" id="ret-search" placeholder="Buscar por cliente / No. constancia..." style="flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaRetenciones('todas')">
+        <select id="ret-filtro-tipo" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
+          <option value="">Todos los tipos</option>
+          <option value="iva">IVA</option>
+          <option value="isr">ISR</option>
+        </select>
+        <select id="ret-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="recibida">Recibida</option>
+          <option value="aplicada">Aplicada</option>
+        </select>
+      </div>
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura Ref.</th>
+              <th>Tipo</th>
+              <th style="text-align:right;">Base Imponible</th>
+              <th style="text-align:right;">Monto Retenido</th>
+              <th>Estado</th>
+              <th>Asiento</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-todas"></tbody>
+        </table>
+      </div>
+      <div id="ret-resumen-kpis" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
+    </div>
+
+    <div id="ret-panel-iva" style="display:none;">
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura</th>
+              <th style="text-align:right;">Total Facturado</th>
+              <th style="text-align:right;">IVA (12%)</th>
+              <th style="text-align:right;">Retención (15% IVA)</th>
+              <th style="text-align:right;">IVA efectivo</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-iva"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ret-panel-isr" style="display:none;">
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura</th>
+              <th>Tasa ISR</th>
+              <th style="text-align:right;">Monto Facturado</th>
+              <th style="text-align:right;">ISR Retenido</th>
+              <th style="text-align:right;">Líquido Cobrado</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-isr"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ret-panel-reporte" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+        <div>
+          <label style="font-size:12px;">Año fiscal</label>
+          <select id="ret-anio-reporte" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderReporteSAT()"></select>
+        </div>
+      </div>
+      <div id="ret-reporte-contenido"></div>
+    </div>
+  </div>
+
+  <!-- Modal Nueva / Editar Retención -->
+  <div id="modal-retencion" class="modal-overlay">
+    <div class="modal" style="max-width:640px;width:95%;">
+      <div class="modal-header">
+        <h3 id="modal-ret-titulo">Nueva Retención Recibida</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-retencion')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div style="grid-column:1/-1;">
+            <label>Tipo de Retención *</label>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-iva-label">
+                <input type="radio" name="ret-tipo" value="iva" id="ret-tipo-iva" onchange="onRetTipoChange()" checked>
+                🏦 <span><b>IVA</b><br><small style="font-weight:400;color:var(--gris);">15% del IVA</small></span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-isr-label">
+                <input type="radio" name="ret-tipo" value="isr" id="ret-tipo-isr" onchange="onRetTipoChange()">
+                📑 <span><b>ISR</b><br><small style="font-weight:400;color:var(--gris);">5% ó 10% del monto</small></span>
+              </label>
+            </div>
+          </div>
+          <div id="ret-row-tasa-isr" style="grid-column:1/-1;display:none;">
+            <label>Tasa ISR *</label>
+            <select id="ret-tasa-isr" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularMontoRetencion()">
+              <option value="5">5% — Honorarios técnicos (Decreto 10-2012 Art. 68)</option>
+              <option value="10">10% — Servicios profesionales universitarios (Art. 68)</option>
+              <option value="3">3% — Pagos con tarjeta (renta presunta Pcño. Contrib.)</option>
+            </select>
+          </div>
+          <div>
+            <label>No. de Constancia *</label>
+            <input type="text" id="ret-numero" placeholder="Ej: RT-2024-000123" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Fecha *</label>
+            <input type="date" id="ret-fecha" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label>Cliente / Agente Retenedor *</label>
+            <div style="display:flex;gap:8px;">
+              <select id="ret-cliente-id" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="onRetClienteChange()">
+                <option value="">— Seleccionar cliente registrado —</option>
+              </select>
+              <span style="padding:8px;color:var(--gris);font-size:12px;">ó</span>
+              <input type="text" id="ret-cliente-manual" placeholder="Nombre si no está en lista" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+            </div>
+          </div>
+          <div>
+            <label>NIT Agente Retenedor</label>
+            <input type="text" id="ret-nit-agente" placeholder="1234567-8" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>No. de Factura Relacionada</label>
+            <input type="text" id="ret-factura-ref" placeholder="FEL o No. de serie" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Monto Total Facturado (Q) *</label>
+            <input type="number" id="ret-monto-factura" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularMontoRetencion()">
+          </div>
+          <div>
+            <label>Monto Retenido (Q) *</label>
+            <input type="number" id="ret-monto-retenido" placeholder="Calculado automáticamente" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+
+          <div id="ret-row-iva-detalle" style="grid-column:1/-1;">
+            <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px;font-size:12px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#0369a1;">💡 Desglose IVA automático</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
+                <div>Monto total:</div><div id="ret-iva-total" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
+                <div>Base (sin IVA):</div><div id="ret-iva-base" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">÷ 1.12</div>
+                <div>IVA 12%:</div><div id="ret-iva-iva" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 12%</div>
+                <div style="color:#c62828;font-weight:600;">Retención (15% del IVA):</div><div id="ret-iva-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 15%</div>
+                <div style="color:#1b5e20;">IVA efectivo a cobrar:</div><div id="ret-iva-efectivo" style="text-align:right;color:#1b5e20;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">IVA − retención</div>
+                <div style="border-top:1px solid #bae6fd;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-iva-liquido" style="text-align:right;font-weight:600;border-top:1px solid #bae6fd;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #bae6fd;padding-top:4px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="ret-row-isr-detalle" style="grid-column:1/-1;display:none;">
+            <div style="background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:12px;font-size:12px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#b45309;">💡 Desglose ISR</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
+                <div>Monto facturado:</div><div id="ret-isr-monto" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
+                <div style="color:#c62828;font-weight:600;">ISR retenido:</div><div id="ret-isr-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div id="ret-isr-tasa-label" style="font-size:11px;color:var(--gris);"></div>
+                <div style="border-top:1px solid #ffe082;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-isr-liquido" style="text-align:right;font-weight:600;border-top:1px solid #ffe082;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #ffe082;padding-top:4px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label>Estado</label>
+            <select id="ret-estado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+              <option value="recibida">Recibida</option>
+              <option value="pendiente">Pendiente (anunciada, no entregada)</option>
+              <option value="aplicada">Aplicada en declaración SAT</option>
+            </select>
+          </div>
+          <div>
+            <label>Observaciones</label>
+            <input type="text" id="ret-obs" placeholder="Notas opcionales" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="ret-contabilizar" checked style="width:16px;height:16px;">
+              <span style="font-size:13px;">Generar asiento contable automático</span>
+            </label>
+            <div id="ret-preview-asiento" style="margin-top:8px;font-size:12px;color:var(--gris);"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-retencion')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarRetencion()">💾 Guardar Retención</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ver Detalle -->
+  <div id="modal-ver-retencion" class="modal-overlay">
+    <div class="modal" style="max-width:580px;width:95%;">
+      <div class="modal-header">
+        <h3 id="ver-ret-titulo">Detalle Retención</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-ver-retencion')">✕</button>
+      </div>
+      <div class="modal-body" id="ver-ret-contenido"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-retencion')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
+
 </main>
 
 <div id="toast-container"></div>
@@ -19605,578 +20182,4 @@ actualizarSidebar();
 poblarSelectClientes('select-cliente-presupuesto');
 poblarSelectClientes('select-cliente-seg');
 </script>
-  <!-- ═══════════════════════════════════════════════════════════
-       MÓDULO: NÓMINA / PLANILLA
-  ═══════════════════════════════════════════════════════════ -->
-  <div id="view-nomina" class="view">
-    <div class="view-header">
-      <h2>👥 Nómina / Planilla</h2>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <input type="month" id="nom-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderNomina()">
-        <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Empleado</button>
-        <button class="btn btn-secondary btn-sm" onclick="abrirModalPlanilla()">📋 Generar Planilla</button>
-      </div>
-    </div>
-
-    <!-- Tabs -->
-    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
-      <button id="nom-tab-empleados" class="nom-tab nom-tab-active" onclick="showNomTab('empleados')">👤 Empleados</button>
-      <button id="nom-tab-planillas" class="nom-tab" onclick="showNomTab('planillas')">📊 Planillas</button>
-      <button id="nom-tab-vacaciones" class="nom-tab" onclick="showNomTab('vacaciones')">🌴 Vacaciones</button>
-    </div>
-
-    <!-- Panel: Empleados -->
-    <div id="nom-panel-empleados" style="display:block;">
-      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
-        <input type="text" id="nom-search" placeholder="Buscar empleado..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaEmpleados()">
-        <select id="nom-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
-          <option value="">Todos</option>
-          <option value="activo">Activos</option>
-          <option value="inactivo">Inactivos</option>
-          <option value="baja">Baja</option>
-        </select>
-        <select id="nom-filtro-depto" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
-          <option value="">Todos los departamentos</option>
-          <option value="ADM">Administración</option>
-          <option value="OBR">Obra / Proyectos</option>
-          <option value="DIS">Diseño / Arquitectura</option>
-          <option value="VTA">Ventas / Comercial</option>
-        </select>
-      </div>
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Nombre Completo</th>
-              <th>Puesto</th>
-              <th>Departamento</th>
-              <th>Salario Base</th>
-              <th>Tipo</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="nom-tabla-empleados"></tbody>
-        </table>
-      </div>
-      <div id="nom-resumen-empleados" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
-    </div>
-
-    <!-- Panel: Planillas -->
-    <div id="nom-panel-planillas" style="display:none;">
-      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
-        <span style="font-size:13px;color:var(--gris);">Período:</span>
-        <input type="month" id="nom-planilla-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaPlanillas()">
-        <button class="btn btn-secondary btn-sm" onclick="exportarPlanillaCSV()">⬇️ Exportar CSV</button>
-      </div>
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>Período</th>
-              <th>Empleados</th>
-              <th>Total Salarios</th>
-              <th>IGSS Laboral</th>
-              <th>ISR Retenido</th>
-              <th>Total Deducciones</th>
-              <th>Líquido a Pagar</th>
-              <th>IGSS Patronal</th>
-              <th>Asiento</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="nom-tabla-planillas"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Panel: Vacaciones -->
-    <div id="nom-panel-vacaciones" style="display:none;">
-      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
-        <input type="text" id="nom-vac-search" placeholder="Buscar empleado..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaVacaciones()">
-      </div>
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>Empleado</th>
-              <th>Fecha Ingreso</th>
-              <th>Antigüedad</th>
-              <th>Días Generados</th>
-              <th>Días Tomados</th>
-              <th>Días Disponibles</th>
-              <th>Próximas Vacaciones</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="nom-tabla-vacaciones"></tbody>
-        </table>
-      </div>
-    </div>
-  </div><!-- /view-nomina -->
-
-  <!-- Modal: Empleado -->
-  <div id="modal-empleado" class="modal-overlay">
-    <div class="modal" style="max-width:680px;width:95%;">
-      <div class="modal-header">
-        <h3 id="modal-empleado-titulo">Nuevo Empleado</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-empleado')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div>
-            <label>Código *</label>
-            <input type="text" id="emp-codigo" placeholder="EMP-001" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>DPI / NIT</label>
-            <input type="text" id="emp-dpi" placeholder="1234567890101" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div style="grid-column:1/-1;">
-            <label>Nombre Completo *</label>
-            <input type="text" id="emp-nombre" placeholder="Nombre y apellidos" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Puesto / Cargo *</label>
-            <input type="text" id="emp-puesto" placeholder="Ej: Arquitecto Senior" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Departamento *</label>
-            <select id="emp-departamento" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-              <option value="ADM">Administración</option>
-              <option value="OBR">Obra / Proyectos</option>
-              <option value="DIS">Diseño / Arquitectura</option>
-              <option value="VTA">Ventas / Comercial</option>
-            </select>
-          </div>
-          <div>
-            <label>Tipo de Contrato</label>
-            <select id="emp-tipo" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-              <option value="indefinido">Indefinido</option>
-              <option value="temporal">Temporal</option>
-              <option value="honorarios">Honorarios</option>
-            </select>
-          </div>
-          <div>
-            <label>Fecha de Ingreso *</label>
-            <input type="date" id="emp-ingreso" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Salario Base (Q) *</label>
-            <input type="number" id="emp-salario" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion()">
-          </div>
-          <div>
-            <label>Bonificación Incentivo (Q)</label>
-            <input type="number" id="emp-bonificacion" placeholder="250.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion()">
-          </div>
-          <div>
-            <label>IGSS Afiliado</label>
-            <select id="emp-igss" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularPrevisualizacion()">
-              <option value="si">Sí (relación de dependencia)</option>
-              <option value="no">No (honorarios / servicios)</option>
-            </select>
-          </div>
-          <div>
-            <label>Teléfono</label>
-            <input type="text" id="emp-tel" placeholder="5000-0000" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Correo</label>
-            <input type="email" id="emp-email" placeholder="empleado@correo.com" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Número de cuenta bancaria</label>
-            <input type="text" id="emp-cuenta" placeholder="000-000000-0" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Banco</label>
-            <input type="text" id="emp-banco" placeholder="Banco Industrial" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Estado</label>
-            <select id="emp-estado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-              <option value="activo">Activo</option>
-              <option value="inactivo">Inactivo (permiso/suspensión)</option>
-              <option value="baja">Baja</option>
-            </select>
-          </div>
-        </div>
-        <!-- Previsualización deducciones -->
-        <div id="nom-preview-box" style="margin-top:16px;background:#f0f4ff;border:1px solid #c7d7f8;border-radius:8px;padding:14px;display:none;">
-          <div style="font-weight:600;font-size:13px;margin-bottom:8px;color:#1A56DB;">💡 Previsualización mensual (salario base + bonificación)</div>
-          <div id="nom-preview-content" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:12px;"></div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-empleado')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarEmpleado()">💾 Guardar Empleado</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Generar Planilla -->
-  <div id="modal-planilla" class="modal-overlay">
-    <div class="modal" style="max-width:960px;width:97%;">
-      <div class="modal-header">
-        <h3>📋 Generar Planilla de Sueldos</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-planilla')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
-          <div>
-            <label style="font-size:12px;">Período *</label>
-            <input type="month" id="plan-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="cargarEmpleadosPlanilla()">
-          </div>
-          <div>
-            <label style="font-size:12px;">Tipo</label>
-            <select id="plan-tipo" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="cargarEmpleadosPlanilla()">
-              <option value="mensual">Mensual</option>
-              <option value="quincenal1">Quincenal 1 (1-15)</option>
-              <option value="quincenal2">Quincenal 2 (16-fin)</option>
-            </select>
-          </div>
-          <div style="margin-top:16px;">
-            <button class="btn btn-secondary btn-sm" onclick="cargarEmpleadosPlanilla()">🔄 Recalcular</button>
-          </div>
-        </div>
-        <div class="table-container" style="max-height:420px;overflow-y:auto;">
-          <table class="tabla-datos" style="font-size:12px;">
-            <thead>
-              <tr>
-                <th><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"></th>
-                <th>Empleado</th>
-                <th>Depto.</th>
-                <th>Salario Base</th>
-                <th>Bonificación</th>
-                <th>Días Trabajados</th>
-                <th>Horas Extra</th>
-                <th>Otros Ingresos</th>
-                <th>IGSS Laboral (4.83%)</th>
-                <th>ISR Estimado</th>
-                <th>Otras Deducc.</th>
-                <th style="background:#e8f5e9;"><b>Líquido</b></th>
-              </tr>
-            </thead>
-            <tbody id="plan-tabla-detalle"></tbody>
-            <tfoot id="plan-tabla-totales"></tfoot>
-          </table>
-        </div>
-        <div id="plan-resumen" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;"></div>
-        <div style="margin-top:12px;padding:10px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;font-size:12px;">
-          <b>📌 Cargas patronales (IGSS):</b>
-          Cuota patronal 12.67% sobre salarios afiliados — se genera asiento por separado.
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-planilla')">Cancelar</button>
-        <button class="btn btn-primary" onclick="procesarPlanilla()">✅ Contabilizar y Guardar Planilla</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Registrar Vacaciones -->
-  <div id="modal-vacaciones" class="modal-overlay">
-    <div class="modal" style="max-width:500px;width:95%;">
-      <div class="modal-header">
-        <h3>🌴 Registrar Vacaciones</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-vacaciones')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div style="display:grid;gap:12px;">
-          <div>
-            <label>Empleado *</label>
-            <select id="vac-empleado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;"></select>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div>
-              <label>Fecha inicio *</label>
-              <input type="date" id="vac-inicio" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-            </div>
-            <div>
-              <label>Fecha fin *</label>
-              <input type="date" id="vac-fin" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-            </div>
-          </div>
-          <div>
-            <label>Días hábiles</label>
-            <input type="number" id="vac-dias" min="1" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" placeholder="Calculado automáticamente">
-          </div>
-          <div>
-            <label>Observaciones</label>
-            <textarea id="vac-obs" rows="2" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;"></textarea>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-vacaciones')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarVacaciones()">💾 Guardar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Ver Detalle Planilla -->
-  <div id="modal-ver-planilla" class="modal-overlay">
-    <div class="modal" style="max-width:960px;width:97%;">
-      <div class="modal-header">
-        <h3 id="ver-plan-titulo">Planilla</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-ver-planilla')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div id="ver-plan-contenido"></div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-planilla')">Cerrar</button>
-        <button class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════════════
-       MÓDULO: RETENCIONES — Domus Terra (Pequeño Contribuyente)
-       Registra retenciones RECIBIDAS de clientes agentes retenedores.
-  ═══════════════════════════════════════════════════════════════════════════ -->
-  <div id="view-retenciones" class="view">
-    <div class="view-header">
-      <h2>🧾 Retenciones</h2>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <input type="month" id="ret-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderRetenciones()">
-        <button class="btn btn-primary btn-sm" onclick="abrirModalRetencion()">➕ Nueva Retención</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportarRetencionesCSV()">⬇️ Exportar CSV</button>
-      </div>
-    </div>
-
-    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
-      <button id="ret-tab-todas" class="nom-tab nom-tab-active" onclick="showRetTab('todas')">📋 Todas</button>
-      <button id="ret-tab-iva" class="nom-tab" onclick="showRetTab('iva')">🏦 IVA</button>
-      <button id="ret-tab-isr" class="nom-tab" onclick="showRetTab('isr')">📑 ISR</button>
-      <button id="ret-tab-reporte" class="nom-tab" onclick="showRetTab('reporte')">📊 Reporte SAT</button>
-    </div>
-
-    <div id="ret-panel-todas">
-      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
-        <input type="text" id="ret-search" placeholder="Buscar por cliente / No. constancia..." style="flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaRetenciones('todas')">
-        <select id="ret-filtro-tipo" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
-          <option value="">Todos los tipos</option>
-          <option value="iva">IVA</option>
-          <option value="isr">ISR</option>
-        </select>
-        <select id="ret-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
-          <option value="">Todos los estados</option>
-          <option value="pendiente">Pendiente</option>
-          <option value="recibida">Recibida</option>
-          <option value="aplicada">Aplicada</option>
-        </select>
-      </div>
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>No. Constancia</th>
-              <th>Fecha</th>
-              <th>Cliente / Agente</th>
-              <th>Factura Ref.</th>
-              <th>Tipo</th>
-              <th style="text-align:right;">Base Imponible</th>
-              <th style="text-align:right;">Monto Retenido</th>
-              <th>Estado</th>
-              <th>Asiento</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="ret-tabla-todas"></tbody>
-        </table>
-      </div>
-      <div id="ret-resumen-kpis" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
-    </div>
-
-    <div id="ret-panel-iva" style="display:none;">
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>No. Constancia</th>
-              <th>Fecha</th>
-              <th>Cliente / Agente</th>
-              <th>Factura</th>
-              <th style="text-align:right;">Total Facturado</th>
-              <th style="text-align:right;">IVA (12%)</th>
-              <th style="text-align:right;">Retención (15% IVA)</th>
-              <th style="text-align:right;">IVA efectivo</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="ret-tabla-iva"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="ret-panel-isr" style="display:none;">
-      <div class="table-container">
-        <table class="tabla-datos">
-          <thead>
-            <tr>
-              <th>No. Constancia</th>
-              <th>Fecha</th>
-              <th>Cliente / Agente</th>
-              <th>Factura</th>
-              <th>Tasa ISR</th>
-              <th style="text-align:right;">Monto Facturado</th>
-              <th style="text-align:right;">ISR Retenido</th>
-              <th style="text-align:right;">Líquido Cobrado</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="ret-tabla-isr"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="ret-panel-reporte" style="display:none;">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
-        <div>
-          <label style="font-size:12px;">Año fiscal</label>
-          <select id="ret-anio-reporte" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderReporteSAT()"></select>
-        </div>
-      </div>
-      <div id="ret-reporte-contenido"></div>
-    </div>
-  </div>
-
-  <!-- Modal Nueva / Editar Retención -->
-  <div id="modal-retencion" class="modal-overlay">
-    <div class="modal" style="max-width:640px;width:95%;">
-      <div class="modal-header">
-        <h3 id="modal-ret-titulo">Nueva Retención Recibida</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-retencion')">✕</button>
-      </div>
-      <div class="modal-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div style="grid-column:1/-1;">
-            <label>Tipo de Retención *</label>
-            <div style="display:flex;gap:8px;margin-top:4px;">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-iva-label">
-                <input type="radio" name="ret-tipo" value="iva" id="ret-tipo-iva" onchange="onRetTipoChange()" checked>
-                🏦 <span><b>IVA</b><br><small style="font-weight:400;color:var(--gris);">15% del IVA</small></span>
-              </label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-isr-label">
-                <input type="radio" name="ret-tipo" value="isr" id="ret-tipo-isr" onchange="onRetTipoChange()">
-                📑 <span><b>ISR</b><br><small style="font-weight:400;color:var(--gris);">5% ó 10% del monto</small></span>
-              </label>
-            </div>
-          </div>
-          <div id="ret-row-tasa-isr" style="grid-column:1/-1;display:none;">
-            <label>Tasa ISR *</label>
-            <select id="ret-tasa-isr" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularMontoRetencion()">
-              <option value="5">5% — Honorarios técnicos (Decreto 10-2012 Art. 68)</option>
-              <option value="10">10% — Servicios profesionales universitarios (Art. 68)</option>
-              <option value="3">3% — Pagos con tarjeta (renta presunta Pcño. Contrib.)</option>
-            </select>
-          </div>
-          <div>
-            <label>No. de Constancia *</label>
-            <input type="text" id="ret-numero" placeholder="Ej: RT-2024-000123" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Fecha *</label>
-            <input type="date" id="ret-fecha" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div style="grid-column:1/-1;">
-            <label>Cliente / Agente Retenedor *</label>
-            <div style="display:flex;gap:8px;">
-              <select id="ret-cliente-id" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="onRetClienteChange()">
-                <option value="">— Seleccionar cliente registrado —</option>
-              </select>
-              <span style="padding:8px;color:var(--gris);font-size:12px;">ó</span>
-              <input type="text" id="ret-cliente-manual" placeholder="Nombre si no está en lista" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-            </div>
-          </div>
-          <div>
-            <label>NIT Agente Retenedor</label>
-            <input type="text" id="ret-nit-agente" placeholder="1234567-8" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>No. de Factura Relacionada</label>
-            <input type="text" id="ret-factura-ref" placeholder="FEL o No. de serie" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div>
-            <label>Monto Total Facturado (Q) *</label>
-            <input type="number" id="ret-monto-factura" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularMontoRetencion()">
-          </div>
-          <div>
-            <label>Monto Retenido (Q) *</label>
-            <input type="number" id="ret-monto-retenido" placeholder="Calculado automáticamente" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-
-          <div id="ret-row-iva-detalle" style="grid-column:1/-1;">
-            <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px;font-size:12px;">
-              <div style="font-weight:600;margin-bottom:8px;color:#0369a1;">💡 Desglose IVA automático</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
-                <div>Monto total:</div><div id="ret-iva-total" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
-                <div>Base (sin IVA):</div><div id="ret-iva-base" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">÷ 1.12</div>
-                <div>IVA 12%:</div><div id="ret-iva-iva" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 12%</div>
-                <div style="color:#c62828;font-weight:600;">Retención (15% del IVA):</div><div id="ret-iva-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 15%</div>
-                <div style="color:#1b5e20;">IVA efectivo a cobrar:</div><div id="ret-iva-efectivo" style="text-align:right;color:#1b5e20;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">IVA − retención</div>
-                <div style="border-top:1px solid #bae6fd;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-iva-liquido" style="text-align:right;font-weight:600;border-top:1px solid #bae6fd;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #bae6fd;padding-top:4px;"></div>
-              </div>
-            </div>
-          </div>
-
-          <div id="ret-row-isr-detalle" style="grid-column:1/-1;display:none;">
-            <div style="background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:12px;font-size:12px;">
-              <div style="font-weight:600;margin-bottom:8px;color:#b45309;">💡 Desglose ISR</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
-                <div>Monto facturado:</div><div id="ret-isr-monto" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
-                <div style="color:#c62828;font-weight:600;">ISR retenido:</div><div id="ret-isr-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div id="ret-isr-tasa-label" style="font-size:11px;color:var(--gris);"></div>
-                <div style="border-top:1px solid #ffe082;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-isr-liquido" style="text-align:right;font-weight:600;border-top:1px solid #ffe082;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #ffe082;padding-top:4px;"></div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label>Estado</label>
-            <select id="ret-estado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-              <option value="recibida">Recibida</option>
-              <option value="pendiente">Pendiente (anunciada, no entregada)</option>
-              <option value="aplicada">Aplicada en declaración SAT</option>
-            </select>
-          </div>
-          <div>
-            <label>Observaciones</label>
-            <input type="text" id="ret-obs" placeholder="Notas opcionales" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
-          </div>
-          <div style="grid-column:1/-1;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="ret-contabilizar" checked style="width:16px;height:16px;">
-              <span style="font-size:13px;">Generar asiento contable automático</span>
-            </label>
-            <div id="ret-preview-asiento" style="margin-top:8px;font-size:12px;color:var(--gris);"></div>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-retencion')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarRetencion()">💾 Guardar Retención</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Ver Detalle -->
-  <div id="modal-ver-retencion" class="modal-overlay">
-    <div class="modal" style="max-width:580px;width:95%;">
-      <div class="modal-header">
-        <h3 id="ver-ret-titulo">Detalle Retención</h3>
-        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-ver-retencion')">✕</button>
-      </div>
-      <div class="modal-body" id="ver-ret-contenido"></div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-retencion')">Cerrar</button>
-      </div>
-    </div>
-  </div>
-
-</body>
-</html>
+  
