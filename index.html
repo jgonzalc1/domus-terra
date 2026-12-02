@@ -3245,9 +3245,8 @@
         </div>
       </div>
     </div>
-  </div>
 
-  <!-- Panel: Pagar Facturas Pendientes -->
+  <!-- Panel: Pagar Facturas Pendientes (dentro de view-bancos para que showView lo oculte correctamente) -->
   <div id="bancos-panel-pagar" style="display:none;">
     <div class="view-header">
       <div style="display:flex;align-items:center;gap:12px;">
@@ -3322,7 +3321,7 @@
         </button>
       </div>
     </div>
-  </div>
+  </div><!-- /view-bancos -->
 
   <!-- Modal: Crear / Editar Banco -->
   <div id="modal-banco" class="modal-overlay" onclick="if(event.target===this)cerrarModal('modal-banco')">
