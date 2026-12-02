@@ -2847,6 +2847,7 @@
           <div class="form-group">
             <label class="form-label">Fecha de adquisición *</label>
             <input type="date" class="form-input" id="activo-fecha-adq">
+            <div id="activo-fecha-origen" style="display:none;font-size:11px;color:#0369a1;margin-top:4px;">📄 Tomada de la fecha de factura vinculada</div>
           </div>
           <div class="form-group">
             <label class="form-label">Valor de compra (Q) *</label>
@@ -5550,7 +5551,7 @@ function guardarGasto() {
     const residual     = parseFloat(document.getElementById('gasto-activo-residual')?.value) || 0;
     const placa        = (document.getElementById('gasto-activo-placa')?.value     || '').trim();
     const ubicacion    = (document.getElementById('gasto-activo-ubicacion')?.value || '').trim();
-    const fechaAdq     = fecha.slice(0, 7); // YYYY-MM para el módulo de activos
+    const fechaAdq     = fecha; // YYYY-MM-DD — fecha exacta de la factura
     const activoNuevo  = {
       id:          'af_' + Date.now(),
       nombre:      concepto,
@@ -9201,6 +9202,8 @@ function abrirModalActivo(id = null) {
   document.getElementById('activo-categoria').value  = 'maquinaria';
   document.getElementById('activo-estado').value     = 'operativo';
   document.getElementById('activo-fecha-adq').value  = new Date().toISOString().slice(0,10);
+  const origenElReset = document.getElementById('activo-fecha-origen');
+  if (origenElReset) origenElReset.style.display = 'none';
   document.getElementById('activo-valor-compra').value   = '';
   document.getElementById('activo-valor-residual').value = '';
   document.getElementById('activo-vida-util').value      = '';
@@ -9225,7 +9228,18 @@ function abrirModalActivo(id = null) {
       document.getElementById('activo-marca').value          = a.marca||'';
       document.getElementById('activo-modelo').value         = a.modelo||'';
       document.getElementById('activo-serie').value          = a.serie||'';
-      document.getElementById('activo-fecha-adq').value      = a.fechaAdq||'';
+      // Fecha de adquisición: preferir la fecha exacta de la factura vinculada
+      let fechaAdqVal = a.fechaAdq || '';
+      let fechaDeFactura = false;
+      if (a.gastoId) {
+        const gastoVinculado = (getGastos ? getGastos() : []).find(g => g.id === a.gastoId);
+        if (gastoVinculado && gastoVinculado.fecha) { fechaAdqVal = gastoVinculado.fecha; fechaDeFactura = true; }
+      }
+      // Si solo tenemos YYYY-MM (sin día), completar con -01
+      if (fechaAdqVal && /^\d{4}-\d{2}$/.test(fechaAdqVal)) fechaAdqVal += '-01';
+      document.getElementById('activo-fecha-adq').value      = fechaAdqVal;
+      const origenEl = document.getElementById('activo-fecha-origen');
+      if (origenEl) origenEl.style.display = fechaDeFactura ? 'block' : 'none';
       document.getElementById('activo-valor-compra').value   = a.valorCompra||'';
       document.getElementById('activo-valor-residual').value = a.valorResidual||'';
       document.getElementById('activo-vida-util').value      = a.vidaUtil||'';
