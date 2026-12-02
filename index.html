@@ -5565,6 +5565,7 @@ function guardarGasto() {
       ubicacion,
       estado:      'operativo',
       proveedor:   gasto.proveedor || '',
+      cuentaContable: gasto.cuentaGasto || '',  // ya fue seleccionada en el gasto
       notas:       `Generado automáticamente desde Gasto ${gasto.num || gasto.id}`,
       gastoId:     gasto.id,
       creadoEn:    new Date().toISOString(),
@@ -9215,6 +9216,13 @@ function abrirModalActivo(id = null) {
     const cuentas = getCuentas().filter(c => c.tipo === '1' && !c.grupo && c.activa);
     selCta.innerHTML = '<option value="">— Sin cuenta contable —</option>' +
       cuentas.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+    // Reset estado del campo (por si quedó bloqueado de una apertura anterior)
+    selCta.disabled = false;
+    selCta.style.background = '';
+    selCta.style.cursor = '';
+    selCta.style.color = '';
+    const notaCta = document.getElementById('activo-cuenta-nota');
+    if (notaCta) notaCta.style.display = 'none';
   }
 
   if (id) {
@@ -9244,7 +9252,31 @@ function abrirModalActivo(id = null) {
       document.getElementById('activo-valor-residual').value = a.valorResidual||'';
       document.getElementById('activo-vida-util').value      = a.vidaUtil||'';
       document.getElementById('activo-notas').value          = a.notas||'';
-      if (selCta) selCta.value = a.cuentaContable||'';
+      if (selCta) {
+        selCta.value = a.cuentaContable||'';
+        if (a.gastoId) {
+          // Cuenta ya definida al operar el gasto — no permitir cambios para no afectar contabilidad
+          selCta.disabled = true;
+          selCta.style.background = '#f1f5f9';
+          selCta.style.cursor = 'not-allowed';
+          selCta.style.color = '#64748b';
+          let notaCta = document.getElementById('activo-cuenta-nota');
+          if (!notaCta) {
+            notaCta = document.createElement('div');
+            notaCta.id = 'activo-cuenta-nota';
+            selCta.parentNode.appendChild(notaCta);
+          }
+          notaCta.style.cssText = 'font-size:11px;color:#0369a1;margin-top:4px;display:flex;align-items:center;gap:4px;';
+          notaCta.innerHTML = '🔒 Cuenta tomada del gasto vinculado — no editable para mantener consistencia contable.';
+        } else {
+          selCta.disabled = false;
+          selCta.style.background = '';
+          selCta.style.cursor = '';
+          selCta.style.color = '';
+          const notaCta = document.getElementById('activo-cuenta-nota');
+          if (notaCta) notaCta.style.display = 'none';
+        }
+      }
       calcularDepActivo();
     }
   }
@@ -9281,7 +9313,14 @@ function guardarActivo() {
   };
 
   const idx = activos.findIndex(a => a.id === id);
-  if (idx !== -1) activos[idx] = { ...activos[idx], ...activo };
+  if (idx !== -1) {
+    // Si el activo viene de un gasto, preservar siempre la cuenta contable original
+    const original = activos[idx];
+    if (original.gastoId && original.cuentaContable) {
+      activo.cuentaContable = original.cuentaContable;
+    }
+    activos[idx] = { ...original, ...activo };
+  }
   else activos.push(activo);
   setActivos(activos);
   cerrarModal('modal-activo');
