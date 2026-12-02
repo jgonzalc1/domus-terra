@@ -1338,7 +1338,7 @@
   </div><!-- /view-proyectos -->
 
   <!-- Modal: Nuevo Proyecto -->
-  <div id="modal-proyecto" class="modal-overlay" style="display:none;">
+  <div id="modal-proyecto" class="modal-overlay">
     <div class="modal" style="max-width:520px;width:95%;">
       <div class="modal-header">
         <div class="modal-title">Nuevo Proyecto</div>
@@ -1387,7 +1387,7 @@
   </div>
 
   <!-- Modal: Capítulo de presupuesto -->
-  <div id="modal-capitulo" class="modal-overlay" style="display:none;">
+  <div id="modal-capitulo" class="modal-overlay">
     <div class="modal" style="max-width:420px;width:95%;">
       <div class="modal-header">
         <div class="modal-title" id="modal-cap-titulo">Nuevo Capítulo</div>
@@ -1412,7 +1412,7 @@
   </div>
 
   <!-- Modal: Renglón de presupuesto -->
-  <div id="modal-renglon" class="modal-overlay" style="display:none;">
+  <div id="modal-renglon" class="modal-overlay">
     <div class="modal" style="max-width:560px;width:95%;">
       <div class="modal-header">
         <div class="modal-title" id="modal-ren-titulo">Nuevo Renglón</div>
@@ -1461,7 +1461,7 @@
   </div>
 
   <!-- Modal: Actividad Gantt -->
-  <div id="modal-actividad" class="modal-overlay" style="display:none;">
+  <div id="modal-actividad" class="modal-overlay">
     <div class="modal" style="max-width:520px;width:95%;">
       <div class="modal-header">
         <div class="modal-title" id="modal-act-titulo">Nueva Actividad</div>
@@ -1508,7 +1508,7 @@
   </div>
 
   <!-- Modal: Entrada Bitácora -->
-  <div id="modal-bitacora" class="modal-overlay" style="display:none;">
+  <div id="modal-bitacora" class="modal-overlay">
     <div class="modal" style="max-width:580px;width:95%;">
       <div class="modal-header">
         <span class="modal-title" id="bit-modal-titulo">Nueva entrada de bitácora</span>
@@ -1577,7 +1577,7 @@
   </div>
 
   <!-- Modal: Orden de Cambio -->
-  <div id="modal-oc-cambio" class="modal-overlay" style="display:none;">
+  <div id="modal-oc-cambio" class="modal-overlay">
     <div class="modal" style="max-width:580px;width:95%;">
       <div class="modal-header">
         <span class="modal-title" id="cambio-modal-titulo">Nueva Orden de Cambio</span>
@@ -1633,7 +1633,7 @@
   </div>
 
   <!-- Modal: Fianza -->
-  <div id="modal-fianza" class="modal-overlay" style="display:none;">
+  <div id="modal-fianza" class="modal-overlay">
     <div class="modal" style="max-width:500px;width:95%;">
       <div class="modal-header">
         <span class="modal-title" id="fianza-modal-titulo">Nueva Fianza / Póliza</span>
@@ -1687,7 +1687,7 @@
   </div>
 
   <!-- Modal: Licencia / Permiso -->
-  <div id="modal-licencia" class="modal-overlay" style="display:none;">
+  <div id="modal-licencia" class="modal-overlay">
     <div class="modal" style="max-width:560px;width:95%;">
       <div class="modal-header">
         <span class="modal-title" id="lic-modal-titulo">Nueva Licencia / Permiso</span>
@@ -1762,7 +1762,7 @@
   </div>
 
   <!-- Modal: Reporte de Proyecto -->
-  <div id="modal-reporte" class="modal-overlay" style="display:none;align-items:flex-start;padding:0;">
+  <div id="modal-reporte" class="modal-overlay" style="align-items:flex-start;padding:0;">
     <div style="background:#fff;width:100%;max-width:900px;margin:0 auto;min-height:100vh;position:relative;">
       <!-- Barra de acciones del reporte -->
       <div style="position:sticky;top:0;z-index:100;background:#1e3a5f;color:#fff;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;" id="reporte-toolbar">
@@ -2438,7 +2438,7 @@
     </div>
 
     <!-- Modal: Nuevo / Editar Centro de Costo (fuera de los tabs para que funcione globalmente) -->
-    <div id="modal-centro-costo" class="modal-overlay" style="display:none;">
+    <div id="modal-centro-costo" class="modal-overlay">
       <div class="modal" style="max-width:420px;width:95%;">
         <div class="modal-header">
           <div class="modal-title" id="modal-cc-titulo">Nuevo Centro de Costo</div>
@@ -5521,6 +5521,7 @@ function actualizarCentroCosto() {
 }
 
 function abrirModalGasto(id = null) {
+  initCuentasIfEmpty(); // Garantiza que el catálogo contable exista antes de cargar selects
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
   cargarSelectCentroCosto();
@@ -16054,16 +16055,21 @@ function renderCostosProyecto() {
   }
 
   /* Tabla gastos */
+  const proveedoresLista = getProveedores ? getProveedores() : [];
   const gtbody = document.getElementById('cost-gastos-tbody');
   const gempty = document.getElementById('cost-gastos-empty');
   if (gtbody) {
-    gtbody.innerHTML = gastos.map(g => `<tr>
+    gtbody.innerHTML = gastos.map(g => {
+      const provObj = proveedoresLista.find(p => p.id === g.proveedor);
+      const provNombre = provObj ? provObj.nombre : (g.proveedor || '—');
+      return `<tr>
       <td>${g.fecha||'—'}</td>
       <td>${g.concepto||g.descripcion||'—'}</td>
-      <td>${g.proveedor||'—'}</td>
+      <td>${provNombre}</td>
       <td><small style="color:#64748b;">${g.renglonDesc||''}</small></td>
       <td style="text-align:right;font-family:monospace;font-weight:600;">${moneda} ${fmt(g.total||0)}</td>
-    </tr>`).join('');
+    </tr>`;
+    }).join('');
     if (gempty) gempty.style.display = gastos.length === 0 ? 'block' : 'none';
   }
 
