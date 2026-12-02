@@ -8925,32 +8925,127 @@ function guardarIngreso() {
 
     setIngresos(lista);
 
-    // Asiento automático según tipo — mismo formato que asientos manuales
+    // Asiento automático según tipo
     if (estado !== 'anulado') {
       const tipoLabel = { factura:'Factura', recibo:'Recibo', nota_credito:'Nota de Crédito' };
-      const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
-      // Buscar id interno de la cuenta por código (igual que usa el Mayor y los Estados)
-      const cuentas = getCuentas();
-      const cD = cuentas.find(c => c.codigo === partida.debito.cod);
-      const cC = cuentas.find(c => c.codigo === partida.credito.cod);
-      const asientos = getAsientos();
-      asientos.push({
-        id: 'asto_' + Date.now(),
-        numero: asientos.length + 1,
-        fecha,
-        descripcion: desc,
-        debitoId:     cD ? cD.id : partida.debito.cod,
-        debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-        creditoId:    cC ? cC.id : partida.credito.cod,
-        creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
-        monto: total,
-        referencia: numero,
-        creadoEn: new Date().toISOString(),
-        origen: 'ingreso'
-      });
-      setAsientos(asientos);
+      const cuentas   = getCuentas();
+      const asientos  = getAsientos();
+
+      if (activoVentaId) {
+        // ── Venta de activo fijo: partida especial ────────────────────────────
+        // Débito: 1102 Cuentas x Cobrar (el cliente nos debe)
+        // Crédito: cuenta del activo por valor en libros
+        // Crédito adicional: 4201 Ganancia si precio > valor en libros
+        const activoVenta  = getActivos().find(a => a.id === activoVentaId);
+        const valorCompraA = parseFloat(activoVenta?.valorCompra) || 0;
+        const depAcumA     = depAcumContable(activoVentaId);
+        const valorLibrosA = Math.max(0, valorCompraA - depAcumA);
+        const gananciaA    = subtotal - valorLibrosA; // subtotal sin IVA es el precio de venta del activo
+
+        // Resolver cuenta del activo
+        let ctaActivoId = activoVenta?.cuentaContable;
+        if (!ctaActivoId && activoVenta?.gastoId) {
+          const g = (getGastos ? getGastos() : []).find(x => x.id === activoVenta.gastoId);
+          if (g) ctaActivoId = g.cuentaGasto;
+        }
+        const ctaActivo   = cuentas.find(c => c.id === ctaActivoId || c.codigo === ctaActivoId);
+        const ctaCxC      = cuentas.find(c => c.codigo === '1102');
+        const ctaGanancia = cuentas.find(c => c.codigo === '4201');
+        const ctaDepAcum  = cuentas.find(c => c.codigo === '1210');
+
+        const descVenta = `Factura ${numero} — Venta activo fijo ${activoVenta?.nombre || ''} — ${clienteNombre}`;
+        const refVenta  = `Factura: ${numero}`;
+
+        // Asiento 1: Dar de baja la depreciación acumulada del activo
+        if (depAcumA > 0) {
+          asientos.push({
+            id: 'asto_baja_dep_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: `Baja dep. acumulada — ${activoVenta?.nombre || ''}`,
+            referencia: refVenta,
+            tipo: 'baja_activo',
+            activoId: activoVentaId,
+            debitoId:     ctaDepAcum ? ctaDepAcum.id : '1210',
+            debitoNombre: ctaDepAcum ? `${ctaDepAcum.codigo} ${ctaDepAcum.nombre}` : '1210 Depreciación Acumulada',
+            creditoId:    ctaActivo  ? ctaActivo.id  : (ctaActivoId || '1501'),
+            creditoNombre:ctaActivo  ? `${ctaActivo.codigo} ${ctaActivo.nombre}` : 'Cuenta Activo Fijo',
+            monto: depAcumA,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso'
+          });
+        }
+
+        // Asiento 2: Cuentas x Cobrar vs cuenta del activo (valor en libros)
+        if (valorLibrosA > 0) {
+          asientos.push({
+            id: 'asto_venta_af_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: descVenta,
+            referencia: refVenta,
+            tipo: 'venta_activo',
+            activoId: activoVentaId,
+            ingresoId: nuevo.id,
+            debitoId:     ctaCxC    ? ctaCxC.id    : '1102',
+            debitoNombre: ctaCxC    ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
+            creditoId:    ctaActivo ? ctaActivo.id  : (ctaActivoId || '1501'),
+            creditoNombre:ctaActivo ? `${ctaActivo.codigo} ${ctaActivo.nombre}` : 'Cuenta Activo Fijo',
+            monto: valorLibrosA,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso'
+          });
+        }
+
+        // Asiento 3: Ganancia si precio > valor en libros
+        if (gananciaA > 0.01) {
+          asientos.push({
+            id: 'asto_gan_af_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: `Ganancia venta activo fijo — ${activoVenta?.nombre || ''} — ${clienteNombre}`,
+            referencia: refVenta,
+            tipo: 'venta_activo',
+            activoId: activoVentaId,
+            ingresoId: nuevo.id,
+            debitoId:     ctaCxC      ? ctaCxC.id      : '1102',
+            debitoNombre: ctaCxC      ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
+            creditoId:    ctaGanancia ? ctaGanancia.id : '4201',
+            creditoNombre:ctaGanancia ? `${ctaGanancia.codigo} ${ctaGanancia.nombre}` : '4201 Ganancia en Venta de Activo',
+            monto: gananciaA,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso'
+          });
+        }
+
+        setAsientos(asientos);
+        mostrarToast('✅ Factura guardada. Asiento de venta de activo fijo generado en el Diario.', 'success');
+
+      } else {
+        // ── Asiento automático estándar de ingreso ────────────────────────────
+        const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
+        const cD = cuentas.find(c => c.codigo === partida.debito.cod);
+        const cC = cuentas.find(c => c.codigo === partida.credito.cod);
+        asientos.push({
+          id: 'asto_' + Date.now(),
+          numero: asientos.length + 1,
+          fecha,
+          descripcion: desc,
+          debitoId:     cD ? cD.id : partida.debito.cod,
+          debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+          creditoId:    cC ? cC.id : partida.credito.cod,
+          creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
+          monto: total,
+          referencia: numero,
+          creadoEn: new Date().toISOString(),
+          origen: 'ingreso'
+        });
+        setAsientos(asientos);
+        mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
+      }
+    } else {
+      mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
     }
-    mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
   }
 
   cerrarModal('modal-ingreso');
@@ -9827,77 +9922,10 @@ function confirmarBajaActivo() {
   const razonLabel = { venta:'Venta', obsolescencia:'Obsolescencia', siniestro:'Siniestro', donacion:'Donación', otro:'Baja' }[razon] || 'Baja';
 
   if (razon === 'venta') {
-    const ganancia = precio - valorLibros;
-    // Asiento 1: Dar de baja el activo bruto y su depreciación acumulada
-    // Débito: 1210 Dep. Acumulada (eliminar), Crédito: cuenta del activo (eliminar)
-    if (depAcum > 0) {
-      asientos.push({
-        id: 'baja-dep-' + activo.id,
-        numero: asientos.length + 1,
-        fecha: fechaStr,
-        descripcion: `Baja dep. acumulada — ${activo.nombre}`,
-        referencia: 'Activo: ' + refActivo,
-        tipo: 'baja_activo',
-        activoId: activo.id,
-        debitoId:     ctaDepAcum ? ctaDepAcum.id : '1210',
-        debitoNombre: ctaDepAcum ? ctaDepAcum.codigo + ' ' + ctaDepAcum.nombre : '1210 Depreciación Acumulada',
-        creditoId:    ctaActivo  ? ctaActivo.id  : ctaActivoId,
-        creditoNombre:ctaActivo  ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
-        monto: depAcum,
-        creadoEn: new Date().toISOString()
-      });
-    }
-    // Asiento 2: Ingreso de caja por venta + resultado
-    if (ganancia > 0) {
-      // Entrada de caja
-      asientos.push({
-        id: 'baja-caja-' + activo.id,
-        numero: asientos.length + 1,
-        fecha: fechaStr,
-        descripcion: `Venta activo fijo — ${activo.nombre}`,
-        referencia: 'Activo: ' + refActivo,
-        tipo: 'baja_activo',
-        activoId: activo.id,
-        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
-        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
-        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
-        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
-        monto: valorLibros,
-        creadoEn: new Date().toISOString()
-      });
-      // Ganancia
-      asientos.push({
-        id: 'baja-gan-' + activo.id,
-        numero: asientos.length + 1,
-        fecha: fechaStr,
-        descripcion: `Ganancia venta activo — ${activo.nombre}`,
-        referencia: 'Activo: ' + refActivo,
-        tipo: 'baja_activo',
-        activoId: activo.id,
-        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
-        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
-        creditoId:    ctaGanancia ? ctaGanancia.id : '4201',
-        creditoNombre:ctaGanancia ? ctaGanancia.codigo + ' ' + ctaGanancia.nombre : '4201 Ganancia en Venta de Activo',
-        monto: ganancia,
-        creadoEn: new Date().toISOString()
-      });
-    } else {
-      asientos.push({
-        id: 'baja-caja-' + activo.id,
-        numero: asientos.length + 1,
-        fecha: fechaStr,
-        descripcion: `Venta activo fijo — ${activo.nombre}`,
-        referencia: 'Activo: ' + refActivo,
-        tipo: 'baja_activo',
-        activoId: activo.id,
-        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
-        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
-        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
-        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
-        monto: precio,
-        creadoEn: new Date().toISOString()
-      });
-    }
+    // Baja por venta: NO se generan asientos aquí.
+    // El asiento contable se genera al emitir la factura en el módulo de Ingresos
+    // vinculando el activo fijo dado de baja (campo activoVentaId en el ingreso).
+    // Flujo: Dar de baja → Factura en Ingresos → Recibo de cobro
   } else {
     // Baja sin venta: si tiene valor en libros es una pérdida
     if (depAcum > 0) {
@@ -9958,7 +9986,7 @@ function confirmarBajaActivo() {
   switchTabActivos('baja');
 
   const msg = razon === 'venta'
-    ? `Activo dado de baja por venta. Asientos contables generados. Recuerde emitir la factura en módulo de Ingresos.`
+    ? `Activo dado de baja por venta. Ahora emita la factura en Ingresos vinculando este activo para generar el asiento contable.`
     : `Activo dado de baja por ${razonLabel.toLowerCase()}. Asiento contable generado en el Diario.`;
   mostrarToast('✅ ' + msg, 'success');
 }
