@@ -11017,6 +11017,24 @@ function editarCuenta(id) {
   abrirModal('modal-cuenta');
 }
 
+// Al crear una cuenta nueva, la inicializa en el presupuesto de cada año
+// con montos en cero para que aparezca lista en el modal de edición.
+function _inicializarCuentaEnPresupuesto(cuentaId) {
+  const presup = getPresupuestoContable();
+  const anioActual = new Date().getFullYear();
+  // Inicializar en el año actual y el siguiente (los más comunes)
+  [anioActual, anioActual + 1].forEach(anio => {
+    if (!presup[anio]) presup[anio] = {};
+    // Solo agregar si aún no existe (no pisar datos ya ingresados)
+    if (!presup[anio][cuentaId]) {
+      const mensual = {};
+      _MESES_KEYS.forEach(m => { mensual[m] = 0; });
+      presup[anio][cuentaId] = { anual: 0, mensual };
+    }
+  });
+  savePresupuestoContable(presup);
+}
+
 function guardarCuenta() {
   const id      = document.getElementById('cuenta-id').value.trim();
   const codigo  = document.getElementById('cuenta-codigo').value.trim();
@@ -11050,9 +11068,13 @@ function guardarCuenta() {
     if (cuentas.some(c => c.codigo === codigo)) {
       mostrarToast('⚠️ Ya existe una cuenta con ese código', 'warning'); return;
     }
-    cuentas.push({ id: 'cta_' + Date.now(), codigo, nombre, tipo, naturaleza, descripcion, activa });
+    const nuevaCuentaId = 'cta_' + Date.now();
+    cuentas.push({ id: nuevaCuentaId, codigo, nombre, tipo, naturaleza, descripcion, activa });
     // Ordenar por código
     cuentas.sort((a,b) => a.codigo.localeCompare(b.codigo));
+    // Registrar la cuenta en todos los años del presupuesto con montos en cero
+    // (así aparece lista para ingresar valores sin forzar ningún monto)
+    _inicializarCuentaEnPresupuesto(nuevaCuentaId);
     mostrarToast('✅ Cuenta creada correctamente', 'success');
   }
 
