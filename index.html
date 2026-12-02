@@ -5692,24 +5692,63 @@ function guardarGasto() {
 
   // Partida doble automática — mismo formato que asientos manuales
   if (gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
-    const cuentas = getCuentas();
-    const cD = cuentas.find(c => c.codigo === gasto.cuentaGasto);
-    const cC = cuentas.find(c => c.codigo === gasto.cuentaPago);
+    const cuentas  = getCuentas();
+    const cD       = cuentas.find(c => c.codigo === gasto.cuentaGasto);
+    const cC       = cuentas.find(c => c.codigo === gasto.cuentaPago);
+    const cCF      = cuentas.find(c => c.codigo === '1105'); // Crédito Fiscal IVA
     const asientos = getAsientos();
-    asientos.push({
-      id: 'asi-gasto-' + id,
-      numero: asientos.length + 1,
-      fecha,
-      descripcion: `Gasto: ${concepto} [${gasto.num}]`,
-      debitoId:     cD ? cD.id : gasto.cuentaGasto,
-      debitoNombre: cD ? `${cD.codigo} ${cD.nombre}` : gasto.cuentaGasto,
-      creditoId:    cC ? cC.id : gasto.cuentaPago,
-      creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
-      monto:    total,
-      referencia: gasto.num,
-      creadoEn: new Date().toISOString(),
-      origen:   'gastos',
-    });
+    const descGasto = `Gasto: ${concepto} [${gasto.num}]`;
+
+    if (iva > 0) {
+      // ── Gasto con IVA: separar base e IVA ──────────────────────────────
+      // Partida 1: Débito cuenta gasto (subtotal) / Crédito cuenta pago
+      asientos.push({
+        id: 'asi-gasto-' + id,
+        numero: asientos.length + 1,
+        fecha,
+        descripcion: descGasto,
+        debitoId:     cD ? cD.id : gasto.cuentaGasto,
+        debitoNombre: cD ? `${cD.codigo} ${cD.nombre}` : gasto.cuentaGasto,
+        creditoId:    cC ? cC.id : gasto.cuentaPago,
+        creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
+        monto:    sub,
+        referencia: gasto.num,
+        creadoEn: new Date().toISOString(),
+        origen:   'gastos',
+      });
+      // Partida 2: Débito 1105 Crédito Fiscal / Crédito cuenta pago (iva)
+      asientos.push({
+        id: 'asi-gasto-iva-' + id,
+        numero: asientos.length + 1,
+        fecha,
+        descripcion: `IVA Crédito Fiscal — ${concepto} [${gasto.num}]`,
+        debitoId:     cCF ? cCF.id : '1105',
+        debitoNombre: cCF ? `${cCF.codigo} ${cCF.nombre}` : '1105 Crédito Fiscal IVA',
+        creditoId:    cC ? cC.id : gasto.cuentaPago,
+        creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
+        monto:    iva,
+        referencia: gasto.num,
+        creadoEn: new Date().toISOString(),
+        origen:   'gastos',
+        esIva:    true
+      });
+    } else {
+      // Sin IVA: asiento único por total
+      asientos.push({
+        id: 'asi-gasto-' + id,
+        numero: asientos.length + 1,
+        fecha,
+        descripcion: descGasto,
+        debitoId:     cD ? cD.id : gasto.cuentaGasto,
+        debitoNombre: cD ? `${cD.codigo} ${cD.nombre}` : gasto.cuentaGasto,
+        creditoId:    cC ? cC.id : gasto.cuentaPago,
+        creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
+        monto:    total,
+        referencia: gasto.num,
+        creadoEn: new Date().toISOString(),
+        origen:   'gastos',
+      });
+    }
     setAsientos(asientos);
   }
 
@@ -9276,22 +9315,60 @@ function guardarIngreso() {
       } else {
         // ── Asiento automático estándar de ingreso ────────────────────────────
         const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
-        const cD = cuentas.find(c => c.codigo === partida.debito.cod);
-        const cC = cuentas.find(c => c.codigo === partida.credito.cod);
-        asientos.push({
-          id: 'asto_' + Date.now(),
-          numero: asientos.length + 1,
-          fecha,
-          descripcion: desc,
-          debitoId:     cD ? cD.id : partida.debito.cod,
-          debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-          creditoId:    cC ? cC.id : partida.credito.cod,
-          creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
-          monto: total,
-          referencia: numero,
-          creadoEn: new Date().toISOString(),
-          origen: 'ingreso'
-        });
+        const cD    = cuentas.find(c => c.codigo === partida.debito.cod);
+        const cC    = cuentas.find(c => c.codigo === partida.credito.cod);
+        const cIvaP = cuentas.find(c => c.codigo === '2301'); // IVA por Pagar
+
+        if (aplicaIva && iva > 0 && tipo === 'factura') {
+          // ── Factura con IVA: separar base e IVA ──────────────────────────
+          // Partida 1: Débito CxC (total) / Crédito Ingresos (subtotal)
+          asientos.push({
+            id: 'asto_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: desc,
+            debitoId:     cD ? cD.id : partida.debito.cod,
+            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+            creditoId:    cC ? cC.id : partida.credito.cod,
+            creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
+            monto: subtotal,
+            referencia: numero,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso'
+          });
+          // Partida 2: Débito CxC (iva) / Crédito 2301 IVA por Pagar
+          asientos.push({
+            id: 'asto_iva_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: `IVA — ${desc}`,
+            debitoId:     cD ? cD.id : partida.debito.cod,
+            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+            creditoId:    cIvaP ? cIvaP.id : '2301',
+            creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2301 IVA por Pagar',
+            monto: iva,
+            referencia: numero,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso',
+            esIva: true
+          });
+        } else {
+          // Sin IVA o tipo recibo/nota: asiento único por total
+          asientos.push({
+            id: 'asto_' + Date.now(),
+            numero: asientos.length + 1,
+            fecha,
+            descripcion: desc,
+            debitoId:     cD ? cD.id : partida.debito.cod,
+            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+            creditoId:    cC ? cC.id : partida.credito.cod,
+            creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
+            monto: total,
+            referencia: numero,
+            creadoEn: new Date().toISOString(),
+            origen: 'ingreso'
+          });
+        }
         setAsientos(asientos);
         mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
       }
