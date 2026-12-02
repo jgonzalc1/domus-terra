@@ -705,9 +705,10 @@
       <div class="nav-item nav-subitem" onclick="showView('gastos')" id="nav-gastos">
         <span class="nav-icon">💸</span> Gastos
       </div>
-      <div class="nav-item nav-subitem" onclick="showView('nomina')" id="nav-nomina">
-        <span class="nav-icon">👥</span> Nómina / Planilla
-      </div>
+    </div>
+    <div class="nav-label" style="margin-top:16px;">Recursos Humanos</div>
+    <div class="nav-item" onclick="showView('nomina')" id="nav-nomina">
+      <span class="nav-icon">👥</span> Nómina / Planilla
     </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
     <div class="nav-item" onclick="showView('conectores')">
@@ -5669,7 +5670,7 @@ function showView(id) {
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
   const navConta    = document.getElementById('nav-contabilidad');
-  const finanzasViews = ['contabilidad','bancos','activos-fijos','presupuesto-contable','cxc','cxp','ingresos','gastos','nomina'];
+  const finanzasViews = ['contabilidad','bancos','activos-fijos','presupuesto-contable','cxc','cxp','ingresos','gastos'];
   if (finanzasViews.includes(id)) {
     if (subFinanzas) subFinanzas.style.display = 'block';
     if (navConta && id === 'contabilidad') navConta.classList.add('active');
@@ -5688,8 +5689,7 @@ function showView(id) {
     if (navCxP)     navCxP.classList.toggle('active',          id === 'cxp');
     if (navIng)     navIng.classList.toggle('active',          id === 'ingresos');
     if (navGasto)   navGasto.classList.toggle('active',        id === 'gastos');
-    const navNomina = document.getElementById('nav-nomina');
-    if (navNomina)  navNomina.classList.toggle('active',        id === 'nomina');
+
   } else {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
@@ -5730,7 +5730,11 @@ function showView(id) {
     }
     renderIngresos();
   }
-  if (id === 'nomina') renderNomina();
+  if (id === 'nomina') {
+    const navNomina = document.getElementById('nav-nomina');
+    if (navNomina) navNomina.classList.add('active');
+    renderNomina();
+  }
 }
 
 // ========== DASHBOARD ==========
@@ -18493,6 +18497,8 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
 
 // ── Render principal ────────────────────────────────────────────────────────
 function renderNomina() {
+  // Resetear tabs al abrir el módulo (evita que quede en blanco si los paneles están ocultos)
+  showNomTab('empleados');
   const hoy = new Date();
   const mesEl = document.getElementById('nom-mes');
   if (mesEl && !mesEl.value) {
