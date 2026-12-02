@@ -11932,6 +11932,8 @@ const CATALOGO_DEFAULT = [
   { codigo:'2102', nombre:'Préstamos Bancarios C/P',       tipo:'2', naturaleza:'acreedora', descripcion:'Préstamos bancarios a corto plazo',        activa:true },
   { codigo:'2110', nombre:'IVA por Pagar (Débito Fiscal)', tipo:'2', naturaleza:'acreedora', descripcion:'IVA cobrado en ventas a remitir a SAT',    activa:true },
   { codigo:'2111', nombre:'ISR por Pagar',                 tipo:'2', naturaleza:'acreedora', descripcion:'Impuesto sobre la renta por pagar',        activa:true },
+  { codigo:'2112', nombre:'IGSS Patronal por Pagar',           tipo:'2', naturaleza:'acreedora', descripcion:'Cuota patronal IGSS pendiente de enterar (12.67%)', activa:true },
+  { codigo:'2113', nombre:'IGSS Laboral por Pagar',            tipo:'2', naturaleza:'acreedora', descripcion:'Cuota laboral IGSS pendiente de enterar (4.83%)',  activa:true },
   { codigo:'2120', nombre:'Sueldos y Salarios por Pagar',  tipo:'2', naturaleza:'acreedora', descripcion:'Planilla pendiente de pago',               activa:true },
   { codigo:'2130', nombre:'Anticipo de Clientes (Pasivo)', tipo:'2', naturaleza:'acreedora', descripcion:'Anticipos recibidos aún no devengados',    activa:true },
   { codigo:'2200', nombre:'Pasivo No Corriente',           tipo:'2', naturaleza:'acreedora', descripcion:'Subgrupo: Pasivo No Corriente',            activa:true, grupo:true },
@@ -11986,6 +11988,11 @@ const CATALOGO_DEFAULT = [
   { codigo:'6105-OBR', nombre:'Internet y Comunicaciones — Obra',   tipo:'6', naturaleza:'deudora', descripcion:'Internet y radios de obra',                       activa:true, centroCosto:'OBR' },
   { codigo:'6105-VTA', nombre:'Internet y Comunicaciones — Ventas', tipo:'6', naturaleza:'deudora', descripcion:'Internet y CRM comercial',                        activa:true, centroCosto:'VTA' },
   { codigo:'6105-DIS', nombre:'Internet y Comunicaciones — Diseño', tipo:'6', naturaleza:'deudora', descripcion:'Internet y software de diseño',                   activa:true, centroCosto:'DIS' },
+  { codigo:'6150', nombre:'CUOTA PATRONAL IGSS',                  tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Cuota patronal IGSS por departamento',    activa:true, grupo:true },
+  { codigo:'6150-ADM', nombre:'IGSS Patronal — Administración',    tipo:'6', naturaleza:'deudora', descripcion:'Cuota patronal IGSS personal administrativo',      activa:true, centroCosto:'ADM' },
+  { codigo:'6150-OBR', nombre:'IGSS Patronal — Obra/Proyectos',    tipo:'6', naturaleza:'deudora', descripcion:'Cuota patronal IGSS personal de obra y proyectos', activa:true, centroCosto:'OBR' },
+  { codigo:'6150-VTA', nombre:'IGSS Patronal — Ventas',            tipo:'6', naturaleza:'deudora', descripcion:'Cuota patronal IGSS personal de ventas',           activa:true, centroCosto:'VTA' },
+  { codigo:'6150-DIS', nombre:'IGSS Patronal — Diseño',            tipo:'6', naturaleza:'deudora', descripcion:'Cuota patronal IGSS personal de diseño',           activa:true, centroCosto:'DIS' },
   { codigo:'6600', nombre:'COMBUSTIBLE Y TRANSPORTE',               tipo:'6', naturaleza:'deudora', descripcion:'Grupo: Gasolina, peajes, transporte',             activa:true, grupo:true },
   { codigo:'6106-ADM', nombre:'Combustible y Transporte — Adm.',    tipo:'6', naturaleza:'deudora', descripcion:'Combustible vehículos administrativos',           activa:true, centroCosto:'ADM' },
   { codigo:'6106-OBR', nombre:'Combustible y Transporte — Obra',    tipo:'6', naturaleza:'deudora', descripcion:'Combustible y flete de materiales de obra',       activa:true, centroCosto:'OBR' },
@@ -12030,6 +12037,22 @@ function initCuentasIfEmpty() {
     const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: 'cta_' + (1000+i) }));
     setCuentas(defaults);
   }
+  migrarCatalogoCuentas();
+}
+
+// Agrega cuentas nuevas del CATALOGO_DEFAULT que no existen aún en el catálogo guardado
+function migrarCatalogoCuentas() {
+  const actuales = getCuentas();
+  if (!actuales) return;
+  const codigosActuales = new Set(actuales.map(c => c.codigo));
+  const faltantes = CATALOGO_DEFAULT.filter(c => !codigosActuales.has(c.codigo));
+  if (!faltantes.length) return;
+  const maxId = actuales.reduce((mx, c) => {
+    const n = parseInt((c.id||'').replace('cta_',''))||0;
+    return Math.max(mx, n);
+  }, 1000);
+  const nuevas = faltantes.map((c,i) => ({ ...c, id: 'cta_' + (maxId + 1 + i) }));
+  setCuentas([...actuales, ...nuevas]);
 }
 
 function resetCatalogoCuentas() {
@@ -12270,6 +12293,7 @@ function renderDiario() {
       <td style="font-size:12px;white-space:nowrap;${txtStyle}">${formatearFechaCorta(a.fecha)}</td>
       <td>
         <div style="font-weight:500;${txtStyle}">${a.descripcion}</div>
+        ${a.origen === 'nomina' ? '<span style="font-size:10px;background:#e3f2fd;color:#1565c0;padding:1px 6px;border-radius:4px;font-weight:600;margin-top:2px;display:inline-block;">📋 NÓMINA</span>' : ''}
         ${a.referencia ? `<div style="font-size:11px;color:var(--gris);">Ref: ${a.referencia}</div>` : ''}
         ${esAnulado ? `<div style="font-size:10px;color:#dc2626;font-weight:600;">⊘ ANULADO</div>` : ''}
       </td>
@@ -19844,26 +19868,120 @@ function procesarPlanilla() {
   if (totPatronal > 0) {
     const deptoPatronal = {};
     lineas.forEach(l => {
-      const dKey = '6106-' + (l.departamento || 'ADM');
+      const dKey = '6150-' + (l.departamento || 'ADM');
       deptoPatronal[dKey] = (deptoPatronal[dKey]||0) + l.igssPatronal;
     });
     Object.entries(deptoPatronal).forEach(([cuenta, monto]) => {
-      if (monto > 0) partidasPatronal.push({ tipo:'D', cuenta, descripcion:`IGSS Patronal (${cuenta})`, monto });
+      if (monto > 0) partidasPatronal.push({ tipo:'D', cuenta, descripcion:`Cuota Patronal IGSS (${cuenta})`, monto });
     });
     partidasPatronal.push({ tipo:'C', cuenta:'2112', descripcion:'IGSS Patronal por Pagar', monto: totPatronal });
   }
 
-  // Guardar asientos en dt_conta_diario
-  const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
+  // ── Guardar asientos en formato estándar de Contabilidad ──────────────────
+  initCuentasIfEmpty();
+  const initCuentas = getCuentas() || [];
+  const buscarCuenta = (cod) => {
+    const c = initCuentas.find(x => x.codigo === cod);
+    return c ? { id: c.id, nombre: `${c.codigo} — ${c.nombre}` } : { id: cod, nombre: cod };
+  };
+
   const idAsiento1 = 'NOM-' + Date.now();
-  diario.push({ id: idAsiento1, fecha: fechaAsiento, descripcion: descripcionAsiento,
-    partidas, origen: 'nomina', cerrado: false, createdAt: new Date().toISOString() });
-  if (partidasPatronal.length) {
-    diario.push({ id: 'NOMP-' + Date.now(), fecha: fechaAsiento,
-      descripcion: `IGSS Patronal ${tipo} ${mes}`, partidas: partidasPatronal,
-      origen: 'nomina', cerrado: false, createdAt: new Date().toISOString() });
+  const asientosExistentes = getAsientos();
+
+  // Generar asientos simples (1 débito + 1 crédito) por cada partida de débito
+  // Asiento 1: Nómina — 1 asiento por cada cuenta de débito (por depto)
+  const debitos = partidas.filter(p => p.tipo === 'D');
+  const creditos = partidas.filter(p => p.tipo === 'C');
+  const totalCreditos = creditos.reduce((s,p) => s + p.monto, 0);
+
+  // Asiento compuesto: registrar como un asiento por cada línea de débito
+  // con crédito distribuido proporcionalmente a 2120 (Sueldos por Pagar)
+  debitos.forEach((deb, i) => {
+    const proporcionDeb = totSal > 0 ? deb.monto / (totSal + totBon) : 1 / debitos.length;
+    // Para simplificar: asiento por depto con crédito a 2120
+    const credLiq  = totLiq  * (debitos.length === 1 ? 1 : deb.monto / (totSal + totBon));
+    const credIgss = totIgss * (debitos.length === 1 ? 1 : deb.monto / (totSal + totBon));
+    const credIsr  = totIsr  * (debitos.length === 1 ? 1 : deb.monto / (totSal + totBon));
+
+    // Asiento principal: Sueldos Devengados vs Sueldos por Pagar
+    asientosExistentes.push({
+      id: `${idAsiento1}-D${i}`,
+      numero: asientosExistentes.length + 1,
+      fecha: fechaAsiento,
+      descripcion: `${descripcionAsiento} — ${deb.descripcion}`,
+      debitoId:    buscarCuenta(deb.cuenta).id,
+      debitoNombre: buscarCuenta(deb.cuenta).nombre,
+      creditoId:   buscarCuenta('2120').id,
+      creditoNombre: buscarCuenta('2120').nombre,
+      monto: deb.monto,
+      referencia: `Planilla ${mes}`,
+      origen: 'nomina',
+      planillaId: idAsiento1,
+      creadoEn: new Date().toISOString()
+    });
+  });
+
+  // Asiento IGSS Laboral: 2120 Sueldos por Pagar → 2113 IGSS Laboral por Pagar
+  if (totIgss > 0) {
+    asientosExistentes.push({
+      id: `${idAsiento1}-IGSSL`,
+      numero: asientosExistentes.length + 1,
+      fecha: fechaAsiento,
+      descripcion: `IGSS Laboral — ${descripcionAsiento}`,
+      debitoId:    buscarCuenta('2120').id,
+      debitoNombre: buscarCuenta('2120').nombre,
+      creditoId:   buscarCuenta('2113').id,
+      creditoNombre: buscarCuenta('2113').nombre,
+      monto: totIgss,
+      referencia: `Planilla ${mes}`,
+      origen: 'nomina',
+      planillaId: idAsiento1,
+      creadoEn: new Date().toISOString()
+    });
   }
-  localStorage.setItem('dt_conta_diario', JSON.stringify(diario));
+
+  // Asiento ISR: 2120 Sueldos por Pagar → 2111 ISR por Pagar
+  if (totIsr > 0) {
+    asientosExistentes.push({
+      id: `${idAsiento1}-ISR`,
+      numero: asientosExistentes.length + 1,
+      fecha: fechaAsiento,
+      descripcion: `ISR Retenido — ${descripcionAsiento}`,
+      debitoId:    buscarCuenta('2120').id,
+      debitoNombre: buscarCuenta('2120').nombre,
+      creditoId:   buscarCuenta('2111').id,
+      creditoNombre: buscarCuenta('2111').nombre,
+      monto: totIsr,
+      referencia: `Planilla ${mes}`,
+      origen: 'nomina',
+      planillaId: idAsiento1,
+      creadoEn: new Date().toISOString()
+    });
+  }
+
+  // Asientos IGSS Patronal (gasto)
+  if (partidasPatronal.length) {
+    const debPatronales = partidasPatronal.filter(p => p.tipo === 'D');
+    debPatronales.forEach((deb, i) => {
+      asientosExistentes.push({
+        id: `${idAsiento1}-IGSSPE${i}`,
+        numero: asientosExistentes.length + 1,
+        fecha: fechaAsiento,
+        descripcion: `IGSS Patronal — ${descripcionAsiento} (${deb.cuenta})`,
+        debitoId:    buscarCuenta(deb.cuenta).id,
+        debitoNombre: buscarCuenta(deb.cuenta).nombre,
+        creditoId:   buscarCuenta('2112').id,
+        creditoNombre: buscarCuenta('2112').nombre,
+        monto: deb.monto,
+        referencia: `Planilla ${mes}`,
+        origen: 'nomina',
+        planillaId: idAsiento1,
+        creadoEn: new Date().toISOString()
+      });
+    });
+  }
+
+  setAsientos(asientosExistentes);
 
   // Guardar planilla
   const planillas = getPlanillas().filter(p => !(p.periodo === mes && p.tipo === tipo));
@@ -19906,7 +20024,11 @@ function renderTablaPlanillas() {
       <td style="text-align:right;color:#c62828;">Q ${fmtMoney((t.igssLaboral||0)+(t.isr||0)+(t.otrasDeducc||0))}</td>
       <td style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(t.liquidoPagar||0)}</td>
       <td style="text-align:right;color:#666;">Q ${fmtMoney(t.igssPatronal||0)}</td>
-      <td style="font-size:11px;color:var(--gris);">${p.asientoId||'—'}</td>
+      <td style="text-align:center;">
+        ${p.asientoId ? `<button class="btn btn-secondary btn-sm" title="Ver en Contabilidad"
+          style="font-size:11px;padding:3px 8px;background:#e3f2fd;border:1px solid #90caf9;color:#1565c0;"
+          onclick="verAsientosNomina('${p.asientoId}')">📒 Conta</button>` : '—'}
+      </td>
       <td><span class="badge" style="background:#e8f5e9;color:#1b5e20;">${p.estado||'—'}</span></td>
       <td>
         <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verPlanillaDetalle('${p.id}')">👁️</button>
@@ -19914,6 +20036,21 @@ function renderTablaPlanillas() {
       </td>
     </tr>`;
   }).join('');
+}
+
+function verAsientosNomina(planillaId) {
+  // Navegar al módulo de Contabilidad → Diario, filtrando por el período de la planilla
+  const p = getPlanillas().find(x => x.id === planillaId);
+  if (!p) return;
+  // Cambiar a módulo de Contabilidad
+  showView('contabilidad');
+  // Esperar render y filtrar por mes
+  setTimeout(() => {
+    const mesFilt = document.getElementById('diario-mes');
+    if (mesFilt) { mesFilt.value = p.periodo; renderDiario(); }
+    // Resaltar los asientos de esta planilla brevemente
+    mostrarToast(`📒 Mostrando asientos de Planilla ${p.periodo}`, 'info');
+  }, 300);
 }
 
 function verPlanillaDetalle(id) {
@@ -19954,9 +20091,10 @@ function eliminarPlanilla(id) {
   if (!confirm('¿Eliminar esta planilla? Se eliminarán también sus asientos contables.')) return;
   const p = getPlanillas().find(x => x.id === id);
   if (p) {
-    const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
-    const nuevoDiario = diario.filter(a => a.origen !== 'nomina' || (a.id !== p.asientoId && !a.id?.startsWith('NOMP-'+p.asientoId?.substring(4))));
-    localStorage.setItem('dt_conta_diario', JSON.stringify(nuevoDiario));
+    // Eliminar todos los asientos contables vinculados a esta planilla
+    const todosAsientos = getAsientos();
+    const sinNomina = todosAsientos.filter(a => !(a.origen === 'nomina' && a.planillaId === p.asientoId));
+    setAsientos(sinNomina);
   }
   setPlanillas(getPlanillas().filter(x => x.id !== id));
   renderTablaPlanillas();
