@@ -3513,7 +3513,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
           <div class="form-group">
             <label class="form-label">Banco *</label>
-            <select id="mb-banco" class="form-control">
+            <select id="mb-banco" class="form-control" onchange="actualizarPreviewAsientoMB()">
               <option value="">— Selecciona banco —</option>
             </select>
           </div>
@@ -3541,6 +3541,14 @@
         <div class="form-group">
           <label class="form-label">Notas</label>
           <textarea id="mb-notas" class="form-control" rows="2" placeholder="Observaciones adicionales"></textarea>
+        </div>
+        <!-- Cuenta contable contrapartida (oculta para transferencias) -->
+        <div id="mb-cuenta-contable-row" class="form-group" style="border-top:1px solid #e2e8f0;padding-top:12px;margin-top:4px;">
+          <label class="form-label" style="font-weight:600;color:#1e40af;">📒 Cuenta contable <span id="mb-cuenta-label-hint" style="font-weight:400;color:#64748b;">(contrapartida)</span></label>
+          <select id="mb-cuenta-contable" class="form-control" onchange="actualizarPreviewAsientoMB()">
+            <option value="">— Sin asiento contable —</option>
+          </select>
+          <div id="mb-asiento-preview" style="display:none;margin-top:8px;padding:8px 10px;background:#f0f9ff;border-radius:6px;font-size:12px;color:#1e40af;"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -7037,7 +7045,24 @@ function abrirModalMovBanco(id = null) {
       if (mov.bancoDestinoId) cargarBancosSelectMov('mb-banco-destino', mov.bancoDestinoId);
     }
   }
+  // Reset cuenta contable
+  const ccSel = document.getElementById('mb-cuenta-contable');
+  if (ccSel) { ccSel.innerHTML = '<option value="">— Sin asiento contable —</option>'; }
   actualizarCamposMB();
+  // Restaurar cuenta contable si es edición
+  if (id) {
+    const mov = getMovBancos().find(m => m.id === id);
+    if (mov?.cuentaContable && ccSel) {
+      // Forzar carga del catálogo si actualizarCamposMB no lo hizo aún
+      if (ccSel.options.length <= 1 && getCuentas) {
+        const cuentas = getCuentas();
+        ccSel.innerHTML = '<option value="">— Sin asiento contable —</option>'
+          + cuentas.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+      }
+      ccSel.value = mov.cuentaContable;
+      actualizarPreviewAsientoMB();
+    }
+  }
   document.getElementById('modal-mov-banco').dataset.editId = id || '';
   abrirModal('modal-mov-banco');
 }
@@ -7046,6 +7071,53 @@ function actualizarCamposMB() {
   const tipo = document.getElementById('mb-tipo').value;
   const row  = document.getElementById('mb-cuenta-destino-row');
   if (row) row.style.display = tipo === 'transferencia' ? 'block' : 'none';
+
+  // Mostrar/ocultar cuenta contable
+  const ccRow   = document.getElementById('mb-cuenta-contable-row');
+  const ccSel   = document.getElementById('mb-cuenta-contable');
+  const hint    = document.getElementById('mb-cuenta-label-hint');
+  if (!ccRow || !ccSel) return;
+
+  if (tipo === 'transferencia') {
+    // Transferencia entre bancos → el asiento se genera automáticamente sin cuenta extra
+    ccRow.style.display = 'none';
+  } else {
+    ccRow.style.display = 'block';
+    // Cargar catálogo de cuentas si aún no tiene opciones
+    if (ccSel.options.length <= 1 && getCuentas) {
+      const cuentas = getCuentas ? getCuentas() : [];
+      ccSel.innerHTML = '<option value="">— Sin asiento contable —</option>'
+        + cuentas.map(c => `<option value="${c.codigo}">${c.codigo} — ${c.nombre}</option>`).join('');
+    }
+    // Sugerir cuenta según tipo
+    if (hint) hint.textContent = tipo === 'deposito' ? '(¿de dónde viene el dinero?)' : '(¿a qué gasto/cuenta se aplica?)';
+    // Preview del asiento
+    actualizarPreviewAsientoMB();
+  }
+}
+
+function actualizarPreviewAsientoMB() {
+  const tipo     = document.getElementById('mb-tipo').value;
+  const bancoId  = document.getElementById('mb-banco').value;
+  const ccSel    = document.getElementById('mb-cuenta-contable');
+  const preview  = document.getElementById('mb-asiento-preview');
+  if (!preview || !ccSel) return;
+
+  const banco    = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+  const cuentaB  = banco?.cuentaContable || '11xx';
+  const ccVal    = ccSel.value;
+  const ccTxt    = ccVal ? ccSel.options[ccSel.selectedIndex]?.text : null;
+
+  if (!ccVal) { preview.style.display = 'none'; return; }
+
+  let lineas = '';
+  if (tipo === 'deposito') {
+    lineas = `↑ Débito: ${cuentaB} (Banco)&nbsp;&nbsp;|&nbsp;&nbsp;↓ Crédito: ${ccVal} ${ccTxt || ''}`;
+  } else {
+    lineas = `↑ Débito: ${ccVal} ${ccTxt || ''}&nbsp;&nbsp;|&nbsp;&nbsp;↓ Crédito: ${cuentaB} (Banco)`;
+  }
+  preview.innerHTML = `🔍 Asiento: ${lineas}`;
+  preview.style.display = 'block';
 }
 
 function guardarMovBanco() {
@@ -7059,15 +7131,20 @@ function guardarMovBanco() {
   if (!desc)    { mostrarToast('Ingresa una descripción', 'error'); return; }
   if (monto<=0) { mostrarToast('El monto debe ser mayor a 0', 'error'); return; }
 
-  const editId = document.getElementById('modal-mov-banco').dataset.editId;
+  const editId          = document.getElementById('modal-mov-banco').dataset.editId;
+  const bancoDestinoId  = tipo === 'transferencia' ? document.getElementById('mb-banco-destino').value : null;
+  const cuentaContable  = tipo !== 'transferencia'
+    ? (document.getElementById('mb-cuenta-contable')?.value || '') : '';
+
   const mov = {
     id: editId || crypto.randomUUID(),
     fecha, tipo, bancoId,
-    bancoDestinoId: tipo === 'transferencia' ? document.getElementById('mb-banco-destino').value : null,
+    bancoDestinoId,
     descripcion: desc,
     monto,
-    referencia: document.getElementById('mb-referencia').value.trim(),
-    notas:      document.getElementById('mb-notas').value.trim(),
+    referencia:    document.getElementById('mb-referencia').value.trim(),
+    notas:         document.getElementById('mb-notas').value.trim(),
+    cuentaContable: cuentaContable || null,
     creadoEn:   editId ? undefined : new Date().toISOString(),
   };
 
@@ -7079,8 +7156,77 @@ function guardarMovBanco() {
     lista.push(mov);
   }
   setMovBancos(lista);
+
+  // ── Asiento contable automático ───────────────────────────────────────────
+  if (getAsientos && setAsientos) {
+    const banco     = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+    const cuentaB   = banco?.cuentaContable || '1110';
+    const nombreB   = banco?.nombre || 'Banco';
+    const asientos  = getAsientos();
+    const cuentas   = getCuentas ? getCuentas() : [];
+
+    // Anular asiento anterior si es edición
+    if (editId) {
+      asientos.forEach(a => { if (a.movBancoId === editId) a.anulado = true; });
+    }
+
+    if (tipo === 'transferencia' && bancoDestinoId) {
+      // Transferencia: Débito banco destino / Crédito banco origen
+      const bancoD  = getBancos ? getBancos().find(b => b.id === bancoDestinoId) : null;
+      const cuentaD = bancoD?.cuentaContable || '1110';
+      const nombreD = bancoD?.nombre || 'Banco destino';
+      const cuentaOrigen = cuentas.find(c => c.codigo === cuentaB);
+      const cuentaDest   = cuentas.find(c => c.codigo === cuentaD);
+      asientos.push({
+        id:            crypto.randomUUID(),
+        numero:        asientos.length + 1,
+        fecha,
+        descripcion:   `Transferencia bancaria: ${nombreB} → ${nombreD}${desc ? ' — ' + desc : ''}`,
+        debitoId:      cuentaD,
+        debitoNombre:  cuentaDest?.nombre || nombreD,
+        creditoId:     cuentaB,
+        creditoNombre: cuentaOrigen?.nombre || nombreB,
+        monto,
+        referencia:    document.getElementById('mb-referencia').value.trim() || mov.id,
+        tipo:          'transferencia_banco',
+        movBancoId:    mov.id,
+        origen:        'bancos',
+        anulado:       false,
+        creadoEn:      new Date().toISOString(),
+      });
+    } else if (cuentaContable) {
+      // Depósito o Retiro con cuenta de contrapartida seleccionada
+      const cuentaCC = cuentas.find(c => c.codigo === cuentaContable);
+      const cuentaBanco = cuentas.find(c => c.codigo === cuentaB);
+      const debitoId    = tipo === 'deposito' ? cuentaB   : cuentaContable;
+      const debitoNom   = tipo === 'deposito' ? (cuentaBanco?.nombre || nombreB) : (cuentaCC?.nombre || cuentaContable);
+      const creditoId   = tipo === 'deposito' ? cuentaContable : cuentaB;
+      const creditoNom  = tipo === 'deposito' ? (cuentaCC?.nombre || cuentaContable) : (cuentaBanco?.nombre || nombreB);
+      asientos.push({
+        id:            crypto.randomUUID(),
+        numero:        asientos.length + 1,
+        fecha,
+        descripcion:   `${tipo === 'deposito' ? 'Depósito bancario' : 'Retiro/pago bancario'}: ${desc}`,
+        debitoId,
+        debitoNombre:  debitoNom,
+        creditoId,
+        creditoNombre: creditoNom,
+        monto,
+        referencia:    document.getElementById('mb-referencia').value.trim() || mov.id,
+        tipo:          tipo === 'deposito' ? 'deposito_banco' : 'retiro_banco',
+        movBancoId:    mov.id,
+        origen:        'bancos',
+        anulado:       false,
+        creadoEn:      new Date().toISOString(),
+      });
+    }
+    setAsientos(asientos);
+  }
+  // ─────────────────────────────────────────────────────────────────────────
+
   cerrarModal('modal-mov-banco');
-  mostrarToast(`Movimiento ${editId ? 'actualizado' : 'guardado'}`, 'success');
+  const tieneAsiento = tipo === 'transferencia' ? !!bancoDestinoId : !!cuentaContable;
+  mostrarToast(`Movimiento ${editId ? 'actualizado' : 'guardado'}${tieneAsiento ? ' · asiento contable generado ✓' : ''}`, 'success');
   if (bancoPanelActualId) renderDetalleBanco(); else renderBancos();
 }
 
@@ -7097,6 +7243,14 @@ function eliminarMovBanco(id) {
 
   // Eliminar el movimiento bancario
   setMovBancos(getMovBancos().filter(m => m.id !== id));
+
+  // Anular asiento contable vinculado
+  if (getAsientos && setAsientos) {
+    const diario = getAsientos();
+    let cambios = false;
+    diario.forEach(a => { if (a.movBancoId === id && !a.anulado) { a.anulado = true; cambios = true; } });
+    if (cambios) setAsientos(diario);
+  }
 
   // Si era un pago de factura, revertir el gasto a pendiente
   if (tieneGasto && getGastos && setGastos) {
