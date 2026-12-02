@@ -4730,13 +4730,16 @@
       <h2>👥 Nómina / Planilla</h2>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <input type="month" id="nom-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderNomina()">
-        <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Empleado</button>
+        <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Nuevo Empleado</button>
         <button class="btn btn-secondary btn-sm" onclick="abrirModalPlanilla()">📋 Generar Planilla</button>
       </div>
     </div>
 
+    <!-- KPIs superiores -->
+    <div id="nom-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;"></div>
+
     <!-- Tabs -->
-    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;">
       <button id="nom-tab-empleados" class="nom-tab nom-tab-active" onclick="showNomTab('empleados')">👤 Empleados</button>
       <button id="nom-tab-planillas" class="nom-tab" onclick="showNomTab('planillas')">📊 Planillas</button>
       <button id="nom-tab-vacaciones" class="nom-tab" onclick="showNomTab('vacaciones')">🌴 Vacaciones</button>
@@ -4744,15 +4747,21 @@
 
     <!-- Panel: Empleados -->
     <div id="nom-panel-empleados" style="display:block;">
-      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
-        <input type="text" id="nom-search" placeholder="Buscar empleado..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaEmpleados()">
-        <select id="nom-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
-          <option value="">Todos</option>
-          <option value="activo">Activos</option>
-          <option value="inactivo">Inactivos</option>
-          <option value="baja">Baja</option>
+      <!-- Barra de filtros -->
+      <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+        <div style="position:relative;flex:1;min-width:200px;">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#999;font-size:14px;">🔍</span>
+          <input type="text" id="nom-search" placeholder="Buscar por nombre, código o puesto…"
+            style="width:100%;padding:9px 12px 9px 32px;border:1px solid var(--borde);border-radius:8px;font-size:13px;box-sizing:border-box;"
+            oninput="renderTablaEmpleados()">
+        </div>
+        <select id="nom-filtro-estado" style="padding:9px 12px;border:1px solid var(--borde);border-radius:8px;font-size:13px;min-width:130px;" onchange="renderTablaEmpleados()">
+          <option value="">Todos los estados</option>
+          <option value="activo">✅ Activos</option>
+          <option value="inactivo">⏸️ Inactivos</option>
+          <option value="baja">❌ Baja</option>
         </select>
-        <select id="nom-filtro-depto" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaEmpleados()">
+        <select id="nom-filtro-depto" style="padding:9px 12px;border:1px solid var(--borde);border-radius:8px;font-size:13px;min-width:160px;" onchange="renderTablaEmpleados()">
           <option value="">Todos los departamentos</option>
           <option value="ADM">Administración</option>
           <option value="OBR">Obra / Proyectos</option>
@@ -4760,24 +4769,27 @@
           <option value="VTA">Ventas / Comercial</option>
         </select>
       </div>
-      <div class="table-container">
-        <table class="tabla-datos">
+
+      <!-- Tabla de empleados -->
+      <div class="table-container" style="border-radius:10px;overflow:hidden;border:1px solid var(--borde);box-shadow:0 1px 4px rgba(0,0,0,.06);">
+        <table class="tabla-datos" style="font-size:13.5px;">
           <thead>
-            <tr>
-              <th>Código</th>
-              <th>Nombre Completo</th>
-              <th>Puesto</th>
-              <th>Departamento</th>
-              <th>Salario Base</th>
-              <th>Tipo</th>
-              <th>Estado</th>
-              <th>Acciones</th>
+            <tr style="background:#1a3a5c;">
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Código</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Empleado</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Puesto</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Departamento</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;text-align:right;">Salario Base</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;text-align:right;">Líquido</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Tipo</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Estado</th>
+              <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;text-align:center;">Acciones</th>
             </tr>
           </thead>
           <tbody id="nom-tabla-empleados"></tbody>
         </table>
       </div>
-      <div id="nom-resumen-empleados" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
+      <div id="nom-resumen-empleados" style="display:none;"></div>
     </div>
 
     <!-- Panel: Planillas -->
@@ -19139,6 +19151,7 @@ function renderNomina() {
     planMesEl.value = mesEl ? mesEl.value : `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
   }
   // showNomTab resetea visibilidad de paneles y llama el render correspondiente
+  renderNomKpis();
   showNomTab('empleados');
 }
 
@@ -19162,7 +19175,34 @@ function showNomTab(tab) {
 }
 
 // ── Tabla empleados ─────────────────────────────────────────────────────────
+function renderNomKpis() {
+  const kpisEl = document.getElementById('nom-kpis');
+  if (!kpisEl) return;
+  const todos = getEmpleados();
+  const activos = todos.filter(e => e.estado === 'activo' || !e.estado);
+  const honorarios = activos.filter(e => e.igss === 'no');
+  const dependencia = activos.filter(e => e.igss !== 'no');
+  const totalSalarios = activos.reduce((s,e) => s+(parseFloat(e.salario)||0), 0);
+  const totalLiquido = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).liquidoPagar, 0);
+  const totalCosto = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).costoTotalEmpresa, 0);
+
+  const kpi = (icon, label, valor, bg, color) =>
+    `<div style="background:${bg};border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;border:1px solid rgba(0,0,0,.06);">
+      <div style="font-size:11px;color:${color};font-weight:600;text-transform:uppercase;letter-spacing:.5px;opacity:.8;">${icon} ${label}</div>
+      <div style="font-size:22px;font-weight:700;color:${color};line-height:1.1;">${valor}</div>
+    </div>`;
+
+  kpisEl.innerHTML =
+    kpi('👤','Empleados activos', activos.length, '#e8f0fe', '#1a3a5c') +
+    kpi('🏢','Relación dependencia', dependencia.length, '#e3f2fd', '#1565c0') +
+    kpi('📄','Honorarios', honorarios.length, '#fff8e1', '#e65100') +
+    kpi('💰','Masa salarial mensual', 'Q '+fmtMoney(totalSalarios), '#e8f5e9', '#1b5e20') +
+    kpi('💳','Líquido a pagar est.', 'Q '+fmtMoney(totalLiquido), '#f3e5f5', '#4a148c') +
+    kpi('🏦','Costo total empresa', 'Q '+fmtMoney(totalCosto), '#fce4ec', '#880e4f');
+}
+
 function renderTablaEmpleados() {
+  renderNomKpis();
   const tbody = document.getElementById('nom-tabla-empleados');
   if (!tbody) return;
   const q = (document.getElementById('nom-search')?.value||'').toLowerCase();
@@ -19170,55 +19210,65 @@ function renderTablaEmpleados() {
   const fDep = document.getElementById('nom-filtro-depto')?.value||'';
 
   let lista = getEmpleados().filter(e => {
-    if (q && !(e.nombre||'').toLowerCase().includes(q) && !(e.codigo||'').toLowerCase().includes(q) && !(e.puesto||'').toLowerCase().includes(q)) return false;
+    if (q && !(e.nombre||'').toLowerCase().includes(q) &&
+            !(e.codigo||'').toLowerCase().includes(q) &&
+            !(e.puesto||'').toLowerCase().includes(q)) return false;
     if (fEst && e.estado !== fEst) return false;
     if (fDep && e.departamento !== fDep) return false;
     return true;
   });
 
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--gris);padding:24px;">No hay empleados registrados</td></tr>';
-    document.getElementById('nom-resumen-empleados').innerHTML = '';
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--gris);padding:40px 24px;">
+      <div style="font-size:36px;margin-bottom:8px;">👤</div>
+      <div style="font-size:14px;font-weight:500;">No hay empleados registrados</div>
+      <div style="font-size:12px;margin-top:4px;opacity:.7;">Haz clic en "➕ Nuevo Empleado" para agregar el primero</div>
+    </td></tr>`;
     return;
   }
 
-  const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
-  tbody.innerHTML = lista.map(e => {
+  const deptoColor = {ADM:['#e8f0fe','#1A56DB'], OBR:['#e8f5e9','#2e7d32'], DIS:['#fff8e1','#e65100'], VTA:['#fce4ec','#880e4f']};
+  const deptoLabel = {ADM:'Administración', OBR:'Obra / Proyectos', DIS:'Diseño', VTA:'Ventas'};
+
+  tbody.innerHTML = lista.map((e, i) => {
     const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
-    const estadoColor = e.estado === 'activo' ? 'var(--verde)' : e.estado === 'baja' ? 'var(--rojo)' : 'var(--gris)';
-    return `<tr>
-      <td style="font-weight:600;">${e.codigo||'—'}</td>
-      <td>${e.nombre||'—'}</td>
-      <td style="font-size:12px;">${e.puesto||'—'}</td>
-      <td><span class="badge" style="background:#e8f0fe;color:#1A56DB;">${deptoLabel[e.departamento]||e.departamento||'—'}</span></td>
-      <td style="text-align:right;">Q ${fmtMoney(e.salario)}</td>
-      <td style="font-size:12px;">${e.tipo||'indefinido'}</td>
-      <td><span style="color:${estadoColor};font-weight:600;font-size:12px;">${(e.estado||'activo').toUpperCase()}</span></td>
-      <td>
-        <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verEmpleado('${e.id}')">👁️</button>
-        <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="abrirModalEmpleado('${e.id}')">✏️</button>
-        <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;color:var(--rojo);" onclick="eliminarEmpleado('${e.id}')">🗑️</button>
+    const estadoBg = e.estado === 'activo' ? '#e8f5e9' : e.estado === 'baja' ? '#fce4ec' : '#f5f5f5';
+    const estadoColor = e.estado === 'activo' ? '#2e7d32' : e.estado === 'baja' ? '#c62828' : '#757575';
+    const estadoLabel = e.estado === 'activo' ? 'Activo' : e.estado === 'baja' ? 'Baja' : 'Inactivo';
+    const dc = deptoColor[e.departamento] || ['#f5f5f5','#444'];
+    const rowBg = i % 2 === 0 ? '#fff' : '#fafbfd';
+    return `<tr style="background:${rowBg};transition:background .15s;" onmouseover="this.style.background='#eef3fb'" onmouseout="this.style.background='${rowBg}'">
+      <td style="padding:12px 14px;font-weight:700;font-size:13px;color:#1a3a5c;">${e.codigo||'—'}</td>
+      <td style="padding:12px 14px;">
+        <div style="font-weight:600;font-size:13.5px;color:#1a1a2e;">${e.nombre||'—'}</div>
+        ${e.email ? `<div style="font-size:11px;color:#888;margin-top:2px;">✉️ ${e.email}</div>` : ''}
+      </td>
+      <td style="padding:12px 14px;font-size:13px;color:#444;">${e.puesto||'—'}</td>
+      <td style="padding:12px 14px;">
+        <span style="background:${dc[0]};color:${dc[1]};padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:600;white-space:nowrap;">
+          ${deptoLabel[e.departamento]||e.departamento||'—'}
+        </span>
+      </td>
+      <td style="padding:12px 14px;text-align:right;font-size:13.5px;font-weight:600;color:#1a3a5c;">Q ${fmtMoney(e.salario)}</td>
+      <td style="padding:12px 14px;text-align:right;font-size:13.5px;font-weight:700;color:#1b5e20;">Q ${fmtMoney(ded.liquidoPagar)}</td>
+      <td style="padding:12px 14px;">
+        <span style="font-size:11.5px;color:#666;">${e.igss==='no'?'📄 Honorarios':'🏢 Dependencia'}</span>
+      </td>
+      <td style="padding:12px 14px;">
+        <span style="background:${estadoBg};color:${estadoColor};padding:3px 10px;border-radius:20px;font-size:11.5px;font-weight:600;">
+          ${estadoLabel}
+        </span>
+      </td>
+      <td style="padding:12px 14px;text-align:center;white-space:nowrap;">
+        <button title="Ver ficha" style="background:#e8f0fe;color:#1a3a5c;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="verEmpleado('${e.id}')">👁️</button>
+        <button title="Editar" style="background:#e8f5e9;color:#2e7d32;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="abrirModalEmpleado('${e.id}')">✏️</button>
+        <button title="Eliminar" style="background:#fce4ec;color:#c62828;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="eliminarEmpleado('${e.id}')">🗑️</button>
       </td>
     </tr>`;
   }).join('');
-
-  // Resumen
-  const activos = lista.filter(e => e.estado === 'activo');
-  const totalSalarios = activos.reduce((s,e) => s + (parseFloat(e.salario)||0), 0);
-  const totalLiquidoEst = activos.reduce((s,e) => s + calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).liquidoPagar, 0);
-  const resEl = document.getElementById('nom-resumen-empleados');
-  if (resEl) {
-    resEl.innerHTML = `
-      <div class="kpi-mini" style="background:#e8f5e9;"><div class="kpi-mini-label">👤 Activos</div><div class="kpi-mini-valor">${activos.length}</div></div>
-      <div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">💰 Masa salarial</div><div class="kpi-mini-valor">Q ${fmtMoney(totalSalarios)}</div></div>
-      <div class="kpi-mini" style="background:#fff8e1;"><div class="kpi-mini-label">💵 Líquido estimado</div><div class="kpi-mini-valor">Q ${fmtMoney(totalLiquidoEst)}</div></div>
-      <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏛️ IGSS patronal est.</div><div class="kpi-mini-valor">Q ${fmtMoney(activos.reduce((s,e)=>s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).igssPatronal,0))}</div></div>
-    `;
-  }
 }
 
-// ── Modal empleado ──────────────────────────────────────────────────────────
-let _empEditId = null;
+
 function abrirModalEmpleado(id = null) {
   _empEditId = id;
   document.getElementById('modal-empleado-titulo').textContent = id ? 'Editar Empleado' : 'Nuevo Empleado';
