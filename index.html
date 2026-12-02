@@ -9559,29 +9559,41 @@ function generarDepreciacionMensual() {
   let generados = 0;
   let yaExistian = 0;
 
+  const cuentas = getCuentas ? getCuentas() : [];
+
   activosConCuenta.forEach(a => {
     const dep = calcDepreciacion(a);
     if (dep.depMensual <= 0) return;
     const idAsiento = 'dep-' + a.id + '-' + mes;
     const asientos  = getAsientos();
     if (asientos.some(asi => asi.id === idAsiento)) { yaExistian++; return; }
-    // Cuenta de depreciación acumulada: derivar de la cuenta del activo (12xx → 15xx) o usar genérica
-    const ctaActivo  = a.cuentaContable || '1200';
-    const ctaDepAcum = ctaActivo.startsWith('12') ? '15' + ctaActivo.slice(2) : '1599';
-    const ctaGasto   = '6700'; // Gasto por depreciación
+
+    // Cuentas correctas del catálogo de Domus Terra:
+    //   Débito  → 6111 "Depreciación del Período" (gasto)
+    //   Crédito → 1210 "Depreciación Acumulada"   (activo contra)
+    const ctaGastoCod   = '6111';
+    const ctaDepAcumCod = '1210';
+
+    // Buscar los objetos de cuenta para obtener id y nombre (formato requerido por el módulo contable)
+    const cD = cuentas.find(c => c.codigo === ctaGastoCod);
+    const cC = cuentas.find(c => c.codigo === ctaDepAcumCod);
+
     asientos.push({
-      id:          idAsiento,
-      numero:      asientos.length + 1,
-      fecha:       fechaAsiento,
-      descripcion: `Depreciación mensual ${mes} — ${a.nombre} [${a.id}]`,
-      tipo:        'depreciacion',
-      mesDep:      mes,
-      activoId:    a.id,
-      partidas: [
-        { cuenta: ctaGasto,   debe: dep.depMensual, haber: 0 },
-        { cuenta: ctaDepAcum, debe: 0, haber: dep.depMensual }
-      ],
-      creadoEn: new Date().toISOString()
+      id:           idAsiento,
+      numero:       asientos.length + 1,
+      fecha:        fechaAsiento,
+      descripcion:  'Depreciacion mensual ' + mes + ' — ' + a.nombre,
+      referencia:   'Activo: ' + (a.codigo || a.id),
+      tipo:         'depreciacion',
+      mesDep:       mes,
+      activoId:     a.id,
+      // Formato estándar del módulo contable (debitoId/creditoId)
+      debitoId:     cD ? cD.id : ctaGastoCod,
+      debitoNombre: cD ? (cD.codigo + ' ' + cD.nombre) : '6111 Depreciación del Período',
+      creditoId:    cC ? cC.id : ctaDepAcumCod,
+      creditoNombre:cC ? (cC.codigo + ' ' + cC.nombre) : '1210 Depreciación Acumulada',
+      monto:        Math.round(dep.depMensual * 100) / 100,
+      creadoEn:     new Date().toISOString()
     });
     setAsientos(asientos);
     generados++;
