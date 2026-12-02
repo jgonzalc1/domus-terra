@@ -3083,47 +3083,82 @@
       </div>
     </div>
 
-    <!-- Filtros -->
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
-      <input type="text" id="activos-buscar" class="search-bar" placeholder="Buscar activo..." style="width:220px;" oninput="renderActivos()">
-      <select id="activos-filtro-cat" class="search-bar" style="width:180px;" onchange="renderActivos()">
-        <option value="">Todas las categorías</option>
-        <option value="maquinaria">Maquinaria pesada</option>
-        <option value="vehiculo">Vehículos</option>
-        <option value="herramienta">Herramienta mayor</option>
-        <option value="oficina">Equipo de oficina</option>
-        <option value="otro">Otro</option>
-      </select>
-      <select id="activos-filtro-estado" class="search-bar" style="width:150px;" onchange="renderActivos()">
-        <option value="">Todos los estados</option>
-        <option value="operativo">Operativo</option>
-        <option value="mantenimiento">En mantenimiento</option>
-        <option value="baja">Dado de baja</option>
-      </select>
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #e2e8f0;">
+      <button id="tab-activos-operativos" onclick="switchTabActivos('operativos')"
+        style="padding:8px 22px;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:3px solid #1A56DB;color:#1A56DB;margin-bottom:-2px;">
+        🏗️ Activos Operativos
+      </button>
+      <button id="tab-activos-baja" onclick="switchTabActivos('baja')"
+        style="padding:8px 22px;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;border-bottom:3px solid transparent;color:#64748b;margin-bottom:-2px;">
+        🗑️ Dados de Baja
+      </button>
     </div>
 
-    <!-- Tabla -->
-    <div class="card" style="padding:0;overflow:hidden;">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Código</th>
-            <th>Activo</th>
-            <th>Categoría</th>
-            <th>Adquisición</th>
-            <th style="text-align:right;">Valor compra</th>
-            <th style="text-align:right;">Dep. acum.</th>
-            <th style="text-align:right;">Valor en libros</th>
-            <th style="text-align:center;">Estado</th>
-            <th style="text-align:center;">Acciones</th>
-          </tr>
-        </thead>
-        <tbody id="activos-tbody"></tbody>
-      </table>
-      <div id="activos-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
-        <div style="font-size:36px;margin-bottom:10px;">🏗️</div>
-        <div style="font-weight:600;margin-bottom:4px;">Sin activos fijos registrados</div>
-        <div style="font-size:12px;">Registre su maquinaria, vehículos y equipos para controlar depreciación y uso.</div>
+    <!-- Panel: Activos Operativos -->
+    <div id="panel-activos-operativos">
+      <!-- Filtros -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
+        <input type="text" id="activos-buscar" class="search-bar" placeholder="Buscar activo..." style="width:220px;" oninput="renderActivos()">
+        <select id="activos-filtro-cat" class="search-bar" style="width:180px;" onchange="renderActivos()">
+          <option value="">Todas las categorías</option>
+          <option value="maquinaria">Maquinaria pesada</option>
+          <option value="vehiculo">Vehículos</option>
+          <option value="herramienta">Herramienta mayor</option>
+          <option value="oficina">Equipo de oficina</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+      <!-- Tabla operativos -->
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Activo</th>
+              <th>Categoría</th>
+              <th>Adquisición</th>
+              <th style="text-align:right;">Valor compra</th>
+              <th style="text-align:right;">Dep. acum.</th>
+              <th style="text-align:right;">Valor en libros</th>
+              <th style="text-align:center;">Estado</th>
+              <th style="text-align:center;">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="activos-tbody"></tbody>
+        </table>
+        <div id="activos-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
+          <div style="font-size:36px;margin-bottom:10px;">🏗️</div>
+          <div style="font-weight:600;margin-bottom:4px;">Sin activos fijos registrados</div>
+          <div style="font-size:12px;">Registre su maquinaria, vehículos y equipos para controlar depreciación y uso.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Dados de Baja -->
+    <div id="panel-activos-baja" style="display:none;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
+        <input type="text" id="activos-baja-buscar" class="search-bar" placeholder="Buscar activo dado de baja..." style="width:260px;" oninput="renderActivosBaja()">
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Activo</th>
+              <th>Categoría</th>
+              <th>Adquisición</th>
+              <th>Fecha de baja</th>
+              <th>Razón</th>
+              <th style="text-align:center;">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="activos-baja-tbody"></tbody>
+        </table>
+        <div id="activos-baja-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">
+          <div style="font-size:36px;margin-bottom:10px;">✅</div>
+          <div style="font-weight:600;margin-bottom:4px;">Sin activos dados de baja</div>
+        </div>
       </div>
     </div>
   </div>
@@ -9210,20 +9245,63 @@ function depAcumContable(activoId) {
     .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
 }
 
+function switchTabActivos(tab) {
+  const esOp = tab === 'operativos';
+  document.getElementById('panel-activos-operativos').style.display = esOp ? '' : 'none';
+  document.getElementById('panel-activos-baja').style.display       = esOp ? 'none' : '';
+  // Tabs styling
+  const tOp  = document.getElementById('tab-activos-operativos');
+  const tBaj = document.getElementById('tab-activos-baja');
+  if (tOp)  { tOp.style.borderBottomColor  = esOp  ? '#1A56DB' : 'transparent'; tOp.style.color  = esOp  ? '#1A56DB' : '#64748b'; }
+  if (tBaj) { tBaj.style.borderBottomColor = !esOp ? '#dc2626' : 'transparent'; tBaj.style.color = !esOp ? '#dc2626' : '#64748b'; }
+  if (esOp) renderActivos(); else renderActivosBaja();
+}
+
+function renderActivosBaja() {
+  const lista  = getActivos().filter(a => a.estado === 'baja');
+  const buscar = (document.getElementById('activos-baja-buscar')?.value||'').toLowerCase();
+  const fil    = lista.filter(a =>
+    !buscar || (a.nombre+a.codigo+a.marca+a.serie+'').toLowerCase().includes(buscar)
+  );
+  const tbody = document.getElementById('activos-baja-tbody');
+  const empty = document.getElementById('activos-baja-empty');
+  if (!tbody) return;
+  if (fil.length === 0) {
+    tbody.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  const razonLabel = { venta:'Venta', obsolescencia:'Obsolescencia', siniestro:'Siniestro', donacion:'Donación', otro:'Otro' };
+  tbody.innerHTML = fil.map(a => `<tr style="background:#fff5f5;">
+    <td style="font-family:monospace;font-size:11px;color:#64748b;">${a.codigo||'—'}</td>
+    <td>
+      <div style="font-weight:600;color:#64748b;">${a.nombre}</div>
+      <div style="font-size:11px;color:#9ca3af;">${a.marca||''} ${a.modelo||''}</div>
+    </td>
+    <td><span style="font-size:11px;">${CAT_ACTIVO_LABEL[a.categoria]||a.categoria}</span></td>
+    <td style="font-size:11px;">${a.fechaAdq||'—'}</td>
+    <td style="font-size:11px;font-weight:600;color:#dc2626;">${a.fechaBaja||'—'}</td>
+    <td><span style="background:#fee2e2;color:#991b1b;font-size:11px;padding:2px 8px;border-radius:10px;">${razonLabel[a.razonBaja]||a.razonBaja||'—'}</span></td>
+    <td style="text-align:center;">
+      <button class="btn btn-sm btn-secondary" onclick="verDetalleActivo('${a.id}')" title="Ver detalle">📋</button>
+    </td>
+  </tr>`).join('');
+}
+
 function renderActivos() {
-  const lista   = getActivos();
+  // Solo activos NO dados de baja
+  const lista   = getActivos().filter(a => a.estado !== 'baja');
   const buscar  = (document.getElementById('activos-buscar')?.value||'').toLowerCase();
   const filCat  = document.getElementById('activos-filtro-cat')?.value  || '';
-  const filEst  = document.getElementById('activos-filtro-estado')?.value || '';
   const moneda  = getMoneda();
 
   const fil = lista.filter(a =>
     (!buscar  || (a.nombre+a.codigo+a.marca+a.serie).toLowerCase().includes(buscar)) &&
-    (!filCat  || a.categoria === filCat) &&
-    (!filEst  || a.estado === filEst)
+    (!filCat  || a.categoria === filCat)
   );
 
-  // KPIs — depAcum basada en asientos contabilizados reales
+  // KPIs — solo activos operativos/mantenimiento, excluye bajas
   const totalCompra  = lista.reduce((s,a) => s + (parseFloat(a.valorCompra)||0), 0);
   const totalDepAcum = lista.reduce((s,a) => s + depAcumContable(a.id), 0);
   const totalLibros  = totalCompra - totalDepAcum;
@@ -9762,13 +9840,13 @@ function confirmarBajaActivo() {
   }
 
   cerrarModal('modal-baja-activo');
-  renderActivos();
+  // Cambiar al tab de bajas para ver el activo recién dado de baja
+  switchTabActivos('baja');
 
-  if (razon === 'venta') {
-    alert(`✅ Activo dado de baja correctamente.\n\nSe generaron los asientos contables de venta en el Diario.\n\nRecuerde ir al módulo de Ingresos para emitir la factura al cliente.`);
-  } else {
-    alert(`✅ Activo dado de baja correctamente.\n\nSe generó el asiento contable de ${razonLabel.toLowerCase()} en el Diario.`);
-  }
+  const msg = razon === 'venta'
+    ? `Activo dado de baja por venta. Asientos contables generados. Recuerde emitir la factura en módulo de Ingresos.`
+    : `Activo dado de baja por ${razonLabel.toLowerCase()}. Asiento contable generado en el Diario.`;
+  mostrarToast('✅ ' + msg, 'success');
 }
 
 // ── Inicializar selector de mes al cargar módulo activos ──────────────────
