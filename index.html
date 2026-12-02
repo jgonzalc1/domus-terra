@@ -5476,7 +5476,7 @@ const DB = {
   // Forzar sincronización de todas las tablas locales a Supabase
   async syncAll() {
     if (!_sbConnected) {
-      alert('Sin conexión a Supabase. Verifica tu internet.');
+      mostrarToast('Sin conexión a Supabase. Verifica tu internet.', 'error');
       return;
     }
     const tablas = Object.keys(TABLE_MAP).filter(k => TABLE_MAP[k]);
@@ -5488,20 +5488,20 @@ const DB = {
         ok++;
       }
     }
-    alert(`Sincronización completada: ${ok} tablas enviadas a Supabase.`);
+    mostrarToast(`Sincronización completada: ${ok} tablas enviadas a Supabase.`, 'success');
   },
 
   // Pull desde Supabase y actualizar localStorage
   async pullAll() {
     if (!_sbConnected) {
-      alert('Sin conexión a Supabase.');
+      mostrarToast('Sin conexión a Supabase.', 'error');
       return;
     }
     const tablas = Object.keys(TABLE_MAP).filter(k => TABLE_MAP[k]);
     for (const k of tablas) {
       await DB.getAsync(k);
     }
-    alert('Datos actualizados desde Supabase. Recarga para ver cambios.');
+    mostrarToast('Datos actualizados desde Supabase. Recarga para ver cambios.', 'success');
     location.reload();
   }
 };
@@ -6964,7 +6964,7 @@ function abrirModalCliente() {
 async function guardarCliente() {
   const nombre = document.getElementById('c-nombre').value.trim();
   const proyecto = document.getElementById('c-proyecto').value.trim();
-  if (!nombre) { alert('El nombre es requerido.'); return; }
+  if (!nombre) { mostrarToast('El nombre del cliente es requerido', 'error'); return; }
 
   const btn = document.getElementById('btn-guardar-cliente');
   const textoOriginal = btn.textContent;
@@ -7154,10 +7154,9 @@ function verPresupuesto(id) {
   showView('presupuestos');
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   poblarSelectClientes('select-cliente-presupuesto');
-  setTimeout(()=>{
-    document.getElementById('select-cliente-presupuesto').value = id;
-    cargarPresupuestoCliente();
-  }, 50);
+  const sel = document.getElementById('select-cliente-presupuesto');
+  if (sel) sel.value = id;
+  cargarPresupuestoCliente();
 }
 
 function renderMateriales(cid) {
@@ -7245,7 +7244,7 @@ function previewImage(e) {
 
 function guardarMaterial() {
   const nombre = document.getElementById('m-nombre').value.trim();
-  if (!nombre) { alert('El nombre es requerido.'); return; }
+  if (!nombre) { mostrarToast('El nombre del material es requerido', 'error'); return; }
   const mats = getMateriales(currentClienteId);
   mats.push({
     nombre,
@@ -10965,15 +10964,15 @@ function confirmarBajaActivo() {
   const precio   = parseFloat(document.getElementById('baja-precio').value) || 0;
   const moneda   = getMoneda();
 
-  if (!razon)  { alert('Seleccione la razón de la baja.'); return; }
-  if (!fecha)  { alert('Ingrese la fecha de baja.'); return; }
+  if (!razon)  { mostrarToast('Seleccione la razón de la baja', 'error'); return; }
+  if (!fecha)  { mostrarToast('Ingrese la fecha de baja', 'error'); return; }
   if (razon === 'venta') {
-    if (!clienteId) { alert('Seleccione el cliente comprador.'); return; }
-    if (precio <= 0) { alert('Ingrese el precio de venta.'); return; }
+    if (!clienteId) { mostrarToast('Seleccione el cliente comprador', 'error'); return; }
+    if (precio <= 0) { mostrarToast('Ingrese el precio de venta', 'error'); return; }
     const depAcum     = depAcumContable(_bajaActivoId);
     const valorLibros = Math.max(0, (parseFloat(activo.valorCompra) || 0) - depAcum);
     if (valorLibros > 0 && precio < valorLibros) {
-      alert(`El precio de venta no puede ser menor al valor en libros (${moneda} ${fmt(valorLibros)}).`);
+      mostrarToast(`El precio de venta no puede ser menor al valor en libros (${moneda} ${fmt(valorLibros)})`, 'error'); return;
       return;
     }
   }
@@ -13181,7 +13180,7 @@ function renderNotas(cid) {
 }
 
 function abrirModalNota() {
-  if (!currentClienteId) { alert('Selecciona un cliente primero.'); return; }
+  if (!currentClienteId) { mostrarToast('Selecciona un cliente primero', 'warning'); return; }
   document.getElementById('n-texto').value='';
   document.getElementById('n-fecha').value=new Date().toISOString().split('T')[0];
   document.getElementById('n-tipo').value='Reunión';
@@ -14194,7 +14193,7 @@ function abrirModalLead(id) {
 
 function guardarLead() {
   const nombre = document.getElementById('lead-nombre').value.trim();
-  if (!nombre) { alert('El nombre es requerido.'); return; }
+  if (!nombre) { mostrarToast('El nombre del prospecto es requerido', 'error'); return; }
   const leads = getLeads();
   const idEx = document.getElementById('lead-id').value;
   const data = {
