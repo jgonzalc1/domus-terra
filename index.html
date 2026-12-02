@@ -3124,6 +3124,8 @@
           <button class="btn btn-primary" onclick="abrirModalBanco()">+ Crear Banco</button>
         </div>
       </div>
+      <!-- Alertas de saldo -->
+      <div id="bancos-alertas" style="margin-bottom:16px;display:flex;flex-direction:column;gap:8px;"></div>
       <!-- Tarjetas de bancos -->
       <div id="bancos-cards" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;"></div>
       <!-- Total consolidado -->
@@ -3360,6 +3362,11 @@
           <div class="form-group">
             <label class="form-label">Saldo Inicial (Q)</label>
             <input type="number" id="banco-saldo-inicial" class="form-control" placeholder="0.00" min="0" step="0.01" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">🔔 Alerta saldo mínimo (Q)</label>
+            <input type="number" id="banco-alerta-saldo" class="form-control" placeholder="Ej. 5000.00" min="0" step="0.01" value="">
+            <div style="font-size:11px;color:var(--gris);margin-top:4px;">Se mostrará una alerta cuando el saldo caiga por debajo de este monto. Dejar vacío para no alertar.</div>
           </div>
           <div class="form-group" style="grid-column:1/-1;">
             <label class="form-label">Saldo Según Banco (último estado de cuenta)</label>
@@ -6538,6 +6545,7 @@ function abrirModalBanco(id) {
     document.getElementById('banco-moneda').value            = b.moneda || 'GTQ';
     document.getElementById('banco-saldo-inicial').value     = b.saldoInicial ?? 0;
     document.getElementById('banco-saldo-banco-input').value = b.saldoBanco ?? 0;
+    document.getElementById('banco-alerta-saldo').value      = b.alertaSaldo ?? '';
     document.getElementById('banco-notas').value             = b.notas || '';
     if (selCC) selCC.value = b.cuentaContable || '';
   } else {
@@ -6547,6 +6555,7 @@ function abrirModalBanco(id) {
     document.getElementById('banco-moneda').value            = 'GTQ';
     document.getElementById('banco-saldo-inicial').value     = '0';
     document.getElementById('banco-saldo-banco-input').value = '0';
+    document.getElementById('banco-alerta-saldo').value      = '';
     document.getElementById('banco-notas').value             = '';
     if (selCC) selCC.value = '';
   }
@@ -6570,6 +6579,7 @@ function guardarBanco() {
     moneda:          document.getElementById('banco-moneda').value,
     saldoInicial:    parseFloat(document.getElementById('banco-saldo-inicial').value) || 0,
     saldoBanco:      parseFloat(document.getElementById('banco-saldo-banco-input').value) || 0,
+    alertaSaldo:     document.getElementById('banco-alerta-saldo').value !== '' ? parseFloat(document.getElementById('banco-alerta-saldo').value) : null,
     notas:           document.getElementById('banco-notas').value.trim(),
     cuentaContable,
   };
@@ -6967,22 +6977,55 @@ function renderBancos() {
   const tipoCuentaLabel = { corriente:'Cta. Corriente', ahorro:'Cta. Ahorro', monetaria:'Cta. Monetaria', otro:'Otra cuenta' };
   let totalGeneral = 0;
 
-  cardsEl.innerHTML = bancos.map(b => {
+  // Clasificar bancos por estado de alerta
+  const alertasSobregiro = [];
+  const alertasBajo      = [];
+
+  const cards = bancos.map(b => {
     const saldo = saldosLibros[b.id] ?? (b.saldoInicial || 0);
     totalGeneral += saldo;
     const diff = saldo - (b.saldoBanco || 0);
     const diffColor = Math.abs(diff) < 0.01 ? '#166534' : '#dc2626';
+
+    // Determinar estado de alerta
+    const sobregiro  = saldo < 0;
+    const enCero     = !sobregiro && saldo === 0;
+    const bajAlerta  = !sobregiro && !enCero && b.alertaSaldo != null && saldo <= b.alertaSaldo;
+
+    if (sobregiro)       alertasSobregiro.push({ nombre: b.nombre, saldo });
+    else if (enCero)     alertasSobregiro.push({ nombre: b.nombre, saldo, enCero: true });
+    else if (bajAlerta)  alertasBajo.push({ nombre: b.nombre, saldo, min: b.alertaSaldo });
+
+    // Estilo de borde según alerta
+    const cardBorder = sobregiro || enCero
+      ? '2px solid #dc2626'
+      : bajAlerta ? '2px solid #f59e0b'
+      : '1px solid #e2e8f0';
+    const cardBg = sobregiro || enCero
+      ? '#fff5f5'
+      : bajAlerta ? '#fffbeb'
+      : '#fff';
+    const badge = sobregiro
+      ? `<span style="background:#fecaca;color:#991b1b;font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;">🔴 SOBREGIRO</span>`
+      : enCero
+      ? `<span style="background:#fee2e2;color:#991b1b;font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;">⛔ EN CERO</span>`
+      : bajAlerta
+      ? `<span style="background:#fef3c7;color:#92400e;font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;">⚠️ SALDO BAJO</span>`
+      : '';
+
     return `
-      <div onclick="abrirDetalleBanco('${b.id}')" style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px 24px;min-width:220px;flex:1;cursor:pointer;transition:box-shadow .15s;position:relative;"
+      <div onclick="abrirDetalleBanco('${b.id}')" style="background:${cardBg};border:${cardBorder};border-radius:14px;padding:20px 24px;min-width:220px;flex:1;cursor:pointer;transition:box-shadow .15s;position:relative;"
         onmouseover="this.style.boxShadow='0 4px 16px rgba(26,86,219,0.12)'" onmouseout="this.style.boxShadow='none'">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
           <div>
             <div style="font-size:15px;font-weight:700;color:#1e293b;">${b.nombre}</div>
             <div style="font-size:11px;color:#64748b;margin-top:2px;">${tipoCuentaLabel[b.tipoCuenta]||b.tipoCuenta} · <span style="font-family:monospace;">${b.cuentaNum}</span></div>
           </div>
           <span style="font-size:11px;background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:8px;font-weight:600;">${b.moneda||'GTQ'}</span>
         </div>
-        <div style="font-size:26px;font-weight:700;color:${saldo>=0?'#1e3a5f':'#dc2626'};margin-bottom:8px;">Q ${saldo.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+        ${badge ? `<div style="margin-bottom:8px;">${badge}</div>` : ''}
+        <div style="font-size:26px;font-weight:700;color:${sobregiro||enCero?'#dc2626':bajAlerta?'#b45309':'#1e3a5f'};margin-bottom:8px;">Q ${saldo.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+        ${b.alertaSaldo != null ? `<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">🔔 Alerta en: Q ${b.alertaSaldo.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>` : ''}
         <div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;border-top:1px solid #f1f5f9;padding-top:8px;margin-top:4px;">
           <span>Saldo banco: <strong>Q ${(b.saldoBanco||0).toLocaleString('es-GT',{minimumFractionDigits:2})}</strong></span>
           <span style="color:${diffColor};font-weight:600;">Dif: Q ${diff.toLocaleString('es-GT',{minimumFractionDigits:2})}</span>
@@ -6991,7 +7034,36 @@ function renderBancos() {
           <button onclick="event.stopPropagation();abrirModalBanco('${b.id}')" style="background:none;border:none;cursor:pointer;color:#94a3b8;font-size:14px;" title="Editar">✏️</button>
         </div>
       </div>`;
-  }).join('');
+  });
+
+  // Renderizar panel de alertas
+  const alertasEl = document.getElementById('bancos-alertas');
+  if (alertasEl) {
+    let html = '';
+    if (alertasSobregiro.length) {
+      const lista = alertasSobregiro.map(a =>
+        a.enCero
+          ? `<strong>${a.nombre}</strong> está en Q 0.00`
+          : `<strong>${a.nombre}</strong> tiene saldo negativo de Q ${a.saldo.toLocaleString('es-GT',{minimumFractionDigits:2})}`
+      ).join(' · ');
+      html += `<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:20px;">🔴</span>
+        <div><strong style="color:#991b1b;">Atención — Sobregiro o saldo en cero:</strong> <span style="color:#7f1d1d;font-size:13px;">${lista}</span></div>
+      </div>`;
+    }
+    if (alertasBajo.length) {
+      const lista = alertasBajo.map(a =>
+        `<strong>${a.nombre}</strong>: Q ${a.saldo.toLocaleString('es-GT',{minimumFractionDigits:2})} (mínimo: Q ${a.min.toLocaleString('es-GT',{minimumFractionDigits:2})})`
+      ).join(' · ');
+      html += `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:20px;">⚠️</span>
+        <div><strong style="color:#92400e;">Saldo bajo en:</strong> <span style="color:#78350f;font-size:13px;">${lista}</span></div>
+      </div>`;
+    }
+    alertasEl.innerHTML = html;
+  }
+
+  cardsEl.innerHTML = cards.join('');
 
   // Card total general
   cardsEl.innerHTML += `
