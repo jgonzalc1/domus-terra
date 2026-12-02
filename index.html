@@ -5385,6 +5385,37 @@ function toggleActivoFijoGasto() {
   const checked = document.getElementById('gasto-es-activo')?.checked;
   const panel   = document.getElementById('gasto-activo-panel');
   if (panel) panel.style.display = checked ? 'block' : 'none';
+
+  // Filtrar el select de cuenta según si es activo fijo o no
+  const selGasto = document.getElementById('gasto-cuenta-gasto');
+  if (!selGasto) return;
+  const cuentas  = getCuentas ? getCuentas() : [];
+  const valorActual = selGasto.value;
+
+  if (checked) {
+    // Solo cuentas 12xx — Activo No Corriente
+    const c12 = cuentas.filter(c => c.activa && c.codigo.startsWith('12')).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+    selGasto.innerHTML = '<option value="">Seleccionar cuenta activo...</option>';
+    if (c12.length) {
+      const grp = document.createElement('optgroup');
+      grp.label = '12 — Activo No Corriente';
+      c12.forEach(c => { const o=document.createElement('option'); o.value=c.codigo; o.textContent=`${c.codigo} — ${c.nombre}`; grp.appendChild(o); });
+      selGasto.appendChild(grp);
+    } else {
+      // Fallback: todas las cuentas tipo 1 (activo) si no hay 12xx
+      const c1 = cuentas.filter(c => c.activa && c.codigo.startsWith('1')).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+      const grp = document.createElement('optgroup');
+      grp.label = '1 — Activo';
+      c1.forEach(c => { const o=document.createElement('option'); o.value=c.codigo; o.textContent=`${c.codigo} — ${c.nombre}`; grp.appendChild(o); });
+      selGasto.appendChild(grp);
+    }
+    // Restaurar valor si sigue disponible
+    if (valorActual) selGasto.value = valorActual;
+  } else {
+    // Restaurar lista normal de cuentas 5 y 6
+    cargarCuentasSelectGasto();
+    if (valorActual && !valorActual.startsWith('12')) selGasto.value = valorActual;
+  }
 }
 
 function guardarGasto() {
