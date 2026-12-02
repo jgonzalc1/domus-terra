@@ -7215,7 +7215,7 @@ function renderMateriales(cid) {
 }
 
 function abrirModalMaterial() {
-  if (!currentClienteId) { alert('Selecciona un cliente primero.'); return; }
+  if (!currentClienteId) { mostrarToast('Selecciona un cliente primero.', 'warning'); return; }
   ['m-nombre','m-descripcion','m-presupuesto','m-usado','m-saldo'].forEach(id=>{document.getElementById(id).value='';});
   document.getElementById('m-categoria').value='Estructura';
   matImgData = null;
@@ -13161,7 +13161,9 @@ function eliminarCuenta(id) {
 function verSeguimiento(id) {
   showView('seguimiento');
   poblarSelectClientes('select-cliente-seg');
-  setTimeout(()=>{ document.getElementById('select-cliente-seg').value=id; cargarSeguimiento(); },50);
+  const sel = document.getElementById('select-cliente-seg');
+  if (sel) sel.value = id;
+  cargarSeguimiento();
 }
 
 function renderNotas(cid) {
@@ -13188,7 +13190,7 @@ function abrirModalNota() {
 
 function guardarNota() {
   const texto = document.getElementById('n-texto').value.trim();
-  if (!texto) { alert('La nota no puede estar vacía.'); return; }
+  if (!texto) { mostrarToast('La nota no puede estar vacía.', 'warning'); return; }
   const notas = getNotas(currentClienteId);
   notas.push({ tipo:document.getElementById('n-tipo').value, fecha:document.getElementById('n-fecha').value, texto, creado:new Date().toISOString() });
   DB.set('notas_'+currentClienteId, notas);
@@ -13207,7 +13209,12 @@ function mostrarToast(msg, tipo='info') {
   c.appendChild(t);
   setTimeout(() => t.remove(), 4000);
 }
-function abrirModal(id) { document.getElementById(id).classList.add('open'); }
+function abrirModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.style.display = '';      // limpia cualquier display:none inline que cerrarModal puso
+  el.classList.add('open');
+}
 function cerrarModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
