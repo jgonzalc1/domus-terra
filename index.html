@@ -4565,9 +4565,15 @@
       </div>
       <div class="form-row">
         <div class="form-group">
+          <label>NIT</label>
+          <input type="text" id="c-nit" placeholder="CF o número de NIT (ej. 1234567-8)">
+        </div>
+        <div class="form-group">
           <label>Teléfono</label>
           <input type="text" id="c-tel" placeholder="+502 ####-####">
         </div>
+      </div>
+      <div class="form-row">
         <div class="form-group">
           <label>Estado</label>
           <select id="c-estado">
@@ -4576,6 +4582,7 @@
             <option value="finalizado">Finalizado</option>
           </select>
         </div>
+        <div class="form-group"><!-- espacio --></div>
       </div>
       <div class="form-row">
         <div class="form-group">
@@ -4719,6 +4726,7 @@
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:1px solid var(--borde);">
         <div style="padding:16px 20px;border-right:1px solid var(--borde);">
           <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Contacto</div>
+          <div style="font-size:13px;margin-bottom:4px;">🪪 NIT: <strong id="ficha-nit" style="color:#1e40af;">C/F</strong></div>
           <div style="font-size:13px;margin-bottom:4px;">📞 <span id="ficha-tel">—</span></div>
           <div style="font-size:13px;margin-bottom:4px;">✉️ <span id="ficha-email">—</span></div>
           <div style="font-size:13px;">📧 <span id="ficha-email-alt" style="color:var(--gris);"></span></div>
@@ -6277,6 +6285,8 @@ function abrirCliente(id) {
   const badgeEl = document.getElementById('ficha-badge');
   badgeEl.textContent = c.estado==='activo'?'Activo':c.estado==='pendiente'?'Pendiente':'Finalizado';
   badgeEl.className = 'badge ' + (c.estado==='activo'?'badge-active':c.estado==='pendiente'?'badge-pending':'badge-done');
+  const fitchaNitEl = document.getElementById('ficha-nit');
+  if (fitchaNitEl) fitchaNitEl.textContent = c.nit || 'C/F';
   document.getElementById('ficha-tel').textContent = c.tel||'—';
   document.getElementById('ficha-email').textContent = c.email||'—';
   const emailAltEl = document.getElementById('ficha-email-alt');
@@ -6305,6 +6315,7 @@ function editarCliente(id) {
   cerrarModal('modal-ficha-cliente');
   document.getElementById('c-id').value = c.id;
   document.getElementById('c-nombre').value = c.nombre||'';
+  document.getElementById('c-nit').value = c.nit||'';
   document.getElementById('c-empresa').value = c.empresa||'';
   document.getElementById('c-tel').value = c.tel||'';
   document.getElementById('c-email').value = c.email||'';
@@ -6363,7 +6374,7 @@ function eliminarCliente(id) {
 }
 
 function abrirModalCliente() {
-  ['c-id','c-nombre','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-presupuesto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
+  ['c-id','c-nombre','c-nit','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-presupuesto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
   document.getElementById('c-estado').value='activo';
   document.getElementById('modal-cliente-titulo').textContent = 'Nuevo Cliente';
   document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cliente';
@@ -6390,6 +6401,7 @@ async function guardarCliente() {
       cl[idx] = {
         ...cl[idx],
         nombre,
+        nit: document.getElementById('c-nit').value.trim(),
         empresa: document.getElementById('c-empresa').value.trim(),
         tel: document.getElementById('c-tel').value.trim(),
         email: document.getElementById('c-email').value.trim(),
@@ -6409,6 +6421,7 @@ async function guardarCliente() {
     const c = {
       id: Date.now().toString(),
       nombre,
+      nit: document.getElementById('c-nit').value.trim(),
       empresa: document.getElementById('c-empresa').value.trim(),
       tel: document.getElementById('c-tel').value.trim(),
       email: document.getElementById('c-email').value.trim(),
