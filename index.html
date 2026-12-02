@@ -4334,6 +4334,28 @@
           </div>
           <input type="hidden" id="ing-factura-ref-hidden" value="">
 
+          <!-- Panel: Venta de Activo Fijo -->
+          <div id="ing-panel-activo-fijo" style="background:#fdf4ff;border:1px solid #e9d5ff;border-radius:8px;padding:12px 16px;margin-bottom:14px;">
+            <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:#6b21a8;">
+              <input type="checkbox" id="ing-es-venta-activo" onchange="onIngVentaActivoChange()" style="width:16px;height:16px;accent-color:#7c3aed;">
+              🏗️ Esta factura corresponde a venta de activo fijo
+            </label>
+            <div id="ing-venta-activo-fields" style="display:none;margin-top:12px;border-top:1px solid #e9d5ff;padding-top:12px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                <div>
+                  <label class="form-label">Activo fijo dado de baja</label>
+                  <select id="ing-activo-baja-select" class="form-control" onchange="onIngActivoBajaChange()">
+                    <option value="">— Seleccionar activo —</option>
+                  </select>
+                </div>
+                <div id="ing-activo-info-box" style="display:none;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:10px;font-size:12px;">
+                  <div style="font-weight:600;color:#6b21a8;margin-bottom:4px;">📊 Información del activo</div>
+                  <div id="ing-activo-info-contenido"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Líneas de detalle -->
           <label class="form-label" style="margin-bottom:8px;display:block;">Detalle del recibo / anticipo</label>
           <div style="border:1px solid var(--borde);border-radius:8px;overflow:hidden;margin-bottom:14px;">
@@ -8693,6 +8715,9 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-cot-row').style.display = 'none';
     document.getElementById('ing-cot-preview').style.display = 'none';
     document.getElementById('ing-facturas-pendientes').style.display = 'none';
+    // Resetear panel venta activo fijo
+    const cbVentaActivo = document.getElementById('ing-es-venta-activo');
+    if (cbVentaActivo) { cbVentaActivo.checked = false; onIngVentaActivoChange(); }
     const boletaElN = document.getElementById('ing-boleta');
     if (boletaElN) boletaElN.value = '';
     // Línea vacía por defecto
@@ -8704,6 +8729,67 @@ function abrirModalIngreso(id = null) {
   mostrarPartidaInfo(document.getElementById('ing-tipo').value);
   abrirModal('modal-ingreso');
 }
+
+// ── Panel: venta de activo fijo en modal ingreso ──────────────────────────────
+function onIngVentaActivoChange() {
+  const checked = document.getElementById('ing-es-venta-activo')?.checked || false;
+  const fields  = document.getElementById('ing-venta-activo-fields');
+  if (!fields) return;
+  fields.style.display = checked ? '' : 'none';
+  if (checked) {
+    // Cargar activos dados de baja
+    const sel = document.getElementById('ing-activo-baja-select');
+    if (!sel) return;
+    const activos = getActivos().filter(a => a.estado === 'baja');
+    sel.innerHTML = '<option value="">— Seleccionar activo —</option>' +
+      activos.map(a => `<option value="${a.id}">${a.nombre}${a.codigo ? ' ('+a.codigo+')' : ''}</option>`).join('');
+    document.getElementById('ing-activo-info-box').style.display = 'none';
+  } else {
+    document.getElementById('ing-activo-info-box').style.display = 'none';
+  }
+}
+
+function onIngActivoBajaChange() {
+  const activoId = document.getElementById('ing-activo-baja-select')?.value;
+  const infoBox  = document.getElementById('ing-activo-info-box');
+  const infoContenido = document.getElementById('ing-activo-info-contenido');
+  if (!activoId || !infoBox || !infoContenido) { if (infoBox) infoBox.style.display = 'none'; return; }
+
+  const activo = getActivos().find(a => a.id === activoId);
+  if (!activo) { infoBox.style.display = 'none'; return; }
+
+  const valorCompra = parseFloat(activo.valorCompra) || 0;
+  const depAcum     = depAcumContable(activoId);
+  const valorLibros = valorCompra - depAcum;
+  const cfg = getConfig(); const sym = cfg.simboloMoneda || 'Q';
+  const fmt = v => `${sym} ${v.toLocaleString('es-GT', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+
+  infoContenido.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:4px;">
+      <div style="display:flex;justify-content:space-between;"><span style="color:#6b21a8;">Valor original:</span><span style="font-weight:600;">${fmt(valorCompra)}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span style="color:#6b21a8;">Dep. acumulada:</span><span style="font-weight:600;color:#dc2626;">(${fmt(depAcum)})</span></div>
+      <div style="border-top:1px solid #ddd6fe;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;">
+        <span style="color:#6b21a8;font-weight:700;">Valor en libros:</span>
+        <span style="font-weight:700;color:${valorLibros > 0 ? '#1e40af' : '#16a34a'};">${fmt(valorLibros)}</span>
+      </div>
+      ${valorLibros === 0
+        ? '<div style="margin-top:6px;font-size:11px;color:#16a34a;font-weight:600;">✅ Valor en libros cero — se acepta cualquier precio</div>'
+        : `<div style="margin-top:6px;font-size:11px;color:#b45309;font-weight:600;">⚠ Precio mínimo de venta: ${fmt(valorLibros)}</div>`}
+    </div>`;
+  infoBox.style.display = '';
+
+  // Auto-completar primera línea con el valor en libros
+  const tbodyLineas = document.getElementById('ing-lineas-tbody');
+  const primeraFila = tbodyLineas?.querySelector('tr');
+  if (primeraFila) {
+    const inputs = primeraFila.querySelectorAll('input');
+    if (inputs[0] && !inputs[0].value) inputs[0].value = `Venta activo fijo — ${activo.nombre}`;
+    if (inputs[1] && (!inputs[1].value || inputs[1].value === '1')) inputs[1].value = 1;
+    if (inputs[2]) inputs[2].value = valorLibros > 0 ? valorLibros.toFixed(2) : '0.00';
+    calcularTotalesIngreso();
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 function guardarIngreso() {
   const tipo         = document.getElementById('ing-tipo').value;
@@ -8718,6 +8804,27 @@ function guardarIngreso() {
   const bancoSeleccionado = tipo === 'recibo' ? (document.getElementById('ing-banco-sel')?.value || '') : '';
 
   if (!fecha) { mostrarToast('Selecciona una fecha', 'error'); return; }
+
+  // Validar venta de activo fijo si está marcada
+  const _esVentaActivo = document.getElementById('ing-es-venta-activo')?.checked || false;
+  if (_esVentaActivo) {
+    const _activoVentaId = document.getElementById('ing-activo-baja-select')?.value || '';
+    if (!_activoVentaId) { mostrarToast('Selecciona el activo fijo que se está vendiendo', 'error'); return; }
+    const _activoVenta   = getActivos().find(a => a.id === _activoVentaId);
+    if (_activoVenta) {
+      const _valLib = (parseFloat(_activoVenta.valorCompra)||0) - depAcumContable(_activoVentaId);
+      // Leer total de líneas para comparar con valor en libros
+      let _totalLineas = 0;
+      document.querySelectorAll('#ing-lineas-tbody tr').forEach(tr => {
+        const inps = tr.querySelectorAll('input');
+        _totalLineas += (parseFloat(inps[1]?.value)||0) * (parseFloat(inps[2]?.value)||0);
+      });
+      if (_valLib > 0 && _totalLineas < _valLib) {
+        mostrarToast(`El precio de venta (${_totalLineas.toFixed(2)}) no puede ser menor al valor en libros (${_valLib.toFixed(2)})`, 'error');
+        return;
+      }
+    }
+  }
 
   // Leer líneas
   const lineas = [];
@@ -8761,10 +8868,17 @@ function guardarIngreso() {
       ? (document.getElementById('ing-factura-ref')?.value || '')
       : '';
 
+    // Venta de activo fijo
+    const esVentaActivo = document.getElementById('ing-es-venta-activo')?.checked || false;
+    const activoVentaId = esVentaActivo
+      ? (document.getElementById('ing-activo-baja-select')?.value || null)
+      : null;
+
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre, aplicaIva, subtotal, iva, total, estado, notas,
       cuentaIngreso, cuentaCobro, lineas, facturaRef, boletaDeposito,
       bancoId: bancoSeleccionado || null,
+      activoVentaId: activoVentaId || null,
       creado: new Date().toISOString() };
     lista.push(nuevo);
 
