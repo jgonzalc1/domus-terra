@@ -3601,13 +3601,14 @@
     <!-- Filtros -->
     <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
       <input type="text" id="oc-buscar" class="search-bar" placeholder="Buscar OC..." oninput="renderOC()" style="width:220px;">
-      <select id="oc-filtro-estado" class="search-bar" style="width:160px;" onchange="renderOC()">
+      <select id="oc-filtro-estado" class="search-bar" style="width:190px;" onchange="renderOC()">
         <option value="">Todos los estados</option>
         <option value="borrador">Borrador</option>
         <option value="aprobada">Aprobada</option>
         <option value="recibida_parcial">Recibida Parcial</option>
         <option value="recibida">Recibida</option>
         <option value="anulada">Anulada</option>
+        <option value="sin_operar">⚠️ Sin operar en Gastos</option>
       </select>
       <input type="month" id="oc-mes" class="search-bar" style="width:150px;" onchange="renderOC()">
     </div>
@@ -3622,6 +3623,7 @@
             <th>Proyecto</th>
             <th>Total (Q)</th>
             <th>Estado</th>
+            <th style="text-align:center;">Operada</th>
             <th>Aprobado por</th>
             <th>Acciones</th>
           </tr>
@@ -13139,44 +13141,95 @@ function renderOC() {
   const tbody = document.getElementById('oc-tbody');
   const empty = document.getElementById('oc-empty');
   if (!tbody) return;
+
+  // Calcular qué OCs están operadas en Gastos
+  const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
+  const ocsConGasto = new Set(gastos.filter(g => g.ocId).map(g => g.ocId));
+
+  // OCs huérfanas: recibidas (total o parcial) sin ningún gasto vinculado
+  const esHuerfana = o =>
+    ['recibida','recibida_parcial'].includes(o.estado) && !ocsConGasto.has(o.id);
+
   let ocs = getOCs();
   const q   = (document.getElementById('oc-buscar')?.value||'').toLowerCase();
   const est = document.getElementById('oc-filtro-estado')?.value||'';
   const mes = document.getElementById('oc-mes')?.value||'';
-  if (q)   ocs = ocs.filter(o=>(o.numero+o.proveedor+o.proyecto).toLowerCase().includes(q));
-  if (est) ocs = ocs.filter(o=>o.estado===est);
+
+  if (q)   ocs = ocs.filter(o=>(o.numero+o.proveedor+(o.proyecto||'')).toLowerCase().includes(q));
+  if (est === 'sin_operar') ocs = ocs.filter(o => esHuerfana(o));
+  else if (est) ocs = ocs.filter(o=>o.estado===est);
   if (mes) ocs = ocs.filter(o=>o.fecha&&o.fecha.startsWith(mes));
   ocs = ocs.slice().reverse();
+
   // KPIs
-  const todos = getOCs();
+  const todos      = getOCs();
+  const sinOperar  = todos.filter(o => esHuerfana(o));
   const kpiEl = document.getElementById('oc-kpis');
   if (kpiEl) {
-    const totBorr   = todos.filter(o=>o.estado==='borrador').length;
-    const totApro   = todos.filter(o=>o.estado==='aprobada').length;
-    const totRec    = todos.filter(o=>o.estado==='recibida'||o.estado==='recibida_parcial').length;
-    const totAnul   = todos.filter(o=>o.estado==='anulada').length;
-    const sumApro   = todos.filter(o=>o.estado!=='anulada').reduce((s,o)=>s+(parseFloat(o.total)||0),0);
+    const totBorr  = todos.filter(o=>o.estado==='borrador').length;
+    const totApro  = todos.filter(o=>o.estado==='aprobada').length;
+    const totRec   = todos.filter(o=>o.estado==='recibida'||o.estado==='recibida_parcial').length;
+    const totAnul  = todos.filter(o=>o.estado==='anulada').length;
+    const sumApro  = todos.filter(o=>o.estado!=='anulada').reduce((s,o)=>s+(parseFloat(o.total)||0),0);
+    const nHuerfanas = sinOperar.length;
+    const sumHuerfanas = sinOperar.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
+    kpiEl.style.gridTemplateColumns = 'repeat(6,1fr)';
     kpiEl.innerHTML = `
       <div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#166534;">${totApro}</div><div class="stat-label">Aprobadas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#1e40af;">${totRec}</div><div class="stat-label">Recibidas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#991b1b;">${totAnul}</div><div class="stat-label">Anuladas</div></div>
+      <div class="stat-card" style="${nHuerfanas>0?'border:2px solid #fca5a5;background:#fef2f2;':''}" onclick="document.getElementById('oc-filtro-estado').value='sin_operar';renderOC();" title="Clic para filtrar" style="cursor:pointer;">
+        <div class="stat-value" style="color:${nHuerfanas>0?'#dc2626':'#166534'};">${nHuerfanas}</div>
+        <div class="stat-label" style="color:${nHuerfanas>0?'#dc2626':'inherit'};">⚠️ Sin operar</div>
+        ${nHuerfanas>0?`<div style="font-size:10px;color:#dc2626;margin-top:2px;">Q ${fmt(sumHuerfanas)}</div>`:''}
+      </div>
       <div class="stat-card"><div class="stat-value currency" style="color:#1A56DB;">Q ${fmt(sumApro)}</div><div class="stat-label">Total Activo</div></div>`;
   }
+
   if (!ocs.length) {
-    tbody.innerHTML = ''; empty.style.display = 'flex'; return;
+    tbody.innerHTML = '';
+    empty.style.display = 'flex';
+    if (est === 'sin_operar') {
+      empty.querySelector('.empty-icon').textContent = '✅';
+      empty.querySelector('.empty-text').textContent = 'Todas las OCs recibidas están operadas en Gastos.';
+    } else {
+      empty.querySelector('.empty-icon').textContent = '📦';
+      empty.querySelector('.empty-text').textContent = 'No hay órdenes de compra.\nCrea la primera OC.';
+    }
+    return;
   }
   empty.style.display = 'none';
+
   const estadoColors = { borrador:'#92400e', aprobada:'#166534', recibida_parcial:'#1e40af', recibida:'#064e3b', anulada:'#991b1b' };
   const estadoLabels = { borrador:'Borrador', aprobada:'Aprobada', recibida_parcial:'Recib. Parcial', recibida:'Recibida', anulada:'Anulada' };
-  tbody.innerHTML = ocs.map(o => `
-    <tr>
-      <td><strong>${o.numero}</strong></td>
+
+  tbody.innerHTML = ocs.map(o => {
+    const recibida   = ['recibida','recibida_parcial'].includes(o.estado);
+    const operada    = ocsConGasto.has(o.id);
+    const huerfana   = recibida && !operada;
+    const gastosDeEstaOC = gastos.filter(g => g.ocId === o.id);
+    const nGastos    = gastosDeEstaOC.length;
+    let celdaOperada = '';
+    if (!recibida) {
+      celdaOperada = `<td style="text-align:center;color:#94a3b8;font-size:12px;">—</td>`;
+    } else if (operada) {
+      celdaOperada = `<td style="text-align:center;" title="${nGastos} gasto(s) vinculado(s)">
+        <span style="background:#dcfce7;color:#166534;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700;">✅ ${nGastos} gasto${nGastos!==1?'s':''}</span>
+      </td>`;
+    } else {
+      celdaOperada = `<td style="text-align:center;">
+        <span style="background:#fee2e2;color:#dc2626;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700;animation:pulse 2s infinite;">⚠️ Pendiente</span>
+      </td>`;
+    }
+    return `<tr style="${huerfana?'background:#fff7f7;':''}" >
+      <td><strong style="${huerfana?'color:#dc2626;':''}">${o.numero}</strong></td>
       <td>${o.fecha}</td>
       <td>${o.proveedor||'—'}</td>
       <td>${o.proyecto||'—'}</td>
       <td style="text-align:right;font-weight:600;">Q ${fmt(o.total||0)}</td>
       <td><span style="background:${estadoColors[o.estado]||'#9ca3af'}22;color:${estadoColors[o.estado]||'#374151'};padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;">${estadoLabels[o.estado]||o.estado}</span></td>
+      ${celdaOperada}
       <td style="font-size:11px;color:#6b7280;">${o.aprobadoPor||'—'}</td>
       <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
         <button class="btn btn-secondary btn-sm" onclick="verOC('${o.id}')" title="Ver detalle">👁</button>
@@ -13185,7 +13238,8 @@ function renderOC() {
         ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')" title="Editar">✏️</button>`:''}
         <button class="btn btn-sm" title="Eliminar OC" onclick="eliminarOC('${o.id}')" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:15px;padding:4px 6px;">🗑</button>
       </td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 }
 
 // Poblar select OC en modal de Gastos (solo OCs aprobadas)
