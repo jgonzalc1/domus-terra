@@ -19040,11 +19040,17 @@ function calcularISR_anual(salarioBrutoAnual, igssAnual) {
 
 function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
   const salarioMensual   = parseFloat(salarioBase) || 0;
-  const bono             = parseFloat(bonificacion) || 250; // Bonificación incentivo decreto 37-2001
-  const totalMensual     = salarioMensual + bono;
+  const esHonorarios     = igssAfiliado === 'no';
+  // Bonificación: si el campo está vacío usa Q250 como default; si se escribió explícitamente (incluso 0) respeta ese valor
+  const bonRaw = bonificacion === '' || bonificacion === null || bonificacion === undefined
+    ? 250
+    : (parseFloat(bonificacion) || 0);
+  // Honorarios no llevan bonificación incentivo (no hay relación de dependencia)
+  const bono         = esHonorarios ? 0 : bonRaw;
+  const totalMensual = salarioMensual + bono;
 
-  // IGSS laboral (solo sobre salario base, no sobre bonificación)
-  const igssLaboralMes   = igssAfiliado === 'si' ? salarioMensual * IGSS_LABORAL : 0;
+  // IGSS laboral (solo relación de dependencia)
+  const igssLaboralMes   = !esHonorarios ? salarioMensual * IGSS_LABORAL : 0;
   const igssLaboralAnual = igssLaboralMes * 12;
 
   // ISR mensual (12avo del anual)
@@ -19052,10 +19058,10 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
   const isrAnual   = calcularISR_anual(salarioBrutoAnual, igssLaboralAnual);
   const isrMensual = isrAnual / 12;
 
-  // Cargas patronales (costo empresa)
-  const igssPatronalMes = igssAfiliado === 'si' ? salarioMensual * IGSS_PATRONAL : 0;
-  const bono14Mes       = salarioMensual * BONO14_ALICUOTA;
-  const aguinaldoMes    = salarioMensual * AGUINALDO_ALICUOTA;
+  // Cargas patronales: solo aplican en relación de dependencia (no honorarios)
+  const igssPatronalMes = !esHonorarios ? salarioMensual * IGSS_PATRONAL : 0;
+  const bono14Mes       = !esHonorarios ? salarioMensual * BONO14_ALICUOTA : 0;
+  const aguinaldoMes    = !esHonorarios ? salarioMensual * AGUINALDO_ALICUOTA : 0;
 
   return {
     salarioBase:     salarioMensual,
@@ -19068,7 +19074,8 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado) {
     igssPatronal:    igssPatronalMes,
     bono14Mes:       bono14Mes,
     aguinaldoMes:    aguinaldoMes,
-    costoTotalEmpresa: totalMensual + igssPatronalMes + bono14Mes + aguinaldoMes
+    costoTotalEmpresa: totalMensual + igssPatronalMes + bono14Mes + aguinaldoMes,
+    esHonorarios:    esHonorarios
   };
 }
 
@@ -19182,7 +19189,8 @@ function abrirModalEmpleado(id = null) {
 
 function calcularPrevisualizacion() {
   const sal = parseFloat(document.getElementById('emp-salario')?.value) || 0;
-  const bon = parseFloat(document.getElementById('emp-bonificacion')?.value) || 250;
+  const bonVal = document.getElementById('emp-bonificacion')?.value;
+  const bon = bonVal === '' || bonVal === undefined ? 250 : (parseFloat(bonVal) || 0);
   const igss = document.getElementById('emp-igss')?.value || 'si';
   const box = document.getElementById('nom-preview-box');
   const content = document.getElementById('nom-preview-content');
@@ -19191,14 +19199,16 @@ function calcularPrevisualizacion() {
   box.style.display = '';
   content.innerHTML = `
     <div style="color:#333;">Salario base</div><div style="text-align:right;">Q ${fmtMoney(d.salarioBase)}</div>
-    <div style="color:#333;">Bonificación incentivo</div><div style="text-align:right;">Q ${fmtMoney(d.bonificacion)}</div>
+    ${!d.esHonorarios ? `<div style="color:#333;">Bonificación incentivo</div><div style="text-align:right;">Q ${fmtMoney(d.bonificacion)}</div>` : ''}
     <div style="color:#1565C0;font-weight:600;">Total devengado</div><div style="text-align:right;font-weight:600;">Q ${fmtMoney(d.totalDevengado)}</div>
-    <div style="border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;color:#c62828;">(-) IGSS laboral 4.83%</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.igssLaboral)}</div>
-    <div style="color:#c62828;">(-) ISR estimado mensual</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.isrMensual)}</div>
+    ${!d.esHonorarios ? `<div style="border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;color:#c62828;">(-) IGSS laboral 4.83%</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.igssLaboral)}</div>` : ''}
+    <div style="${!d.esHonorarios ? '' : 'border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;'}color:#c62828;">(-) ISR estimado mensual</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.isrMensual)}</div>
     <div style="font-weight:700;color:#1b5e20;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">✅ Líquido a recibir</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(d.liquidoPagar)}</div>
+    ${!d.esHonorarios ? `
     <div style="color:#666;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">IGSS patronal 12.67%</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.igssPatronal)}</div>
     <div style="color:#666;font-size:11px;">Provisión Bono 14 / Aguinaldo</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.bono14Mes + d.aguinaldoMes)}</div>
     <div style="font-weight:600;font-size:11px;">Costo total empresa</div><div style="text-align:right;font-weight:600;font-size:11px;">Q ${fmtMoney(d.costoTotalEmpresa)}</div>
+    ` : `<div style="color:#888;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;grid-column:1/-1;">⚠️ Honorarios: sin IGSS patronal, Bono 14 ni Aguinaldo</div>`}
   `;
 }
 
