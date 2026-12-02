@@ -8744,8 +8744,17 @@ function onIngVentaActivoChange() {
     sel.innerHTML = '<option value="">— Seleccionar activo —</option>' +
       activos.map(a => `<option value="${a.id}">${a.nombre}${a.codigo ? ' ('+a.codigo+')' : ''}</option>`).join('');
     document.getElementById('ing-activo-info-box').style.display = 'none';
+    // Actualizar cuadro de partida automática
+    const info = document.getElementById('ing-partida-info');
+    if (info) info.innerHTML = `<strong>Partida automática (venta de activo fijo):</strong><br>
+      Débito &nbsp;<strong>1210</strong> Depreciación Acumulada → Crédito <strong>Cuenta del Activo</strong> (elimina dep.)<br>
+      Débito &nbsp;<strong>1102</strong> Cuentas x Cobrar → Crédito <strong>Cuenta del Activo</strong> (valor en libros)<br>
+      <span id="ing-partida-ganancia-hint" style="opacity:.85;">Débito &nbsp;<strong>1102</strong> Cuentas x Cobrar → Crédito <strong>4201</strong> Ganancia <em>(solo si precio &gt; valor en libros)</em></span>`;
   } else {
     document.getElementById('ing-activo-info-box').style.display = 'none';
+    // Restaurar partida estándar según tipo de documento
+    const tipo = document.getElementById('ing-tipo')?.value || 'factura';
+    mostrarPartidaInfo(tipo);
   }
 }
 
