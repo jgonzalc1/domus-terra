@@ -10776,6 +10776,8 @@ const CATALOGO_DEFAULT = [
   { codigo:'1111', nombre:'Anticipo de Clientes',          tipo:'1', naturaleza:'deudora',   descripcion:'Anticipos recibidos de clientes',          activa:true },
   { codigo:'1120', nombre:'Inventario de Materiales',      tipo:'1', naturaleza:'deudora',   descripcion:'Materiales y suministros en bodega',       activa:true },
   { codigo:'1130', nombre:'IVA por Cobrar (Crédito Fiscal)',tipo:'1',naturaleza:'deudora',   descripcion:'IVA pagado en compras acreditable',        activa:true },
+  { codigo:'1131', nombre:'Retención IVA por Cobrar',          tipo:'1',naturaleza:'deudora',   descripcion:'Retenciones IVA recibidas de agentes retenedores', activa:true },
+  { codigo:'1132', nombre:'Retención ISR por Cobrar',          tipo:'1',naturaleza:'deudora',   descripcion:'Retenciones ISR recibidas de clientes',            activa:true },
   { codigo:'1140', nombre:'Gastos Pagados por Anticipado', tipo:'1', naturaleza:'deudora',   descripcion:'Seguros, arrendamientos anticipados',      activa:true },
   { codigo:'1200', nombre:'Activo No Corriente',           tipo:'1', naturaleza:'deudora',   descripcion:'Subgrupo: Activo No Corriente',            activa:true, grupo:true },
   { codigo:'1201', nombre:'Equipo de Oficina',             tipo:'1', naturaleza:'deudora',   descripcion:'Computadoras, impresoras, mobiliario',     activa:true },
@@ -18662,6 +18664,426 @@ function fmtMoney(n) {
   return (parseFloat(n)||0).toLocaleString('es-GT', {minimumFractionDigits:2, maximumFractionDigits:2});
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MÓDULO: RETENCIONES — Domus Terra (Pequeño Contribuyente)
+// Registra retenciones RECIBIDAS de clientes agentes retenedores.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const RET_KEY = 'dt_retenciones';
+function getRetenciones() { return JSON.parse(localStorage.getItem(RET_KEY) || '[]'); }
+function setRetenciones(d) { localStorage.setItem(RET_KEY, JSON.stringify(d)); }
+
+function calcularDesglosesRet(tipo, montoFactura, tasaISR) {
+  const total = parseFloat(montoFactura) || 0;
+  if (tipo === 'iva') {
+    const base = total / 1.12;
+    const iva  = total - base;
+    const ret  = iva * 0.15;
+    const ivaEfectivo = iva - ret;
+    const liquido = base + ivaEfectivo;
+    return { tipo:'iva', total, base, iva, ret, ivaEfectivo, liquido };
+  } else {
+    const tasa   = (parseFloat(tasaISR) || 5) / 100;
+    const ret    = total * tasa;
+    const liquido = total - ret;
+    return { tipo:'isr', total, ret, liquido, tasa };
+  }
+}
+
+function renderRetenciones() {
+  const hoy = new Date();
+  const mesEl = document.getElementById('ret-mes');
+  if (mesEl && !mesEl.value) {
+    mesEl.value = hoy.getFullYear() + '-' + String(hoy.getMonth()+1).padStart(2,'0');
+  }
+  const selAnio = document.getElementById('ret-anio-reporte');
+  if (selAnio && !selAnio.options.length) {
+    for (let y = hoy.getFullYear(); y >= hoy.getFullYear()-3; y--) {
+      const o = document.createElement('option'); o.value = y; o.textContent = y;
+      selAnio.appendChild(o);
+    }
+  }
+  renderTablaRetenciones('todas');
+  renderTablaRetenciones('iva');
+  renderTablaRetenciones('isr');
+  renderReporteSAT();
+}
+
+function showRetTab(tab) {
+  ['todas','iva','isr','reporte'].forEach(t => {
+    const btn   = document.getElementById('ret-tab-'+t);
+    const panel = document.getElementById('ret-panel-'+t);
+    if (btn) btn.className = 'nom-tab' + (t === tab ? ' nom-tab-active' : '');
+    if (panel) panel.style.display = t === tab ? '' : 'none';
+  });
+  if (tab === 'todas')   renderTablaRetenciones('todas');
+  if (tab === 'iva')     renderTablaRetenciones('iva');
+  if (tab === 'isr')     renderTablaRetenciones('isr');
+  if (tab === 'reporte') renderReporteSAT();
+}
+
+function renderTablaRetenciones(panel) {
+  const tbody = document.getElementById('ret-tabla-' + panel);
+  if (!tbody) return;
+  const mesF  = document.getElementById('ret-mes')?.value || '';
+  const q     = (document.getElementById('ret-search')?.value||'').toLowerCase();
+  const tipoF = document.getElementById('ret-filtro-tipo')?.value || '';
+  const estF  = document.getElementById('ret-filtro-estado')?.value || '';
+
+  let lista = getRetenciones().filter(r => {
+    if (mesF && !(r.fecha||'').startsWith(mesF)) return false;
+    if (panel === 'iva' && r.tipo !== 'iva') return false;
+    if (panel === 'isr' && r.tipo !== 'isr') return false;
+    if (tipoF && r.tipo !== tipoF) return false;
+    if (estF && r.estado !== estF) return false;
+    if (q && !(r.clienteNombre||'').toLowerCase().includes(q)
+          && !(r.numero||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  lista.sort((a,b) => (b.fecha||'').localeCompare(a.fecha||''));
+
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--gris);padding:24px;">No hay retenciones registradas para este período</td></tr>';
+    if (panel === 'todas') renderKpisRetenciones([]);
+    return;
+  }
+
+  const estadoColor = { recibida:'var(--verde)', pendiente:'#f59e0b', aplicada:'var(--azul)' };
+
+  if (panel === 'todas') {
+    tbody.innerHTML = lista.map(r => '<tr>' +
+      '<td style="font-weight:600;">' + (r.numero||'—') + '</td>' +
+      '<td>' + (r.fecha||'—') + '</td>' +
+      '<td style="font-size:12px;">' + (r.clienteNombre||'—') + '</td>' +
+      '<td style="font-size:12px;color:var(--gris);">' + (r.facturaRef||'—') + '</td>' +
+      '<td><span class="badge" style="background:' + (r.tipo==='iva'?'#e8f0fe':'#fff8e1') + ';color:' + (r.tipo==='iva'?'#1A56DB':'#b45309') + ';">' + (r.tipo||'').toUpperCase() + '</span></td>' +
+      '<td style="text-align:right;">Q ' + fmtMoney(r.montoFactura||0) + '</td>' +
+      '<td style="text-align:right;font-weight:600;color:#c62828;">Q ' + fmtMoney(r.montoRetenido||0) + '</td>' +
+      '<td><span style="color:' + (estadoColor[r.estado]||'var(--gris)') + ';font-weight:600;font-size:12px;">' + (r.estado||'').toUpperCase() + '</span></td>' +
+      '<td style="font-size:11px;color:var(--gris);">' + (r.asientoId||'—') + '</td>' +
+      '<td>' +
+        '<button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verRetencion(\'' + r.id + '\')">👁️</button> ' +
+        '<button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="abrirModalRetencion(\'' + r.id + '\')">✏️</button> ' +
+        '<button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;color:var(--rojo);" onclick="eliminarRetencion(\'' + r.id + '\')">🗑️</button>' +
+      '</td></tr>').join('');
+    renderKpisRetenciones(lista);
+  } else if (panel === 'iva') {
+    tbody.innerHTML = lista.map(r => {
+      const d = r.desglose || calcularDesglosesRet('iva', r.montoFactura, null);
+      return '<tr>' +
+        '<td style="font-weight:600;">' + (r.numero||'—') + '</td>' +
+        '<td>' + (r.fecha||'—') + '</td>' +
+        '<td style="font-size:12px;">' + (r.clienteNombre||'—') + '</td>' +
+        '<td style="font-size:12px;">' + (r.facturaRef||'—') + '</td>' +
+        '<td style="text-align:right;">Q ' + fmtMoney(r.montoFactura||0) + '</td>' +
+        '<td style="text-align:right;">Q ' + fmtMoney(d.iva||0) + '</td>' +
+        '<td style="text-align:right;color:#c62828;font-weight:600;">Q ' + fmtMoney(d.ret||0) + '</td>' +
+        '<td style="text-align:right;color:#1b5e20;">Q ' + fmtMoney(d.ivaEfectivo||0) + '</td>' +
+        '<td><span style="color:' + (estadoColor[r.estado]||'var(--gris)') + ';font-weight:600;font-size:12px;">' + (r.estado||'').toUpperCase() + '</span></td>' +
+        '<td><button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verRetencion(\'' + r.id + '\')">👁️</button></td>' +
+      '</tr>';
+    }).join('');
+  } else if (panel === 'isr') {
+    tbody.innerHTML = lista.map(r => {
+      const d = r.desglose || calcularDesglosesRet('isr', r.montoFactura, r.tasaISR);
+      return '<tr>' +
+        '<td style="font-weight:600;">' + (r.numero||'—') + '</td>' +
+        '<td>' + (r.fecha||'—') + '</td>' +
+        '<td style="font-size:12px;">' + (r.clienteNombre||'—') + '</td>' +
+        '<td style="font-size:12px;">' + (r.facturaRef||'—') + '</td>' +
+        '<td>' + (r.tasaISR||5) + '%</td>' +
+        '<td style="text-align:right;">Q ' + fmtMoney(r.montoFactura||0) + '</td>' +
+        '<td style="text-align:right;color:#c62828;font-weight:600;">Q ' + fmtMoney(d.ret||0) + '</td>' +
+        '<td style="text-align:right;color:#1b5e20;">Q ' + fmtMoney(d.liquido||0) + '</td>' +
+        '<td><span style="color:' + (estadoColor[r.estado]||'var(--gris)') + ';font-weight:600;font-size:12px;">' + (r.estado||'').toUpperCase() + '</span></td>' +
+        '<td><button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verRetencion(\'' + r.id + '\')">👁️</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+}
+
+function renderKpisRetenciones(lista) {
+  const el = document.getElementById('ret-resumen-kpis');
+  if (!el) return;
+  const listaIVA = lista.filter(r => r.tipo === 'iva');
+  const listaISR = lista.filter(r => r.tipo === 'isr');
+  const totIVA = listaIVA.reduce((s,r) => s + (r.montoRetenido||0), 0);
+  const totISR = listaISR.reduce((s,r) => s + (r.montoRetenido||0), 0);
+  const pendientes = lista.filter(r => r.estado === 'pendiente').reduce((s,r) => s + (r.montoRetenido||0), 0);
+  el.innerHTML =
+    '<div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">🧾 Total constancias</div><div class="kpi-mini-valor">' + lista.length + '</div></div>' +
+    '<div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏦 Retenciones IVA</div><div class="kpi-mini-valor">Q ' + fmtMoney(totIVA) + '</div></div>' +
+    '<div class="kpi-mini" style="background:#fff8e1;"><div class="kpi-mini-label">📑 Retenciones ISR</div><div class="kpi-mini-valor">Q ' + fmtMoney(totISR) + '</div></div>' +
+    '<div class="kpi-mini" style="background:#f8f9fa;"><div class="kpi-mini-label">⏳ Pendientes</div><div class="kpi-mini-valor" style="color:#f59e0b;">Q ' + fmtMoney(pendientes) + '</div></div>' +
+    '<div class="kpi-mini" style="background:#e8f5e9;"><div class="kpi-mini-label">✅ Total retenido</div><div class="kpi-mini-valor">Q ' + fmtMoney(totIVA+totISR) + '</div></div>';
+}
+
+let _retEditId = null;
+function abrirModalRetencion(id) {
+  id = id || null;
+  _retEditId = id;
+  document.getElementById('modal-ret-titulo').textContent = id ? 'Editar Retención' : 'Nueva Retención Recibida';
+  const hoy = new Date().toISOString().split('T')[0];
+  const r = id ? getRetenciones().find(x => x.id === id) : null;
+
+  const sel = document.getElementById('ret-cliente-id');
+  if (sel) {
+    const clientes = JSON.parse(localStorage.getItem('dt_clientes')||'[]');
+    sel.innerHTML = '<option value="">— Seleccionar cliente registrado —</option>' +
+      clientes.map(c => '<option value="' + c.id + '" data-nit="' + (c.nit||'') + '">' + c.nombre + '</option>').join('');
+  }
+
+  document.getElementById('ret-numero').value        = r ? (r.numero||'')       : '';
+  document.getElementById('ret-fecha').value         = r ? (r.fecha||hoy)       : hoy;
+  document.getElementById('ret-nit-agente').value    = r ? (r.nitAgente||'')    : '';
+  document.getElementById('ret-factura-ref').value   = r ? (r.facturaRef||'')   : '';
+  document.getElementById('ret-monto-factura').value = r ? (r.montoFactura||'') : '';
+  document.getElementById('ret-monto-retenido').value= r ? (r.montoRetenido||''): '';
+  document.getElementById('ret-estado').value        = r ? (r.estado||'recibida'): 'recibida';
+  document.getElementById('ret-obs').value           = r ? (r.obs||'')          : '';
+  document.getElementById('ret-contabilizar').checked = !id;
+  document.getElementById('ret-cliente-manual').value = r ? (r.clienteManual||''): '';
+  if (r && sel) sel.value = r.clienteId || '';
+
+  const tipoVal = r ? (r.tipo||'iva') : 'iva';
+  document.getElementById('ret-tipo-iva').checked = tipoVal === 'iva';
+  document.getElementById('ret-tipo-isr').checked = tipoVal === 'isr';
+  if (r && r.tasaISR) document.getElementById('ret-tasa-isr').value = r.tasaISR;
+
+  onRetTipoChange();
+  calcularMontoRetencion();
+  abrirModal('modal-retencion');
+}
+
+function onRetTipoChange() {
+  const tipo = document.querySelector('input[name="ret-tipo"]:checked')?.value || 'iva';
+  const rowIVA     = document.getElementById('ret-row-iva-detalle');
+  const rowISR     = document.getElementById('ret-row-isr-detalle');
+  const rowTasaISR = document.getElementById('ret-row-tasa-isr');
+  if (rowIVA)     rowIVA.style.display     = tipo === 'iva' ? '' : 'none';
+  if (rowISR)     rowISR.style.display     = tipo === 'isr' ? '' : 'none';
+  if (rowTasaISR) rowTasaISR.style.display = tipo === 'isr' ? '' : 'none';
+  const lblIVA = document.getElementById('ret-tipo-iva-label');
+  const lblISR = document.getElementById('ret-tipo-isr-label');
+  if (lblIVA) lblIVA.style.borderColor = tipo==='iva' ? 'var(--azul)' : 'var(--borde)';
+  if (lblISR) lblISR.style.borderColor = tipo==='isr' ? '#b45309'     : 'var(--borde)';
+  calcularMontoRetencion();
+}
+
+function onRetClienteChange() {
+  const sel = document.getElementById('ret-cliente-id');
+  const opt = sel?.options[sel.selectedIndex];
+  if (opt && opt.value) {
+    const nit = opt.dataset.nit || '';
+    const nitEl = document.getElementById('ret-nit-agente');
+    if (nitEl && nit) nitEl.value = nit;
+    document.getElementById('ret-cliente-manual').value = '';
+  }
+}
+
+function calcularMontoRetencion() {
+  const tipo    = document.querySelector('input[name="ret-tipo"]:checked')?.value || 'iva';
+  const montoF  = parseFloat(document.getElementById('ret-monto-factura')?.value) || 0;
+  const tasaISR = parseFloat(document.getElementById('ret-tasa-isr')?.value) || 5;
+  const d       = calcularDesglosesRet(tipo, montoF, tasaISR);
+  const retEl   = document.getElementById('ret-monto-retenido');
+  if (retEl && montoF > 0) retEl.value = d.ret.toFixed(2);
+
+  if (tipo === 'iva') {
+    const s = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = 'Q ' + fmtMoney(v); };
+    s('ret-iva-total',    montoF);
+    s('ret-iva-base',     d.base||0);
+    s('ret-iva-iva',      d.iva||0);
+    s('ret-iva-ret',      d.ret||0);
+    s('ret-iva-efectivo', d.ivaEfectivo||0);
+    s('ret-iva-liquido',  d.liquido||0);
+  } else {
+    const s = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = 'Q ' + fmtMoney(v); };
+    s('ret-isr-monto',   montoF);
+    s('ret-isr-ret',     d.ret||0);
+    s('ret-isr-liquido', d.liquido||0);
+    const lbl = document.getElementById('ret-isr-tasa-label');
+    if (lbl) lbl.textContent = '× ' + tasaISR + '%';
+  }
+  const preEl = document.getElementById('ret-preview-asiento');
+  if (preEl && montoF > 0) {
+    if (tipo === 'iva') {
+      preEl.innerHTML = '<b>Asiento:</b> DÉBITO 1131 Retención IVA por Cobrar Q ' + fmtMoney(d.ret) + ' | CRÉDITO 1105 Crédito Fiscal IVA Q ' + fmtMoney(d.ret);
+    } else {
+      preEl.innerHTML = '<b>Asiento:</b> DÉBITO 1132 Retención ISR por Cobrar Q ' + fmtMoney(d.ret) + ' | CRÉDITO 1101 Cuentas por Cobrar Q ' + fmtMoney(d.ret);
+    }
+  }
+}
+
+function guardarRetencion() {
+  const numero       = document.getElementById('ret-numero').value.trim();
+  const fecha        = document.getElementById('ret-fecha').value;
+  const montoFactura = parseFloat(document.getElementById('ret-monto-factura').value) || 0;
+  const montoRetenido= parseFloat(document.getElementById('ret-monto-retenido').value) || 0;
+  const tipo         = document.querySelector('input[name="ret-tipo"]:checked')?.value || 'iva';
+
+  if (!numero || !fecha || !montoFactura) {
+    mostrarToast('⚠️ No. constancia, fecha y monto son requeridos', 'error'); return;
+  }
+
+  const selCliente    = document.getElementById('ret-cliente-id');
+  const clienteId     = selCliente?.value || '';
+  const clienteNombre = clienteId
+    ? (selCliente.options[selCliente.selectedIndex]?.text || '')
+    : document.getElementById('ret-cliente-manual').value.trim();
+
+  const tasaISR  = tipo === 'isr' ? parseFloat(document.getElementById('ret-tasa-isr').value)||5 : null;
+  const desglose = calcularDesglosesRet(tipo, montoFactura, tasaISR);
+
+  const obj = {
+    id: _retEditId || ('RET-' + Date.now()),
+    numero, fecha, tipo, tasaISR,
+    clienteId, clienteNombre,
+    clienteManual: clienteId ? '' : document.getElementById('ret-cliente-manual').value.trim(),
+    nitAgente:    document.getElementById('ret-nit-agente').value.trim(),
+    facturaRef:   document.getElementById('ret-factura-ref').value.trim(),
+    montoFactura, montoRetenido, desglose,
+    estado: document.getElementById('ret-estado').value,
+    obs:    document.getElementById('ret-obs').value.trim(),
+    updatedAt: new Date().toISOString()
+  };
+
+  const contabilizar = document.getElementById('ret-contabilizar')?.checked;
+  if (contabilizar && !_retEditId) {
+    const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
+    const idA    = 'RET-' + Date.now();
+    obj.asientoId = idA;
+    let partidas = [];
+    if (tipo === 'iva') {
+      partidas = [
+        { tipo:'D', cuenta:'1131', descripcion:'Retención IVA — ' + clienteNombre + ' [' + numero + ']', monto: montoRetenido },
+        { tipo:'C', cuenta:'1105', descripcion:'Crédito Fiscal reducido por retención [' + numero + ']',  monto: montoRetenido }
+      ];
+    } else {
+      partidas = [
+        { tipo:'D', cuenta:'1132', descripcion:'Retención ISR (' + (tasaISR||5) + '%) — ' + clienteNombre + ' [' + numero + ']', monto: montoRetenido },
+        { tipo:'C', cuenta:'1101', descripcion:'Ingreso neto de retención ISR [' + numero + ']',                                   monto: montoRetenido }
+      ];
+    }
+    diario.push({ id: idA, fecha, descripcion:'Retención ' + tipo.toUpperCase() + ' — ' + numero + ' — ' + clienteNombre,
+      partidas, origen:'retenciones', cerrado:false, createdAt: new Date().toISOString() });
+    localStorage.setItem('dt_conta_diario', JSON.stringify(diario));
+  }
+
+  const lista = getRetenciones().filter(r => r.id !== obj.id);
+  lista.push(obj);
+  setRetenciones(lista);
+  cerrarModal('modal-retencion');
+  renderRetenciones();
+  mostrarToast(_retEditId ? '✅ Retención actualizada' : '✅ Retención registrada', 'success');
+}
+
+function eliminarRetencion(id) {
+  if (!confirm('¿Eliminar esta retención? También se eliminarán sus asientos contables.')) return;
+  const r = getRetenciones().find(x => x.id === id);
+  if (r && r.asientoId) {
+    const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
+    localStorage.setItem('dt_conta_diario', JSON.stringify(diario.filter(a => a.id !== r.asientoId)));
+  }
+  setRetenciones(getRetenciones().filter(x => x.id !== id));
+  renderRetenciones();
+  mostrarToast('🗑 Retención eliminada', 'success');
+}
+
+function verRetencion(id) {
+  const r = getRetenciones().find(x => x.id === id);
+  if (!r) return;
+  const d = r.desglose || calcularDesglosesRet(r.tipo, r.montoFactura, r.tasaISR);
+  const estadoColor = { recibida:'var(--verde)', pendiente:'#f59e0b', aplicada:'var(--azul)' };
+  let html2 = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;font-size:13px;">' +
+    '<div><b>No. Constancia:</b> ' + (r.numero||'—') + '</div>' +
+    '<div><b>Fecha:</b> ' + (r.fecha||'—') + '</div>' +
+    '<div><b>Tipo:</b> ' + (r.tipo||'').toUpperCase() + (r.tasaISR ? ' (' + r.tasaISR + '%)' : '') + '</div>' +
+    '<div><b>Estado:</b> <span style="color:' + (estadoColor[r.estado]||'var(--gris)') + ';">' + (r.estado||'').toUpperCase() + '</span></div>' +
+    '<div style="grid-column:1/-1;"><b>Cliente / Agente:</b> ' + (r.clienteNombre||r.clienteManual||'—') + '</div>' +
+    '<div><b>NIT Agente:</b> ' + (r.nitAgente||'—') + '</div>' +
+    '<div><b>Factura Ref.:</b> ' + (r.facturaRef||'—') + '</div>' +
+    '</div>' +
+    '<div style="margin-top:16px;background:#f8f9fa;border-radius:8px;padding:12px;font-size:13px;">' +
+    '<b>Detalle financiero</b>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:8px;font-size:12px;">' +
+    '<div>Total facturado</div><div style="text-align:right;">Q ' + fmtMoney(r.montoFactura||0) + '</div>';
+  if (r.tipo === 'iva') {
+    html2 += '<div>Base (sin IVA)</div><div style="text-align:right;">Q ' + fmtMoney(d.base||0) + '</div>' +
+      '<div>IVA 12%</div><div style="text-align:right;">Q ' + fmtMoney(d.iva||0) + '</div>' +
+      '<div style="color:#c62828;">Retención (15% IVA)</div><div style="text-align:right;color:#c62828;">Q ' + fmtMoney(d.ret||0) + '</div>' +
+      '<div>IVA efectivo cobrado</div><div style="text-align:right;">Q ' + fmtMoney(d.ivaEfectivo||0) + '</div>' +
+      '<div style="font-weight:700;">Líquido cobrado</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ' + fmtMoney(d.liquido||0) + '</div>';
+  } else {
+    html2 += '<div>ISR retenido (' + (r.tasaISR||5) + '%)</div><div style="text-align:right;color:#c62828;">Q ' + fmtMoney(d.ret||0) + '</div>' +
+      '<div style="font-weight:700;">Líquido cobrado</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ' + fmtMoney(d.liquido||0) + '</div>';
+  }
+  html2 += '</div></div>';
+  if (r.asientoId) html2 += '<div style="margin-top:8px;font-size:11px;color:var(--gris);">Asiento: ' + r.asientoId + '</div>';
+  if (r.obs) html2 += '<div style="margin-top:8px;font-size:12px;"><b>Obs:</b> ' + r.obs + '</div>';
+
+  document.getElementById('ver-ret-titulo').textContent = 'Retención ' + (r.tipo||'').toUpperCase() + ' — ' + r.numero;
+  document.getElementById('ver-ret-contenido').innerHTML = html2;
+  abrirModal('modal-ver-retencion');
+}
+
+function renderReporteSAT() {
+  const el = document.getElementById('ret-reporte-contenido');
+  if (!el) return;
+  const anio  = document.getElementById('ret-anio-reporte')?.value || new Date().getFullYear();
+  const lista = getRetenciones().filter(r => (r.fecha||'').startsWith(anio));
+  const nomMes = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  let totalIVA=0, totalISR=0;
+  const filas = Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map((m,i) => {
+    const del    = lista.filter(r => (r.fecha||'').substring(5,7) === m);
+    const retIVA = del.filter(r=>r.tipo==='iva').reduce((s,r)=>s+(r.montoRetenido||0),0);
+    const retISR = del.filter(r=>r.tipo==='isr').reduce((s,r)=>s+(r.montoRetenido||0),0);
+    totalIVA += retIVA; totalISR += retISR;
+    return '<tr ' + (del.length?'':'style="color:#9ca3af;"') + '>' +
+      '<td>' + nomMes[i] + '</td>' +
+      '<td style="text-align:center;">' + del.length + '</td>' +
+      '<td style="text-align:right;' + (retIVA>0?'color:#c62828;font-weight:600;':'') + '">Q ' + fmtMoney(retIVA) + '</td>' +
+      '<td style="text-align:right;' + (retISR>0?'color:#b45309;font-weight:600;':'') + '">Q ' + fmtMoney(retISR) + '</td>' +
+      '<td style="text-align:right;font-weight:' + (del.length?'600':'400') + ';">Q ' + fmtMoney(retIVA+retISR) + '</td>' +
+    '</tr>';
+  }).join('');
+  el.innerHTML =
+    '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px;margin-bottom:16px;font-size:13px;">' +
+    '<b>📋 Resumen Anual ' + anio + ' — Retenciones Recibidas</b><br>' +
+    '<span style="font-size:12px;color:var(--gris);">Use estos datos para cuadrar su declaración SAT (Form. 2283 — Pequeño Contribuyente)</span></div>' +
+    '<div class="table-container"><table class="tabla-datos"><thead><tr>' +
+    '<th>Mes</th><th style="text-align:center;">No. Constancias</th>' +
+    '<th style="text-align:right;">Retenciones IVA</th><th style="text-align:right;">Retenciones ISR</th><th style="text-align:right;">Total Retenido</th>' +
+    '</tr></thead><tbody>' + filas + '</tbody>' +
+    '<tfoot><tr style="font-weight:700;background:#f0f4ff;">' +
+    '<td>TOTALES ' + anio + '</td><td style="text-align:center;">' + lista.length + '</td>' +
+    '<td style="text-align:right;color:#c62828;">Q ' + fmtMoney(totalIVA) + '</td>' +
+    '<td style="text-align:right;color:#b45309;">Q ' + fmtMoney(totalISR) + '</td>' +
+    '<td style="text-align:right;">Q ' + fmtMoney(totalIVA+totalISR) + '</td>' +
+    '</tr></tfoot></table></div>' +
+    '<div style="margin-top:12px;padding:12px;background:#fef9c3;border:1px solid #fde047;border-radius:8px;font-size:12px;">' +
+    '<b>📌 Recordatorio:</b> Las retenciones de IVA se acreditan contra su IVA por pagar. ' +
+    'Las de ISR reducen su impuesto anual sobre la renta. Conserve todas las constancias físicas (RT) para presentarlas a la SAT.' +
+    '</div>';
+}
+
+function exportarRetencionesCSV() {
+  const mes = document.getElementById('ret-mes')?.value || '';
+  let lista  = getRetenciones();
+  if (mes) lista = lista.filter(r => (r.fecha||'').startsWith(mes));
+  if (!lista.length) { mostrarToast('⚠️ No hay retenciones para exportar', 'error'); return; }
+  let csv = 'No. Constancia,Fecha,Tipo,Tasa ISR,Cliente / Agente,NIT Agente,Factura Ref.,Monto Facturado,Monto Retenido,Estado,Observaciones\n';
+  lista.sort((a,b) => (b.fecha||'').localeCompare(a.fecha||'')).forEach(r => {
+    csv += '"' + (r.numero||'') + '",' + (r.fecha||'') + ',' + (r.tipo||'') + ',' + (r.tasaISR||'') + ',"' + (r.clienteNombre||r.clienteManual||'') + '","' + (r.nitAgente||'') + '","' + (r.facturaRef||'') + '",' + (r.montoFactura||0) + ',' + (r.montoRetenido||0) + ',' + (r.estado||'') + ',"' + (r.obs||'') + '"\n';
+  });
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a'); a.href = url;
+  a.download = 'Retenciones_' + (mes||'completo') + '.csv'; a.click();
+  URL.revokeObjectURL(url);
+}
+
 // INIT
 renderDashboard();
 actualizarBannerRespaldo();
@@ -18994,6 +19416,251 @@ poblarSelectClientes('select-cliente-seg');
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-planilla')">Cerrar</button>
         <button class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════
+       MÓDULO: RETENCIONES — Domus Terra (Pequeño Contribuyente)
+       Registra retenciones RECIBIDAS de clientes agentes retenedores.
+  ═══════════════════════════════════════════════════════════════════════════ -->
+  <div id="view-retenciones" class="view">
+    <div class="view-header">
+      <h2>🧾 Retenciones</h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="month" id="ret-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderRetenciones()">
+        <button class="btn btn-primary btn-sm" onclick="abrirModalRetencion()">➕ Nueva Retención</button>
+        <button class="btn btn-secondary btn-sm" onclick="exportarRetencionesCSV()">⬇️ Exportar CSV</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:16px;">
+      <button id="ret-tab-todas" class="nom-tab nom-tab-active" onclick="showRetTab('todas')">📋 Todas</button>
+      <button id="ret-tab-iva" class="nom-tab" onclick="showRetTab('iva')">🏦 IVA</button>
+      <button id="ret-tab-isr" class="nom-tab" onclick="showRetTab('isr')">📑 ISR</button>
+      <button id="ret-tab-reporte" class="nom-tab" onclick="showRetTab('reporte')">📊 Reporte SAT</button>
+    </div>
+
+    <div id="ret-panel-todas">
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+        <input type="text" id="ret-search" placeholder="Buscar por cliente / No. constancia..." style="flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="renderTablaRetenciones('todas')">
+        <select id="ret-filtro-tipo" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
+          <option value="">Todos los tipos</option>
+          <option value="iva">IVA</option>
+          <option value="isr">ISR</option>
+        </select>
+        <select id="ret-filtro-estado" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaRetenciones('todas')">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="recibida">Recibida</option>
+          <option value="aplicada">Aplicada</option>
+        </select>
+      </div>
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura Ref.</th>
+              <th>Tipo</th>
+              <th style="text-align:right;">Base Imponible</th>
+              <th style="text-align:right;">Monto Retenido</th>
+              <th>Estado</th>
+              <th>Asiento</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-todas"></tbody>
+        </table>
+      </div>
+      <div id="ret-resumen-kpis" style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;"></div>
+    </div>
+
+    <div id="ret-panel-iva" style="display:none;">
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura</th>
+              <th style="text-align:right;">Total Facturado</th>
+              <th style="text-align:right;">IVA (12%)</th>
+              <th style="text-align:right;">Retención (15% IVA)</th>
+              <th style="text-align:right;">IVA efectivo</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-iva"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ret-panel-isr" style="display:none;">
+      <div class="table-container">
+        <table class="tabla-datos">
+          <thead>
+            <tr>
+              <th>No. Constancia</th>
+              <th>Fecha</th>
+              <th>Cliente / Agente</th>
+              <th>Factura</th>
+              <th>Tasa ISR</th>
+              <th style="text-align:right;">Monto Facturado</th>
+              <th style="text-align:right;">ISR Retenido</th>
+              <th style="text-align:right;">Líquido Cobrado</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="ret-tabla-isr"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ret-panel-reporte" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+        <div>
+          <label style="font-size:12px;">Año fiscal</label>
+          <select id="ret-anio-reporte" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderReporteSAT()"></select>
+        </div>
+      </div>
+      <div id="ret-reporte-contenido"></div>
+    </div>
+  </div>
+
+  <!-- Modal Nueva / Editar Retención -->
+  <div id="modal-retencion" class="modal-overlay">
+    <div class="modal" style="max-width:640px;width:95%;">
+      <div class="modal-header">
+        <h3 id="modal-ret-titulo">Nueva Retención Recibida</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-retencion')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div style="grid-column:1/-1;">
+            <label>Tipo de Retención *</label>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-iva-label">
+                <input type="radio" name="ret-tipo" value="iva" id="ret-tipo-iva" onchange="onRetTipoChange()" checked>
+                🏦 <span><b>IVA</b><br><small style="font-weight:400;color:var(--gris);">15% del IVA</small></span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:8px 14px;border:2px solid var(--borde);border-radius:8px;flex:1;font-size:13px;" id="ret-tipo-isr-label">
+                <input type="radio" name="ret-tipo" value="isr" id="ret-tipo-isr" onchange="onRetTipoChange()">
+                📑 <span><b>ISR</b><br><small style="font-weight:400;color:var(--gris);">5% ó 10% del monto</small></span>
+              </label>
+            </div>
+          </div>
+          <div id="ret-row-tasa-isr" style="grid-column:1/-1;display:none;">
+            <label>Tasa ISR *</label>
+            <select id="ret-tasa-isr" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="calcularMontoRetencion()">
+              <option value="5">5% — Honorarios técnicos (Decreto 10-2012 Art. 68)</option>
+              <option value="10">10% — Servicios profesionales universitarios (Art. 68)</option>
+              <option value="3">3% — Pagos con tarjeta (renta presunta Pcño. Contrib.)</option>
+            </select>
+          </div>
+          <div>
+            <label>No. de Constancia *</label>
+            <input type="text" id="ret-numero" placeholder="Ej: RT-2024-000123" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Fecha *</label>
+            <input type="date" id="ret-fecha" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label>Cliente / Agente Retenedor *</label>
+            <div style="display:flex;gap:8px;">
+              <select id="ret-cliente-id" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="onRetClienteChange()">
+                <option value="">— Seleccionar cliente registrado —</option>
+              </select>
+              <span style="padding:8px;color:var(--gris);font-size:12px;">ó</span>
+              <input type="text" id="ret-cliente-manual" placeholder="Nombre si no está en lista" style="flex:1;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+            </div>
+          </div>
+          <div>
+            <label>NIT Agente Retenedor</label>
+            <input type="text" id="ret-nit-agente" placeholder="1234567-8" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>No. de Factura Relacionada</label>
+            <input type="text" id="ret-factura-ref" placeholder="FEL o No. de serie" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div>
+            <label>Monto Total Facturado (Q) *</label>
+            <input type="number" id="ret-monto-factura" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularMontoRetencion()">
+          </div>
+          <div>
+            <label>Monto Retenido (Q) *</label>
+            <input type="number" id="ret-monto-retenido" placeholder="Calculado automáticamente" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+
+          <div id="ret-row-iva-detalle" style="grid-column:1/-1;">
+            <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px;font-size:12px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#0369a1;">💡 Desglose IVA automático</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
+                <div>Monto total:</div><div id="ret-iva-total" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
+                <div>Base (sin IVA):</div><div id="ret-iva-base" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">÷ 1.12</div>
+                <div>IVA 12%:</div><div id="ret-iva-iva" style="text-align:right;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 12%</div>
+                <div style="color:#c62828;font-weight:600;">Retención (15% del IVA):</div><div id="ret-iva-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">× 15%</div>
+                <div style="color:#1b5e20;">IVA efectivo a cobrar:</div><div id="ret-iva-efectivo" style="text-align:right;color:#1b5e20;">Q 0.00</div><div style="font-size:11px;color:var(--gris);">IVA − retención</div>
+                <div style="border-top:1px solid #bae6fd;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-iva-liquido" style="text-align:right;font-weight:600;border-top:1px solid #bae6fd;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #bae6fd;padding-top:4px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="ret-row-isr-detalle" style="grid-column:1/-1;display:none;">
+            <div style="background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:12px;font-size:12px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#b45309;">💡 Desglose ISR</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 16px;">
+                <div>Monto facturado:</div><div id="ret-isr-monto" style="text-align:right;font-weight:600;">Q 0.00</div><div></div>
+                <div style="color:#c62828;font-weight:600;">ISR retenido:</div><div id="ret-isr-ret" style="text-align:right;color:#c62828;font-weight:600;">Q 0.00</div><div id="ret-isr-tasa-label" style="font-size:11px;color:var(--gris);"></div>
+                <div style="border-top:1px solid #ffe082;padding-top:4px;font-weight:600;">Líquido cobrado:</div><div id="ret-isr-liquido" style="text-align:right;font-weight:600;border-top:1px solid #ffe082;padding-top:4px;">Q 0.00</div><div style="border-top:1px solid #ffe082;padding-top:4px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label>Estado</label>
+            <select id="ret-estado" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+              <option value="recibida">Recibida</option>
+              <option value="pendiente">Pendiente (anunciada, no entregada)</option>
+              <option value="aplicada">Aplicada en declaración SAT</option>
+            </select>
+          </div>
+          <div>
+            <label>Observaciones</label>
+            <input type="text" id="ret-obs" placeholder="Notas opcionales" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="ret-contabilizar" checked style="width:16px;height:16px;">
+              <span style="font-size:13px;">Generar asiento contable automático</span>
+            </label>
+            <div id="ret-preview-asiento" style="margin-top:8px;font-size:12px;color:var(--gris);"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-retencion')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarRetencion()">💾 Guardar Retención</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ver Detalle -->
+  <div id="modal-ver-retencion" class="modal-overlay">
+    <div class="modal" style="max-width:580px;width:95%;">
+      <div class="modal-header">
+        <h3 id="ver-ret-titulo">Detalle Retención</h3>
+        <button class="btn-cerrar-modal" onclick="cerrarModal('modal-ver-retencion')">✕</button>
+      </div>
+      <div class="modal-body" id="ver-ret-contenido"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-retencion')">Cerrar</button>
       </div>
     </div>
   </div>
