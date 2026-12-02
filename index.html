@@ -13179,10 +13179,10 @@ function renderOC() {
       <div class="stat-card"><div class="stat-value" style="color:#166534;">${totApro}</div><div class="stat-label">Aprobadas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#1e40af;">${totRec}</div><div class="stat-label">Recibidas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#991b1b;">${totAnul}</div><div class="stat-label">Anuladas</div></div>
-      <div class="stat-card" style="${nHuerfanas>0?'border:2px solid #fca5a5;background:#fef2f2;':''}" onclick="document.getElementById('oc-filtro-estado').value='sin_operar';renderOC();" title="Clic para filtrar" style="cursor:pointer;">
+      <div class="stat-card" style="cursor:pointer;${nHuerfanas>0?'border:2px solid #fca5a5;background:#fef2f2;':''}" onclick="document.getElementById('oc-filtro-estado').value='sin_operar';renderOC();" title="Clic para filtrar">
         <div class="stat-value" style="color:${nHuerfanas>0?'#dc2626':'#166534'};">${nHuerfanas}</div>
         <div class="stat-label" style="color:${nHuerfanas>0?'#dc2626':'inherit'};">⚠️ Sin operar</div>
-        ${nHuerfanas>0?`<div style="font-size:10px;color:#dc2626;margin-top:2px;">Q ${fmt(sumHuerfanas)}</div>`:''}
+        ${nHuerfanas>0?'<div style="font-size:10px;color:#dc2626;margin-top:2px;">Q '+fmt(sumHuerfanas)+'</div>':''}
       </div>
       <div class="stat-card"><div class="stat-value currency" style="color:#1A56DB;">Q ${fmt(sumApro)}</div><div class="stat-label">Total Activo</div></div>`;
   }
