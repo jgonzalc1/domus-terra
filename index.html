@@ -13275,8 +13275,17 @@ function poblarSelectOCEnGasto(proveedorId='') {
   ocs.forEach(o => {
     const opt = document.createElement('option');
     opt.value = o.id;
-    const tag = o.estado === 'recibida_parcial' ? ' [Parcial]' : '';
-    opt.textContent = `${o.numero} — ${o.proveedor} — Q ${fmt(o.total||0)}${tag}`;
+    // Construir descripción: primera(s) línea(s) de la OC o notas
+    let desc = '';
+    if (o.lineas && o.lineas.length) {
+      const primeras = o.lineas.slice(0,2).map(l => l.descripcion||l.nombre||'').filter(Boolean);
+      if (primeras.length) desc = ' · ' + primeras.join(', ') + (o.lineas.length > 2 ? ` (+${o.lineas.length-2} más)` : '');
+    } else if (o.notas) {
+      desc = ' · ' + o.notas.substring(0,50) + (o.notas.length > 50 ? '…' : '');
+    }
+    const proy = o.proyecto ? ` [${o.proyecto}]` : '';
+    const tag  = o.estado === 'recibida_parcial' ? ' ⚠Parcial' : '';
+    opt.textContent = `${o.numero}${tag} — ${o.proveedor}${proy} — Q ${fmt(o.total||0)}${desc}`;
     sel.appendChild(opt);
   });
 }
