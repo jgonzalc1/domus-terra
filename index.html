@@ -4731,7 +4731,7 @@
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <input type="month" id="nom-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderNomina()">
         <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Nuevo Empleado</button>
-        <button class="btn btn-secondary btn-sm" onclick="abrirModalPlanilla()">📋 Generar Planilla</button>
+        <button id="btn-generar-planilla" class="btn btn-secondary btn-sm" onclick="abrirPlanillaConSeleccion()" title="Genera planilla para todos los activos o solo los seleccionados">📋 Generar Planilla</button>
       </div>
     </div>
 
@@ -4770,11 +4770,21 @@
         </select>
       </div>
 
+      <!-- Barra de selección (aparece al marcar checkboxes) -->
+      <div id="nom-barra-seleccion" style="display:none;background:#1a3a5c;color:#fff;padding:10px 16px;border-radius:8px;margin-bottom:12px;display:none;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span id="nom-sel-label" style="font-size:13px;font-weight:600;flex:1;">0 empleados seleccionados</span>
+        <button onclick="abrirPlanillaConSeleccion()" style="background:#fff;color:#1a3a5c;border:none;border-radius:6px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;">📋 Generar planilla para seleccionados</button>
+        <button onclick="limpiarSeleccion()" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;">✕ Limpiar selección</button>
+      </div>
+
       <!-- Tabla de empleados -->
       <div class="table-container" style="border-radius:10px;overflow:hidden;border:1px solid var(--borde);box-shadow:0 1px 4px rgba(0,0,0,.06);">
         <table class="tabla-datos" style="font-size:13.5px;">
           <thead>
             <tr style="background:#1a3a5c;">
+              <th style="padding:12px 14px;text-align:center;width:40px;">
+                <input type="checkbox" id="emp-chk-all" style="width:16px;height:16px;cursor:pointer;accent-color:#90caf9;" title="Seleccionar todos" onchange="toggleSeleccionTodos(this)">
+              </th>
               <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Código</th>
               <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Empleado</th>
               <th style="padding:12px 14px;color:#fff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;">Puesto</th>
@@ -19219,7 +19229,7 @@ function renderTablaEmpleados() {
   });
 
   if (!lista.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--gris);padding:40px 24px;">
+    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--gris);padding:40px 24px;">
       <div style="font-size:36px;margin-bottom:8px;">👤</div>
       <div style="font-size:14px;font-weight:500;">No hay empleados registrados</div>
       <div style="font-size:12px;margin-top:4px;opacity:.7;">Haz clic en "➕ Nuevo Empleado" para agregar el primero</div>
@@ -19238,6 +19248,11 @@ function renderTablaEmpleados() {
     const dc = deptoColor[e.departamento] || ['#f5f5f5','#444'];
     const rowBg = i % 2 === 0 ? '#fff' : '#fafbfd';
     return `<tr style="background:${rowBg};transition:background .15s;" onmouseover="this.style.background='#eef3fb'" onmouseout="this.style.background='${rowBg}'">
+      <td style="padding:12px 14px;text-align:center;">
+        <input type="checkbox" class="emp-sel-chk" data-empid="${e.id}"
+          style="width:16px;height:16px;cursor:pointer;accent-color:#1a3a5c;"
+          onchange="actualizarBtnPlanillaSeleccion()">
+      </td>
       <td style="padding:12px 14px;font-weight:700;font-size:13px;color:#1a3a5c;">${e.codigo||'—'}</td>
       <td style="padding:12px 14px;">
         <div style="font-weight:600;font-size:13.5px;color:#1a1a2e;">${e.nombre||'—'}</div>
@@ -19262,6 +19277,7 @@ function renderTablaEmpleados() {
       <td style="padding:12px 14px;text-align:center;white-space:nowrap;">
         <button title="Ver ficha" style="background:#e8f0fe;color:#1a3a5c;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="verEmpleado('${e.id}')">👁️</button>
         <button title="Editar" style="background:#e8f5e9;color:#2e7d32;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="abrirModalEmpleado('${e.id}')">✏️</button>
+        <button title="Generar pago individual" style="background:#fff8e1;color:#e65100;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="abrirPlanillaIndividual('${e.id}')" title="Generar planilla solo para este empleado">💸</button>
         <button title="Eliminar" style="background:#fce4ec;color:#c62828;border:none;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;margin:0 2px;" onclick="eliminarEmpleado('${e.id}')">🗑️</button>
       </td>
     </tr>`;
@@ -19509,11 +19525,25 @@ function enviarCorreoEmpleado() {
 }
 
 // ── Modal Planilla ───────────────────────────────────────────────────────────
-function abrirModalPlanilla() {
+function abrirModalPlanilla(idsPreseleccionados) {
+  // idsPreseleccionados: array de IDs → solo esos; null/undefined → todos los activos
+  window._planillaIdsPresel = idsPreseleccionados || null;
   const hoy = new Date();
   const mesEl = document.getElementById('plan-mes');
   if (mesEl && !mesEl.value) {
     mesEl.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+  }
+  // Actualizar título del modal según contexto
+  const h3 = document.querySelector('#modal-planilla .modal-header h3');
+  if (h3) {
+    if (idsPreseleccionados && idsPreseleccionados.length === 1) {
+      const emp = getEmpleados().find(e => e.id === idsPreseleccionados[0]);
+      h3.textContent = `💸 Pago Individual — ${emp ? emp.nombre : ''}`;
+    } else if (idsPreseleccionados && idsPreseleccionados.length > 1) {
+      h3.textContent = `📋 Planilla — ${idsPreseleccionados.length} empleados seleccionados`;
+    } else {
+      h3.textContent = '📋 Generar Planilla de Sueldos';
+    }
   }
   cargarEmpleadosPlanilla();
   abrirModal('modal-planilla');
@@ -19525,8 +19555,12 @@ function cargarEmpleadosPlanilla() {
   const mes = document.getElementById('plan-mes')?.value || '';
   const tipo = document.getElementById('plan-tipo')?.value || 'mensual';
   const factor = tipo === 'mensual' ? 1 : 0.5;
+  const idsPresel = window._planillaIdsPresel; // null = todos activos
 
-  const empleados = getEmpleados().filter(e => e.estado === 'activo');
+  let empleados = getEmpleados().filter(e => e.estado === 'activo' || !e.estado);
+  if (idsPresel && idsPresel.length > 0) {
+    empleados = empleados.filter(e => idsPresel.includes(e.id));
+  }
   if (!empleados.length) {
     tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--gris);padding:16px;">No hay empleados activos</td></tr>';
     return;
@@ -19565,6 +19599,66 @@ function recalcPlanRow(input) {
 function toggleAllEmpleadosPlan(cb) {
   document.querySelectorAll('.plan-chk').forEach(c => c.checked = cb.checked);
   calcularTotalesPlanilla();
+}
+
+// ── Selección en tabla principal ─────────────────────────────────────────────
+function toggleSeleccionTodos(cb) {
+  document.querySelectorAll('.emp-sel-chk').forEach(c => { c.checked = cb.checked; });
+  actualizarBtnPlanillaSeleccion();
+}
+
+function actualizarBtnPlanillaSeleccion() {
+  const seleccionados = [...document.querySelectorAll('.emp-sel-chk:checked')];
+  const btn = document.getElementById('btn-generar-planilla');
+  const barra = document.getElementById('nom-barra-seleccion');
+  const label = document.getElementById('nom-sel-label');
+
+  if (btn) {
+    if (seleccionados.length === 0) {
+      btn.textContent = '📋 Generar Planilla';
+      btn.title = 'Genera planilla para todos los empleados activos';
+      btn.style.background = '';
+    } else {
+      btn.textContent = `📋 Planilla (${seleccionados.length})`;
+      btn.title = `Genera planilla para ${seleccionados.length} empleado${seleccionados.length>1?'s':''} seleccionado${seleccionados.length>1?'s':''}`;
+      btn.style.background = '#1565c0';
+    }
+  }
+
+  // Mostrar/ocultar barra de selección
+  if (barra) barra.style.display = seleccionados.length > 0 ? 'flex' : 'none';
+  if (label) label.textContent = seleccionados.length === 1
+    ? '1 empleado seleccionado'
+    : `${seleccionados.length} empleados seleccionados`;
+
+  // Sincronizar checkbox-all
+  const todos = document.querySelectorAll('.emp-sel-chk');
+  const chkAll = document.getElementById('emp-chk-all');
+  if (chkAll) {
+    chkAll.indeterminate = seleccionados.length > 0 && seleccionados.length < todos.length;
+    chkAll.checked = seleccionados.length === todos.length && todos.length > 0;
+  }
+}
+
+function limpiarSeleccion() {
+  document.querySelectorAll('.emp-sel-chk').forEach(c => c.checked = false);
+  const chkAll = document.getElementById('emp-chk-all');
+  if (chkAll) { chkAll.checked = false; chkAll.indeterminate = false; }
+  actualizarBtnPlanillaSeleccion();
+}
+
+function getIdsSeleccionados() {
+  const sel = [...document.querySelectorAll('.emp-sel-chk:checked')].map(c => c.dataset.empid);
+  return sel.length > 0 ? sel : null; // null = todos los activos
+}
+
+function abrirPlanillaConSeleccion() {
+  const ids = getIdsSeleccionados();
+  abrirModalPlanilla(ids);
+}
+
+function abrirPlanillaIndividual(empId) {
+  abrirModalPlanilla([empId]);
 }
 
 function calcularTotalesPlanilla() {
