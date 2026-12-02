@@ -5303,12 +5303,16 @@ function abrirModalGasto(id = null) {
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
   cargarSelectCentroCosto();
-  poblarSelectOCEnGasto();
-  poblarSelectProyectosOC('gasto-proyecto');
   const hoy = new Date().toISOString().slice(0,10);
   if (id) {
     const g = getGastos().find(x => x.id === id);
     if (!g) return;
+    // Poblar OCs pasando el ocId actual para que siempre aparezca en el listado
+    const selOC = document.getElementById('gasto-oc');
+    if (selOC) selOC.dataset.ocActual = g.ocId || '';
+    poblarSelectOCEnGasto();
+    if (selOC && g.ocId) selOC.value = g.ocId;
+    poblarSelectProyectosOC('gasto-proyecto');
     document.getElementById('modal-gasto-titulo').textContent = 'Editar Gasto';
     ['id','tipo','num','fecha','proveedor','categoria','concepto','subtotal','estado','notas'].forEach(c => {
       const el = document.getElementById('gasto-' + c);
@@ -5341,6 +5345,10 @@ function abrirModalGasto(id = null) {
     }
     calcularTotalesGasto();
   } else {
+    const selOC = document.getElementById('gasto-oc');
+    if (selOC) selOC.dataset.ocActual = '';
+    poblarSelectOCEnGasto();
+    poblarSelectProyectosOC('gasto-proyecto');
     document.getElementById('modal-gasto-titulo').textContent = 'Nuevo Gasto';
     ['id','concepto','referencia','notas'].forEach(c => {
       const el = document.getElementById('gasto-' + c);
@@ -13243,16 +13251,32 @@ function renderOC() {
   }).join('');
 }
 
-// Poblar select OC en modal de Gastos (solo OCs aprobadas)
+// Poblar select OC en modal de Gastos (solo OCs no operadas / pendientes de vincular)
 function poblarSelectOCEnGasto(proveedorId='') {
   const sel = document.getElementById('gasto-oc');
   if (!sel) return;
-  const ocs = getOCs().filter(o=>['aprobada','recibida_parcial','recibida'].includes(o.estado));
+
+  // OCs ya operadas: tienen al menos un gasto activo vinculado
+  const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
+  const ocsOperadas = new Set(gastos.filter(g => g.ocId && g.estado !== 'anulado').map(g => g.ocId));
+
+  // Mostrar solo OCs activas que aún no están completamente operadas
+  // recibida_parcial siempre aparece (puede necesitar más gastos)
+  // recibida y aprobada aparecen solo si no tienen gasto activo vinculado
+  const ocIdActual = sel.dataset.ocActual || ''; // OC ya asignada al gasto que se está editando
+  const ocs = getOCs().filter(o => {
+    if (!['aprobada','recibida_parcial','recibida'].includes(o.estado)) return false;
+    if (o.estado === 'recibida_parcial') return true; // parcial siempre disponible
+    if (o.id === ocIdActual) return true;             // la que ya tenía asignada al editar
+    return !ocsOperadas.has(o.id);                   // aprobada/recibida sin gasto activo
+  });
+
   sel.innerHTML = '<option value="">— Sin OC asociada —</option>';
   ocs.forEach(o => {
     const opt = document.createElement('option');
     opt.value = o.id;
-    opt.textContent = `${o.numero} — ${o.proveedor} — Q ${fmt(o.total||0)}`;
+    const tag = o.estado === 'recibida_parcial' ? ' [Parcial]' : '';
+    opt.textContent = `${o.numero} — ${o.proveedor} — Q ${fmt(o.total||0)}${tag}`;
     sel.appendChild(opt);
   });
 }
