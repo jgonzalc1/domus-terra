@@ -5056,7 +5056,8 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-ver-planilla')">Cerrar</button>
-        <button class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
+        <button id="btn-correo-empleado" class="btn btn-primary" onclick="enviarCorreoEmpleado()" style="display:none;background:#1565c0;">✉️ Enviar por correo</button>
+        <button id="btn-imprimir-ficha" class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
       </div>
     </div>
   </div>
@@ -19346,11 +19347,20 @@ function eliminarEmpleado(id) {
   mostrarToast('🗑 Empleado eliminado', 'success');
 }
 
+let _empFichaActual = null; // empleado actualmente en modal de ficha
+
 function verEmpleado(id) {
   const e = getEmpleados().find(x => x.id === id);
   if (!e) return;
+  _empFichaActual = e;
   const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
+  const regimenLabel = {
+    pequeno_contribuyente: 'Pequeño Contribuyente',
+    rsu: 'Régimen sobre Utilidades (RSU)',
+    rosig: 'ROSIG — Opcional Simplificado',
+    rosig_resolucion: 'ROSIG con resolución SAT'
+  };
   const html = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;font-size:13px;">
       <div><b>Código:</b> ${e.codigo||'—'}</div>
@@ -19358,31 +19368,94 @@ function verEmpleado(id) {
       <div style="grid-column:1/-1;"><b>Nombre:</b> ${e.nombre||'—'}</div>
       <div><b>Puesto:</b> ${e.puesto||'—'}</div>
       <div><b>Departamento:</b> ${deptoLabel[e.departamento]||e.departamento||'—'}</div>
-      <div><b>Tipo:</b> ${e.tipo||'—'}</div>
-      <div><b>Ingreso:</b> ${e.ingreso||'—'}</div>
+      <div><b>Tipo contrato:</b> ${e.tipo||'—'}</div>
+      <div><b>Fecha ingreso:</b> ${e.ingreso||'—'}</div>
+      <div><b>Estado:</b> <span style="font-weight:600;color:${e.estado==='activo'?'var(--verde)':e.estado==='baja'?'var(--rojo)':'var(--gris)'}">${(e.estado||'activo').toUpperCase()}</span></div>
       <div><b>Salario Base:</b> Q ${fmtMoney(e.salario)}</div>
-      <div><b>Bonificación:</b> Q ${fmtMoney(e.bonificacion||250)}</div>
-      <div><b>IGSS:</b> ${e.igss==='si'?'Afiliado':'No afiliado'}</div>
+      ${!ded.esHonorarios ? `<div><b>Bonificación incentivo:</b> Q ${fmtMoney(e.bonificacion||250)}</div>` : `<div><b>Régimen SAT:</b> ${regimenLabel[e.regimen]||e.regimen||'—'}</div>`}
+      <div><b>IGSS:</b> ${e.igss==='si'?'Afiliado (relación de dependencia)':'Honorarios / Servicios'}</div>
       <div><b>Teléfono:</b> ${e.tel||'—'}</div>
       <div><b>Correo:</b> ${e.email||'—'}</div>
       <div><b>Banco:</b> ${e.banco||'—'}</div>
       <div><b>No. Cuenta:</b> ${e.cuenta||'—'}</div>
-      <div><b>Estado:</b> ${(e.estado||'activo').toUpperCase()}</div>
     </div>
     <div style="margin-top:16px;background:#f8f9fa;border-radius:8px;padding:12px;">
       <b style="font-size:13px;">📊 Resumen mensual estimado</b>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:8px;font-size:12px;">
         <div>Total devengado</div><div style="text-align:right;">Q ${fmtMoney(ded.totalDevengado)}</div>
-        <div>(-) IGSS laboral</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(ded.igssLaboral)}</div>
-        <div>(-) ISR estimado</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(ded.isrMensual)}</div>
+        ${!ded.esHonorarios ? `<div style="color:#c62828;">(-) IGSS laboral 4.83%</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(ded.igssLaboral)}</div>` : ''}
+        <div style="color:#c62828;">(-) ${ded.isrEtiqueta||'ISR estimado'}</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(ded.isrMensual)}</div>
         <div style="font-weight:700;">Líquido a recibir</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(ded.liquidoPagar)}</div>
-        <div style="border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">IGSS patronal</div><div style="text-align:right;border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">Q ${fmtMoney(ded.igssPatronal)}</div>
-        <div style="color:#666;">Costo total empresa</div><div style="text-align:right;color:#666;">Q ${fmtMoney(ded.costoTotalEmpresa)}</div>
+        ${!ded.esHonorarios ? `
+        <div style="border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">IGSS patronal 12.67%</div><div style="text-align:right;border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">Q ${fmtMoney(ded.igssPatronal)}</div>
+        <div style="color:#666;">Provisión Bono 14 / Aguinaldo</div><div style="text-align:right;color:#666;">Q ${fmtMoney(ded.bono14Mes+ded.aguinaldoMes)}</div>
+        <div style="font-weight:600;color:#666;">Costo total empresa</div><div style="text-align:right;font-weight:600;color:#666;">Q ${fmtMoney(ded.costoTotalEmpresa)}</div>
+        ` : ''}
       </div>
     </div>`;
+
+  // Reutilizar modal-ver-planilla pero marcar que muestra un empleado
   document.getElementById('ver-plan-titulo').textContent = `Empleado: ${e.nombre}`;
   document.getElementById('ver-plan-contenido').innerHTML = html;
+
+  // Mostrar/ocultar botón correo según si tiene email
+  const btnCorreo = document.getElementById('btn-correo-empleado');
+  if (btnCorreo) {
+    btnCorreo.style.display = e.email ? 'inline-flex' : 'none';
+    btnCorreo.title = e.email ? `Enviar a ${e.email}` : 'El empleado no tiene correo registrado';
+  }
+  // Mostrar botón imprimir con función correcta
+  const btnImprimir = document.getElementById('btn-imprimir-ficha');
+  if (btnImprimir) btnImprimir.style.display = '';
+
   abrirModal('modal-ver-planilla');
+}
+
+function enviarCorreoEmpleado() {
+  const e = _empFichaActual;
+  if (!e || !e.email) { mostrarToast('El empleado no tiene correo registrado', 'error'); return; }
+  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
+  const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
+  const cfg = JSON.parse(localStorage.getItem('domus_config')||'{}');
+  const empresa = cfg.nombre || 'Domus Terra';
+
+  const asunto = `Ficha de Empleado — ${e.nombre}`;
+  const cuerpo = [
+    `Estimado/a ${e.nombre.split(' ')[0]},`,
+    '',
+    `A continuación encontrará su información de empleado en ${empresa}:`,
+    '',
+    `DATOS PERSONALES`,
+    `Código: ${e.codigo||'—'}`,
+    `Nombre: ${e.nombre}`,
+    `Puesto: ${e.puesto||'—'}`,
+    `Departamento: ${deptoLabel[e.departamento]||e.departamento||'—'}`,
+    `Fecha de ingreso: ${e.ingreso||'—'}`,
+    `Tipo de contrato: ${e.tipo||'—'}`,
+    '',
+    `INFORMACIÓN SALARIAL`,
+    `Salario Base: Q ${fmtMoney(e.salario)}`,
+    !ded.esHonorarios ? `Bonificación incentivo: Q ${fmtMoney(e.bonificacion||250)}` : `Régimen SAT: ${e.regimen||'—'}`,
+    `Total devengado: Q ${fmtMoney(ded.totalDevengado)}`,
+    !ded.esHonorarios ? `(-) IGSS laboral (4.83%): Q ${fmtMoney(ded.igssLaboral)}` : '',
+    `(-) ${ded.isrEtiqueta||'ISR'}: Q ${fmtMoney(ded.isrMensual)}`,
+    `Líquido a recibir: Q ${fmtMoney(ded.liquidoPagar)}`,
+    '',
+    e.banco ? `DATOS BANCARIOS` : '',
+    e.banco ? `Banco: ${e.banco}` : '',
+    e.cuenta ? `No. Cuenta: ${e.cuenta}` : '',
+    '',
+    `Si tiene alguna consulta sobre esta información, comuníquese con Recursos Humanos.`,
+    '',
+    `Atentamente,`,
+    `${empresa}`,
+    `Recursos Humanos`
+  ].filter(l => l !== null).join('%0D%0A');
+
+  // Abrir cliente de correo con mailto
+  const mailto = `mailto:${encodeURIComponent(e.email)}?subject=${encodeURIComponent(asunto)}&body=${cuerpo}`;
+  window.open(mailto, '_blank');
+  mostrarToast(`✉️ Abriendo borrador para ${e.email}`, 'success');
 }
 
 // ── Modal Planilla ───────────────────────────────────────────────────────────
