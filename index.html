@@ -9764,37 +9764,8 @@ function confirmarBajaActivo() {
   cerrarModal('modal-baja-activo');
   renderActivos();
 
-  // ── Si es venta → abrir módulo de Ingresos pre-llenado ──────────────────
   if (razon === 'venta') {
-    // Guardar datos para pre-llenar después de que el modal se abra
-    window._bajaVentaPrelleno = {
-      clienteId,
-      desc: `Venta de activo fijo: ${activo.nombre}${activo.codigo ? ' (' + activo.codigo + ')' : ''}`,
-      precio,
-      notas: `Venta de activo fijo${obs ? '. ' + obs : ''}. Ref. activo: ${refActivo}`
-    };
-    showView('ingresos');
-    // Abrir modal con pequeño delay para que renderIngresos() termine
-    const aplicarPrelleno = () => {
-      const p = window._bajaVentaPrelleno;
-      if (!p) return;
-      const selCli = document.getElementById('ing-cliente');
-      if (selCli) selCli.value = p.clienteId;
-      const tbody = document.getElementById('ing-lineas-tbody');
-      if (tbody) {
-        tbody.innerHTML = '';
-        agregarLineaIngreso(p.desc, 1, p.precio);
-        calcularTotalesIngreso();
-      }
-      const notasEl = document.getElementById('ing-notas');
-      if (notasEl) notasEl.value = p.notas;
-      window._bajaVentaPrelleno = null;
-    };
-    setTimeout(() => {
-      abrirModalIngreso();
-      // Dar tiempo al modal para renderizar sus selects internos
-      setTimeout(aplicarPrelleno, 150);
-    }, 300);
+    alert(`✅ Activo dado de baja correctamente.\n\nSe generaron los asientos contables de venta en el Diario.\n\nRecuerde ir al módulo de Ingresos para emitir la factura al cliente.`);
   } else {
     alert(`✅ Activo dado de baja correctamente.\n\nSe generó el asiento contable de ${razonLabel.toLowerCase()} en el Diario.`);
   }
