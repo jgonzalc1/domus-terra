@@ -9149,6 +9149,14 @@ function calcDepreciacion(activo, hastaFecha) {
   return { depMensual, depAcum, valorLibros: compra - depAcum };
 }
 
+// Suma la depreciación acumulada CONTABILIZADA (asientos reales) para un activo
+function depAcumContable(activoId) {
+  const asientos = getAsientosActivos();
+  return asientos
+    .filter(a => a.tipo === 'depreciacion' && a.activoId === activoId)
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
+}
+
 function renderActivos() {
   const lista   = getActivos();
   const buscar  = (document.getElementById('activos-buscar')?.value||'').toLowerCase();
@@ -9162,10 +9170,10 @@ function renderActivos() {
     (!filEst  || a.estado === filEst)
   );
 
-  // KPIs
+  // KPIs — depAcum basada en asientos contabilizados reales
   const totalCompra  = lista.reduce((s,a) => s + (parseFloat(a.valorCompra)||0), 0);
-  const totalLibros  = lista.reduce((s,a) => { const d = calcDepreciacion(a); return s + d.valorLibros; }, 0);
-  const totalDepAcum = totalCompra - totalLibros;
+  const totalDepAcum = lista.reduce((s,a) => s + depAcumContable(a.id), 0);
+  const totalLibros  = totalCompra - totalDepAcum;
   const kpiEl = document.getElementById('activos-kpis');
   if (kpiEl) kpiEl.innerHTML = `
     ${kpiCard('🏗️ Total activos', lista.length)}
@@ -9184,7 +9192,9 @@ function renderActivos() {
   }
   if (empty) empty.style.display = 'none';
   tbody.innerHTML = fil.map(a => {
-    const dep = calcDepreciacion(a);
+    const dep     = calcDepreciacion(a);           // tasa mensual y proyección
+    const depAcum = depAcumContable(a.id);         // lo realmente contabilizado
+    const valorLibros = (parseFloat(a.valorCompra)||0) - depAcum;
     return `<tr>
       <td style="font-family:monospace;font-size:11px;color:#64748b;">${a.codigo||'—'}</td>
       <td>
@@ -9194,8 +9204,8 @@ function renderActivos() {
       <td><span style="font-size:11px;">${CAT_ACTIVO_LABEL[a.categoria]||a.categoria}</span></td>
       <td style="font-size:11px;">${a.fechaAdq||'—'}</td>
       <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(a.valorCompra||0)}</td>
-      <td style="text-align:right;font-family:monospace;color:#dc2626;">${moneda} ${fmt(dep.depAcum)}</td>
-      <td style="text-align:right;font-family:monospace;font-weight:700;color:#1e3a5f;">${moneda} ${fmt(dep.valorLibros)}</td>
+      <td style="text-align:right;font-family:monospace;color:#dc2626;">${moneda} ${fmt(depAcum)}</td>
+      <td style="text-align:right;font-family:monospace;font-weight:700;color:#1e3a5f;">${moneda} ${fmt(valorLibros)}</td>
       <td style="text-align:center;">${ESTADO_ACTIVO_BADGE[a.estado]||a.estado}</td>
       <td style="text-align:center;">
         <div style="display:flex;gap:4px;justify-content:center;">
