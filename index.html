@@ -2691,8 +2691,13 @@
             <input type="month" id="libro-mes" class="search-bar" style="width:160px;" onchange="renderLibros()">
             <span id="libro-total-label" style="margin-left:8px;font-size:13px;font-weight:600;color:#1A56DB;"></span>
           </div>
-          <button class="btn btn-secondary" onclick="imprimirLibro()">🖨️ Imprimir</button>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-secondary" onclick="exportarLibroCSV()" title="Exportar a Excel (CSV)">📊 Excel</button>
+            <button class="btn btn-secondary" onclick="exportarLibroPDF()" title="Exportar a PDF imprimible">🖨️ PDF</button>
+          </div>
         </div>
+        <!-- Resumen IVA del período -->
+        <div id="libro-resumen-iva" style="display:none;margin-bottom:16px;padding:14px 18px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;font-size:13px;"></div>
         <!-- Sub-tabs Libros -->
         <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid #e2e8f0;">
           <button id="tab-lib-ventas" onclick="activarTabLibro('ventas')" style="padding:10px 24px;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#1A56DB;border-bottom:2px solid #1A56DB;margin-bottom:-2px;">📗 Libro de Ventas</button>
@@ -14767,6 +14772,7 @@ function renderLibros() {
   if (!mesEl) return;
   if (_libroActivo === 'ventas') renderLibroVentas(mesEl.value);
   else renderLibroCompras(mesEl.value);
+  actualizarResumenIVA(mesEl.value);
 }
 
 function renderLibroVentas(mesFiltro) {
@@ -14874,6 +14880,213 @@ function renderLibroCompras(mesFiltro) {
 
 function imprimirLibro() {
   window.print();
+}
+
+// ── Exportar Libro IVA a CSV (Excel) ─────────────────────────────────────────
+function exportarLibroCSV() {
+  const mes    = document.getElementById('libro-mes')?.value || '';
+  const tab    = _libroActivo || 'ventas';
+  const cfg    = getConfig ? getConfig() : {};
+  const regimen = cfg.regimen || 'pequeno';
+
+  let filas = [];
+  let encabezado = '';
+  let nombreArchivo = '';
+
+  if (tab === 'ventas') {
+    encabezado = 'Fecha,Tipo Documento,Serie/No.,NIT Cliente,Cliente,Base s/IVA,IVA (12%),Exento,Peq. Contribuyente,Total';
+    nombreArchivo = `Libro_Ventas_${mes||'completo'}.csv`;
+    let ingresos = getIngresos ? getIngresos() : [];
+    if (mes) ingresos = ingresos.filter(i => i.fecha && i.fecha.startsWith(mes));
+    ingresos = ingresos.filter(i => i.tipo === 'factura' && i.estado !== 'anulado');
+    ingresos.sort((a,b)=>a.fecha>b.fecha?1:-1);
+    const clientes = getClientes ? getClientes() : [];
+    filas = ingresos.map(i => {
+      const cli  = clientes.find(c=>c.id===i.clienteId);
+      const total = parseFloat(i.total)||0;
+      let base=0, iva=0, exento=0, peq=0;
+      if (i.aplicaIva) { base = total/1.12; iva = total-base; }
+      else if (regimen==='pequeno') { peq = total; }
+      else { exento = total; }
+      return [
+        i.fecha||'', 'Factura', i.numero||'',
+        csvEsc(cli?.nit||i.nit||'C/F'), csvEsc(cli?.nombre||i.clienteNombre||'—'),
+        fmtNum(base), fmtNum(iva), fmtNum(exento), fmtNum(peq), fmtNum(total)
+      ].join(',');
+    });
+  } else {
+    encabezado = 'Fecha,Tipo Documento,Serie/No.,NIT Proveedor,Proveedor,Base s/IVA,IVA (12%),Exento,Peq. Contribuyente,Total';
+    nombreArchivo = `Libro_Compras_${mes||'completo'}.csv`;
+    let gastos = getGastos ? getGastos() : [];
+    if (mes) gastos = gastos.filter(g => g.fecha && g.fecha.startsWith(mes));
+    gastos = gastos.filter(g => g.estado !== 'anulado');
+    gastos.sort((a,b)=>a.fecha>b.fecha?1:-1);
+    const provs = getProveedores ? getProveedores() : [];
+    filas = gastos.map(g => {
+      const prov  = provs.find(p=>p.id===g.proveedorId);
+      const total = parseFloat(g.total)||0;
+      const ivaPct = parseFloat(g.ivaPct)||0;
+      let base=0, iva=0, exento=0, peq=0;
+      if (ivaPct===12) { base=total/1.12; iva=total-base; }
+      else if (ivaPct===5) { peq=total; }
+      else { exento=total; }
+      return [
+        g.fecha||'', csvEsc(g.tipo||'Factura'), csvEsc(g.num||g.numero||''),
+        csvEsc(prov?.nit||'—'), csvEsc(prov?.nombre||g.proveedor||'—'),
+        fmtNum(base), fmtNum(iva), fmtNum(exento), fmtNum(peq), fmtNum(total)
+      ].join(',');
+    });
+  }
+
+  // Fila de totales
+  const totales = calcTotalesCSV(filas);
+  filas.push(['TOTALES','','','','',
+    fmtNum(totales.base), fmtNum(totales.iva),
+    fmtNum(totales.exento), fmtNum(totales.peq), fmtNum(totales.total)
+  ].join(','));
+
+  const bom    = '﻿'; // BOM para Excel en español
+  const csv    = bom + [encabezado, ...filas].join('\r\n');
+  const blob   = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url    = URL.createObjectURL(blob);
+  const a      = document.createElement('a');
+  a.href = url; a.download = nombreArchivo; a.click();
+  URL.revokeObjectURL(url);
+  mostrarToast(`✅ Exportado: ${nombreArchivo}`, 'success');
+}
+
+function csvEsc(val) {
+  const s = String(val||'').replace(/"/g,'""');
+  return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s}"` : s;
+}
+function fmtNum(n) { return parseFloat(n||0).toFixed(2); }
+function calcTotalesCSV(filas) {
+  // filas son strings CSV — parsear las últimas 5 columnas
+  let base=0,iva=0,exento=0,peq=0,total=0;
+  filas.forEach(f => {
+    const cols = f.split(',');
+    if (cols.length >= 10) {
+      base   += parseFloat(cols[5])||0;
+      iva    += parseFloat(cols[6])||0;
+      exento += parseFloat(cols[7])||0;
+      peq    += parseFloat(cols[8])||0;
+      total  += parseFloat(cols[9])||0;
+    }
+  });
+  return { base, iva, exento, peq, total };
+}
+
+// ── Exportar Libro IVA a PDF (ventana de impresión limpia) ───────────────────
+function exportarLibroPDF() {
+  const mes  = document.getElementById('libro-mes')?.value || '';
+  const tab  = _libroActivo || 'ventas';
+  const cfg  = getConfig ? getConfig() : {};
+  const empresa = cfg.empresa || 'Domus Terra';
+  const nit     = cfg.nit || '';
+
+  const tbodyEl = document.getElementById(tab==='ventas' ? 'lib-ventas-tbody' : 'lib-compras-tbody');
+  const tfootEl = document.getElementById(tab==='ventas' ? 'lib-ventas-tfoot' : 'lib-compras-tfoot');
+  const titulo  = tab==='ventas' ? 'LIBRO DE VENTAS (IVA Débito Fiscal)' : 'LIBRO DE COMPRAS (IVA Crédito Fiscal)';
+  const colores = tab==='ventas'
+    ? { th:'#166534', thead:'#f0fdf4', borde:'#bbf7d0' }
+    : { th:'#1e40af', thead:'#eff6ff', borde:'#bfdbfe' };
+
+  const mesLabel = mes ? new Date(mes+'-02').toLocaleDateString('es-GT',{month:'long',year:'numeric'}).toUpperCase() : 'TODOS LOS PERÍODOS';
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>${titulo} — ${mesLabel}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:Arial,sans-serif; font-size:11px; color:#111; padding:20px; }
+    h1 { font-size:14px; font-weight:700; color:${colores.th}; margin-bottom:4px; }
+    .sub { font-size:11px; color:#555; margin-bottom:16px; }
+    table { width:100%; border-collapse:collapse; }
+    th { background:${colores.thead}; color:${colores.th}; padding:7px 8px; text-align:left; border:1px solid ${colores.borde}; font-size:10px; }
+    th.num, td.num { text-align:right; }
+    td { padding:6px 8px; border:1px solid #e5e7eb; vertical-align:top; }
+    tr:nth-child(even) td { background:#f9fafb; }
+    tfoot tr td { background:${colores.thead}; font-weight:700; border-top:2px solid ${colores.borde}; }
+    .firma { margin-top:40px; display:flex; justify-content:space-around; }
+    .firma-line { text-align:center; border-top:1px solid #333; padding-top:4px; width:200px; font-size:10px; color:#555; }
+    @media print { body { padding:10px; } }
+  </style>
+</head>
+<body>
+  <h1>${titulo}</h1>
+  <div class="sub">
+    ${empresa}${nit?' &nbsp;|&nbsp; NIT: '+nit:''} &nbsp;|&nbsp; Período: ${mesLabel}
+    &nbsp;|&nbsp; Generado: ${new Date().toLocaleDateString('es-GT')}
+  </div>
+  <table>
+    <thead><tr>
+      <th>Fecha</th><th>Tipo</th><th>No.</th>
+      <th>${tab==='ventas'?'NIT Cliente':'NIT Proveedor'}</th>
+      <th>${tab==='ventas'?'Cliente':'Proveedor'}</th>
+      <th class="num">Base s/IVA</th><th class="num">IVA (12%)</th>
+      <th class="num">Exento</th><th class="num">Peq.Cont.</th>
+      <th class="num">Total</th>
+    </tr></thead>
+    <tbody>${tbodyEl ? tbodyEl.innerHTML : ''}</tbody>
+    <tfoot>${tfootEl ? tfootEl.innerHTML : ''}</tfoot>
+  </table>
+  <div class="firma">
+    <div class="firma-line">Preparado por</div>
+    <div class="firma-line">Contador / Revisado por</div>
+    <div class="firma-line">Gerencia</div>
+  </div>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=1000,height=700');
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 500);
+}
+
+// ── Resumen IVA del período (Débito vs Crédito Fiscal) ───────────────────────
+function actualizarResumenIVA(mesFiltro) {
+  const div = document.getElementById('libro-resumen-iva');
+  if (!div) return;
+  if (!mesFiltro) { div.style.display='none'; return; }
+
+  const cfg = getConfig ? getConfig() : {};
+  const regimen = cfg.regimen || 'pequeno';
+
+  // IVA Débito Fiscal (ventas)
+  let ivaDebito = 0;
+  if (regimen !== 'pequeno' && regimen !== 'exento') {
+    const ventas = (getIngresos ? getIngresos() : [])
+      .filter(i => i.tipo==='factura' && i.estado!=='anulado' && i.aplicaIva && i.fecha?.startsWith(mesFiltro));
+    ventas.forEach(i => { const t=parseFloat(i.total)||0; ivaDebito += t - t/1.12; });
+  }
+
+  // IVA Crédito Fiscal (compras)
+  let ivaCredito = 0;
+  const compras = (getGastos ? getGastos() : [])
+    .filter(g => g.estado!=='anulado' && parseFloat(g.ivaPct)===12 && g.fecha?.startsWith(mesFiltro));
+  compras.forEach(g => { const t=parseFloat(g.total)||0; ivaCredito += t - t/1.12; });
+
+  const neto = ivaDebito - ivaCredito;
+  const color = neto > 0 ? '#991b1b' : '#166534';
+  const label = neto > 0 ? '⚠️ IVA a pagar (2301)' : '✅ Crédito fiscal a favor (1105)';
+
+  div.style.display = 'block';
+  div.innerHTML = `
+    <div style="font-size:13px;font-weight:700;color:#1e40af;margin-bottom:10px;">📊 Resumen IVA — ${new Date(mesFiltro+'-02').toLocaleDateString('es-GT',{month:'long',year:'numeric'})}</div>
+    <div style="display:flex;gap:32px;flex-wrap:wrap;">
+      <div><div style="font-size:11px;color:#64748b;margin-bottom:2px;">IVA Débito Fiscal (ventas)</div>
+        <div style="font-size:18px;font-weight:700;color:#991b1b;">Q ${fmt(ivaDebito)}</div></div>
+      <div><div style="font-size:11px;color:#64748b;margin-bottom:2px;">IVA Crédito Fiscal (compras)</div>
+        <div style="font-size:18px;font-weight:700;color:#166534;">Q ${fmt(ivaCredito)}</div></div>
+      <div style="border-left:2px solid #bae6fd;padding-left:24px;">
+        <div style="font-size:11px;color:#64748b;margin-bottom:2px;">${label}</div>
+        <div style="font-size:22px;font-weight:800;color:${color};">Q ${fmt(Math.abs(neto))}</div>
+      </div>
+    </div>`;
 }
 
 // =====================================================================
