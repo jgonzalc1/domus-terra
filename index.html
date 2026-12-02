@@ -9138,7 +9138,11 @@ function calcDepreciacion(activo, hastaFecha) {
   const vidaUtil = parseInt(activo.vidaUtil)        || 1;
   const depMensual = (compra - residual) / (vidaUtil * 12);
   if (!activo.fechaAdq) return { depMensual, depAcum: 0, valorLibros: compra };
-  const inicio = new Date(activo.fechaAdq + '-01');
+  // fechaAdq puede venir como 'YYYY-MM-DD' o 'YYYY-MM' — normalizamos a primer día del mes
+  const fechaAdqNorm = activo.fechaAdq.length === 7
+    ? activo.fechaAdq + '-01'
+    : activo.fechaAdq.slice(0, 7) + '-01';
+  const inicio = new Date(fechaAdqNorm);
   const hasta  = hastaFecha ? new Date(hastaFecha) : new Date();
   const meses  = Math.max(0, (hasta.getFullYear() - inicio.getFullYear()) * 12 + (hasta.getMonth() - inicio.getMonth()));
   const depAcum = Math.min(meses * depMensual, compra - residual);
