@@ -13145,7 +13145,7 @@ function renderOC() {
 
   // Calcular qué OCs están operadas en Gastos
   const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
-  const ocsConGasto = new Set(gastos.filter(g => g.ocId).map(g => g.ocId));
+  const ocsConGasto = new Set(gastos.filter(g => g.ocId && g.estado !== 'anulado').map(g => g.ocId));
 
   // OCs huérfanas: recibidas (total o parcial) sin ningún gasto vinculado
   const esHuerfana = o =>
@@ -13209,7 +13209,7 @@ function renderOC() {
     const recibida   = ['recibida','recibida_parcial'].includes(o.estado);
     const operada    = ocsConGasto.has(o.id);
     const huerfana   = recibida && !operada;
-    const gastosDeEstaOC = gastos.filter(g => g.ocId === o.id);
+    const gastosDeEstaOC = gastos.filter(g => g.ocId === o.id && g.estado !== 'anulado');
     const nGastos    = gastosDeEstaOC.length;
     let celdaOperada = '';
     if (!recibida) {
