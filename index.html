@@ -4361,7 +4361,7 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
             <div>
               <label class="form-label">Cliente</label>
-              <select id="ing-cliente" class="form-control" onchange="cargarCotizacionesAprobadas()">
+              <select id="ing-cliente" class="form-control" onchange="cargarCotizacionesAprobadas();onIngClienteChange()">
                 <option value="">— Seleccionar cliente —</option>
               </select>
             </div>
@@ -4369,6 +4369,14 @@
               <label class="form-label">Fecha de vencimiento</label>
               <input type="date" id="ing-vencimiento" class="form-control">
             </div>
+          </div>
+
+          <!-- Fila 2b: Proyecto vinculado -->
+          <div style="margin-bottom:14px;">
+            <label class="form-label">Proyecto <span style="font-weight:400;color:#64748b;font-size:11px;">(opcional — para registrar el ingreso en el proyecto)</span></label>
+            <select id="ing-proyecto" class="form-control">
+              <option value="">— Sin proyecto asignado —</option>
+            </select>
           </div>
 
           <!-- Fila 3: Importar desde Cotización Aprobada -->
@@ -8895,6 +8903,7 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-fecha').value       = ing.fecha;
     document.getElementById('ing-vencimiento').value = ing.vencimiento || venc;
     document.getElementById('ing-cliente').value     = ing.clienteId || '';
+    poblarSelectProyectosOC('ing-proyecto', ing.proyectoId || '');
     // Recibo/Nota de Crédito: IVA deshabilitado
     const esRecibo = ing.tipo === 'recibo' || ing.tipo === 'nota_credito';
     const ivaCheckE = document.getElementById('ing-aplica-iva');
@@ -8921,6 +8930,7 @@ function abrirModalIngreso(id = null) {
     document.getElementById('ing-fecha').value       = hoy;
     document.getElementById('ing-vencimiento').value = venc;
     document.getElementById('ing-cliente').value     = '';
+    poblarSelectProyectosOC('ing-proyecto', '');
     // IVA por defecto según régimen: pequeño contribuyente NO cobra 12%
     const regimenActual = getRegimen();
     document.getElementById('ing-aplica-iva').checked = (regimenActual === 'general');
@@ -8944,6 +8954,20 @@ function abrirModalIngreso(id = null) {
   // Mostrar info de partida automática según tipo actual
   mostrarPartidaInfo(document.getElementById('ing-tipo').value);
   abrirModal('modal-ingreso');
+}
+
+// ── Filtrar proyectos por cliente seleccionado en modal ingreso ───────────────
+function onIngClienteChange() {
+  const clienteId = document.getElementById('ing-cliente')?.value || '';
+  const sel = document.getElementById('ing-proyecto');
+  if (!sel) return;
+  const proyectos = getProyectos ? getProyectos() : [];
+  const filtrados = clienteId
+    ? proyectos.filter(p => p.clienteId === clienteId || p.cliente === clienteId)
+    : proyectos;
+  const valorActual = sel.value;
+  sel.innerHTML = '<option value="">— Sin proyecto asignado —</option>'
+    + filtrados.map(p => `<option value="${p.id}"${p.id === valorActual ? ' selected' : ''}>${p.nombre || p.id}</option>`).join('');
 }
 
 // ── Panel: venta de activo fijo en modal ingreso ──────────────────────────────
@@ -9082,6 +9106,7 @@ function guardarIngreso() {
     const idx = lista.findIndex(i => i.id === _ingresoEditandoId);
     if (idx !== -1) {
       lista[idx] = { ...lista[idx], tipo, numero, fecha, vencimiento, clienteId, clienteNombre,
+        proyectoId: document.getElementById('ing-proyecto')?.value || null,
         aplicaIva, subtotal, iva, total, estado, notas, cuentaIngreso, cuentaCobro, lineas,
         modificado: new Date().toISOString() };
     }
@@ -9100,7 +9125,9 @@ function guardarIngreso() {
       ? _rawActivoId : null;
 
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
-      clienteId, clienteNombre, aplicaIva, subtotal, iva, total, estado, notas,
+      clienteId, clienteNombre,
+      proyectoId: document.getElementById('ing-proyecto')?.value || null,
+      aplicaIva, subtotal, iva, total, estado, notas,
       cuentaIngreso, cuentaCobro, lineas, facturaRef, boletaDeposito,
       bancoId: bancoSeleccionado || null,
       activoVentaId: activoVentaId || null,
@@ -9335,16 +9362,21 @@ function renderIngresos() {
     return;
   }
 
+  const proyectoMap = {};
+  if (getProyectos) getProyectos().forEach(p => { proyectoMap[p.id] = p.nombre || p.id; });
+
   tbody.innerHTML = lista.map(i => {
     const esAnulado = i.estado === 'anulado' || i.anulado;
     const rowStyle  = esAnulado ? 'opacity:0.55;' : '';
     const txtStyle  = esAnulado ? 'text-decoration:line-through;color:#9ca3af;' : '';
+    const proyNombre = i.proyectoId ? proyectoMap[i.proyectoId] : null;
+    const descLineas = (i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—';
     return `
     <tr style="${rowStyle}">
       <td style="font-weight:600;font-family:monospace;${txtStyle}">${i.numero||''}</td>
       <td style="${txtStyle}">${i.fecha||''}</td>
       <td style="${txtStyle}">${i.clienteNombre||'—'}</td>
-      <td style="color:var(--gris);font-size:12px;${txtStyle}">${(i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—'}</td>
+      <td style="color:var(--gris);font-size:12px;${txtStyle}">${descLineas}${proyNombre ? `<div style="margin-top:2px;color:#1e40af;font-size:11px;">📁 ${proyNombre}</div>` : ''}</td>
       <td style="text-align:right;${txtStyle}">${sym} ${(i.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:right;color:var(--gris);${txtStyle}">${sym} ${(i.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:right;font-weight:700;${txtStyle}">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
@@ -15160,12 +15192,21 @@ function abrirDetalleProy(id) {
   showProyTab('ficha');
 }
 
+function calcIngresosProyecto(proyId) {
+  if (!getIngresos) return 0;
+  return getIngresos()
+    .filter(i => i.proyectoId === proyId && i.estado !== 'anulado' && !i.anulado)
+    .reduce((s, i) => s + (parseFloat(i.total) || 0), 0);
+}
+
 function actualizarKpisDetalle(p) {
   const id         = p.id;
   const presupTotal = calcPresupTotal(id);
   const costoReal   = calcCostoReal(id);
   const avance      = calcAvanceGantt(id);
   const diferencia  = presupTotal - costoReal;
+  const totalIngresado = calcIngresosProyecto(id);
+  const utilidad    = totalIngresado - costoReal;
   const moneda      = getMoneda();
 
   const kpiEl = document.getElementById('proy-kpis-detalle');
@@ -15173,7 +15214,8 @@ function actualizarKpisDetalle(p) {
     kpiEl.innerHTML = `
       ${kpiCard('💰 Presupuesto', moneda + ' ' + fmt(presupTotal))}
       ${kpiCard('📊 Costo real', moneda + ' ' + fmt(costoReal))}
-      ${kpiCard(diferencia >= 0 ? '✅ Margen' : '⚠️ Sobrecosto', moneda + ' ' + fmt(Math.abs(diferencia)))}
+      ${kpiCard('🧾 Facturado', moneda + ' ' + fmt(totalIngresado))}
+      ${kpiCard(utilidad >= 0 ? '✅ Utilidad neta' : '⚠️ Pérdida', moneda + ' ' + fmt(Math.abs(utilidad)))}
       ${kpiCard('📅 Avance', avance + '%')}`;
   }
 
