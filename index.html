@@ -2928,11 +2928,14 @@
   <div id="view-presupuesto-contable" class="view">
     <div class="view-header">
       <div class="page-title">🎯 Presupuesto Contable</div>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <select id="pc-anio" class="search-bar" style="width:110px;" onchange="renderPresupuestoContable()">
         </select>
+        <span id="pc-badge-lock" style="display:none;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;"></span>
         <button class="btn btn-secondary" style="font-size:12px;" onclick="imprimirPresupuestoContable()">🖨️ Reporte</button>
-        <button class="btn btn-primary" onclick="abrirModalPresupuesto()">✏️ Editar presupuesto</button>
+        <button id="pc-btn-editar" class="btn btn-primary" onclick="abrirModalPresupuesto()">✏️ Editar presupuesto</button>
+        <button id="pc-btn-cerrar" class="btn" style="background:#dc2626;color:#fff;font-size:12px;" onclick="cerrarPresupuesto()">🔒 Cerrar presupuesto</button>
+        <button id="pc-btn-abrir"  class="btn" style="background:#16a34a;color:#fff;font-size:12px;display:none;" onclick="abrirPresupuestoConClave()">🔓 Abrir presupuesto</button>
       </div>
     </div>
     <div style="font-size:13px;color:#64748b;margin-bottom:20px;">
@@ -3019,6 +3022,31 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-presupuesto-contable')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarPresupuestoContable()">💾 Guardar presupuesto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal desbloqueo presupuesto -->
+  <div id="modal-desbloqueo-presupuesto" class="modal-overlay">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header">
+        <div class="modal-title">🔓 Abrir Presupuesto</div>
+        <button class="modal-close" onclick="cerrarModal('modal-desbloqueo-presupuesto')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#92400e;">
+          🔒 El presupuesto está cerrado. Ingrese la contraseña de seguridad contable para desbloquearlo.
+        </div>
+        <div>
+          <label class="form-label">Contraseña</label>
+          <input type="password" class="form-input" id="inp-clave-presupuesto" placeholder="Contraseña de seguridad contable"
+            onkeydown="if(event.key==='Enter') confirmarAperturaPresupuesto()">
+        </div>
+        <div id="msg-clave-presupuesto" style="display:none;margin-top:10px;color:#dc2626;font-size:12px;font-weight:600;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-desbloqueo-presupuesto')">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarAperturaPresupuesto()">🔓 Desbloquear</button>
       </div>
     </div>
   </div>
@@ -10086,9 +10114,75 @@ function _poblarSelectAnioPC(selId, valActual) {
   sel.value = valActual || hoy;
 }
 
+// ── Bloqueo global de presupuesto ──────────────────────────────────────────
+function _presupuestoBloqueado() {
+  return localStorage.getItem('dt_presupuesto_bloqueado') === 'true';
+}
+function _actualizarUIBloqueo() {
+  const bloqueado = _presupuestoBloqueado();
+  const badge   = document.getElementById('pc-badge-lock');
+  const btnEd   = document.getElementById('pc-btn-editar');
+  const btnCerr = document.getElementById('pc-btn-cerrar');
+  const btnAbr  = document.getElementById('pc-btn-abrir');
+  if (badge) {
+    badge.style.display = '';
+    if (bloqueado) {
+      badge.textContent  = '🔒 CERRADO';
+      badge.style.background = '#fee2e2';
+      badge.style.color      = '#991b1b';
+      badge.style.border     = '1px solid #fca5a5';
+    } else {
+      badge.textContent  = '🟢 ABIERTO';
+      badge.style.background = '#dcfce7';
+      badge.style.color      = '#166534';
+      badge.style.border     = '1px solid #86efac';
+    }
+  }
+  if (btnEd)   btnEd.style.display   = bloqueado ? 'none' : '';
+  if (btnCerr) btnCerr.style.display = bloqueado ? 'none' : '';
+  if (btnAbr)  btnAbr.style.display  = bloqueado ? ''     : 'none';
+}
+function cerrarPresupuesto() {
+  if (!confirm('¿Desea cerrar el presupuesto?\n\nUna vez cerrado no podrá editarlo hasta ingresarla contraseña de seguridad contable para reabrirlo.')) return;
+  localStorage.setItem('dt_presupuesto_bloqueado', 'true');
+  _actualizarUIBloqueo();
+  mostrarToast('🔒 Presupuesto cerrado correctamente', 'success');
+}
+function abrirPresupuestoConClave() {
+  const cfg = getConfig ? getConfig() : {};
+  if (!cfg.claveCierre) {
+    // Sin contraseña configurada: desbloquear directamente
+    localStorage.setItem('dt_presupuesto_bloqueado', 'false');
+    _actualizarUIBloqueo();
+    mostrarToast('🔓 Presupuesto abierto', 'success');
+    return;
+  }
+  // Limpiar modal y abrir
+  const inp = document.getElementById('inp-clave-presupuesto');
+  const msg = document.getElementById('msg-clave-presupuesto');
+  if (inp) inp.value = '';
+  if (msg) { msg.style.display = 'none'; msg.textContent = ''; }
+  abrirModal('modal-desbloqueo-presupuesto');
+  setTimeout(() => inp?.focus(), 150);
+}
+function confirmarAperturaPresupuesto() {
+  const cfg   = getConfig ? getConfig() : {};
+  const clave = document.getElementById('inp-clave-presupuesto')?.value || '';
+  const msg   = document.getElementById('msg-clave-presupuesto');
+  if (clave !== (cfg.claveCierre || '')) {
+    if (msg) { msg.textContent = '❌ Contraseña incorrecta. Intente de nuevo.'; msg.style.display = ''; }
+    return;
+  }
+  localStorage.setItem('dt_presupuesto_bloqueado', 'false');
+  cerrarModal('modal-desbloqueo-presupuesto');
+  _actualizarUIBloqueo();
+  mostrarToast('🔓 Presupuesto desbloqueado', 'success');
+}
+
 function renderPresupuestoContable() {
   const hoy = new Date().getFullYear();
   _poblarSelectAnioPC('pc-anio', hoy);
+  _actualizarUIBloqueo();
   renderDetallePresupuesto();
 }
 
@@ -10250,6 +10344,10 @@ function _tipoNombre(t) {
 // Modal presupuesto
 let _mpcTabActiva = '4';
 function abrirModalPresupuesto() {
+  if (_presupuestoBloqueado()) {
+    mostrarToast('🔒 El presupuesto está cerrado. Ábralo primero con la contraseña.', 'warning');
+    return;
+  }
   _poblarSelectAnioPC('mpc-anio', document.getElementById('pc-anio')?.value || new Date().getFullYear());
   showMpcTab('4');
   abrirModal('modal-presupuesto-contable');
