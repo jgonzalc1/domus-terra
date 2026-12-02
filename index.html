@@ -9515,6 +9515,20 @@ function renderActivosBaja() {
   if (empty) empty.style.display = 'none';
   const razonLabel = { venta:'Venta', obsolescencia:'Obsolescencia', siniestro:'Siniestro', donacion:'Donación', otro:'Otro' };
   const ingresos   = getIngresos();
+
+  // ── DIAGNÓSTICO TEMPORAL ─────────────────────────────────────────────────
+  console.group('🔍 Diagnóstico Dados de Baja');
+  fil.forEach(a => {
+    console.log(`Activo: "${a.nombre}" | razonBaja: "${a.razonBaja}" | id: ${a.id}`);
+    const coincide = ingresos.filter(i => i.activoVentaId === a.id);
+    const todasFacturas = ingresos.filter(i => i.tipo === 'factura');
+    console.log(`  Facturas con activoVentaId === este activo:`, coincide.length, coincide.map(i => i.numero));
+    console.log(`  Total facturas en sistema:`, todasFacturas.length);
+    todasFacturas.forEach(i => console.log(`    Factura ${i.numero} → activoVentaId: "${i.activoVentaId}" | tipo: ${i.tipo} | estado: ${i.estado}`));
+  });
+  console.groupEnd();
+  // ─────────────────────────────────────────────────────────────────────────
+
   tbody.innerHTML = fil.map(a => {
     // Buscar factura vinculada a este activo
     const factura = a.razonBaja === 'venta'
