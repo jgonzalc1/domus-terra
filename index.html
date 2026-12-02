@@ -9534,10 +9534,12 @@ function renderActivosBaja() {
         <div style="font-size:10px;color:#64748b;">${factura.fecha}${estadoBadge}</div>
       </td>`;
     } else {
-      facturaCell = `<td style="text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center;padding:8px 6px;">
-        <span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:2px 7px;border-radius:10px;">⚠ Sin factura</span>
-        <button class="btn btn-sm" style="font-size:10px;padding:2px 8px;background:#7c3aed;color:#fff;border-color:#7c3aed;"
-          onclick="abrirModalVincularFactura('${a.id}')">🔗 Vincular</button>
+      facturaCell = `<td style="text-align:center;padding:6px;">
+        <div style="display:flex;flex-direction:column;gap:4px;align-items:center;">
+          <span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:2px 7px;border-radius:10px;">⚠ Sin factura</span>
+          <button class="btn btn-sm" style="font-size:10px;padding:2px 8px;background:#7c3aed;color:#fff;border-color:#7c3aed;"
+            onclick="abrirModalVincularFactura('${a.id}')">🔗 Vincular</button>
+        </div>
       </td>`;
     }
 
