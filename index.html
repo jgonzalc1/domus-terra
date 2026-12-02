@@ -3864,6 +3864,59 @@
     </div>
   </div>
 
+  <!-- MODAL DAR DE BAJA ACTIVO FIJO -->
+  <div id="modal-baja-activo" class="modal-overlay">
+    <div class="modal" style="max-width:500px;width:97%;">
+      <div class="modal-header">
+        <div class="modal-title">🗑️ Dar de baja activo fijo</div>
+        <button class="modal-close" onclick="cerrarModal('modal-baja-activo')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="baja-activo-info" style="background:#fef3c7;border:1px solid #fbbf24;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:13px;"></div>
+
+        <div class="form-group">
+          <label class="form-label">Razón de la baja *</label>
+          <select id="baja-razon" class="form-input" onchange="onBajaRazonChange()">
+            <option value="">— Seleccione —</option>
+            <option value="venta">Venta de activo</option>
+            <option value="obsolescencia">Obsolescencia / Fin de vida útil</option>
+            <option value="siniestro">Siniestro / Pérdida</option>
+            <option value="donacion">Donación</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+
+        <div id="baja-venta-panel" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">Cliente comprador *</label>
+            <select id="baja-cliente" class="form-input">
+              <option value="">— Seleccione cliente —</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Precio de venta *</label>
+            <input type="number" id="baja-precio" class="form-input" min="0" step="0.01" placeholder="0.00" oninput="onBajaPrecioChange()">
+            <div id="baja-precio-nota" style="font-size:11px;margin-top:4px;"></div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Fecha de baja *</label>
+          <input type="date" id="baja-fecha" class="form-input">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Observaciones</label>
+          <textarea id="baja-obs" class="form-input" rows="2" placeholder="Detalle adicional..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-baja-activo')">Cancelar</button>
+        <button class="btn btn-primary" id="baja-btn-ok" onclick="confirmarBajaActivo()" style="background:#dc2626;border-color:#dc2626;">🗑️ Confirmar baja</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL ENVIAR OC POR CORREO -->
   <div id="modal-oc-email" class="modal-overlay">
     <div class="modal" style="max-width:580px;width:97%;">
@@ -9462,8 +9515,278 @@ function verDetalleActivo(id) {
   document.getElementById('modal-gasto-ver-footer').innerHTML =
     `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalActivo('${id}')">✏️ Editar</button>
      <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalMantenimiento('${id}')">🔧 Mantenimiento</button>
-     <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')" style="color:#dc2626;" onclick="confirmarEliminarActivo('${id}')">🗑 Dar de baja</button>`;
+     <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalBajaActivo('${id}')" style="color:#dc2626;">🗑 Dar de baja</button>`;
   abrirModal('modal-gasto-ver');
+}
+
+// ── DAR DE BAJA ACTIVO FIJO ───────────────────────────────────────────────
+let _bajaActivoId = null;
+
+function abrirModalBajaActivo(id) {
+  _bajaActivoId = id;
+  const activo   = getActivos().find(a => a.id === id);
+  if (!activo) return;
+  const moneda   = getMoneda();
+  const depAcum  = depAcumContable(id);
+  const valorLibros = Math.max(0, (parseFloat(activo.valorCompra) || 0) - depAcum);
+
+  // Info panel
+  document.getElementById('baja-activo-info').innerHTML =
+    `<strong>${activo.nombre}</strong>${activo.codigo ? ' — ' + activo.codigo : ''}<br>
+     Valor de compra: <strong>${moneda} ${fmt(activo.valorCompra || 0)}</strong> &nbsp;|&nbsp;
+     Dep. acumulada: <strong>${moneda} ${fmt(depAcum)}</strong> &nbsp;|&nbsp;
+     Valor en libros: <strong style="color:${valorLibros > 0 ? '#1e3a5f' : '#16a34a'};">${moneda} ${fmt(valorLibros)}</strong>`;
+
+  // Reset campos
+  document.getElementById('baja-razon').value  = '';
+  document.getElementById('baja-fecha').value  = new Date().toISOString().split('T')[0];
+  document.getElementById('baja-obs').value    = '';
+  document.getElementById('baja-precio').value = '';
+  document.getElementById('baja-precio-nota').textContent = '';
+  document.getElementById('baja-venta-panel').style.display = 'none';
+
+  // Cargar clientes en el select
+  const selCli = document.getElementById('baja-cliente');
+  selCli.innerHTML = '<option value="">— Seleccione cliente —</option>' +
+    getClientes().map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+
+  abrirModal('modal-baja-activo');
+}
+
+function onBajaRazonChange() {
+  const razon = document.getElementById('baja-razon').value;
+  document.getElementById('baja-venta-panel').style.display = razon === 'venta' ? '' : 'none';
+  if (razon !== 'venta') {
+    document.getElementById('baja-precio').value = '';
+    document.getElementById('baja-precio-nota').textContent = '';
+  }
+}
+
+function onBajaPrecioChange() {
+  if (!_bajaActivoId) return;
+  const activo      = getActivos().find(a => a.id === _bajaActivoId);
+  const depAcum     = depAcumContable(_bajaActivoId);
+  const valorLibros = Math.max(0, (parseFloat(activo.valorCompra) || 0) - depAcum);
+  const precio      = parseFloat(document.getElementById('baja-precio').value) || 0;
+  const nota        = document.getElementById('baja-precio-nota');
+  const moneda      = getMoneda();
+
+  if (valorLibros > 0 && precio < valorLibros) {
+    nota.style.color = '#dc2626';
+    nota.textContent = `⚠️ El precio mínimo es ${moneda} ${fmt(valorLibros)} (valor en libros). No puede venderse por debajo.`;
+  } else if (precio > valorLibros && valorLibros > 0) {
+    nota.style.color = '#16a34a';
+    nota.textContent = `✅ Ganancia en venta: ${moneda} ${fmt(precio - valorLibros)}`;
+  } else if (precio === valorLibros && valorLibros > 0) {
+    nota.style.color = '#64748b';
+    nota.textContent = `Venta al valor en libros — sin ganancia ni pérdida.`;
+  } else if (valorLibros === 0) {
+    nota.style.color = '#16a34a';
+    nota.textContent = `Activo totalmente depreciado — cualquier precio es ganancia.`;
+  }
+}
+
+function confirmarBajaActivo() {
+  const activo   = getActivos().find(a => a.id === _bajaActivoId);
+  if (!activo) return;
+  const razon    = document.getElementById('baja-razon').value;
+  const fecha    = document.getElementById('baja-fecha').value;
+  const obs      = document.getElementById('baja-obs').value.trim();
+  const clienteId = document.getElementById('baja-cliente').value;
+  const precio   = parseFloat(document.getElementById('baja-precio').value) || 0;
+  const moneda   = getMoneda();
+
+  if (!razon)  { alert('Seleccione la razón de la baja.'); return; }
+  if (!fecha)  { alert('Ingrese la fecha de baja.'); return; }
+  if (razon === 'venta') {
+    if (!clienteId) { alert('Seleccione el cliente comprador.'); return; }
+    if (precio <= 0) { alert('Ingrese el precio de venta.'); return; }
+    const depAcum     = depAcumContable(_bajaActivoId);
+    const valorLibros = Math.max(0, (parseFloat(activo.valorCompra) || 0) - depAcum);
+    if (valorLibros > 0 && precio < valorLibros) {
+      alert(`El precio de venta no puede ser menor al valor en libros (${moneda} ${fmt(valorLibros)}).`);
+      return;
+    }
+  }
+
+  // ── Generar asiento contable de baja ─────────────────────────────────────
+  const depAcum     = depAcumContable(_bajaActivoId);
+  const valorCompra = parseFloat(activo.valorCompra) || 0;
+  const valorLibros = Math.max(0, valorCompra - depAcum);
+  const cuentas     = getCuentas();
+
+  // Resolver cuenta del activo (igual que en depreciación)
+  let ctaActivoId   = activo.cuentaContable;
+  if (!ctaActivoId && activo.gastoId) {
+    const g = (getGastos ? getGastos() : []).find(x => x.id === activo.gastoId);
+    if (g) ctaActivoId = g.cuentaGasto;
+  }
+  const ctaActivo   = cuentas.find(c => c.id === ctaActivoId || c.codigo === ctaActivoId);
+  const ctaDepAcum  = cuentas.find(c => c.codigo === '1210');
+  const ctaCaja     = cuentas.find(c => c.codigo === '1101');
+  const ctaGanancia = cuentas.find(c => c.codigo === '4201') || cuentas.find(c => c.tipo === '4' && !c.grupo);
+  const ctaPerdida  = cuentas.find(c => c.codigo === '6210') || cuentas.find(c => c.tipo === '6' && !c.grupo);
+
+  const asientos = getAsientosActivos ? [...JSON.parse(localStorage.getItem('dt_conta_diario') || '[]')] : [];
+  const setA = arr => localStorage.setItem('dt_conta_diario', JSON.stringify(arr));
+
+  const fechaStr  = fecha;
+  const refActivo = activo.codigo || activo.id;
+  const razonLabel = { venta:'Venta', obsolescencia:'Obsolescencia', siniestro:'Siniestro', donacion:'Donación', otro:'Baja' }[razon] || 'Baja';
+
+  if (razon === 'venta') {
+    const ganancia = precio - valorLibros;
+    // Asiento 1: Dar de baja el activo bruto y su depreciación acumulada
+    // Débito: 1210 Dep. Acumulada (eliminar), Crédito: cuenta del activo (eliminar)
+    if (depAcum > 0) {
+      asientos.push({
+        id: 'baja-dep-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `Baja dep. acumulada — ${activo.nombre}`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaDepAcum ? ctaDepAcum.id : '1210',
+        debitoNombre: ctaDepAcum ? ctaDepAcum.codigo + ' ' + ctaDepAcum.nombre : '1210 Depreciación Acumulada',
+        creditoId:    ctaActivo  ? ctaActivo.id  : ctaActivoId,
+        creditoNombre:ctaActivo  ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
+        monto: depAcum,
+        creadoEn: new Date().toISOString()
+      });
+    }
+    // Asiento 2: Ingreso de caja por venta + resultado
+    if (ganancia > 0) {
+      // Entrada de caja
+      asientos.push({
+        id: 'baja-caja-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `Venta activo fijo — ${activo.nombre}`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
+        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
+        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
+        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
+        monto: valorLibros,
+        creadoEn: new Date().toISOString()
+      });
+      // Ganancia
+      asientos.push({
+        id: 'baja-gan-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `Ganancia venta activo — ${activo.nombre}`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
+        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
+        creditoId:    ctaGanancia ? ctaGanancia.id : '4201',
+        creditoNombre:ctaGanancia ? ctaGanancia.codigo + ' ' + ctaGanancia.nombre : '4201 Ganancia en Venta de Activo',
+        monto: ganancia,
+        creadoEn: new Date().toISOString()
+      });
+    } else {
+      asientos.push({
+        id: 'baja-caja-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `Venta activo fijo — ${activo.nombre}`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaCaja     ? ctaCaja.id    : '1101',
+        debitoNombre: ctaCaja     ? ctaCaja.codigo + ' ' + ctaCaja.nombre : '1101 Caja',
+        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
+        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
+        monto: precio,
+        creadoEn: new Date().toISOString()
+      });
+    }
+  } else {
+    // Baja sin venta: si tiene valor en libros es una pérdida
+    if (depAcum > 0) {
+      asientos.push({
+        id: 'baja-dep-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `${razonLabel} activo — ${activo.nombre} (dep. acumulada)`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaDepAcum  ? ctaDepAcum.id : '1210',
+        debitoNombre: ctaDepAcum  ? ctaDepAcum.codigo + ' ' + ctaDepAcum.nombre : '1210 Depreciación Acumulada',
+        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
+        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
+        monto: depAcum,
+        creadoEn: new Date().toISOString()
+      });
+    }
+    if (valorLibros > 0) {
+      asientos.push({
+        id: 'baja-perd-' + activo.id,
+        numero: asientos.length + 1,
+        fecha: fechaStr,
+        descripcion: `${razonLabel} activo — ${activo.nombre} (pérdida)`,
+        referencia: 'Activo: ' + refActivo,
+        tipo: 'baja_activo',
+        activoId: activo.id,
+        debitoId:     ctaPerdida  ? ctaPerdida.id : '6210',
+        debitoNombre: ctaPerdida  ? ctaPerdida.codigo + ' ' + ctaPerdida.nombre : '6210 Pérdida en Baja de Activo',
+        creditoId:    ctaActivo   ? ctaActivo.id  : ctaActivoId,
+        creditoNombre:ctaActivo   ? ctaActivo.codigo + ' ' + ctaActivo.nombre : 'Cuenta Activo',
+        monto: valorLibros,
+        creadoEn: new Date().toISOString()
+      });
+    }
+  }
+
+  setA(asientos);
+
+  // ── Marcar activo como dado de baja ─────────────────────────────────────
+  const activos = getActivos();
+  const idx = activos.findIndex(a => a.id === _bajaActivoId);
+  if (idx !== -1) {
+    activos[idx].estado    = 'baja';
+    activos[idx].fechaBaja = fecha;
+    activos[idx].razonBaja = razon;
+    activos[idx].obsBaja   = obs;
+    if (razon === 'venta') {
+      activos[idx].precioVenta = precio;
+      activos[idx].clienteVentaId = clienteId;
+    }
+    localStorage.setItem('dt_activos_fijos', JSON.stringify(activos));
+  }
+
+  cerrarModal('modal-baja-activo');
+  renderActivos();
+
+  // ── Si es venta → abrir módulo de Ingresos pre-llenado ──────────────────
+  if (razon === 'venta') {
+    const cliente = getClientes().find(c => c.id === clienteId);
+    showView('ingresos');
+    setTimeout(() => {
+      abrirModalIngreso();
+      // Pre-llenar cliente
+      const selCli = document.getElementById('ing-cliente');
+      if (selCli) selCli.value = clienteId;
+      // Pre-llenar línea con descripción del activo
+      const tbody = document.getElementById('ing-lineas-tbody');
+      if (tbody) {
+        tbody.innerHTML = '';
+        agregarLineaIngreso(`Venta de activo fijo: ${activo.nombre}${activo.codigo ? ' (' + activo.codigo + ')' : ''}`, 1, precio);
+        calcularTotalesIngreso();
+      }
+      // Pre-llenar notas
+      const notasEl = document.getElementById('ing-notas');
+      if (notasEl) notasEl.value = `Venta de activo fijo${obs ? '. ' + obs : ''}. Ref. activo: ${refActivo}`;
+    }, 350);
+  } else {
+    alert(`✅ Activo dado de baja correctamente.\n\nSe generó el asiento contable de ${razonLabel.toLowerCase()} en el Diario.`);
+  }
 }
 
 // ── Inicializar selector de mes al cargar módulo activos ──────────────────
@@ -9702,6 +10025,7 @@ const CATALOGO_DEFAULT = [
   { codigo:'4104', nombre:'Ingresos por Consultoría',      tipo:'4', naturaleza:'acreedora', descripcion:'Asesorías técnicas y de gestión',          activa:true },
   { codigo:'4105', nombre:'Ingresos por Supervisión de Obra', tipo:'4', naturaleza:'acreedora', descripcion:'Honorarios por supervisión',           activa:true },
   { codigo:'4190', nombre:'Otros Ingresos',                tipo:'4', naturaleza:'acreedora', descripcion:'Ingresos no clasificados en rubros anteriores', activa:true },
+  { codigo:'4201', nombre:'Ganancia en Venta de Activo',  tipo:'4', naturaleza:'acreedora', descripcion:'Ganancia por venta de activo fijo sobre valor en libros', activa:true },
   // 5 COSTOS (Costos directos de producción y obra)
   { codigo:'5000', nombre:'COSTOS DE PRODUCCIÓN / OBRA',    tipo:'5', naturaleza:'deudora',  descripcion:'Grupo: Costos directos de obra',              activa:true, grupo:true },
   { codigo:'5101', nombre:'Materiales de Construcción',     tipo:'5', naturaleza:'deudora',  descripcion:'Cemento, hierro, block, acabados, etc.',      activa:true },
@@ -9759,6 +10083,7 @@ const CATALOGO_DEFAULT = [
   { codigo:'6109-DIS', nombre:'Software y Suscripciones — Diseño',  tipo:'6', naturaleza:'deudora', descripcion:'AutoCAD, Revit, Adobe, Lumion',                   activa:true, centroCosto:'DIS' },
   { codigo:'6110', nombre:'Seguros',                                 tipo:'6', naturaleza:'deudora', descripcion:'Pólizas de seguro empresarial',                   activa:true },
   { codigo:'6111', nombre:'Depreciación del Período',                tipo:'6', naturaleza:'deudora', descripcion:'Depreciación de activos fijos',                   activa:true },
+  { codigo:'6210', nombre:'Pérdida en Baja de Activo',              tipo:'6', naturaleza:'deudora', descripcion:'Pérdida por baja o siniestro de activo fijo',           activa:true },
   { codigo:'6112', nombre:'Gastos Bancarios',                        tipo:'6', naturaleza:'deudora', descripcion:'Comisiones y cargos bancarios',                   activa:true },
   { codigo:'6190', nombre:'Otros Gastos de Operación',               tipo:'6', naturaleza:'deudora', descripcion:'Gastos no clasificados en rubros anteriores',     activa:true },
 ];
