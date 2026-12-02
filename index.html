@@ -2780,7 +2780,6 @@
           <div style="font-size:13px;color:#64748b;margin-top:2px;">Inventario, depreciación y control de uso de activos propios.</div>
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-secondary" onclick="generarDepreciacionMensual()" style="font-size:12px;">📅 Generar depreciación del mes</button>
           <button class="btn btn-primary" onclick="abrirModalActivo()">+ Nuevo Activo</button>
         </div>
       </div>
@@ -3057,7 +3056,6 @@
     <div class="view-header">
       <div class="page-title">🏗️ Activos Fijos</div>
       <div style="display:flex;gap:8px;">
-        <button class="btn btn-secondary" onclick="generarDepreciacionMensual()" style="font-size:12px;">📅 Generar depreciación del mes</button>
         <button class="btn btn-primary" onclick="abrirModalActivo()">+ Nuevo Activo</button>
       </div>
     </div>
@@ -3065,6 +3063,25 @@
 
     <!-- KPIs -->
     <div id="activos-kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;"></div>
+
+    <!-- Panel Depreciación Mensual -->
+    <div class="card" style="margin-bottom:20px;padding:16px 20px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <div style="font-weight:700;font-size:14px;color:#1e3a5f;">📅 Depreciación mensual</div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label style="font-size:12px;color:#64748b;">Mes:</label>
+            <input type="month" id="dep-mes-selector" class="form-input" style="width:150px;padding:4px 8px;font-size:13px;" onchange="actualizarEstadoDepreciacion()">
+          </div>
+          <div id="dep-estado-badge" style="font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;"></div>
+          <div id="dep-detalle-txt" style="font-size:11px;color:#64748b;"></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="dep-btn-generar" class="btn btn-secondary" onclick="generarDepreciacionMensual()" style="font-size:12px;">▶ Generar depreciación</button>
+          <button id="dep-btn-anular" class="btn" onclick="anularDepreciacionMensual()" style="font-size:12px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;display:none;">✕ Anular depreciación</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Filtros -->
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center;">
@@ -4941,7 +4958,7 @@ function showView(id) {
     if (subFinanzas) subFinanzas.style.display = 'none';
   }
   if (id === 'bancos')               renderBancos();
-  if (id === 'activos-fijos')        renderActivos();
+  if (id === 'activos-fijos')        { renderActivos(); initDepMes(); }
   if (id === 'presupuesto-contable') renderPresupuestoContable();
   if (id === 'cxc')           renderCxC();
   if (id === 'cxp')           renderCxP();
@@ -9435,37 +9452,158 @@ function verDetalleActivo(id) {
   abrirModal('modal-gasto-ver');
 }
 
+// ── Inicializar selector de mes al cargar módulo activos ──────────────────
+function initDepMes() {
+  const sel = document.getElementById('dep-mes-selector');
+  if (!sel) return;
+  if (!sel.value) {
+    const hoy = new Date();
+    sel.value = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+  }
+  actualizarEstadoDepreciacion();
+}
+
+// ── Estado del panel: ¿ya corrió la depreciación de ese mes? ─────────────
+function actualizarEstadoDepreciacion() {
+  const sel = document.getElementById('dep-mes-selector');
+  if (!sel) return;
+  const mes = sel.value;
+  if (!mes) return;
+
+  const activos  = getActivos().filter(a => a.estado === 'operativo');
+  const badge    = document.getElementById('dep-estado-badge');
+  const detalle  = document.getElementById('dep-detalle-txt');
+  const btnGen   = document.getElementById('dep-btn-generar');
+  const btnAnul  = document.getElementById('dep-btn-anular');
+
+  if (activos.length === 0) {
+    badge.textContent = '⚠ Sin activos operativos';
+    badge.style.cssText = 'font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;background:#fef9c3;color:#a16207;';
+    detalle.textContent = 'Registre activos fijos operativos para poder generar depreciación.';
+    btnGen.style.display  = 'none';
+    btnAnul.style.display = 'none';
+    return;
+  }
+
+  // Contar cuántos activos tienen asiento de depreciación para este mes
+  const asientos = getAsientos();
+  const idPrefix = `dep-`;
+  const conDep   = activos.filter(a => asientos.some(asi => asi.id === `dep-${a.id}-${mes}`));
+  const sinDep   = activos.filter(a => !asientos.some(asi => asi.id === `dep-${a.id}-${mes}`) && calcDepreciacion(a).depMensual > 0);
+  const sinCuenta = activos.filter(a => !a.cuentaContable);
+
+  if (conDep.length > 0 && sinDep.length === 0) {
+    // Todo corrido
+    badge.textContent = `✔ Depreciación generada (${conDep.length} activo${conDep.length>1?'s':''})`;
+    badge.style.cssText = 'font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;background:#dcfce7;color:#15803d;';
+    detalle.textContent = `Mes ${mes} procesado correctamente.`;
+    btnGen.style.display  = 'none';
+    btnAnul.style.display = 'inline-flex';
+  } else if (conDep.length > 0 && sinDep.length > 0) {
+    // Parcialmente corrido
+    badge.textContent = `⚠ Parcial (${conDep.length}/${activos.length})`;
+    badge.style.cssText = 'font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;background:#fef9c3;color:#a16207;';
+    detalle.textContent = `Faltan ${sinDep.length} activo(s) por depreciar.`;
+    btnGen.style.display  = 'inline-flex';
+    btnAnul.style.display = 'inline-flex';
+  } else {
+    // Pendiente
+    const advertCuenta = sinCuenta.length > 0 ? ` (${sinCuenta.length} sin cuenta contable asignada)` : '';
+    badge.textContent = '○ Pendiente';
+    badge.style.cssText = 'font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;background:#f1f5f9;color:#475569;';
+    detalle.textContent = `${activos.length} activo(s) operativo(s)${advertCuenta}.`;
+    btnGen.style.display  = 'inline-flex';
+    btnAnul.style.display = 'none';
+  }
+}
+
 function generarDepreciacionMensual() {
-  const activos = getActivos().filter(a => a.estado === 'operativo' && a.cuentaContable);
-  if (activos.length === 0) { mostrarToast('No hay activos operativos con cuenta contable asignada','info'); return; }
-  const hoy    = new Date();
-  const mes    = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
-  const moneda = getMoneda();
+  const sel = document.getElementById('dep-mes-selector');
+  let mes = sel ? sel.value : '';
+  if (!mes) { const h=new Date(); mes = h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0'); }
+  if (!mes) { mostrarToast('Seleccione el mes a procesar','error'); return; }
+
+  const activos = getActivos().filter(a => a.estado === 'operativo');
+  if (activos.length === 0) { mostrarToast('No hay activos fijos operativos registrados','info'); return; }
+
+  const sinCuenta = activos.filter(a => !a.cuentaContable);
+  if (sinCuenta.length === activos.length) {
+    mostrarToast(`Ningún activo tiene cuenta contable asignada. Edite los activos y asigne una cuenta 12xx.`, 'error');
+    return;
+  }
+
+  const activosConCuenta = activos.filter(a => a.cuentaContable);
+  const [año, mesNum] = mes.split('-');
+  const fechaAsiento  = `${año}-${mesNum}-${String(new Date(año, mesNum, 0).getDate()).padStart(2,'0')}`; // último día del mes
   let generados = 0;
-  activos.forEach(a => {
+  let yaExistian = 0;
+
+  activosConCuenta.forEach(a => {
     const dep = calcDepreciacion(a);
     if (dep.depMensual <= 0) return;
-    // Verificar si ya existe asiento de este mes para este activo
-    const asientos = getAsientos();
-    const yaExiste = asientos.some(asi => asi.descripcion && asi.descripcion.includes(a.id) && asi.fecha && asi.fecha.startsWith(mes));
-    if (yaExiste) return;
-    // Crear asiento de depreciación
+    const idAsiento = `dep-${a.id}-${mes}`;
+    const asientos  = getAsientos();
+    if (asientos.some(asi => asi.id === idAsiento)) { yaExistian++; return; }
+    // Cuenta de depreciación acumulada: derivar de la cuenta del activo (12xx → 15xx) o usar genérica
+    const ctaActivo = a.cuentaContable || '1200';
+    const ctaDepAcum = ctaActivo.startsWith('12') ? '15' + ctaActivo.slice(2) : '1599';
+    const ctaGasto   = '6700'; // Gasto por depreciación
     asientos.push({
-      id:          'dep-' + a.id + '-' + mes,
+      id:          idAsiento,
       numero:      asientos.length + 1,
-      fecha:       hoy.toISOString().slice(0,10),
-      descripcion: `Depreciación mensual — ${a.nombre} [${a.id}]`,
+      fecha:       fechaAsiento,
+      descripcion: `Depreciación mensual ${mes} — ${a.nombre} [${a.id}]`,
+      tipo:        'depreciacion',
+      mesDep:      mes,
+      activoId:    a.id,
       partidas: [
-        { cuenta: '6700', debe: dep.depMensual, haber: 0 },
-        { cuenta: '1599', debe: 0, haber: dep.depMensual }
+        { cuenta: ctaGasto,   debe: dep.depMensual, haber: 0 },
+        { cuenta: ctaDepAcum, debe: 0, haber: dep.depMensual }
       ],
       creadoEn: new Date().toISOString()
     });
     setAsientos(asientos);
     generados++;
   });
-  if (generados > 0) mostrarToast(`${generados} asiento(s) de depreciación generados para ${mes}`, 'success');
-  else mostrarToast('Ya se generó la depreciación de este mes para todos los activos', 'info');
+
+  if (generados > 0) {
+    mostrarToast(`✔ ${generados} asiento(s) de depreciación generados para ${mes}`, 'success');
+  } else if (yaExistian > 0) {
+    mostrarToast(`La depreciación de ${mes} ya estaba generada para todos los activos`, 'info');
+  } else {
+    mostrarToast('No se generaron asientos (revise valores de los activos)', 'info');
+  }
+  actualizarEstadoDepreciacion();
+  if (typeof renderActivos === 'function') renderActivos();
+}
+
+function anularDepreciacionMensual() {
+  const sel = document.getElementById('dep-mes-selector');
+  const mes = sel ? sel.value : '';
+  if (!mes) { mostrarToast('Seleccione el mes a anular','error'); return; }
+
+  const asientos = getAsientos();
+  const aEliminar = asientos.filter(asi => asi.mesDep === mes && asi.tipo === 'depreciacion');
+
+  // Fallback: detectar por ID aunque no tengan el campo tipo/mesDep (asientos viejos)
+  const aEliminarLegacy = asientos.filter(asi =>
+    !asi.tipo && asi.id && asi.id.startsWith('dep-') && asi.id.endsWith('-' + mes)
+  );
+  const totalEliminar = [...new Set([...aEliminar, ...aEliminarLegacy])];
+
+  if (totalEliminar.length === 0) {
+    mostrarToast(`No hay depreciaciones generadas para ${mes}`, 'info');
+    return;
+  }
+
+  if (!confirm(`¿Anular ${totalEliminar.length} asiento(s) de depreciación de ${mes}?\n\nEsta acción revertirá los registros contables del mes seleccionado.`)) return;
+
+  const idsEliminar = new Set(totalEliminar.map(a => a.id));
+  const nuevos = asientos.filter(asi => !idsEliminar.has(asi.id));
+  setAsientos(nuevos);
+  mostrarToast(`✔ ${totalEliminar.length} asiento(s) de depreciación de ${mes} anulados`, 'success');
+  actualizarEstadoDepreciacion();
+  if (typeof renderActivos === 'function') renderActivos();
 }
 
 // Función para listar activos operativos (usada en Horas Máquina y Traslados)
