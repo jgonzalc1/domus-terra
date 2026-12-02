@@ -8902,9 +8902,9 @@ function guardarIngreso() {
 
     // Venta de activo fijo
     const esVentaActivo = document.getElementById('ing-es-venta-activo')?.checked || false;
-    const activoVentaId = esVentaActivo
-      ? (document.getElementById('ing-activo-baja-select')?.value || null)
-      : null;
+    const _rawActivoId  = document.getElementById('ing-activo-baja-select')?.value || '';
+    const activoVentaId = (esVentaActivo && _rawActivoId && _rawActivoId !== 'undefined')
+      ? _rawActivoId : null;
 
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre, aplicaIva, subtotal, iva, total, estado, notas,
@@ -9516,28 +9516,22 @@ function renderActivosBaja() {
   const razonLabel = { venta:'Venta', obsolescencia:'Obsolescencia', siniestro:'Siniestro', donacion:'Donación', otro:'Otro' };
   const ingresos   = getIngresos();
 
-  // ── DIAGNÓSTICO TEMPORAL ─────────────────────────────────────────────────
-  console.group('🔍 Diagnóstico Dados de Baja');
-  fil.forEach(a => {
-    console.log(`Activo: "${a.nombre}" | razonBaja: "${a.razonBaja}" | id: ${a.id}`);
-    const coincide = ingresos.filter(i => i.activoVentaId === a.id);
-    const todasFacturas = ingresos.filter(i => i.tipo === 'factura');
-    console.log(`  Facturas con activoVentaId === este activo:`, coincide.length, coincide.map(i => i.numero));
-    console.log(`  Total facturas en sistema:`, todasFacturas.length);
-    todasFacturas.forEach(i => console.log(`    Factura ${i.numero} → activoVentaId: "${i.activoVentaId}" | tipo: ${i.tipo} | estado: ${i.estado}`));
-  });
-  console.groupEnd();
-  // ─────────────────────────────────────────────────────────────────────────
+  // Limpiar activoVentaId con valor "undefined" (string) que pudo quedar mal guardado
+  const listaIng = getIngresos();
+  let limpió = false;
+  listaIng.forEach(i => { if (i.activoVentaId === 'undefined') { i.activoVentaId = null; limpió = true; } });
+  if (limpió) setIngresos(listaIng);
 
   tbody.innerHTML = fil.map(a => {
-    // Buscar factura vinculada a este activo
-    const factura = a.razonBaja === 'venta'
-      ? ingresos.find(i => i.activoVentaId === a.id && i.tipo === 'factura' && i.estado !== 'anulado')
-      : null;
+    // Buscar factura vinculada a este activo (por activoVentaId, independiente de razonBaja)
+    const factura = ingresos.find(i =>
+      i.activoVentaId === a.id && i.activoVentaId !== 'undefined' &&
+      i.tipo === 'factura' && i.estado !== 'anulado'
+    );
 
     let facturaCell = '';
-    if (a.razonBaja !== 'venta') {
-      // No aplica factura para otras razones de baja
+    if (a.razonBaja !== 'venta' && !factura) {
+      // No aplica factura y no tiene ninguna vinculada
       facturaCell = `<td style="text-align:center;"><span style="color:#9ca3af;font-size:11px;">N/A</span></td>`;
     } else if (factura) {
       const estadoBadge = factura.estado === 'pagado'
