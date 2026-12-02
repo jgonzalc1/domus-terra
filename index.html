@@ -3953,6 +3953,28 @@
     </div>
   </div>
 
+  <!-- MODAL VINCULAR FACTURA A ACTIVO DADO DE BAJA -->
+  <div id="modal-vincular-factura-activo" class="modal-overlay">
+    <div class="modal" style="max-width:520px;width:95%;">
+      <div class="modal-header">
+        <div class="modal-title">🔗 Vincular factura al activo</div>
+        <button class="modal-close" onclick="cerrarModal('modal-vincular-factura-activo')">✕</button>
+      </div>
+      <div class="modal-body" style="padding:20px 24px;">
+        <div id="vincular-activo-info" style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:12px;margin-bottom:16px;font-size:13px;color:#4c1d95;"></div>
+        <label class="form-label">Seleccionar factura a vincular</label>
+        <select id="vincular-factura-select" class="form-control" style="margin-bottom:16px;">
+          <option value="">— Seleccionar factura —</option>
+        </select>
+        <div id="vincular-factura-preview" style="display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px;font-size:12px;color:#166534;margin-bottom:16px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-vincular-factura-activo')">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarVincularFactura()" style="background:#7c3aed;border-color:#7c3aed;">🔗 Vincular</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL ENVIAR OC POR CORREO -->
   <div id="modal-oc-email" class="modal-overlay">
     <div class="modal" style="max-width:580px;width:97%;">
@@ -9512,9 +9534,10 @@ function renderActivosBaja() {
         <div style="font-size:10px;color:#64748b;">${factura.fecha}${estadoBadge}</div>
       </td>`;
     } else {
-      facturaCell = `<td style="text-align:center;">
-        <span style="background:#fee2e2;color:#991b1b;font-size:11px;padding:2px 8px;border-radius:10px;cursor:pointer;"
-          onclick="showView('ingresos')" title="Ir a Ingresos a emitir la factura">⚠ Pendiente</span>
+      facturaCell = `<td style="text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center;padding:8px 6px;">
+        <span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:2px 7px;border-radius:10px;">⚠ Sin factura</span>
+        <button class="btn btn-sm" style="font-size:10px;padding:2px 8px;background:#7c3aed;color:#fff;border-color:#7c3aed;"
+          onclick="abrirModalVincularFactura('${a.id}')">🔗 Vincular</button>
       </td>`;
     }
 
@@ -9535,6 +9558,64 @@ function renderActivosBaja() {
     </tr>`;
   }).join('');
 }
+
+// ── Vincular factura existente a activo dado de baja ─────────────────────────
+let _vincularActivoId = null;
+
+function abrirModalVincularFactura(activoId) {
+  _vincularActivoId = activoId;
+  const activo   = getActivos().find(a => a.id === activoId);
+  if (!activo) return;
+
+  // Info del activo
+  const infoEl = document.getElementById('vincular-activo-info');
+  if (infoEl) infoEl.innerHTML = `<strong>🏗️ ${activo.nombre}</strong>${activo.codigo ? ' — ' + activo.codigo : ''}<br>
+    <span style="opacity:.8;">Dado de baja el ${activo.fechaBaja||'—'} · Razón: ${activo.razonBaja||'—'}</span>`;
+
+  // Cargar facturas disponibles (tipo factura, no anuladas, sin activoVentaId ya asignado)
+  const ingresos = getIngresos().filter(i =>
+    i.tipo === 'factura' && i.estado !== 'anulado' && !i.activoVentaId
+  );
+  const sel = document.getElementById('vincular-factura-select');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Seleccionar factura —</option>' +
+    ingresos.map(i => {
+      const cli = i.clienteNombre || 'Cliente';
+      const tot = getMoneda() + ' ' + (parseFloat(i.total)||0).toLocaleString('es-GT',{minimumFractionDigits:2});
+      return `<option value="${i.id}">${i.numero} · ${cli} · ${i.fecha} · ${tot}</option>`;
+    }).join('');
+
+  // Preview al cambiar selección
+  sel.onchange = () => {
+    const preview = document.getElementById('vincular-factura-preview');
+    const ing = ingresos.find(i => i.id === sel.value);
+    if (!ing || !preview) { if (preview) preview.style.display = 'none'; return; }
+    const estadoTxt = { pendiente:'Pendiente de cobro', pagado:'Pagada/Cobrada', anulado:'Anulada' }[ing.estado] || ing.estado;
+    preview.style.display = '';
+    preview.innerHTML = `✅ <strong>${ing.numero}</strong> — ${ing.clienteNombre} — ${ing.fecha}<br>
+      Total: <strong>${getMoneda()} ${(parseFloat(ing.total)||0).toLocaleString('es-GT',{minimumFractionDigits:2})}</strong> · Estado: ${estadoTxt}`;
+  };
+
+  document.getElementById('vincular-factura-preview').style.display = 'none';
+  abrirModal('modal-vincular-factura-activo');
+}
+
+function confirmarVincularFactura() {
+  const facturaId = document.getElementById('vincular-factura-select')?.value;
+  if (!facturaId) { mostrarToast('Selecciona una factura', 'error'); return; }
+
+  // Guardar activoVentaId en el ingreso
+  const lista = getIngresos();
+  const idx   = lista.findIndex(i => i.id === facturaId);
+  if (idx === -1) { mostrarToast('Factura no encontrada', 'error'); return; }
+  lista[idx].activoVentaId = _vincularActivoId;
+  setIngresos(lista);
+
+  cerrarModal('modal-vincular-factura-activo');
+  mostrarToast('✅ Factura vinculada al activo correctamente', 'success');
+  renderActivosBaja();
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 function renderActivos() {
   // Solo activos NO dados de baja
