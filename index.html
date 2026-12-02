@@ -9470,13 +9470,13 @@ function actualizarEstadoDepreciacion() {
   const mes = sel.value;
   if (!mes) return;
 
-  const activos  = getActivos().filter(a => a.estado === 'operativo');
+  const rawActivos = getActivos().filter(a => a.estado === 'operativo');
   const badge    = document.getElementById('dep-estado-badge');
   const detalle  = document.getElementById('dep-detalle-txt');
   const btnGen   = document.getElementById('dep-btn-generar');
   const btnAnul  = document.getElementById('dep-btn-anular');
 
-  if (activos.length === 0) {
+  if (rawActivos.length === 0) {
     badge.textContent = '⚠ Sin activos operativos';
     badge.style.cssText = 'font-size:12px;padding:4px 12px;border-radius:20px;font-weight:600;background:#fef9c3;color:#a16207;';
     detalle.textContent = 'Registre activos fijos operativos para poder generar depreciación.';
@@ -9485,11 +9485,21 @@ function actualizarEstadoDepreciacion() {
     return;
   }
 
+  // Resolver cuenta contable desde gasto vinculado si no está en el activo
+  const gastos2 = getGastos ? getGastos() : [];
+  const activos = rawActivos.map(a => {
+    if (a.cuentaContable) return a;
+    if (a.gastoId) {
+      const g = gastos2.find(x => x.id === a.gastoId);
+      if (g && g.cuentaGasto) return Object.assign({}, a, { cuentaContable: g.cuentaGasto });
+    }
+    return a;
+  });
+
   // Contar cuántos activos tienen asiento de depreciación para este mes
-  const asientos = getAsientos();
-  const idPrefix = `dep-`;
-  const conDep   = activos.filter(a => asientos.some(asi => asi.id === `dep-${a.id}-${mes}`));
-  const sinDep   = activos.filter(a => !asientos.some(asi => asi.id === `dep-${a.id}-${mes}`) && calcDepreciacion(a).depMensual > 0);
+  const asientos  = getAsientos();
+  const conDep    = activos.filter(a => asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes));
+  const sinDep    = activos.filter(a => !asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes) && calcDepreciacion(a).depMensual > 0);
   const sinCuenta = activos.filter(a => !a.cuentaContable);
 
   if (conDep.length > 0 && sinDep.length === 0) {
@@ -9523,29 +9533,40 @@ function generarDepreciacionMensual() {
   if (!mes) { const h=new Date(); mes = h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0'); }
   if (!mes) { mostrarToast('Seleccione el mes a procesar','error'); return; }
 
-  const activos = getActivos().filter(a => a.estado === 'operativo');
-  if (activos.length === 0) { mostrarToast('No hay activos fijos operativos registrados','info'); return; }
+  const todosActivos = getActivos().filter(a => a.estado === 'operativo');
+  if (todosActivos.length === 0) { mostrarToast('No hay activos fijos operativos registrados','info'); return; }
+
+  // Resolver cuenta contable: campo directo, o buscar en el gasto vinculado (activos creados antes del fix)
+  const gastos = getGastos ? getGastos() : [];
+  const activos = todosActivos.map(a => {
+    if (a.cuentaContable) return a;
+    if (a.gastoId) {
+      const g = gastos.find(x => x.id === a.gastoId);
+      if (g && g.cuentaGasto) return Object.assign({}, a, { cuentaContable: g.cuentaGasto });
+    }
+    return a;
+  });
 
   const sinCuenta = activos.filter(a => !a.cuentaContable);
   if (sinCuenta.length === activos.length) {
-    mostrarToast(`Ningún activo tiene cuenta contable asignada. Edite los activos y asigne una cuenta 12xx.`, 'error');
+    mostrarToast('Ningún activo tiene cuenta contable asignada. Edite los activos y asigne una cuenta 12xx.', 'error');
     return;
   }
 
   const activosConCuenta = activos.filter(a => a.cuentaContable);
   const [año, mesNum] = mes.split('-');
-  const fechaAsiento  = `${año}-${mesNum}-${String(new Date(año, mesNum, 0).getDate()).padStart(2,'0')}`; // último día del mes
+  const fechaAsiento  = año + '-' + mesNum + '-' + String(new Date(parseInt(año), parseInt(mesNum), 0).getDate()).padStart(2,'0');
   let generados = 0;
   let yaExistian = 0;
 
   activosConCuenta.forEach(a => {
     const dep = calcDepreciacion(a);
     if (dep.depMensual <= 0) return;
-    const idAsiento = `dep-${a.id}-${mes}`;
+    const idAsiento = 'dep-' + a.id + '-' + mes;
     const asientos  = getAsientos();
     if (asientos.some(asi => asi.id === idAsiento)) { yaExistian++; return; }
     // Cuenta de depreciación acumulada: derivar de la cuenta del activo (12xx → 15xx) o usar genérica
-    const ctaActivo = a.cuentaContable || '1200';
+    const ctaActivo  = a.cuentaContable || '1200';
     const ctaDepAcum = ctaActivo.startsWith('12') ? '15' + ctaActivo.slice(2) : '1599';
     const ctaGasto   = '6700'; // Gasto por depreciación
     asientos.push({
