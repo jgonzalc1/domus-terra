@@ -199,6 +199,30 @@
   .table tr:last-child td { border-bottom: none; }
   .table tr:hover td { background: var(--crema); }
 
+  /* TABLA-DATOS — tabla estándar de módulos */
+  .tabla-datos { width:100%; border-collapse:collapse; }
+  .tabla-datos thead tr { background:#1a3a5c !important; }
+  .tabla-datos thead th {
+    padding:12px 14px;
+    color:#fff !important;
+    font-weight:600;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:.5px;
+    background:#1a3a5c !important;
+    border:none;
+    white-space:nowrap;
+  }
+  .tabla-datos tbody td {
+    padding:11px 14px;
+    border-bottom:1px solid var(--borde);
+    font-size:13.5px;
+    vertical-align:middle;
+  }
+  .tabla-datos tbody tr:nth-child(even) { background:#fafbfd; }
+  .tabla-datos tbody tr:hover td { background:#eef3fb !important; transition:background .15s; }
+  .tabla-datos tbody tr:last-child td { border-bottom:none; }
+
   /* BADGES */
   .badge {
     display: inline-block;
