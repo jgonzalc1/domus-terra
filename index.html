@@ -5657,11 +5657,48 @@
             <input type="text" id="pcxc-notas" class="form-input" placeholder="Pago parcial, transferencia, etc.">
           </div>
         </div>
-        <div id="pcxc-alerta-monto" style="display:none;background:#fef9c3;border:1px solid #fde047;border-radius:6px;padding:8px 12px;font-size:12px;color:#78350f;margin-bottom:8px;"></div>
+        <div style="margin-bottom:10px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#475569;cursor:pointer;">
+            <input type="checkbox" id="pcxc-es-anticipo" onchange="pcxcValidarMonto()" style="width:14px;height:14px;">
+            <span>Registrar como <strong>anticipo</strong> (pago mayor al saldo — genera crédito a favor)</span>
+          </label>
+        </div>
+        <div id="pcxc-alerta-monto" style="display:none;border:1px solid #fde047;border-radius:6px;padding:8px 12px;font-size:12px;color:#78350f;margin-bottom:8px;"></div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-pago-cxc')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarPagoCxC()" style="background:#166534;border-color:#166534;">💾 Registrar Pago</button>
+        <button class="btn btn-primary" onclick="guardarPagoCxC()" style="background:#166534;border-color:#166534;">💾 Registrar Cobro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Modal: Aplicar Nota de Crédito a Factura (CxC) ══════════════════ -->
+  <div id="modal-nc-cxc" class="modal-overlay">
+    <div class="modal" style="max-width:460px;width:95%;">
+      <div class="modal-header" style="background:#7c3aed;">
+        <span class="modal-title" style="color:#fff;">📄 Aplicar Nota de Crédito</span>
+        <button class="modal-close" onclick="cerrarModal('modal-nc-cxc')" style="color:#fff;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#4c1d95;">
+          <strong id="nc-cxc-factura-info">—</strong>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:12px;font-weight:600;">Nota de Crédito *</label>
+          <select id="nc-cxc-select" class="form-control" onchange="ncCxcSeleccionCambiada()">
+            <option value="">— Seleccione —</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:12px;font-weight:600;">Monto a Aplicar *</label>
+          <input type="number" id="nc-cxc-monto" class="form-control" placeholder="0.00" step="0.01" min="0.01">
+          <small style="color:#6b7280;font-size:11px;">Se aplicará el mínimo entre este valor, el saldo de la factura y el saldo de la NC.</small>
+        </div>
+        <div id="nc-cxc-alerta" style="display:none;background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;padding:8px 12px;font-size:12px;color:#dc2626;margin-bottom:8px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-nc-cxc')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarAplicarNcCxC()" style="background:#7c3aed;border-color:#7c3aed;">✅ Aplicar NC</button>
       </div>
     </div>
   </div>
@@ -10200,13 +10237,18 @@ function renderCxC() {
   const facturas = ingresos.filter(i => i.tipo === 'factura');
 
   // Enriquecer cada factura con saldo y estado CxC
+  // saldo = total − recibos activos − NC aplicadas (via _calcularSaldoFactura)
   const facturasData = facturas.map(f => {
-    const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id);
-    const totalPagado = recibosAsoc.reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
-    const saldo = (parseFloat(f.total) || 0) - totalPagado;
+    const recibosActivos = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id && r.estado !== 'anulado');
+    const ncAplicadas    = ingresos.filter(r => r.tipo === 'nota_credito' && r.facturaRef === f.id && r.estado !== 'anulado');
+    const totalPagado    = recibosActivos.reduce((s,r) => s + (parseFloat(r.total)||0), 0)
+                         + ncAplicadas.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+    const saldo = Math.max(0, (parseFloat(f.total)||0) - totalPagado);
     let estadoCxC = f.estado || 'pendiente';
-    if (f.estado === 'pagado' || saldo <= 0) estadoCxC = 'pagada';
-    else if (estadoCxC === 'pendiente' && f.vencimiento && f.vencimiento < hoy) estadoCxC = 'vencida';
+    if (f.estado === 'anulado') estadoCxC = 'anulada';
+    else if (saldo <= 0.005) estadoCxC = 'pagada';
+    else if (f.vencimiento && f.vencimiento < hoy) estadoCxC = 'vencida';
+    else estadoCxC = 'pendiente';
     return { ...f, saldo, totalPagado, estadoCxC };
   });
 
@@ -10262,8 +10304,8 @@ function renderCxC() {
   // Ordenar clientes alfabéticamente
   grupos.sort((a,b) => a.clienteNombre.localeCompare(b.clienteNombre));
 
-  const estadoChip  = { pendiente:'background:#fef9c3;color:#a16207', vencida:'background:#fee2e2;color:#dc2626', pagada:'background:#dcfce7;color:#166534' };
-  const estadoLabel = { pendiente:'Pendiente', vencida:'Vencida', pagada:'Pagada' };
+  const estadoChip  = { pendiente:'background:#fef9c3;color:#a16207', vencida:'background:#fee2e2;color:#dc2626', pagada:'background:#dcfce7;color:#166534', anulada:'background:#f1f5f9;color:#94a3b8' };
+  const estadoLabel = { pendiente:'Pendiente', vencida:'Vencida', pagada:'Pagada', anulada:'Anulada' };
 
   const contenedor = document.getElementById('cxc-lista-clientes');
   if (!contenedor) return;
@@ -10309,34 +10351,45 @@ function renderCxC() {
             <th style="padding:8px 12px;text-align:left;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Fecha</th>
             <th style="padding:8px 12px;text-align:left;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Vencimiento</th>
             <th style="padding:8px 12px;text-align:right;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Total</th>
-            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Pagado</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Cobrado</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">NC Aplic.</th>
             <th style="padding:8px 12px;text-align:right;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Saldo</th>
             <th style="padding:8px 12px;text-align:center;font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;">Estado</th>
             <th style="padding:8px 12px;"></th>
           </tr>
         </thead>
         <tbody>
-          ${factsOrden.map(f => `
-          <tr style="border-top:1px solid #f1f5f9;">
+          ${factsOrden.map(f => {
+            const recibosF = ingresos.filter(r=>r.tipo==='recibo'&&r.facturaRef===f.id&&r.estado!=='anulado');
+            const ncF      = ingresos.filter(r=>r.tipo==='nota_credito'&&r.facturaRef===f.id&&r.estado!=='anulado');
+            const cobrado  = recibosF.reduce((s,r)=>s+(parseFloat(r.total)||0),0);
+            const ncTotal  = ncF.reduce((s,r)=>s+(parseFloat(r.total)||0),0);
+            const activa   = f.estadoCxC !== 'pagada' && f.estadoCxC !== 'anulada';
+            return `
+          <tr style="border-top:1px solid #f1f5f9;${f.estadoCxC==='anulada'?'opacity:0.55;':''}">
             <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#1A56DB;">${f.numero||'—'}</td>
             <td style="padding:10px 12px;font-size:12px;">${f.fecha||'—'}</td>
-            <td style="padding:10px 12px;font-size:12px;${f.vencimiento && f.vencimiento<hoy && f.estadoCxC!=='pagada'?'color:#dc2626;font-weight:600;':''}">${f.vencimiento||'—'}${f.vencimiento&&f.vencimiento<hoy&&f.estadoCxC!=='pagada'?' ⚠':''}</td>
+            <td style="padding:10px 12px;font-size:12px;${f.vencimiento&&f.vencimiento<hoy&&activa?'color:#dc2626;font-weight:600;':''}">${f.vencimiento||'—'}${f.vencimiento&&f.vencimiento<hoy&&activa?' ⚠':''}</td>
             <td style="padding:10px 12px;text-align:right;font-size:12px;">Q ${parseFloat(f.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-            <td style="padding:10px 12px;text-align:right;font-size:12px;color:#166534;">Q ${parseFloat(f.totalPagado||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-            <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:700;color:${f.saldo>0?'#1e3a5f':'#166534'};">Q ${parseFloat(f.saldo||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
+            <td style="padding:10px 12px;text-align:right;font-size:12px;color:#166534;">${cobrado>0?'Q '+cobrado.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</td>
+            <td style="padding:10px 12px;text-align:right;font-size:12px;color:#7c3aed;">${ncTotal>0?'Q '+ncTotal.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</td>
+            <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:700;color:${f.saldo>0.005?'#1e3a5f':'#166534'};">Q ${parseFloat(f.saldo||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
             <td style="padding:10px 12px;text-align:center;"><span style="font-size:11px;padding:2px 8px;border-radius:12px;${estadoChip[f.estadoCxC]||''}">${estadoLabel[f.estadoCxC]||f.estadoCxC}</span></td>
-            <td style="padding:10px 12px;">
-              ${f.estadoCxC !== 'pagada' ? `<button onclick="abrirPagoCxC('${f.id}','${g.clienteId}','${g.clienteNombre.replace(/'/g,"\'")}')" style="background:#166534;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Registrar pago parcial o total">💳 Pagar</button>` : ''}
-              ${f.estadoCxC !== 'pagada' ? `<button onclick="enviarRecordatorioPago('${f.id}')" style="background:#0369a1;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Enviar recordatorio de pago por Outlook">✉️</button>` : ''}
-              <button onclick="showView('ingresos');setTimeout(()=>verIngreso('${f.id}'),300)" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:13px;" title="Ver factura">👁️</button>
+            <td style="padding:10px 12px;white-space:nowrap;">
+              ${activa ? `<button onclick="abrirPagoCxC('${f.id}','${g.clienteId}','${g.clienteNombre.replace(/'/g,"\\'")}')" style="background:#166534;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Registrar cobro parcial o total">💳 Cobrar</button>` : ''}
+              ${activa ? `<button onclick="abrirAplicarNcCxC('${f.id}','${g.clienteId}','${g.clienteNombre.replace(/'/g,"\\'")}')" style="background:#7c3aed;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Aplicar Nota de Crédito al saldo">NC</button>` : ''}
+              ${activa ? `<button onclick="enviarRecordatorioPago('${f.id}')" style="background:#0369a1;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Enviar recordatorio de pago por Outlook">✉️</button>` : ''}
+              <button onclick="showView('ingresos');setTimeout(()=>verIngreso('${f.id}'),300)" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:13px;" title="Ver detalle de factura">👁️</button>
             </td>
-          </tr>`).join('')}
+          </tr>`;
+          }).join('')}
         </tbody>
         <tfoot>
           <tr style="border-top:2px solid #e2e8f0;background:#f8fafc;">
             <td colspan="3" style="padding:8px 16px;font-size:12px;font-weight:600;color:#475569;">Total del cliente</td>
             <td style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;">Q ${g.facturas.reduce((s,f)=>s+(parseFloat(f.total)||0),0).toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
             <td style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#166534;">Q ${cobradoCliente.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
+            <td style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#7c3aed;">Q ${g.facturas.reduce((s,f)=>{const nc=ingresos.filter(r=>r.tipo==='nota_credito'&&r.facturaRef===f.id&&r.estado!=='anulado').reduce((x,r)=>x+(parseFloat(r.total)||0),0);return s+nc;},0).toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
             <td style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:${saldoCliente>0?'#1e3a5f':'#166534'};">Q ${saldoCliente.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
             <td colspan="2"></td>
           </tr>
@@ -10376,15 +10429,14 @@ function renderAntiguedadCxC() {
   const hoy = new Date();
   const hoyStr = hoy.toISOString().split('T')[0];
 
-  // Solo facturas con saldo pendiente (misma lógica que renderCxC)
+  // Solo facturas con saldo pendiente — saldo incluye NC aplicadas
   const facturas = ingresos.filter(i => i.tipo === 'factura').map(f => {
-    const recibos = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === f.id);
-    const totalPagado = recibos.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
-    const saldo = (parseFloat(f.total)||0) - totalPagado;
+    const saldo = _calcularSaldoFactura(f.id, ingresos);
     // Estado CxC igual que renderCxC
     let estadoCxC = f.estado || 'pendiente';
-    if (f.estado === 'pagado' || saldo <= 0.005) estadoCxC = 'pagada';
-    else if (estadoCxC === 'pendiente' && f.vencimiento && f.vencimiento < hoyStr) estadoCxC = 'vencida';
+    if (f.estado === 'anulado') estadoCxC = 'anulada';
+    else if (saldo <= 0.005) estadoCxC = 'pagada';
+    else if (f.vencimiento && f.vencimiento < hoyStr) estadoCxC = 'vencida';
     // Días desde vencimiento (negativo = aún no vence)
     const refDate = f.vencimiento || f.fecha || hoyStr;
     const diff = Math.floor((hoy - new Date(refDate)) / 86400000);
@@ -11823,18 +11875,33 @@ function verIngreso(id) {
   const btnPag = document.getElementById('btn-marcar-pagado');
   if (btnPag) btnPag.style.display = (ing.estado !== 'pagado' && ing.estado !== 'anulado') ? '' : 'none';
 
-  // Botón Anular dinámico
+  // Botones dinámicos en footer (Revertir Cobro + Anular)
   const footerEl = document.querySelector('#modal-ver-ingreso .modal-footer');
-  const btnAnularExist = document.getElementById('btn-anular-ingreso');
-  if (btnAnularExist) btnAnularExist.remove();
+  // Limpiar botones previos
+  ['btn-revertir-cobro-cxc','btn-anular-ingreso'].forEach(bid => {
+    const b = document.getElementById(bid); if (b) b.remove();
+  });
   if (footerEl && ing.estado !== 'anulado') {
-    const btnAn = document.createElement('button');
-    btnAn.id = 'btn-anular-ingreso';
-    btnAn.className = 'btn';
-    btnAn.style.cssText = 'background:#ef4444;color:#fff;';
-    btnAn.textContent = '⊘ Anular';
-    btnAn.onclick = () => { cerrarModal('modal-ver-ingreso'); anularIngreso(id); };
-    footerEl.appendChild(btnAn);
+    // Botón Revertir Cobro — solo para recibos no anulados
+    if (ing.tipo === 'recibo') {
+      const btnRev = document.createElement('button');
+      btnRev.id = 'btn-revertir-cobro-cxc';
+      btnRev.className = 'btn';
+      btnRev.style.cssText = 'background:#d97706;color:#fff;';
+      btnRev.textContent = '↩ Revertir Cobro';
+      btnRev.onclick = () => { cerrarModal('modal-ver-ingreso'); revertirPagoCxC(id); };
+      footerEl.appendChild(btnRev);
+    }
+    // Botón Anular (facturas y NC)
+    if (ing.tipo !== 'recibo') {
+      const btnAn = document.createElement('button');
+      btnAn.id = 'btn-anular-ingreso';
+      btnAn.className = 'btn';
+      btnAn.style.cssText = 'background:#ef4444;color:#fff;';
+      btnAn.textContent = '⊘ Anular';
+      btnAn.onclick = () => { cerrarModal('modal-ver-ingreso'); anularIngreso(id); };
+      footerEl.appendChild(btnAn);
+    }
   }
   // Banner anulado
   const bodyEl = document.getElementById('modal-ver-ing-body');
@@ -11886,27 +11953,48 @@ function marcarIngresoComoPagado() {
   renderIngresos();
 }
 
-/* ── Helper: crear o actualizar registro CxC cuando se emite/edita una Factura ── */
+/* ── Helper: crear o actualizar registro CxC cuando se emite/edita/cobra una Factura ── */
 function _actualizarCxCDesdeIngreso(ing) {
   if (ing.tipo !== 'factura') return;
+  const ingresos = getIngresos();
+  const saldo    = _calcularSaldoFactura(ing.id, ingresos);
+
+  // Recalcular estado real independientemente del flag ing.estado
+  let estadoCxC;
+  if (ing.estado === 'anulado' || ing.anulado) {
+    estadoCxC = 'anulado';
+  } else if (saldo <= 0.005) {
+    estadoCxC = 'cobrado';
+  } else {
+    const hoy = new Date().toISOString().slice(0,10);
+    estadoCxC = (ing.vencimiento && ing.vencimiento < hoy) ? 'vencido' : 'pendiente';
+  }
+
   const cxcList = DB.get('cxc') || [];
   const idx = cxcList.findIndex(c => c.ingresoId === ing.id);
-  const estadoCxC = (ing.estado === 'anulado') ? 'anulado'
-    : (ing.estado === 'pagado')  ? 'cobrado'
-    : 'pendiente';
+
+  // Calcular montos aplicados para trazabilidad
+  const totalAplicado = (parseFloat(ing.total)||0) - saldo;
+  const recibosCount  = ingresos.filter(r=>r.tipo==='recibo'&&r.facturaRef===ing.id&&r.estado!=='anulado').length;
+  const ncCount       = ingresos.filter(r=>r.tipo==='nota_credito'&&r.facturaRef===ing.id&&r.estado!=='anulado').length;
+
   const reg = {
-    id:            idx >= 0 ? cxcList[idx].id : 'cxc_' + Date.now(),
-    ingresoId:     ing.id,
-    numero:        ing.numero,
-    clienteId:     ing.clienteId,
-    clienteNombre: ing.clienteNombre,
-    proyectoId:    ing.proyectoId || null,
-    monto:         ing.total,
-    fecha:         ing.fecha,
-    vencimiento:   ing.vencimiento || null,
-    estado:        estadoCxC,
-    creadoEn:      idx >= 0 ? cxcList[idx].creadoEn : new Date().toISOString(),
-    actualizadoEn: new Date().toISOString()
+    id:             idx >= 0 ? cxcList[idx].id : 'cxc_' + Date.now(),
+    ingresoId:      ing.id,
+    numero:         ing.numero,
+    clienteId:      ing.clienteId,
+    clienteNombre:  ing.clienteNombre,
+    proyectoId:     ing.proyectoId || null,
+    monto:          parseFloat(ing.total) || 0,
+    saldo,
+    totalAplicado,
+    recibosCount,
+    ncCount,
+    fecha:          ing.fecha,
+    vencimiento:    ing.vencimiento || null,
+    estado:         estadoCxC,
+    creadoEn:       idx >= 0 ? cxcList[idx].creadoEn : new Date().toISOString(),
+    actualizadoEn:  new Date().toISOString()
   };
   if (idx >= 0) cxcList[idx] = reg; else cxcList.push(reg);
   DB.set('cxc', cxcList);
@@ -11929,7 +12017,20 @@ function anularIngreso(id) {
     ? `\n\nSe anularán también ${asientosDoc.length} partida(s) contable(s) generada(s) por este documento.`
     : '';
 
-  if (ing.anulado) { mostrarToast('Este documento ya está anulado', 'info'); return; }
+  if (ing.anulado || ing.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
+
+  // Bloquear anulación de factura con recibos/NC activos — deben revertirse primero
+  if (ing.tipo === 'factura') {
+    const recibosActivos = getIngresos().filter(r =>
+      (r.tipo === 'recibo' || r.tipo === 'nota_credito') &&
+      r.facturaRef === id && r.estado !== 'anulado'
+    );
+    if (recibosActivos.length) {
+      mostrarToast(`⚠ No se puede anular: la factura tiene ${recibosActivos.length} cobro(s) o NC activos. Revierta los cobros primero desde el módulo CxC.`, 'error');
+      return;
+    }
+  }
+
   if (!confirm(`¿Anular ${tipo} ${ing.numero}?\n\nEl documento quedará como ANULADO y se conservará en el historial.${msgAsientos}`)) return;
 
   // Marcar el ingreso como anulado (no se borra)
@@ -18414,9 +18515,17 @@ function pcxcValidarMonto() {
   const monto    = parseFloat(document.getElementById('pcxc-monto').value) || 0;
   const max      = parseFloat(document.getElementById('pcxc-monto').max) || Infinity;
   const alertEl  = document.getElementById('pcxc-alerta-monto');
-  if (monto > max) {
+  const esAnticipo = document.getElementById('pcxc-es-anticipo')?.checked || false;
+  if (monto > max + 0.005 && !esAnticipo) {
     alertEl.style.display = 'block';
-    alertEl.textContent   = `⚠ El monto (Q ${fmt(monto)}) supera el saldo pendiente (Q ${fmt(max)}). Se ajustará automáticamente al guardar.`;
+    alertEl.style.background = '#fef9c3';
+    alertEl.style.borderColor = '#fde047';
+    alertEl.textContent = `⚠ El monto (Q ${fmt(monto)}) supera el saldo pendiente (Q ${fmt(max)}). Marque "Anticipo" si desea registrar el excedente como crédito a favor.`;
+  } else if (monto > max + 0.005 && esAnticipo) {
+    alertEl.style.display = 'block';
+    alertEl.style.background = '#ede9fe';
+    alertEl.style.borderColor = '#a78bfa';
+    alertEl.textContent = `✓ Se registrará como anticipo. Excedente: Q ${fmt(monto - max)} quedará como crédito a favor del cliente.`;
   } else {
     alertEl.style.display = 'none';
   }
@@ -18430,6 +18539,7 @@ async function guardarPagoCxC() {
   const bancoId    = document.getElementById('pcxc-banco').value;
   const boleta     = document.getElementById('pcxc-boleta').value.trim();
   const notas      = document.getElementById('pcxc-notas').value.trim();
+  const esAnticipo = document.getElementById('pcxc-es-anticipo')?.checked || false;
 
   if (!montoInput || montoInput <= 0) { mostrarToast('Ingrese un monto válido', 'error'); return; }
   if (!fecha)                          { mostrarToast('Seleccione la fecha del pago', 'error'); return; }
@@ -18437,66 +18547,330 @@ async function guardarPagoCxC() {
   const ingresos    = getIngresos();
   const factura     = ingresos.find(i => i.id === facturaId);
   if (!factura) return;
-  const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === facturaId && r.estado !== 'anulado');
-  const totalPagado = recibosAsoc.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
-  const saldoActual = (parseFloat(factura.total)||0) - totalPagado;
-  const monto       = Math.min(montoInput, saldoActual);  // nunca exceder saldo
 
-  // Generar número de recibo automático
+  // Saldo real: total factura − recibos activos − NC aplicadas
+  const saldoActual = _calcularSaldoFactura(facturaId, ingresos);
+
+  // Validar exceso solo si NO es anticipo
+  if (!esAnticipo && montoInput > saldoActual + 0.005) {
+    if (!confirm(`El monto (Q ${fmt(montoInput)}) supera el saldo pendiente (Q ${fmt(saldoActual)}).\n\n¿Desea registrarlo como ANTICIPO?\n\nEl excedente (Q ${fmt(montoInput - saldoActual)}) quedará como crédito a favor del cliente.`)) return;
+    // Si confirman → tratar como anticipo aunque el checkbox no estuviera activo
+  }
+  const monto = (!esAnticipo && montoInput > saldoActual + 0.005)
+    ? montoInput   // anticipo confirmado por dialog
+    : (esAnticipo ? montoInput : Math.min(montoInput, saldoActual));
+
+  // Generar número de recibo automático (mismo prefijo que siguienteNumIngreso)
   const prefix = 'REC';
   const nums   = ingresos.filter(i => i.tipo === 'recibo').map(i => parseInt((i.numero||'0').replace(/\D/g,''))||0);
   const nextNum = (Math.max(0,...nums) + 1).toString().padStart(4,'0');
   const numero  = `${prefix}-${nextNum}`;
 
-  const cliente = getClientes().find(c => c.id === clienteId);
-  const banco   = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+  const cliente  = getClientes().find(c => c.id === clienteId);
+  const banco    = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+  const reciboId = 'ing_' + Date.now();
 
   const recibo = {
-    id:             'ing_' + Date.now(),
+    id:             reciboId,
     tipo:           'recibo',
     numero,
     fecha,
     clienteId,
     clienteNombre:  cliente ? cliente.nombre : (factura.clienteNombre || ''),
     total:          monto,
+    subtotal:       monto,
+    iva:            0,
     estado:         'pagado',
     facturaRef:     facturaId,
-    bancoId:        bancoId || '',
+    bancoId:        bancoId || null,
     bancoNombre:    banco ? banco.nombre : '',
     boletaDeposito: boleta,
-    descripcion:    notas || `Pago parcial de factura ${factura.numero || facturaId}`,
+    descripcion:    notas || `Pago${monto > saldoActual + 0.005 ? ' anticipo' : ' parcial'} factura ${factura.numero || facturaId}`,
+    esAnticipo:     monto > saldoActual + 0.005,
     creadoEn:       new Date().toISOString(),
   };
 
   ingresos.push(recibo);
-  setIngresos(ingresos);
 
-  // Si saldo queda en cero o menos, marcar factura como pagada
-  const saldoRestante = saldoActual - monto;
-  if (saldoRestante <= 0.01) {
-    const idx = ingresos.findIndex(i => i.id === facturaId);
-    if (idx >= 0) { ingresos[idx].estado = 'pagado'; setIngresos(ingresos); }
+  // Actualizar estado de la factura según saldo restante
+  const saldoRestante = saldoActual - Math.min(monto, saldoActual);
+  const idxFac = ingresos.findIndex(i => i.id === facturaId);
+  if (idxFac >= 0 && saldoRestante <= 0.005) {
+    ingresos[idxFac] = { ...ingresos[idxFac], estado: 'pagado' };
+  } else if (idxFac >= 0 && ingresos[idxFac].estado !== 'pendiente') {
+    // Reabrir si estaba marcada pagada pero aún tiene saldo
+    ingresos[idxFac] = { ...ingresos[idxFac], estado: 'pendiente' };
+  }
+  setIngresos(ingresos);
+  _actualizarCxCDesdeIngreso(ingresos[idxFac >= 0 ? idxFac : 0]);
+
+  // ── Asiento contable: DR Bancos (1102) / CR CxC Clientes (1110) ──────────
+  const cuentas  = getCuentas ? getCuentas() : [];
+  const ctaBanco = banco
+    ? cuentas.find(c => c.codigo === (banco.cuentaContable || banco.cuentaContableId))
+      || cuentas.find(c => c.codigo === '1102')
+    : cuentas.find(c => c.codigo === '1102');
+  const ctaCxC   = cuentas.find(c => c.codigo === '1110');
+  if (ctaBanco && ctaCxC && getAsientos && setAsientos) {
+    const asientos = getAsientos();
+    asientos.push({
+      id:           'asi-cobro-' + reciboId,
+      numero:       asientos.length + 1,
+      fecha,
+      descripcion:  `Cobro${recibo.esAnticipo?' anticipo':''}: ${numero} — ${factura.numero||''} (${cliente?.nombre||''})`,
+      debitoId:     ctaBanco.id,
+      debitoNombre: `${ctaBanco.codigo} ${ctaBanco.nombre}`,
+      creditoId:    ctaCxC.id,
+      creditoNombre:`${ctaCxC.codigo} ${ctaCxC.nombre}`,
+      monto,
+      referencia:   boleta || numero,
+      ingresoId:    reciboId,
+      facturaRef:   facturaId,
+      origen:       'cobro',
+      creadoEn:     new Date().toISOString(),
+    });
+    setAsientos(asientos);
   }
 
-  // Movimiento bancario si hay banco seleccionado
+  // ── Movimiento bancario (con reciboId para trazabilidad y reversión) ──────
   if (bancoId) {
-    const movs = JSON.parse(localStorage.getItem('dt_bancos_movimientos') || '[]');
-    movs.push({
-      id:          'mov_' + Date.now(),
-      bancoId,
-      tipo:        'deposito',
-      fecha,
-      descripcion: `Pago factura ${factura.numero || ''} — ${cliente ? cliente.nombre : ''} ${boleta ? '| Ref: '+boleta : ''}`,
-      monto,
-      categoriaId: '',
-      creadoEn:    new Date().toISOString(),
-    });
-    localStorage.setItem('dt_bancos_movimientos', JSON.stringify(movs));
+    const movs = getMovBancos();
+    // Evitar duplicado si ya existe movimiento para este recibo
+    if (!movs.find(m => m.reciboId === reciboId)) {
+      movs.push({
+        id:          'mov_cxc_' + reciboId,
+        bancoId,
+        tipo:        'deposito',
+        fecha,
+        descripcion: `Cobro ${factura.numero||''} — ${cliente?.nombre||''} ${boleta ? '| Ref: '+boleta : ''}`,
+        monto,
+        reciboId,
+        facturaRef:  facturaId,
+        categoriaId: '',
+        generadoAuto: true,
+        creadoEn:    new Date().toISOString(),
+      });
+      setMovBancos(movs);
+    }
   }
 
   cerrarModal('modal-pago-cxc');
-  mostrarToast(`✅ Pago de Q ${fmt(monto)} registrado como ${numero}${saldoRestante <= 0.01 ? ' — Factura saldada ✔' : ''}`, 'success');
+  const msgExtra = recibo.esAnticipo ? ` — ANTICIPO (excede saldo Q ${fmt(saldoActual)})` : (saldoRestante <= 0.005 ? ' — Factura saldada ✔' : ` — Saldo restante: Q ${fmt(saldoRestante)}`);
+  mostrarToast(`✅ Pago de Q ${fmt(monto)} registrado como ${numero}${msgExtra}`, 'success');
   renderCxC();
+}
+
+// ── Reversión autorizada de cobro (recibo CxC) ───────────────────────────────
+function revertirPagoCxC(reciboId) {
+  const ingresos = getIngresos();
+  const recibo   = ingresos.find(i => i.id === reciboId);
+  if (!recibo) return;
+  if (recibo.estado === 'anulado') { mostrarToast('Este recibo ya está anulado', 'info'); return; }
+  if (recibo.tipo !== 'recibo')    { mostrarToast('Solo se pueden revertir recibos', 'info'); return; }
+
+  const factura = recibo.facturaRef ? ingresos.find(i => i.id === recibo.facturaRef) : null;
+  const movBanc = getMovBancos ? getMovBancos().find(m => m.reciboId === reciboId && !m.anulado) : null;
+  const banco   = movBanc && getBancos ? getBancos().find(b => b.id === movBanc.bancoId) : null;
+
+  const msgBanco = banco ? `\n\nTambién se anulará el movimiento bancario en ${banco.nombre}.` : '';
+  if (!confirm(`¿Revertir cobro ${recibo.numero}?\n\nQ ${fmt(recibo.total)} — ${recibo.clienteNombre||''}\nFecha: ${recibo.fecha}${msgBanco}\n\nLa factura vinculada volverá a estado PENDIENTE.`)) return;
+
+  // 1. Marcar recibo como anulado
+  const idx = ingresos.findIndex(i => i.id === reciboId);
+  if (idx < 0) return;
+  ingresos[idx] = { ...ingresos[idx], estado: 'anulado', anulado: true, fechaAnulacion: new Date().toISOString(), motivoAnulacion: 'Reversión de cobro autorizada' };
+
+  // 2. Reabrir factura vinculada si estaba pagada
+  if (factura) {
+    const idxFac = ingresos.findIndex(i => i.id === factura.id);
+    if (idxFac >= 0 && ingresos[idxFac].estado === 'pagado') {
+      ingresos[idxFac] = { ...ingresos[idxFac], estado: 'pendiente' };
+    }
+    setIngresos(ingresos);
+    _actualizarCxCDesdeIngreso(ingresos[idxFac >= 0 ? idxFac : 0] || factura);
+  } else {
+    setIngresos(ingresos);
+  }
+
+  // 3. Anular asiento contable del cobro
+  if (getAsientos && setAsientos) {
+    const ahora = new Date().toISOString();
+    const actualizados = getAsientos().map(a =>
+      (a.ingresoId === reciboId || a.id === `asi-cobro-${reciboId}`) && !a.anulado
+        ? { ...a, anulado: true, fechaAnulacion: ahora, motivoAnulacion: 'Reversión cobro' }
+        : a
+    );
+    setAsientos(actualizados);
+  }
+
+  // 4. Anular movimiento bancario
+  if (movBanc && getMovBancos && setMovBancos) {
+    setMovBancos(getMovBancos().map(m =>
+      m.reciboId === reciboId && !m.anulado
+        ? { ...m, anulado: true, fechaAnulacion: new Date().toISOString() }
+        : m
+    ));
+  }
+
+  mostrarToast(`↩ Cobro ${recibo.numero} revertido. Factura vuelve a PENDIENTE.`, 'info');
+  renderCxC();
+}
+
+// ── Aplicación de Nota de Crédito a Factura (CxC) ───────────────────────────
+let _ncCxcFacturaId   = null;
+let _ncCxcClienteId   = null;
+let _ncCxcClienteNombre = null;
+
+function abrirAplicarNcCxC(facturaId, clienteId, clienteNombre) {
+  _ncCxcFacturaId     = facturaId;
+  _ncCxcClienteId     = clienteId;
+  _ncCxcClienteNombre = clienteNombre;
+
+  const ingresos = getIngresos();
+  const factura  = ingresos.find(i => i.id === facturaId);
+  if (!factura) return;
+  const saldo = _calcularSaldoFactura(facturaId, ingresos);
+
+  // Notas de crédito disponibles: mismo cliente, no anuladas, no aplicadas a otra factura, con saldo > 0
+  const ncsDisponibles = ingresos.filter(i =>
+    i.tipo === 'nota_credito' &&
+    i.clienteId === clienteId &&
+    i.estado !== 'anulado' &&
+    !i.anulado &&
+    // No aplicada a otra factura (facturaRef vacío o igual a esta)
+    (!i.facturaRef || i.facturaRef === facturaId)
+  );
+
+  const cfg = getConfig();
+  const sym = cfg.simboloMoneda || 'Q';
+  const fmt2 = v => parseFloat(v||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  const opcionesNC = ncsDisponibles.map(nc => {
+    const saldoNC = _calcularSaldoNc(nc.id, ingresos);
+    return saldoNC > 0.005
+      ? `<option value="${nc.id}" data-saldo="${saldoNC}">${nc.numero} — ${sym} ${fmt2(saldoNC)} (saldo disponible)</option>`
+      : '';
+  }).join('');
+
+  if (!opcionesNC) {
+    mostrarToast('No hay Notas de Crédito disponibles para este cliente', 'info');
+    return;
+  }
+
+  document.getElementById('nc-cxc-factura-info').textContent =
+    `Factura ${factura.numero} | Saldo: ${sym} ${fmt2(saldo)}`;
+  document.getElementById('nc-cxc-select').innerHTML = `<option value="">— Seleccione NC —</option>${opcionesNC}`;
+  document.getElementById('nc-cxc-monto').value = '';
+  document.getElementById('nc-cxc-alerta').style.display = 'none';
+  abrirModal('modal-nc-cxc');
+}
+
+function ncCxcSeleccionCambiada() {
+  const sel  = document.getElementById('nc-cxc-select');
+  const opt  = sel.options[sel.selectedIndex];
+  const saldo = parseFloat(opt?.dataset?.saldo || 0);
+  const inp  = document.getElementById('nc-cxc-monto');
+  if (saldo > 0) inp.value = saldo.toFixed(2);
+  else inp.value = '';
+  document.getElementById('nc-cxc-alerta').style.display = 'none';
+}
+
+// Calcula saldo disponible de una NC (su total menos lo ya aplicado a otras facturas)
+function _calcularSaldoNc(ncId, ingresosList) {
+  const lista = ingresosList || getIngresos();
+  const nc = lista.find(i => i.id === ncId);
+  if (!nc) return 0;
+  const total = parseFloat(nc.total) || 0;
+  // Si ya está aplicada a una factura (facturaRef) calcula cuánto queda
+  if (nc.facturaRef) {
+    // Suma de otras NCs del mismo nc.id aplicadas (simple: si está aplicada, saldo = 0 o lo que reste)
+    return 0; // ya aplicada completamente
+  }
+  return total; // disponible completo
+}
+
+async function guardarAplicarNcCxC() {
+  if (!_ncCxcFacturaId) return;
+  const ncId   = document.getElementById('nc-cxc-select').value;
+  const montoI = parseFloat(document.getElementById('nc-cxc-monto').value) || 0;
+  const alerta = document.getElementById('nc-cxc-alerta');
+
+  if (!ncId) { alerta.style.display=''; alerta.textContent='Seleccione una Nota de Crédito.'; return; }
+  if (montoI <= 0) { alerta.style.display=''; alerta.textContent='Ingrese un monto válido > 0.'; return; }
+
+  const ingresos = getIngresos();
+  const factura  = ingresos.find(i => i.id === _ncCxcFacturaId);
+  const nc       = ingresos.find(i => i.id === ncId);
+  if (!factura || !nc) return;
+
+  const saldoFac = _calcularSaldoFactura(_ncCxcFacturaId, ingresos);
+  const saldoNC  = _calcularSaldoNc(ncId, ingresos);
+  const monto    = Math.min(montoI, saldoFac, saldoNC);
+
+  if (monto <= 0.005) {
+    alerta.style.display=''; alerta.textContent='La factura o la NC no tienen saldo disponible.'; return;
+  }
+
+  // Verificar que la NC no esté ya aplicada a otra factura
+  if (nc.facturaRef && nc.facturaRef !== _ncCxcFacturaId) {
+    alerta.style.display=''; alerta.textContent='Esta NC ya fue aplicada a otra factura.'; return;
+  }
+
+  // Marcar la NC como aplicada a esta factura
+  const idx = ingresos.findIndex(i => i.id === ncId);
+  ingresos[idx] = { ...nc, facturaRef: _ncCxcFacturaId, montoAplicado: monto, fechaAplicacion: new Date().toISOString().slice(0,10) };
+  setIngresos(ingresos);
+
+  // Actualizar CxC
+  _actualizarCxCDesdeIngreso(factura);
+
+  // Asiento contable: DR CxC(1110) / CR Ingresos(4101)
+  const cuentas = getCuentas ? getCuentas() : [];
+  const ctaCxC  = cuentas.find(c => c.codigo === '1110');
+  const ctaIng  = cuentas.find(c => c.codigo === '4101');
+  if (ctaCxC && ctaIng && getAsientos && setAsientos) {
+    const fecha = new Date().toISOString().slice(0,10);
+    const asientos = getAsientos();
+    asientos.push({
+      id:           'asi-nc-' + ncId + '-' + _ncCxcFacturaId,
+      numero:       asientos.length + 1,
+      fecha,
+      descripcion:  `Aplicación NC ${nc.numero} a Factura ${factura.numero} — ${_ncCxcClienteNombre||''}`,
+      debitoId:     ctaCxC.id,
+      debitoNombre: `${ctaCxC.codigo} ${ctaCxC.nombre}`,
+      creditoId:    ctaIng.id,
+      creditoNombre:`${ctaIng.codigo} ${ctaIng.nombre}`,
+      monto,
+      referencia:   nc.numero,
+      ingresoId:    ncId,
+      facturaRef:   _ncCxcFacturaId,
+      origen:       'aplicacion-nc',
+      creadoEn:     new Date().toISOString(),
+    });
+    setAsientos(asientos);
+  }
+
+  cerrarModal('modal-nc-cxc');
+  const cfg = getConfig(); const sym = cfg.simboloMoneda || 'Q';
+  mostrarToast(`✅ NC ${nc.numero} aplicada: ${sym} ${monto.toLocaleString('es-GT',{minimumFractionDigits:2})} descontado del saldo`, 'success');
+  renderCxC();
+}
+
+// ── Helper: calcular saldo real de una factura (recibos + NC aplicadas) ──────
+function _calcularSaldoFactura(facturaId, ingresosList) {
+  const lista = ingresosList || getIngresos();
+  const factura = lista.find(i => i.id === facturaId);
+  if (!factura) return 0;
+  const totalFac = parseFloat(factura.total) || 0;
+  // Recibos activos vinculados
+  const pagadoRecibos = lista
+    .filter(r => r.tipo === 'recibo' && r.facturaRef === facturaId && r.estado !== 'anulado')
+    .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+  // Notas de crédito aplicadas a esta factura
+  const pagadoNC = lista
+    .filter(r => r.tipo === 'nota_credito' && r.facturaRef === facturaId && r.estado !== 'anulado')
+    .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+  return Math.max(0, totalFac - pagadoRecibos - pagadoNC);
 }
 
 /* ── Plantillas de Correo Outlook ───────────────────────────────────────── */
