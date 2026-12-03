@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="qa-01-12-7016490">
+<meta name="domus-terra-build" content="h01-h02-fase1-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6405,9 +6405,9 @@ function actualizarIndicadorConexion() {
   const el = document.getElementById('sb-status');
   if (!el) return;
   if (_sbConnected) {
-    el.innerHTML = '<span style="color:#22c55e">●</span> Cloud';
+    el.innerHTML = '<span style="color:#64748b">●</span> Cloud conectado';
     const pendientes = DB._pendingKeys();
-    el.title = pendientes.length ? 'Conectado a Supabase — cambios pendientes o fallidos: ' + pendientes.join(', ') : 'Conectado a Supabase — persistencia no verificada';
+    el.title = pendientes.length ? 'Conectado a Supabase — cambios pendientes o fallidos: ' + pendientes.join(', ') : 'Conectado a Supabase — sincronización completa aún no verificada';
     if (pendientes.length) el.innerHTML = '<span style="color:#f59e0b">●</span> Pendiente';
   } else {
     el.innerHTML = '<span style="color:#f59e0b">●</span> Local';
@@ -6422,6 +6422,279 @@ function getTableName(k) {
   if (k.startsWith('mat_')) return null;   // localStorage only por ahora
   if (k.startsWith('notas_')) return null;
   return k; // intentar como nombre de tabla directamente
+}
+
+const ERP_SYNC_SCHEMA = {
+  "proyectos": {
+    "columns": {
+      "id": "text",
+      "nombre": "text",
+      "cliente_id": "text",
+      "tipo": "text",
+      "estado": "text",
+      "fecha_inicio": "date",
+      "fecha_fin_estimada": "date",
+      "fecha_fin_real": "date",
+      "presupuesto": "numeric",
+      "monto_contratado": "numeric",
+      "ubicacion": "text",
+      "descripcion": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "codigo": "text",
+      "cliente_nombre": "text",
+      "responsable": "text",
+      "contrato": "text",
+      "cotizacion_id": "text",
+      "cotizacion_numero": "text",
+      "sharepoint_folder_id": "text",
+      "capitulos": "jsonb",
+      "actividades": "jsonb",
+      "items": "jsonb",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "cliente_id": [
+        "clienteId"
+      ],
+      "cliente_nombre": [
+        "clienteNombre",
+        "cliente"
+      ],
+      "fecha_inicio": [
+        "fechaInicio"
+      ],
+      "fecha_fin_estimada": [
+        "fechaFin"
+      ],
+      "fecha_fin_real": [
+        "fechaFinReal"
+      ],
+      "monto_contratado": [
+        "montoContratado"
+      ],
+      "cotizacion_id": [
+        "cotizacionId",
+        "cotizacionRef"
+      ],
+      "cotizacion_numero": [
+        "cotizacionNumero"
+      ],
+      "sharepoint_folder_id": [
+        "sharePointFolderId"
+      ],
+      "created_at": [
+        "creadoEn",
+        "createdAt"
+      ],
+      "updated_at": [
+        "modificadoEn",
+        "updatedAt"
+      ]
+    }
+  },
+  "ingresos": {
+    "columns": {
+      "id": "text",
+      "numero_factura": "text",
+      "fecha": "date",
+      "cliente_id": "text",
+      "proyecto_id": "text",
+      "concepto": "text",
+      "categoria": "text",
+      "base": "numeric",
+      "iva_pct": "numeric",
+      "iva_monto": "numeric",
+      "total": "numeric",
+      "retencion_iva": "numeric",
+      "retencion_isr": "numeric",
+      "metodo_pago": "text",
+      "banco_id": "text",
+      "estado": "text",
+      "notas": "text",
+      "asiento_id": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "tipo_documento": "text",
+      "fecha_vencimiento": "date",
+      "cliente_nombre": "text",
+      "aplica_iva": "boolean",
+      "cuenta_ingreso": "text",
+      "cuenta_cobro": "text",
+      "lineas": "jsonb",
+      "factura_ref": "text",
+      "boleta_deposito": "text",
+      "activo_venta_id": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "numero_factura": [
+        "numero"
+      ],
+      "cliente_id": [
+        "clienteId"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "cliente_nombre": [
+        "clienteNombre"
+      ],
+      "base": [
+        "subtotal"
+      ],
+      "iva_monto": [
+        "iva"
+      ],
+      "banco_id": [
+        "bancoId"
+      ],
+      "tipo_documento": [
+        "tipo"
+      ],
+      "fecha_vencimiento": [
+        "vencimiento"
+      ],
+      "aplica_iva": [
+        "aplicaIva"
+      ],
+      "cuenta_ingreso": [
+        "cuentaIngreso"
+      ],
+      "cuenta_cobro": [
+        "cuentaCobro"
+      ],
+      "factura_ref": [
+        "facturaRef"
+      ],
+      "boleta_deposito": [
+        "boletaDeposito"
+      ],
+      "activo_venta_id": [
+        "activoVentaId"
+      ],
+      "created_at": [
+        "creado"
+      ],
+      "updated_at": [
+        "modificado"
+      ],
+      "asiento_id": [
+        "asientoId"
+      ]
+    }
+  },
+  "cotizaciones": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "fecha": "text",
+      "fecha_display": "text",
+      "cliente_id": "text",
+      "cliente_nombre": "text",
+      "proyecto": "text",
+      "email": "text",
+      "tel": "text",
+      "notas": "text",
+      "items": "jsonb",
+      "total_sub": "numeric",
+      "total_iva": "numeric",
+      "total_total": "numeric",
+      "aprobada": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "versiones": "jsonb",
+      "proyecto_ref": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "fecha_display": [
+        "fechaDisplay"
+      ],
+      "cliente_id": [
+        "clienteId"
+      ],
+      "cliente_nombre": [
+        "clienteNombre"
+      ],
+      "total_sub": [
+        "totalSub"
+      ],
+      "total_iva": [
+        "totalIva"
+      ],
+      "total_total": [
+        "totalTotal"
+      ],
+      "proyecto_ref": [
+        "proyectoRef"
+      ]
+    }
+  }
+};
+
+// H01: columnas tipadas + metadatos no relacionales preservados, sin descartar campos.
+function erpMapToCloud(k, record) {
+  const spec = ERP_SYNC_SCHEMA[k];
+  const mapped = {}, extra = {};
+  const consumed = new Set(['datos_app']);
+  for (const [dest, type] of Object.entries(spec.columns)) {
+    if (dest === 'datos_app') continue;
+    const names = [...(spec.aliases[dest] || []), dest];
+    names.forEach(name => consumed.add(name));
+    const source = names.find(name => Object.hasOwn(record,name));
+    if (!source) continue;
+    let value = record[source];
+    if (value === undefined) continue;
+    if ((['date','timestamp with time zone'].includes(type) || /_(?:id|ref)$/.test(dest)) && value === '') value = null;
+    if (dest === 'estado' && k === 'proyectos' && value === 'finalizado') value = 'completado';
+    if (dest === 'estado' && k === 'ingresos' && value === 'pagado') value = 'cobrado';
+    if (type === 'numeric' && value !== null) {
+      if (value === '' || typeof value === 'boolean' || !Number.isFinite(Number(value))) throw new Error(k + ': importe no válido en ' + dest);
+      value = Number(value);
+    }
+    if (type === 'boolean' && value !== null && typeof value !== 'boolean') throw new Error(k + ': valor booleano inválido en ' + dest);
+    if (type === 'jsonb' && value !== null && !Array.isArray(value) && typeof value !== 'object') throw new Error(k + ': JSON inválido en ' + dest);
+    mapped[dest] = value;
+  }
+  // Concepto requerido por el esquema legado de ingresos: usar el detalle real.
+  if (k === 'ingresos' && !mapped.concepto && (Object.hasOwn(record,'lineas') || Object.hasOwn(record,'numero'))) {
+    mapped.concepto = (record.lineas || []).map(l => l.desc || l.descripcion || '').filter(Boolean).join('; ') || [record.tipo, record.numero].filter(Boolean).join(' ');
+    if (!mapped.concepto) throw new Error('ingresos: concepto requerido');
+  }
+  if (k === 'ingresos' && Object.hasOwn(record,'aplicaIva')) {
+    mapped.iva_pct = record.aplicaIva ? (Number(mapped.base) > 0 ? Math.round(Number(mapped.iva_monto || 0) / Number(mapped.base) * 1000000) / 10000 : 12) : 0;
+  }
+  // Las columnas declaradas son la fuente autoritativa; el JSON sólo guarda extensiones.
+  if (record.datos_app && typeof record.datos_app === 'object' && !Array.isArray(record.datos_app)) {
+    for (const [key,value] of Object.entries(record.datos_app)) if (!consumed.has(key) && !['__proto__','constructor','prototype'].includes(key)) extra[key] = value;
+  }
+  for (const [key,value] of Object.entries(record)) if (!consumed.has(key) && !['__proto__','constructor','prototype'].includes(key)) extra[key] = value;
+  mapped.datos_app = extra;
+  if (!Object.hasOwn(mapped,'updated_at')) mapped.updated_at = new Date().toISOString();
+  return mapped;
+}
+function erpMapFromCloud(k, row) {
+  const spec = ERP_SYNC_SCHEMA[k];
+  const mapped = {};
+  const reserved = new Set(['datos_app']);
+  for (const [dest] of Object.entries(spec.columns)) {
+    reserved.add(dest);
+    (spec.aliases[dest] || []).forEach(name=>reserved.add(name));
+  }
+  if (row.datos_app && typeof row.datos_app === 'object' && !Array.isArray(row.datos_app)) {
+    for (const [key,value] of Object.entries(row.datos_app)) if (!reserved.has(key) && !['__proto__','constructor','prototype'].includes(key)) mapped[key]=value;
+  }
+  for (const [dest] of Object.entries(spec.columns)) {
+    if (dest === 'datos_app' || !Object.hasOwn(row,dest)) continue;
+    const names = spec.aliases[dest] || [dest];
+    let value = row[dest];
+    if (dest === 'estado' && k === 'proyectos' && value === 'completado') value = 'finalizado';
+    if (dest === 'estado' && k === 'ingresos' && value === 'cobrado') value = 'pagado';
+    names.forEach(name=>{ mapped[name]=value; });
+  }
+  return mapped;
 }
 
 const DB = {
@@ -6441,6 +6714,7 @@ const DB = {
     if (typeof actualizarIndicadorConexion === 'function') actualizarIndicadorConexion();
   },
   _mapFromSupabase(k, row) {
+    if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapFromCloud(k,row);
     const mapped = {...row};
     const fields = k === 'clientes' ? {created_at:'creado',tipo:'empresa',email_alt:'emailAlt',telefono:'tel',departamento:'proyecto',contacto:'observaciones',sp_folder_url:'spFolderUrl'}
       : k === 'gastos' ? {banco_id:'bancoId'}
@@ -6533,7 +6807,8 @@ const DB = {
 
     if (!table || !_sbConnected) return { error: null };
     try {
-      const mapped = DB._mapToSupabase(k, changes);
+      const mapped = DB._mapToSupabase(k, Object.hasOwn(ERP_SYNC_SCHEMA,k) && idx >= 0 ? lista[idx] : changes);
+      if (Object.hasOwn(ERP_SYNC_SCHEMA,k) && idx < 0) throw new Error("Registro local completo requerido para actualizar metadatos");
       const { error } = await _sbClient.from(table).update(mapped).eq('id', id);
       if (error) console.warn('[DB] update error:', error.message);
       return { error };
@@ -6563,6 +6838,7 @@ const DB = {
 
   // Mapeo de campos JS → columnas Supabase por tabla
   _mapToSupabase(k, record) {
+    if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapToCloud(k,record);
     if (k === 'clientes') {
       const mapped = {
         nombre:              record.nombre || null,
@@ -6590,28 +6866,6 @@ const DB = {
       if (Object.hasOwn(record,'presupuesto')) mapped.presupuesto = Number.isFinite(Number(record.presupuesto)) ? Number(record.presupuesto) : null;
       return mapped;
     }
-    if (k === 'cotizaciones') {
-      const mapped = {
-        id:              record.id,
-        numero:          record.numero || null,
-        fecha:           record.fecha || null,
-        fecha_display:   record.fechaDisplay || null,
-        cliente_id:      record.clienteId || null,
-        cliente_nombre:  record.clienteNombre || null,
-        proyecto:        record.proyecto || null,
-        email:           record.email || null,
-        tel:             record.tel || null,
-        notas:           record.notas || null,
-        items:           record.items || [],
-        total_sub:       parseFloat(record.totalSub) || 0,
-        total_iva:       parseFloat(record.totalIva) || 0,
-        total_total:     parseFloat(record.totalTotal) || 0,
-        aprobada:        record.aprobada || false,
-        updated_at:      new Date().toISOString(),
-      };
-      if (record.id) mapped.id = record.id;
-      return mapped;
-    }
     const mapped = {...record};
     if (k === 'proveedores' && Object.hasOwn(mapped,'estado')) {
       if (!['activo','inactivo'].includes(String(mapped.estado).toLowerCase())) throw new Error('Estado de proveedor sin equivalencia confirmada');
@@ -6622,7 +6876,7 @@ const DB = {
       mapped.banco_id = mapped.bancoId || null;
       delete mapped.bancoId;
     }
-    // No adivinar columnas para actividades, activoVentaId o diario. Validar esquema remoto.
+    // Los demás módulos mantienen su mapeo anterior hasta verificar sus contratos.
     return mapped;
   },
 
@@ -6639,8 +6893,11 @@ const DB = {
         DB._setPending(k,true);
         for (let i = 0; i < records.length; i += 100) {
           const batch = records.slice(i, i + 100).map(r => DB._mapToSupabase(k, r));
-          const { error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' });
+          if (batch.some(r=>!r.id) || new Set(batch.map(r=>String(r.id))).size !== batch.length) throw new Error('IDs faltantes o duplicados');
+          const { data, error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' }).select('id');
           if (error) throw new Error(error.message || String(error));
+          const returned = new Set((data || []).map(r=>String(r.id)));
+          if (returned.size !== batch.length || batch.some(r=>!returned.has(String(r.id)))) throw new Error('Supabase no confirmó todos los registros enviados');
         }
         if (JSON.stringify(DB.get(k)) === snapshot) DB._setPending(k,false);
         return {ok:true};
