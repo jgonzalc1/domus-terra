@@ -8313,7 +8313,7 @@ function abrirModalCliente() {
   abrirModal('modal-cliente');
 }
 
-async async function guardarCliente() {
+async function guardarCliente() {
   const nombre = document.getElementById('c-nombre').value.trim();
   const proyecto = document.getElementById('c-proyecto').value.trim();
   if (!nombre) { mostrarToast('El nombre del cliente es requerido', 'error'); return; }
@@ -18165,11 +18165,11 @@ function renderOC() {
     const sumHuerfanas = sinOperar.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
     kpiEl.style.gridTemplateColumns = 'repeat(6,1fr)';
     kpiEl.innerHTML = `
-      (() => {
+      ${(() => {
         const sinRef = todos.filter(o=>['recibida','recibida_parcial'].includes(o.estado)&&!o.refDocProveedor).length;
         return sinRef > 0 ? `<div class="stat-card" style="border:2px solid #fbbf24;background:#fffbeb;" title="OCs recibidas sin número de factura del proveedor"><div class="stat-value" style="color:#d97706;">${sinRef}</div><div class="stat-label" style="color:#d97706;">📄 Sin doc.</div></div>` : '';
-      })() +
-      `<div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>`
+      })()}
+      <div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#166534;">${totApro}</div><div class="stat-label">Aprobadas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#1e40af;">${totRec}</div><div class="stat-label">Recibidas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#991b1b;">${totAnul}</div><div class="stat-label">Anuladas</div></div>
