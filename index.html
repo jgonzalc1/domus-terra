@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="h01-h02-conciliacion-20261203">
+<meta name="domus-terra-build" content="fase5-mfa-qr-local-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+  <script src="vendor/erp-qrcode.js?v=1"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -2936,7 +2937,8 @@
         <div id="cfg-mfa-enrollment" hidden>
           <div id="cfg-mfa-qr-wrap" hidden style="margin:12px 0;">
             <p style="font-size:13px;">En Microsoft Authenticator, pulse + → Otra cuenta → Escanear código QR. Escanee este código desde su celular.</p>
-            <img id="cfg-mfa-qr" alt="Código QR para vincular Domus Terra ERP con su autenticador" width="232" height="232" style="background:#fff;border:12px solid #fff;border-radius:8px;image-rendering:pixelated;max-width:100%;height:auto;" referrerpolicy="no-referrer">
+            <canvas id="cfg-mfa-qr-canvas" aria-label="Código QR local para Microsoft Authenticator" hidden style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;max-width:100%;height:auto;image-rendering:pixelated;"></canvas>
+            <img id="cfg-mfa-qr" hidden alt="Código QR para vincular Domus Terra ERP con su autenticador" width="232" height="232" style="background:#fff;border:12px solid #fff;border-radius:8px;image-rendering:pixelated;max-width:100%;height:auto;" referrerpolicy="no-referrer">
             <p style="font-size:12px;color:#92400e;">Este QR es una clave privada. No lo comparta ni lo fotografíe.</p>
           </div>
           <details id="cfg-mfa-manual"><summary style="cursor:pointer;font-size:13px;">¿No puedes escanear el QR? Introducir clave manualmente</summary><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;display:block;margin:8px 0;"></code></details>
@@ -6516,12 +6518,35 @@ function erpMfaQrUrl(value){
   }
   return /^\s*(?:<\?xml[^>]*>\s*)?<svg\b/i.test(value)?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(value):'';
 }
+// Se genera localmente con la URI TOTP, incluso si el proveedor no envía una imagen.
+function erpMfaTotpUri(totp){
+  const secret=String(totp?.secret||'').trim().toUpperCase();
+  if(!/^[A-Z2-7]{16,128}=*$/.test(secret))return '';
+  try{
+    const u=new URL(String(totp?.uri||''));
+    if(u.protocol==='otpauth:'&&u.hostname==='totp'&&u.searchParams.get('secret')?.toUpperCase()===secret&&u.href.length<=600&&/^[\x20-\x7e]+$/.test(u.href))return u.href;
+  }catch{}
+  return 'otpauth://totp/Domus%20Terra%20ERP?secret='+encodeURIComponent(secret)+'&issuer=Domus%20Terra%20ERP&algorithm=SHA1&digits=6&period=30';
+}
+function erpMfaDrawQr(totp,canvas){
+  try{
+    const uri=erpMfaTotpUri(totp);
+    if(!uri||typeof erpQrMatrix!=='function'||!canvas?.getContext)return false;
+    const matrix=erpQrMatrix(uri),n=matrix.length,scale=6,quiet=4;
+    const size=(n+quiet*2)*scale;canvas.width=size;canvas.height=size;
+    const ctx=canvas.getContext('2d');if(!ctx)return false;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle='#000';
+    for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(matrix[row][col])ctx.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+    canvas.hidden=false;return true;
+  }catch{return false;}
+}
 function erpClearEnrollment(){
   erpEnrollmentFactor='';
   const panel=document.getElementById('cfg-mfa-enrollment');if(panel)panel.hidden=true;
   const sec=document.getElementById('cfg-mfa-secret');if(sec)sec.textContent='';
   const qr=document.getElementById('cfg-mfa-qr'),wrap=document.getElementById('cfg-mfa-qr-wrap'),manual=document.getElementById('cfg-mfa-manual');
-  if(qr){if(qr.removeAttribute)qr.removeAttribute('src');else qr.src='';}
+  if(qr){if(qr.removeAttribute)qr.removeAttribute('src');else qr.src='';qr.hidden=true;}
+  const canvas=document.getElementById('cfg-mfa-qr-canvas');if(canvas){canvas.width=0;canvas.height=0;canvas.hidden=true;}
   if(wrap)wrap.hidden=true;if(manual)manual.open=false;
   const code=document.getElementById('cfg-mfa-code');if(code)code.value='';
 }
@@ -6543,13 +6568,15 @@ async function erpStartMfa(){
     const r=await _sbClient.auth.mfa.enroll({factorType:'totp',friendlyName:name,issuer:'Domus Terra ERP'});
     if(r.error)throw r.error;if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
     erpEnrollmentFactor=r.data.id;
-    const secret=r.data.totp.secret,uri=erpMfaQrUrl(r.data.totp.qr_code);
+    const totp=r.data.totp,secret=totp.secret,uri=erpMfaQrUrl(totp.qr_code);
     document.getElementById('cfg-mfa-secret').textContent=secret;
-    const qr=document.getElementById('cfg-mfa-qr'),wrap=document.getElementById('cfg-mfa-qr-wrap'),manual=document.getElementById('cfg-mfa-manual');
-    wrap.hidden=!uri;manual.open=!uri;
-    if(uri)qr.src=uri;else qr.removeAttribute('src');
+    const qr=document.getElementById('cfg-mfa-qr'),wrap=document.getElementById('cfg-mfa-qr-wrap'),manual=document.getElementById('cfg-mfa-manual'),canvas=document.getElementById('cfg-mfa-qr-canvas');
+    const local=erpMfaDrawQr(totp,canvas),available=local||!!uri;
+    wrap.hidden=!available;manual.open=!available;
+    if(!local&&uri){qr.src=uri;qr.hidden=false;}else{qr.removeAttribute('src');qr.hidden=true;}
+    if(!local&&canvas)canvas.hidden=true;
     document.getElementById('cfg-mfa-enrollment').hidden=false;
-    erpMfaStatus(uri?'Escanee el QR con su autenticador y confirme el código de seis dígitos. No comparta el QR.':'Introduzca la clave manualmente y confirme el código de seis dígitos.');
+    erpMfaStatus(available?'Escanee el QR con su autenticador y confirme el código de seis dígitos. No comparta el QR.':'Introduzca la clave manualmente y confirme el código de seis dígitos.');
   }catch(e){erpMfaStatus('No se inició MFA: '+e.message);}finally{if(b)b.disabled=false;}
 }
 async function erpVerifyEnrollment(){
