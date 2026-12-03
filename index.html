@@ -2934,7 +2934,12 @@
         <button id="cfg-mfa-enroll" class="btn btn-primary" onclick="erpStartMfa()">Registrar aplicación de autenticación</button>
         <p id="cfg-mfa-result" aria-live="polite" style="font-size:12px;"></p>
         <div id="cfg-mfa-enrollment" hidden>
-          <p>Clave TOTP para introducir manualmente en su autenticador:</p><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;"></code>
+          <div id="cfg-mfa-qr-wrap" hidden style="margin:12px 0;">
+            <p style="font-size:13px;">En Microsoft Authenticator, pulse + → Otra cuenta → Escanear código QR. Escanee este código desde su celular.</p>
+            <img id="cfg-mfa-qr" alt="Código QR para vincular Domus Terra ERP con su autenticador" width="232" height="232" style="background:#fff;border:12px solid #fff;border-radius:8px;image-rendering:pixelated;max-width:100%;height:auto;" referrerpolicy="no-referrer">
+            <p style="font-size:12px;color:#92400e;">Este QR es una clave privada. No lo comparta ni lo fotografíe.</p>
+          </div>
+          <details id="cfg-mfa-manual"><summary style="cursor:pointer;font-size:13px;">¿No puedes escanear el QR? Introducir clave manualmente</summary><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;display:block;margin:8px 0;"></code></details>
           <label>Código de seis dígitos<input id="cfg-mfa-code" class="form-control" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
           <button id="cfg-mfa-confirm" class="btn btn-primary" onclick="erpVerifyEnrollment()">Confirmar segundo factor</button>
         </div>
@@ -6501,10 +6506,23 @@ async function erpSubmitMfa(event){
   }catch(e){authMostrarError(e.message);}finally{field.value='';btn.disabled=false;}
 }
 function erpMfaStatus(msg){const el=document.getElementById('cfg-mfa-result');if(el)el.textContent=msg;}
+// El QR procede de Supabase; se muestra sólo como imagen local, nunca por innerHTML ni con servicios externos.
+function erpMfaQrUrl(value){
+  if(typeof value!=='string'||value.length>300000)return '';
+  const match=value.match(/^data:image\/svg\+xml(?:;(?:charset=utf-8|utf-8|utf8|base64))?,([\s\S]+)$/i);
+  if(match){
+    if(/^data:image\/svg\+xml;base64,/i.test(value))return /^[A-Za-z0-9+/=]+$/.test(match[1])?value:'';
+    try{const body=match[1].trimStart().startsWith('<')?match[1]:decodeURIComponent(match[1]);return /^\s*(?:<\?xml[^>]*>\s*)?<svg\b/i.test(body)?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(body):'';}catch{return '';}
+  }
+  return /^\s*(?:<\?xml[^>]*>\s*)?<svg\b/i.test(value)?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(value):'';
+}
 function erpClearEnrollment(){
   erpEnrollmentFactor='';
   const panel=document.getElementById('cfg-mfa-enrollment');if(panel)panel.hidden=true;
   const sec=document.getElementById('cfg-mfa-secret');if(sec)sec.textContent='';
+  const qr=document.getElementById('cfg-mfa-qr'),wrap=document.getElementById('cfg-mfa-qr-wrap'),manual=document.getElementById('cfg-mfa-manual');
+  if(qr){if(qr.removeAttribute)qr.removeAttribute('src');else qr.src='';}
+  if(wrap)wrap.hidden=true;if(manual)manual.open=false;
   const code=document.getElementById('cfg-mfa-code');if(code)code.value='';
 }
 async function erpCheckMfa(){
@@ -6518,12 +6536,20 @@ async function erpStartMfa(){
     const actor=await erpCloudActor();const list=await _sbClient.auth.mfa.listFactors();if(list.error)throw list.error;
     if(list.data.totp.some(f=>f.status==='verified'))throw new Error('Ya existe un factor TOTP verificado.');
     if(erpEnrollmentFactor)throw new Error('Complete el registro ya iniciado.');
-    const r=await _sbClient.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra ERP'});
+    // Un registro anterior no verificado no es recuperable desde el SDK tras recargar.
+    // Un nombre único permite mostrar un QR nuevo sin borrar factores existentes.
+    const previous=Array.isArray(list.data.all)?list.data.all:[];
+    const name=previous.some(f=>f.status==='unverified'&&f.factor_type==='totp')?'Domus Terra ERP '+new Date().toISOString():'Domus Terra ERP';
+    const r=await _sbClient.auth.mfa.enroll({factorType:'totp',friendlyName:name,issuer:'Domus Terra ERP'});
     if(r.error)throw r.error;if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
     erpEnrollmentFactor=r.data.id;
-    document.getElementById('cfg-mfa-secret').textContent=r.data.totp.secret;
+    const secret=r.data.totp.secret,uri=erpMfaQrUrl(r.data.totp.qr_code);
+    document.getElementById('cfg-mfa-secret').textContent=secret;
+    const qr=document.getElementById('cfg-mfa-qr'),wrap=document.getElementById('cfg-mfa-qr-wrap'),manual=document.getElementById('cfg-mfa-manual');
+    wrap.hidden=!uri;manual.open=!uri;
+    if(uri)qr.src=uri;else qr.removeAttribute('src');
     document.getElementById('cfg-mfa-enrollment').hidden=false;
-    erpMfaStatus('Agregue manualmente la clave a su autenticador y confirme con un código. No comparta la clave.');
+    erpMfaStatus(uri?'Escanee el QR con su autenticador y confirme el código de seis dígitos. No comparta el QR.':'Introduzca la clave manualmente y confirme el código de seis dígitos.');
   }catch(e){erpMfaStatus('No se inició MFA: '+e.message);}finally{if(b)b.disabled=false;}
 }
 async function erpVerifyEnrollment(){
