@@ -1,0 +1,124 @@
+const fs=require('fs'),vm=require('vm');
+// Test unitario aislado: nunca llama Supabase ni SharePoint.
+const path=require('path');
+const html=fs.readFileSync(process.argv[2]||path.resolve(__dirname,'../index.html'),'utf8');
+const src=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
+new vm.Script(src);
+function fn(n){const lines=src.split('\n');let i=lines.findIndex(l=>new RegExp('^(?:async )?function '+n+'\\(').test(l));if(i<0)throw Error(n);if(lines[i].trimEnd().endsWith('}'))return lines[i];let j=i+1;while(j<lines.length&&!/^}/.test(lines[j]))j++;return lines.slice(i,j+1).join('\n')}
+let store=new Map(), elems=new Map(), toasts=[], calls=[];
+const el=id=>{if(!elems.has(id))elems.set(id,{value:'',textContent:'',innerHTML:'',style:{},dataset:{},remove(){}});return elems.get(id)};
+let ctx=vm.createContext({console:{warn(){},error(){},log(){}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},document:{getElementById:el,querySelectorAll:()=>[]},mostrarToast:(...a)=>toasts.push(a),confirm:()=>true,prompt:()=> '50',cerrarModal(){},renderOC(){},renderClientes(){},mostrarSeccion(){},setTimeout(){},getMoneda:()=> 'Q',fmt:n=>Number(n).toFixed(2),crypto:require('crypto').webcrypto});
+let setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+fn('getTableName')+'\n'+src.slice(src.indexOf('const ERP_LEGACY_KEYS = '),src.indexOf('// Inicializar Supabase al cargar la página'));
+vm.runInContext(setup,ctx);
+const run=s=>vm.runInContext(s,ctx); const add=n=>vm.runInContext(fn(n),ctx);
+let failures=0,passCount=0,known=0;
+const schemaPending = new Set();
+function check(n,actual,expected){
+  const pass=JSON.stringify(actual)===JSON.stringify(expected);
+  if(pass)passCount++;else if(schemaPending.has(n))known++;else failures++;
+  console.log(JSON.stringify({n,actual,expected,pass,pendingSchema:!pass&&schemaPending.has(n)}));
+}
+(async()=>{
+check('01 mapeo creado',run("DB._mapToSupabase('clientes',{id:'x',creado:'2026-12-01',presupuesto:100}).created_at"),'2026-12-01');
+check('01 edición parcial conserva nombre',run("DB._mapToSupabase('clientes',{spFolderUrl:'fake'}).nombre"),undefined);
+check('02 proyectos conserva actividades JSONB',run("Array.isArray(DB._mapToSupabase('proyectos',{actividades:[]}).actividades)"),true);
+check('04 proveedores mapea estado a activo',run("DB._mapToSupabase('proveedores',{estado:'activo'}).activo"),true);
+check('06 ingresos mapea activoVentaId',run("DB._mapToSupabase('ingresos',{activoVentaId:'x'}).activo_venta_id==='x'"),true);
+check('07 gastos mapea banco_id',run("DB._mapToSupabase('gastos',{bancoId:'x'}).banco_id"),'x');
+run("_sbClient={from:()=>({upsert:async()=>({error:{message:'simulado'}})})}; localStorage.setItem('dt_clientes',JSON.stringify([{id:'x'}]))");
+await run("DB.syncAll()");check('sync no reporta éxito si falla',toasts.at(-1)[1],'error');
+run("_sbConnected=false");
+for(let n of ['getCotizaciones','setCotizaciones','_normCot','cotizacionToProyecto','getClientes','calcStockArticulo','_calcularSaldoFactura','_calcularSaldoGasto','_actualizarCxCDesdeIngreso','marcarRecibidaOC','getOCs','setOCs','getIngresos','getAsientos','getAsientosActivos','setAsientos','getPeriodosCerrados','_cuentaOperativa','_validarPartidaDoble','_contabilizarAsientos','getPresupuestoContable','savePresupuestoContable','renderDetallePresupuesto','_tipoNombre','calcularTotalesCotizacion','getGastos']) {try{add(n)}catch(e){console.log('extract '+n+': '+e.message)}}
+run("DB.set('cotizaciones',[{id:'q',clienteId:'x',aprobada:true,numero:'C1',totalTotal:100}]);DB.set('proyectos',[])");
+try{run("cotizacionToProyecto('x','q');cotizacionToProyecto('x','q')");check('03 conversión única',run("DB.get('proyectos').length"),1)}catch(e){console.log('03 error '+e.message)}
+ctx.getIvaCot=()=>0.12;ctx.document.querySelectorAll=()=>[{querySelectorAll:()=>[{value:'A'},{value:'2'},{value:''},{value:'100'}],querySelector:s=>el(s)}];run('calcularTotalesCotizacion()');check('03 2 x 100 con tasa ficticia 12%',el('cot-total-total').textContent,'Q224.00');
+ctx.document.querySelectorAll=()=>[{querySelectorAll:()=>[{value:'A'},{value:'0'},{value:''},{value:'100'}],querySelector:s=>el(s)}];run('calcularTotalesCotizacion()');check('03 cantidad cero',el('cot-total-total').textContent,'Q0.00');
+run("DB.set('ordenes_compra',[{id:'oc',numero:'OC1',total:1000,estado:'aprobada'}]);marcarRecibidaOC('oc',true)");check('04 recepción parcial y alerta',run("DB.get('ordenes_compra')[0]._montoRecibido"),500);check('04 alerta falta documento',toasts.some(t=>t[1]==='warning'&&t[0].includes('factura/documento')),true);
+ctx.getMovsInv=()=>[{tipo:'entrada',cantidad:10},{tipo:'salida',cantidad:4},{tipo:'devolucion_recepcion',cantidad:1}].map((x,i)=>({...x,articuloId:'a',costoUnit:10,fecha:'2026-12-01',creadoEn:String(i)}));check('05 existencias',run("calcStockArticulo('a').stock"),7);
+run("DB.set('ingresos',[{id:'f',tipo:'factura',total:1000},{tipo:'recibo',facturaRef:'f',total:400}])");
+check('08 saldo parcial',run("_calcularSaldoFactura('f')"),600);
+run("let f=DB.get('ingresos')[0];_actualizarCxCDesdeIngreso(f);_actualizarCxCDesdeIngreso(f)");check('08 auxiliar sin duplicado',run("DB.get('cxc').length"),1);
+run("DB.set('ingresos',[...DB.get('ingresos'),{tipo:'recibo',facturaRef:'f',total:600}])");check('08 saldo final',run("_calcularSaldoFactura('f')"),0);
+run("DB.set('gastos',[{id:'g',total:1000}]);DB.set('pagos_cxp',[{gastoRef:'g',monto:250}])");check('09 saldo parcial',run("_calcularSaldoGasto('g')"),750);
+run("DB.set('pagos_cxp',[...DB.get('pagos_cxp'),{gastoRef:'g',monto:750}])");check('09 saldo final',run("_calcularSaldoGasto('g')"),0);
+for(let n of ['guardarMovBanco','cerrarConciliacionMes'])add(n);
+let bm=[], ba=[], bs=[{id:'b1',nombre:'A',cuentaContable:'1101',saldoInicial:500,saldoBanco:400},{id:'b2',nombre:'B',cuentaContable:'1102',saldoInicial:500}];
+Object.assign(ctx,{getMovBancos:()=>bm,setMovBancos:a=>bm=a,getBancos:()=>bs,setBancos:a=>bs=a,getAsientos:()=>ba,setAsientos:a=>ba=a,getCuentas:()=>[{id:'ca',codigo:'1101'},{id:'cb',codigo:'1102'}],bancoPanelActualId:'b1',renderDetalleBanco(){},renderBancos(){},renderConciliacion(){}});
+for(let [k,v] of Object.entries({'mb-fecha':'2026-12-01','mb-tipo':'transferencia','mb-banco':'b1','mb-banco-destino':'b2','mb-descripcion':'QA','mb-monto':'100','mb-referencia':'qa'}))el(k).value=v;
+run("const PERIODOS_KEY='dt_periodos_cerrados';const DIARIO_KEY='dt_conta_diario'");run('guardarMovBanco()');check('10 transferencia dos movimientos',bm.map(m=>[m.bancoId,m.tipo,m.monto]),[['b1','egreso',100],['b2','deposito',100]]);check('10 asiento único',ba.length,1);
+el('concil-mes').value='2026-12';run('cerrarConciliacionMes()');check('10 diferencia bloquea conciliación',toasts.at(-1)[1],'error');
+bm[0].conciliado=true;run('cerrarConciliacionMes()');check('10 diferencia cero permite cerrar',bs[0].mesesCerrados,['2026-12']);
+el('mb-banco-destino').value='';run('guardarMovBanco()');check('10 transferencia sin destino rechazada',bm.length,2);
+for(let n of ['getAsientos','setAsientos'])add(n);
+check('11 rechaza descuadre',run("_contabilizarAsientos([{debe:100,haber:90}],'QA','2026-12-01')"),false);
+check('11 rechaza cuenta faltante',run("_contabilizarAsientos([{monto:100}],'QA','2026-12-01')"),false);
+run("localStorage.setItem(PERIODOS_KEY,JSON.stringify(['2026-12']))");check('11 rechaza cierre',run("_contabilizarAsientos([{debe:100,haber:100}],'QA','2026-12-01')"),false);
+ctx.getCuentas=()=>[{id:'e',codigo:'6000',nombre:'Gasto',tipo:'6'}];el('pc-anio').value='2026';
+run("savePresupuestoContable({'2026':{e:{anual:1000}}});setAsientos([{fecha:'2026-12-01',debitoId:'e',creditoId:'b',monto:300}]);renderDetallePresupuesto()");check('12 presupuesto saldo 700',el('pc-tbody').innerHTML.includes('700.00'),true);
+run("setAsientos([{fecha:'2026-12-01',debitoId:'e',creditoId:'b',monto:300},{fecha:'2026-12-02',debitoId:'b',creditoId:'e',monto:100}]);renderDetallePresupuesto()");check('12 reverso 100 deja ejecución 200',el('pc-tbody').innerHTML.includes('800.00'),true);
+// Regresiones adicionales de seguridad/integridad, sin red y sin tocar datos reales.
+for(const name of ['eliminarCliente','_registrarAsientoInv'])add(name);
+run("DB.set('clientes',[{id:'keep',nombre:'Cliente QA',estado:'activo'}]);DB.set('proyectos',[{id:'p',clienteId:'keep'}]);eliminarCliente('keep')");
+check('01 archivar conserva cliente y relación',run("[DB.get('clientes')[0].estado,DB.get('proyectos')[0].clienteId]"),['finalizado','keep']);
+check('01 mapeo nube a app',run("DB._mapFromSupabase('clientes',{id:'x',telefono:'123',departamento:'QA'}).proyecto"),'QA');
+ctx.getMovsInv=()=>[{articuloId:'a',tipo:'entrada',cantidad:10,fecha:'2026-12-01',creadoEn:'1',costoUnit:10},{articuloId:'a',tipo:'salida',cantidad:4,fecha:'2026-12-01',creadoEn:'2',costoUnit:10,anulado:true},{articuloId:'a',tipo:'entrada',cantidad:4,fecha:'2026-12-01',creadoEn:'3',costoUnit:10,_reverso:true}];
+check('05 anulación conserva saldo real sin doble reverso',run("calcStockArticulo('a').stock"),10);
+run("localStorage.setItem(PERIODOS_KEY,'[]');setAsientos([])");
+ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'},{id:'p',codigo:'2101',nombre:'CxP'}];
+check('05 inventario contabiliza en diario principal',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
+check('05 asiento de inventario idempotente',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
+ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'}];
+check('05 inventario sin cuenta no contabiliza',run("_registrarAsientoInv({id:'mv2',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'})"),false);
+check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario')"),true);
+add('limpiarAsientosHuerfanos');
+run("DB.set('gastos',[]);setAsientos([{id:'orphan',gastoId:'missing',monto:100}])");
+check('11 detectar huérfano sin eliminar',run("[limpiarAsientosHuerfanos(), getAsientos().length]"),[1,1]);
+
+check('H01 proyecto ida/vuelta',run("(()=>{const p={id:'p1',nombre:'Obra QA',clienteId:'cl1',fechaInicio:'2026-12-03',fechaFin:'',cotizacionRef:'cot1',actividades:[{id:'act1',avance:15}],capitulos:[{id:'cap1'}],extraPlan:{a:1}};const r=DB._mapToSupabase('proyectos',p);const l=DB._mapFromSupabase('proyectos',r);return [r.cliente_id,r.fecha_fin_estimada,r.cotizacion_id,l.cotizacionId,l.actividades,l.capitulos,l.extraPlan]})()"),['cl1',null,'cot1','cot1',[{id:'act1',avance:15}],[{id:'cap1'}],{a:1}]);
+check('H01 ingreso ida/vuelta',run("(()=>{const i={id:'i1',tipo:'factura',numero:'F1',fecha:'2026-12-03',clienteId:'c1',proyectoId:'p1',subtotal:100,iva:12,total:112,aplicaIva:true,activoVentaId:'a1',facturaRef:'',lineas:[{desc:'VENTA QA',cant:1,precio:100}],estado:'pendiente',otraReferencia:'x'};const r=DB._mapToSupabase('ingresos',i);const l=DB._mapFromSupabase('ingresos',r);return [r.numero_factura,r.concepto,r.iva_pct,r.activo_venta_id,r.factura_ref,l.activoVentaId,l.lineas,l.otraReferencia]})()"),['F1','VENTA QA',12,'a1',null,'a1',[{desc:'VENTA QA',cant:1,precio:100}],'x']);
+check('H01 cotización versionada ida/vuelta',run("(()=>{const v={id:'c1',clienteId:'cl1',totalTotal:100,versiones:[{id:'v1'}],proyectoRef:'p1',_editadoEn:'fecha'};const r=DB._mapToSupabase('cotizaciones',v);const l=DB._mapFromSupabase('cotizaciones',r);return [r.proyecto_ref,l.proyectoRef,l.versiones,l._editadoEn,l.totalTotal]})()"),['p1','p1',[{id:'v1'}],'fecha',100]);
+check('H01 datos_app no puede suplantar ID',run("DB._mapFromSupabase('ingresos',{id:'real',datos_app:{id:'falso',activoVentaId:'falso'},activo_venta_id:'valido'}).id"),'real');
+check('H01 importe inválido bloqueado',run("(()=>{try{DB._mapToSupabase('ingresos',{subtotal:'error'});return false}catch{return true}})()"),true);
+check('H01 cero se conserva',run("DB._mapToSupabase('cotizaciones',{totalTotal:0}).total_total"),0);
+run("_sbConnected=true; _sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[],error:null})})}),upsert:()=>({select:async()=>({data:[],error:null})})})};localStorage.setItem('dt_proyectos',JSON.stringify([{id:'pr1',nombre:'QA'}]))");
+check('H02 respuesta incompleta no confirma', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,false);
+check('H02 conserva pendiente',run("DB._pendingKeys().includes('proyectos')"),true);
+run("_sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[],error:null})})}),upsert:rows=>({select:async()=>({data:rows,error:null})})})}");
+check('H02 respuesta completa confirma', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,true);
+check('H02 limpia pendiente solamente tras confirmación',run("DB._pendingKeys().includes('proyectos')"),false);
+check('H01 estados proyecto bidireccionales',run("DB._mapFromSupabase('proyectos', DB._mapToSupabase('proyectos',{estado:'finalizado'})).estado"),'finalizado');
+check('H01 estado planificacion',run("DB._mapToSupabase('proyectos',{estado:'planificacion'}).estado"),'planificacion');
+check('H01 estados ingreso bidireccionales',run("DB._mapFromSupabase('ingresos', DB._mapToSupabase('ingresos',{estado:'pagado'})).estado"),'pagado');
+check('H01 ingreso vencido',run("DB._mapToSupabase('ingresos',{estado:'vencido'}).estado"),'vencido');
+
+check('H02 proveedor activo y datos extra',run("(()=>{const x=DB._mapToSupabase('proveedores',{id:'p',nombre:'QA',estado:'activo',pago:'30 días',regimen:'general',web:'ejemplo'});return [x.activo,x.condiciones_pago,DB._mapFromSupabase('proveedores',x).estado,x.regimen]})()"),[true,'30 días','activo','general']);
+check('H02 gasto conserva importes y vínculos',run("(()=>{const x=DB._mapToSupabase('gastos',{id:'g',num:'F1',proveedor:'p',proyectoId:'pr',subtotal:100,iva:12,total:112,ivaPct:12,bancoId:'b',ocId:'oc',cuentaGasto:'6101',cuentaPago:'2101'});return [x.proveedor_id,x.monto,x.iva_monto,x.iva_incluido,x.oc_id,DB._mapFromSupabase('gastos',x).total]})()"),['p',112,12,true,'oc',112]);
+check('H02 banco preserva saldo conciliado',run("(()=>{const x=DB._mapToSupabase('bancos',{id:'b',nombre:'QA',cuentaNum:'123',tipoCuenta:'corriente',saldoInicial:100,saldoBanco:80,cuentaContable:'1102',mesesCerrados:['2026-11']});return [x.banco,x.numero_cuenta,x.tipo,x.saldo_inicial,x.saldo_banco,DB._mapFromSupabase('bancos',x).mesesCerrados]})()"),['QA','123','corriente',100,80,['2026-11']]);
+check('H02 banco movimiento transferencia',run("(()=>{const x=DB._mapToSupabase('movimientos',{id:'m',bancoId:'b',tipo:'egreso',descripcion:'Transferencia',monto:50,transferenciaId:'t1',anulado:false});return [x.cuenta_id,x.tipo,x.concepto,x.transferencia_id,x.anulado]})()"),['b','egreso','Transferencia','t1',false]);
+check('H02 activo fijo baja',run("(()=>{const x=DB._mapToSupabase('activos',{id:'af',nombre:'QA',categoria:'maquinaria',estado:'baja',valorCompra:2500,vidaUtil:5,fechaAdq:'2026-01-01',razonBaja:'venta',gastoId:'g'});return [x.estado,x.costo,x.vida_util_anios,x.razon_baja,DB._mapFromSupabase('activos',x).estado]})()"),['dado_de_baja',2500,5,'venta','baja']);
+check('H02 empleado salario y afiliación',run("(()=>{const x=DB._mapToSupabase('empleados',{id:'emp',nombre:'QA',puesto:'Auxiliar',salario:5000,ingreso:'2026-01-01',igss:'si',tipo:'indefinido'});return [x.salario_base,x.igss_afiliado,x.tipo_contrato,DB._mapFromSupabase('empleados',x).igss]})()"),[5000,true,'indefinido','si']);
+check('H02 vacaciones',run("(()=>{const x=DB._mapToSupabase('vacaciones',{id:'v',empId:'e',inicio:'2026-12-01',fin:'2026-12-03',dias:3,obs:'QA'});return [x.empleado_id,x.fecha_inicio,x.dias_habiles,DB._mapFromSupabase('vacaciones',x).obs]})()"),['e','2026-12-01',3,'QA']);
+check('H02 planilla detalle y totales',run("(()=>{const x=DB._mapToSupabase('planillas',{id:'pl',periodo:'2026-12',tipo:'mensual',estado:'contabilizada',lineas:[{empId:'e',salario:1000,bonificacion:250,horasExtra:50,otrosIngresos:10,totalDevengado:1310,igssLaboral:48.3,isr:10,otrasDeducc:20,liquidoPagar:1231.7,igssPatronal:126.7}],totales:{totalDevengado:1250}});return [x.estado,x.total_bruto,x.total_neto,x.lineas_sync[0].otros_ingresos,DB._mapFromSupabase('planillas',x).tipo,Object.hasOwn(x,'fecha_pago')]})()"),['procesada',1310,1231.7,60,'mensual',false]);
+check('H02 planilla descuadrada bloqueada',run("(()=>{try{DB._mapToSupabase('planillas',{id:'x',lineas:[{empId:'e',totalDevengado:100,liquidoPagar:1}]});return false}catch{return true}})()"),true);
+run("DB.setLegacy('cuentas',[{id:'d',codigo:'1101',nombre:'Caja',tipo:'1',naturaleza:'deudora'},{id:'c',codigo:'4101',nombre:'Ventas',tipo:'4',naturaleza:'acreedora'}])");
+check('H02 diario forma simple se normaliza débito/crédito',run("(()=>{const x=DB._mapToSupabase('diario',{id:'j',fecha:'2026-12-03',descripcion:'QA',debitoId:'d',creditoId:'c',monto:100});return [x.partidas_sync.map(p=>[p.tipo,p.cuenta_codigo,p.monto]),DB._mapFromSupabase('diario',x).debitoId]})()"),[[['D','1101',100],['C','4101',100]],'d']);
+check('H02 diario compuesto se normaliza',run("DB._mapToSupabase('diario',{id:'j',descripcion:'QA',partidas:[{tipo:'D',cuenta:'1101',monto:100},{tipo:'C',cuenta:'4101',monto:100}]}).partidas_sync.length"),2);
+check('H02 diario descuadre bloqueado',run("(()=>{try{DB._mapToSupabase('diario',{id:'x',partidas:[{tipo:'D',cuenta:'1101',monto:100},{tipo:'C',cuenta:'4101',monto:99}]});return false}catch{return true}})()"),true);
+check('H02 inventario artículo ida/vuelta',run("(()=>{const x=DB._mapToSupabase('inv_articulos',{id:'a',nombre:'QA',stockMin:2,permitirNeg:false});return [x.stock_min,x.permitir_neg,DB._mapFromSupabase('inv_articulos',x).stockMin]})()"),[2,false,2]);
+check('H02 inventario movimiento ida/vuelta',run("(()=>{const x=DB._mapToSupabase('inv_movimientos',{id:'m',articuloId:'a',costoUnit:10,cantidad:3,_reverso:true,refMovId:'r'});return [x.articulo_id,x.costo_unit,x.es_reverso,DB._mapFromSupabase('inv_movimientos',x)._reverso]})()"),['a',10,true,true]);
+check('H02 cxc estado y monto original',run("(()=>{const x=DB._mapToSupabase('cxc',{id:'cx',numero:'F1',ingresoId:'i',monto:100,totalAplicado:100,saldo:0,estado:'cobrado',fecha:'2026-12-03'});return [x.estado,x.monto_original,x.monto_pagado,x.ingreso_id,DB._mapFromSupabase('cxc',x).estado]})()"),['pagado',100,100,'i','cobrado']);
+check('H02 retenciones',run("(()=>{const x=DB._mapToSupabase('retenciones',{id:'r',numero:'R1',tasaISR:5,montoFactura:100,montoRetenido:5,asientoId:'a'});return [x.tasa_isr,x.monto_factura,x.monto_retenido,x.asiento_id]})()"),[5,100,5,'a']);
+check('H02 clave legado catálogo pendiente',run("DB._pendingKeys().includes('cuentas')"),true);
+run("_sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[{id:'cloud-only'}],error:null})})}),upsert:()=>{throw Error('no debe subir')}})}");
+check('H02 conflicto ID remoto evita escritura', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,false);
+run("_sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[{id:'pr1',nombre:'Remoto distinto'}],error:null})})}),upsert:()=>{throw Error('no debe subir')}})}");
+check('H02 conflicto de datos sin versión base evita escritura', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,false);
+check('H02 no escribe saldo generado',run("Object.hasOwn(DB._mapToSupabase('cxc',{saldo:12}),'saldo')"),false);
+check('H02 no escribe valor en libros generado',run("Object.hasOwn(DB._mapToSupabase('activos',{valor_en_libros:50}),'valor_en_libros')"),false);
+
+check('F3 orden de compra ida/vuelta',run("(()=>{let x={id:'oc1',numero:'OC1',proveedorId:'p1',proyectoId:'',fechaEntrega:'',lineas:[{cantidad:1,precio:10}],total:10,_pctRecibido:50};let y=DB._mapToSupabase('ordenes_compra',x);let z=DB._mapFromSupabase('ordenes_compra',y);return [y.proveedor_id,y.proyecto_id,y.fecha_entrega,z._pctRecibido,z.lineas[0].precio]})()"),['p1',null,null,50,10]);
+check('F3 pago ida/vuelta',run("(()=>{let x={id:'p1',gastoRef:'g1',bancoId:'b1',monto:100,retIVA:5,retISR:1,totalRet:6,estado:'aplicado'};let y=DB._mapToSupabase('pagos_cxp',x);let z=DB._mapFromSupabase('pagos_cxp',y);return [y.gasto_ref,y.banco_id,z.retIVA,z.totalRet]})()"),['g1','b1',5,6]);
+check('F3 mantenimiento ida/vuelta',run("(()=>{let x={id:'m1',activoId:'a1',costo:50,descripcion:'QA',horas:2};let y=DB._mapToSupabase('mantenimientos',x);let z=DB._mapFromSupabase('mantenimientos',y);return [y.activo_id,z.costo,z.horas]})()"),['a1',50,2]);
+check('F3 orden dependencias',run("ERP_SYNC_ORDER.indexOf('ordenes_compra')<ERP_SYNC_ORDER.indexOf('gastos')&&ERP_SYNC_ORDER.indexOf('pagos_cxp')>ERP_SYNC_ORDER.indexOf('gastos')&&ERP_SYNC_ORDER.indexOf('mantenimientos')>ERP_SYNC_ORDER.indexOf('activos')"),true);
+console.log(JSON.stringify({passCount,known,failures}));if(failures)process.exitCode=1;
+})().catch(e=>{console.error(e.stack);process.exitCode=1});
