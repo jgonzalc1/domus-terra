@@ -8368,10 +8368,10 @@ const DB = {
       for(const old of ['diario_contable_local','catalogo_contable_local','mantenimientos_local','presupuesto_contable_local','crm_leads_local','periodos_cerrados_local'])keys.delete(old);
       for(const [k,sk] of Object.entries({...ERP_LEGACY_KEYS,ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})) {
         const raw=localStorage.getItem(sk);
-        if(raw!==null&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
+        if(raw!==null&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
       for(const [k,ks] of Object.entries(ERP_F4_SNAPSHOTS)){
-        if(ks.some(sk=>localStorage.getItem(sk)!==null)&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
+        if(ks.some(sk=>localStorage.getItem(sk)!==null)&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
       for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
       return [...keys];
@@ -8381,7 +8381,7 @@ const DB = {
     const keys=new Set(DB._pendingKeys());
     if(!pendiente){
       const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
-      verified[k]=erpFingerprint(DB.get(k));localStorage.setItem('dt_sync_verified',JSON.stringify(verified));keys.delete(k);
+      verified[k]=erpFingerprint(erpReadLocalStrict(k));localStorage.setItem('dt_sync_verified',JSON.stringify(verified));keys.delete(k);
     }else keys.add(k);
     localStorage.setItem('dt_sync_pending',JSON.stringify([...keys]));
     if(typeof actualizarIndicadorConexion==='function')actualizarIndicadorConexion();
@@ -8564,7 +8564,6 @@ const DB = {
   async _syncTableToSupabase(k, records) {
     const table = getTableName(k);
     if (!table || !Array.isArray(records)) return {ok:false,error:'Tabla no sincronizable'};
-    if (!records.length) return {ok:false,error:'Lista vacía: no se eliminan filas remotas automáticamente'};
     if(new Set(records.map(r=>String(r.id))).size!==records.length)return {ok:false,error:'IDs duplicados'};
     if (!_sbInitialized || !_sbConnected) return {ok:false,error:'Sin conexión'};
     const snapshot = JSON.stringify(records);
@@ -8572,6 +8571,17 @@ const DB = {
     const task = prior.catch(()=>{}).then(async () => {
       try {
         DB._setPending(k,true);
+        // Una lista vacía sólo se confirma mediante lectura autenticada.
+        // Nunca implica DELETE ni permite borrar una nube que contiene datos.
+        if(!records.length){
+          const actor=await erpCloudActor();
+          const remote=await erpReadRemoteAll(k);
+          if(await erpCloudActor()!==actor)throw new Error('La sesión cambió durante la verificación');
+          if(remote.length)throw new Error('Hay registros en Supabase y la lista local está vacía; requiere conciliación manual');
+          if(JSON.stringify(erpReadLocalStrict(k))!==snapshot)throw new Error('La lista local cambió durante la verificación');
+          DB._setPending(k,false);
+          return {ok:true};
+        }
         const localIds=new Set(records.map(r=>String(r.id)));
         const mappedRows=records.map(r=>DB._mapToSupabase(k,r));
         const byId=new Map(mappedRows.map(r=>[String(r.id),r]));
@@ -8649,7 +8659,7 @@ const DB = {
     const fallos = [];
     for (const k of tablas) {
       let data;
-      try { data=DB.get(k); } catch(e) { err++; fallos.push(k+': '+e.message); continue; }
+      try { data=erpReadLocalStrict(k); } catch(e) { err++; fallos.push(k+': '+e.message); continue; }
       if (data.length > 0 || DB._pendingKeys().includes(k)) {
         const resultado = await DB._syncTableToSupabase(k, data);
         if (resultado.ok) ok++;

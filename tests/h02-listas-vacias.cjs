@@ -1,0 +1,24 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),path=require('path');
+const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const src=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
+new vm.Script(src);
+const setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+src.slice(src.indexOf('function getTableName(k)'),src.indexOf('// Inicializar Supabase al cargar la página'));
+const store=new Map(),ctx=vm.createContext({console:{warn(){}},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),length:0},mostrarToast(){}});
+vm.runInContext(setup,ctx);
+const run=s=>vm.runInContext(s,ctx);
+let fixture=[],actor='owner',calls=0,mode='',ops=[];
+ctx.mock={auth:{getUser:async()=>({data:{user:actor===null?null:{id:mode==='swap'&&++calls>1?'other':actor}}})},from(table){ops.push(table);const q={select(){return q},order(){return q},range(){if(mode==='denied')return Promise.resolve({error:{message:'denegado'}});if(mode==='change')store.set('dt_bancos_catalogo','[{"id":"new"}]');return Promise.resolve({data:fixture})}};return q}};
+run('_sbClient=mock');
+const check=(label,value,want)=>{assert.equal(value,want,label);console.log('OK '+label)};
+const reset=()=>{store.clear();store.set('dt_bancos_catalogo','[]');fixture=[];actor='owner';calls=0;mode='';ops=[];run("DB._setPending('bancos',true)")};
+const sync=()=>run("DB._syncTableToSupabase('bancos',[])");
+(async()=>{
+reset();check('lista vacía confirmada en nube vacía',(await sync()).ok,true);check('pendiente limpio',run("DB._pendingKeys().includes('bancos')"),false);check('sólo una consulta',ops.length,1);
+reset();fixture=[{id:'remote'}];check('no borra filas remotas',(await sync()).ok,false);check('pendiente conservado',run("DB._pendingKeys().includes('bancos')"),true);
+reset();mode='denied';check('consulta fallida no confirma',(await sync()).ok,false);
+reset();actor=null;check('sesión ausente no confirma',(await sync()).ok,false);
+reset();mode='swap';check('cambio de sesión no confirma',(await sync()).ok,false);
+reset();mode='change';check('cambio local no confirma',(await sync()).ok,false);check('registro nuevo conservado',run("erpReadLocalStrict('bancos').length"),1);
+reset();store.set('dt_bancos_catalogo','invalid');check('caché corrupta no oculta error',run("DB._pendingKeys().includes('error_cache_local')"),true);check('syncAll informa error',(await run('DB.syncAll()')).err>0,true);
+console.log('12 pruebas satisfactorias');
+})().catch(e=>{console.error(e);process.exitCode=1});
