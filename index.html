@@ -2894,6 +2894,25 @@
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">🧪 Verificación de recuperación desde Supabase</div>
+        <p style="font-size:13px;color:#475569;">Prueba la reconstrucción de registros remotos sin descartar información local. No restaura archivos ni certifica tablas vacías.</p>
+        <button class="btn btn-secondary" id="cfg-test-recovery" onclick="verificarRecuperacionERP()">Comprobar recuperación de la nube</button>
+        <section id="cfg-recovery-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">📋 Bitácora técnica de operaciones</div>
+        <p style="font-size:13px;color:#475569;">Consulta de solo lectura. Los eventos corresponden a operaciones registradas en Supabase desde la activación de la auditoría. Fechas en UTC.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+          <label style="font-size:12px;">Tabla<select class="form-control" id="cfg-audit-table" onfocus="prepararAuditoriaERP()"><option value="">Todas</option></select></label>
+          <label style="font-size:12px;">Operación<select class="form-control" id="cfg-audit-op"><option value="">Todas</option><option value="INSERT">Creación</option><option value="UPDATE">Modificación</option><option value="DELETE">Eliminación</option></select></label>
+          <label style="font-size:12px;">Desde UTC<input class="form-control" id="cfg-audit-from" type="date"></label>
+          <label style="font-size:12px;">Hasta UTC<input class="form-control" id="cfg-audit-to" type="date"></label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
+          <button class="btn btn-secondary" id="cfg-audit-search" onclick="consultarAuditoriaERP()">Consultar auditoría</button>
+          <button class="btn btn-secondary" id="cfg-audit-next" onclick="consultarAuditoriaERP(true)" disabled>Eventos anteriores</button>
+        </div>
+        <section id="cfg-audit-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Respaldo de Datos</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
           Los datos locales se conservan durante la transición a Supabase. No elimine la caché hasta verificar la conciliación y la recuperación. Exporte un respaldo y guárdelo en un lugar seguro.
@@ -6288,6 +6307,7 @@ function authMostrarLogout(usuario) {
 
 async function authLogout() {
   if (!_sbClient) return;
+  erpClearCloudViews();
   await _sbClient.auth.signOut();
   authMostrarLogout(null);
   authMostrarOverlay(true);
@@ -6359,6 +6379,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event, session) => {
       console.log('[Auth] Evento:', event, session ? session.user.email : 'sin sesión');
       if (event === 'SIGNED_IN' && session) {
+        erpClearCloudViews();
         authMostrarOverlay(false);
         authMostrarLogout(session.user.email);
         _sbConnected = true;
@@ -6367,6 +6388,7 @@ async function initSupabase() {
         // QA: no enviar automáticamente una caché local sin verificar su empresa.
         actualizarIndicadorConexion();
       } else if (event === 'SIGNED_OUT') {
+        erpClearCloudViews();
         _sbConnected = false;
         actualizarIndicadorConexion();
       }
@@ -6426,6 +6448,68 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+let erpCloudViewVersion=0,erpAuditView=null;
+function erpClearCloudViews() {
+  erpCloudViewVersion++;
+  erpAuditView=null;
+  for(const id of ['cfg-audit-result','cfg-recovery-result']){
+    const el=document.getElementById(id);if(el)el.textContent='';
+  }
+  for(const id of ['cfg-audit-search','cfg-audit-next','cfg-test-recovery']){
+    const el=document.getElementById(id);if(el)el.disabled=id==='cfg-audit-next';
+  }
+}
+function erpCloudText(root,tag,value) {
+  const el=document.createElement(tag);el.textContent=String(value??'—');root.appendChild(el);return el;
+}
+function erpCloudTable(root,headers,rows) {
+  const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:left;font-size:12px;';
+  const head=document.createElement('thead'),tr=document.createElement('tr');head.appendChild(tr);table.appendChild(head);
+  const cell=(parent,tag,value)=>{const c=erpCloudText(parent,tag,value);c.style.cssText='padding:7px;border-bottom:1px solid #cbd5e1;overflow-wrap:anywhere;vertical-align:top;';};
+  for(const h of headers)cell(tr,'th',h);
+  const body=document.createElement('tbody');table.appendChild(body);
+  for(const row of rows){const r=document.createElement('tr');body.appendChild(r);for(const v of row)cell(r,'td',v);}
+  root.appendChild(table);
+}
+async function consultarAuditoriaERP(next=false) {
+  const btn=document.getElementById('cfg-audit-search'),more=document.getElementById('cfg-audit-next'),out=document.getElementById('cfg-audit-result');
+  if(!btn||!more||!out||btn.disabled)return;
+  const version=erpCloudViewVersion;
+  const fields={tabla:document.getElementById('cfg-audit-table').value,operacion:document.getElementById('cfg-audit-op').value,desde:document.getElementById('cfg-audit-from').value,hasta:document.getElementById('cfg-audit-to').value};
+  if(next&&(!erpAuditView?.next||erpCanonical(fields)!==erpCanonical(erpAuditView.filters)))next=false;
+  btn.disabled=true;more.disabled=true;out.textContent='Consultando bitácora de Supabase…';
+  try{
+    const result=await erpAuditRead({...fields,before:next?erpAuditView.next:null});
+    if(version!==erpCloudViewVersion)return;
+    erpAuditView={filters:fields,next:result.next};
+    out.textContent='';
+    erpCloudText(out,'p',result.rows.length?'Eventos visibles: '+result.rows.length+' (más recientes primero).':'No hay eventos visibles con estos filtros. Esto no certifica que existan registros históricos.');
+    erpCloudTable(out,['Fecha (UTC)','Operación','Tabla','Registro','Usuario'],result.rows.map(r=>[r.fecha?new Date(r.fecha).toISOString().replace('T',' ').slice(0,19):'—',({INSERT:'Creación',UPDATE:'Modificación',DELETE:'Eliminación'})[r.operacion]||r.operacion,r.tabla,r.registro_id,r.actor_id||'Sin usuario asociado']));
+    more.disabled=!result.next;
+  }catch(e){if(version===erpCloudViewVersion){out.textContent='No se pudo consultar: '+e.message;erpAuditView=null;}}
+  finally{if(version===erpCloudViewVersion)btn.disabled=false;}
+}
+function prepararAuditoriaERP() {
+  const sel=document.getElementById('cfg-audit-table');
+  if(!sel||sel.options.length>1)return;
+  for(const t of ERP_AUDIT_TABLES){const opt=document.createElement('option');opt.value=t;opt.textContent=t;sel.appendChild(opt);}
+}
+async function verificarRecuperacionERP() {
+  const btn=document.getElementById('cfg-test-recovery'),out=document.getElementById('cfg-recovery-result');
+  if(!btn||!out||btn.disabled)return;
+  const version=erpCloudViewVersion;
+  btn.disabled=true;out.textContent='Leyendo y reconstruyendo registros en memoria (sin escribir datos)…';
+  try{
+    const r=await erpVerifyCloudRecovery();
+    if(version!==erpCloudViewVersion)return;
+    out.textContent='';
+    erpCloudText(out,'p','Registros visibles: '+r.total+' | Reconstrucción verificada: '+r.verified+' | Por revisar: '+r.review+' | Tablas vacías: '+r.empty+' | Errores de consulta: '+r.queryErrors+'.');
+    erpCloudTable(out,['Tabla','Registros','Verificados','Revisar','Resultado'],r.rows.map(x=>[x.table,x.total,x.verified,x.review,x.error?'Error: '+x.error:!x.total?'Sin datos para verificar':x.review?x.reasons.join('; '):'Mapeo ida/vuelta verificado']));
+    erpCloudText(out,'p','Diagnóstico de mapeo, no restauración completa ni copia atómica de la base. No modifica caché ni nube. Excluye tablas auxiliares sin contrato independiente, materiales y notas locales, configuración y credenciales. Conserve el respaldo hasta comprobar los datos reales desde otro dispositivo.');
+  }catch(e){if(version===erpCloudViewVersion)out.textContent='No se pudo verificar: '+e.message;}
+  finally{if(version===erpCloudViewVersion)btn.disabled=false;}
+}
 
 function repararLegadosDesdeConfiguracion() {
   const btn=document.getElementById('cfg-repair-legacy'),out=document.getElementById('cfg-repair-result');
@@ -7857,7 +7941,7 @@ const ERP_SYNC_SCHEMA = {
 };
 
 // H01: columnas tipadas + metadatos no relacionales preservados, sin descartar campos.
-function erpMapToCloud(k, record) {
+function erpMapToCloud(k, record, cloudAccounts=null) {
   const spec = ERP_SYNC_SCHEMA[k];
   const mapped = {}, extra = {};
   const consumed = new Set(['datos_app']);
@@ -7906,7 +7990,7 @@ function erpMapToCloud(k, record) {
   if(k==='bancos'&&!mapped.banco&&record.nombre)mapped.banco=record.nombre;
   if(k==='cxc'&&!mapped.concepto&&record.numero)mapped.concepto='Factura '+record.numero;
   if(k==='diario'){
-    const cuentas=DB.get('cuentas');
+    const cuentas=cloudAccounts??DB.get('cuentas');
     const code=id=>{const c=cuentas.find(x=>x.id===id||x.codigo===id);if(!c)throw new Error('Diario: cuenta inexistente '+id);return c.codigo;};
     const partidas=Array.isArray(record.partidas)?record.partidas.map(p=>({tipo:p.tipo,cuenta_codigo:code(p.cuenta||p.cuenta_codigo),descripcion:p.descripcion||record.descripcion,monto:Number(p.monto)})):[{tipo:'D',cuenta_codigo:code(record.debitoId),descripcion:record.descripcion,monto:Number(record.monto)},{tipo:'C',cuenta_codigo:code(record.creditoId),descripcion:record.descripcion,monto:Number(record.monto)}];
     if(partidas.some(p=>!['D','C'].includes(p.tipo)||!Number.isFinite(p.monto)||p.monto<=0)||Math.abs(partidas.reduce((a,p)=>a+(p.tipo==='D'?p.monto:-p.monto),0))>0.005)throw new Error('Diario: partida descuadrada o inválida '+record.id);
@@ -8178,6 +8262,87 @@ function erpApplyLegacyPlan(plan) {
     if(cotizaciones.added)DB._setPending('cotizaciones',true);
   }catch(e){for(const [k,v] of Object.entries(previous))v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
   return fresh;
+}
+
+const ERP_AUDIT_TABLES = [...new Set([...ERP_SYNC_ORDER.map(k=>TABLE_MAP[k]),'diario_partidas','planilla_empleados'].filter(Boolean))].sort();
+async function erpCloudActor() {
+  if(!_sbInitialized||!_sbConnected||!_sbClient)throw new Error('Sin conexión autenticada a Supabase');
+  const r=await _sbClient.auth.getUser();
+  if(r.error||!r.data?.user?.id)throw new Error('No hay sesión autenticada');
+  return r.data.user.id;
+}
+async function erpAuditRead(filters={}) {
+  const actor=await erpCloudActor();
+  const {tabla='',operacion='',desde='',hasta='',before=null}=filters;
+  if(tabla&&!ERP_AUDIT_TABLES.includes(tabla))throw new Error('Tabla no válida');
+  if(operacion&&!['INSERT','UPDATE','DELETE'].includes(operacion))throw new Error('Operación no válida');
+  const date=v=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(v))throw new Error('Fecha inválida');
+    const d=new Date(v+'T00:00:00Z');
+    if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)throw new Error('Fecha inválida');
+    return d;
+  };
+  if(desde&&hasta&&desde>hasta)throw new Error('Rango de fechas invertido');
+  if(before!==null&&!/^\d+$/.test(String(before)))throw new Error('Cursor inválido');
+  let query=_sbClient.from('auditoria_operaciones').select('id,tabla,registro_id,operacion,actor_id,fecha');
+  if(tabla)query=query.eq('tabla',tabla);
+  if(operacion)query=query.eq('operacion',operacion);
+  if(desde)query=query.gte('fecha',date(desde).toISOString());
+  if(hasta){const end=date(hasta);end.setUTCDate(end.getUTCDate()+1);query=query.lt('fecha',end.toISOString());}
+  if(before!==null)query=query.lt('id',String(before));
+  const {data,error}=await query.order('id',{ascending:false}).limit(51);
+  if(error)throw new Error('Consulta de auditoría rechazada: '+error.message);
+  if(!Array.isArray(data)||data.length>51||data.some(r=>!r||!/^\d+$/.test(String(r.id))))throw new Error('Respuesta de auditoría inválida');
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió; resultados descartados');
+  const rows=data.slice(0,50);
+  return {rows,next:data.length>50?String(rows[49].id):null};
+}
+function erpRecoveryRow(k,remote,cloudAccounts) {
+  if(!remote||typeof remote!=='object'||!['string','number'].includes(typeof remote.id)||String(remote.id).trim()==='')throw new Error('ID ausente o inválido');
+  // Los contratos no tipados no se certifican mediante un simple paso directo.
+  if(k!=='clientes'&&!Object.hasOwn(ERP_SYNC_SCHEMA,k))throw new Error('Contrato de recuperación pendiente');
+  const recovered=DB._mapFromSupabase(k,remote);
+  if(String(recovered.id)!==String(remote.id))throw new Error('Identidad no preservada');
+  const mapped=k==='clientes'?DB._mapToSupabase(k,recovered):erpMapToCloud(k,recovered,cloudAccounts);
+  if(!erpCompareMapped(remote,mapped))throw new Error('Campos distintos al reconstruir el registro');
+  // No considerar como recuperados campos persistidos que se perderían al reconstruir.
+  const ignored=new Set(['updated_at','actualizado_en']);
+  if(k==='activos')ignored.add('valor_en_libros');
+  if(['cxc','cxp'].includes(k))ignored.add('saldo');
+  const missing=Object.keys(remote).filter(key=>!ignored.has(key)&&remote[key]!=null&&!Object.hasOwn(mapped,key));
+  if(missing.length)throw new Error('Campos remotos no reconstruidos: '+missing.join(', '));
+  if(k==='presupuesto_contable'&&(remote.id!=='principal'||!recovered.presupuesto||Array.isArray(recovered.presupuesto)||typeof recovered.presupuesto!=='object'||typeof recovered.bloqueado!=='boolean'))throw new Error('Presupuesto no recuperable');
+  if(k==='cierres_contables'){
+    const p=recovered.periodos;
+    if(remote.id!=='principal'||!p||typeof p!=='object'||Array.isArray(p)||Object.entries(p).some(([m,v])=>!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)||typeof v?.cerrado!=='boolean'))throw new Error('Cierres no recuperables');
+  }
+  return recovered;
+}
+async function erpVerifyCloudRecovery() {
+  const actor=await erpCloudActor(),results=[],all=new Map(),errors=new Map();
+  const tables=ERP_SYNC_ORDER.filter(k=>TABLE_MAP[k]);
+  for(const k of tables){
+    try{all.set(k,await erpReadRemoteAll(k));}catch(e){errors.set(k,e.message);}
+  }
+  // Usar catálogo remoto, nunca la caché del dispositivo, para validar el diario.
+  const accounts=(all.get('cuentas')||[]).map(r=>DB._mapFromSupabase('cuentas',r));
+  let total=0,verified=0,review=0,queryErrors=0,empty=0;
+  for(const k of tables){
+    if(errors.has(k)){results.push({key:k,table:TABLE_MAP[k],total:null,verified:0,review:0,error:errors.get(k)});queryErrors++;continue;}
+    const rows=all.get(k),seen=new Set(),duplicate=new Set();
+    for(const row of rows){const id=String(row?.id);if(seen.has(id))duplicate.add(id);seen.add(id);}
+    const result={key:k,table:TABLE_MAP[k],total:rows.length,verified:0,review:0,reasons:[],error:null};
+    if(!rows.length)empty++;
+    for(const row of rows){
+      try{
+        if(duplicate.has(String(row?.id)))throw new Error('ID duplicado en la respuesta');
+        erpRecoveryRow(k,row,accounts);result.verified++;
+      }catch(e){result.review++;if(!result.reasons.includes(e.message)&&result.reasons.length<5)result.reasons.push(e.message);}
+    }
+    total+=result.total;verified+=result.verified;review+=result.review;results.push(result);
+  }
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió; resultados descartados');
+  return {rows:results,total,verified,review,queryErrors,empty};
 }
 
 function erpUnsupportedKeys() {
@@ -18864,6 +19029,7 @@ function cargarConfig() {
   }
   actualizarPrevConfig();
   actualizarEstadoRespaldo();
+  prepararAuditoriaERP();
   // Régimen fiscal
   const selReg  = document.getElementById('cfg-regimen');
   const inpLim  = document.getElementById('cfg-limite-regimen');
