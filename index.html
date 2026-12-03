@@ -5727,7 +5727,7 @@
               <th style="width:10%;text-align:center;">Cantidad</th>
               <th style="width:30%;">Descripción</th>
               <th style="width:12%;text-align:right;">Subtotal (Q)</th>
-              <th style="width:10%;text-align:right;">IVA (Q)</th>
+              <th style="width:10%;text-align:right;">IVA (Q) <span id="cot-iva-label" style="font-size:10px;font-weight:400;color:#6b7280;"></span></th>
               <th style="width:12%;text-align:right;">Total (Q)</th>
               <th style="width:4%;"></th>
             </tr>
@@ -14063,15 +14063,51 @@ let cotClienteId = null;
 
 function generarNumeroCotizacion() {
   const anio = new Date().getFullYear();
-  const key = 'dt_cot_correlativo_' + anio;
-  let n = parseInt(localStorage.getItem(key) || '0') + 1;
-  localStorage.setItem(key, n);
-  return 'COT-' + anio + '-' + String(n).padStart(3, '0');
+  /* Derivar desde el historial real: max correlativo existente */
+  const todas = getCotizaciones();
+  const prefix = 'COT-' + anio + '-';
+  const nums = todas
+    .filter(c => (c.numero||'').startsWith(prefix))
+    .map(c => parseInt((c.numero||'').replace(prefix,''))||0);
+  const nextN = (Math.max(0, ...nums) + 1);
+  return prefix + String(nextN).padStart(3, '0');
+}
+
+function abrirCotizacionStandalone() {
+  /* Modo standalone: permite crear cotización sin cliente registrado.
+     Crea un cliente mínimo (sin SharePoint) si se confirma. */
+  const nombre = prompt('Nombre del cliente para esta cotización:');
+  if (!nombre || !nombre.trim()) return;
+  const clientes = getClientes();
+  // Reusar si ya existe cliente con ese nombre (case-insensitive)
+  const existing = clientes.find(c => (c.nombre||'').toLowerCase().trim() === nombre.toLowerCase().trim());
+  if (existing) {
+    abrirCotizacion(existing.id);
+    return;
+  }
+  // Crear cliente mínimo sin carpeta SharePoint
+  const clienteMin = {
+    id: 'cli_min_' + Date.now(),
+    nombre: nombre.trim(),
+    email: '',
+    tel: '',
+    direccion: '',
+    tipo: 'prospecto',
+    createdAt: new Date().toISOString(),
+    _standalone: true  // flag: creado desde módulo cotizaciones, sin SharePoint
+  };
+  clientes.push(clienteMin);
+  DB.set('clientes', clientes);
+  abrirCotizacion(clienteMin.id);
 }
 
 function abrirCotizacion(id) {
-  const c = getClientes().find(x=>x.id===id);
-  if (!c) return;
+  let c = getClientes().find(x=>x.id===id);
+  /* Modo standalone: si no existe cliente, ofrecer crear uno mínimo */
+  if (!c) {
+    if (id) mostrarToast('Cliente no encontrado. Use "Nueva Cotización" para crear.', 'warning');
+    return;
+  }
   cotClienteId = id;
   // Número correlativo y fecha
   const numCot = generarNumeroCotizacion();
@@ -14096,6 +14132,13 @@ function abrirCotizacion(id) {
   cotEditandoId = null;
   document.querySelector('#modal-cotizacion .modal-title').textContent = '📄 Nueva Cotización';
   document.getElementById('btn-imprimir-cot').textContent = '🖨 Imprimir / PDF';
+  // Mostrar régimen fiscal activo en el encabezado de IVA
+  const ivaLabelEl = document.getElementById('cot-iva-label');
+  if (ivaLabelEl) {
+    const reg = (typeof getRegimen === 'function') ? getRegimen() : 'general';
+    const tasaMap = { general: '12%', pequeno: '0% (Pcte.)', opcional: '5%', exento: '0% (Exento)' };
+    ivaLabelEl.textContent = tasaMap[reg] || '12%';
+  }
   abrirModal('modal-cotizacion');
 }
 
@@ -14114,12 +14157,22 @@ function agregarFilaCotizacion() {
   tbody.appendChild(tr);
 }
 
+function getIvaCot() {
+  /* Tasa IVA para cotizaciones según régimen fiscal configurado */
+  const reg = (typeof getRegimen === 'function') ? getRegimen() : 'general';
+  if (reg === 'general')  return 0.12;
+  if (reg === 'pequeno')  return 0.00;  // Pequeño contribuyente: no cobra IVA en factura
+  if (reg === 'opcional') return 0.05;
+  if (reg === 'exento')   return 0.00;
+  return 0.12; // fallback
+}
 function calcFilaCot(input) {
   const tr = input.closest('tr');
   const cantidad = parseFloat(tr.querySelectorAll('input')[1].value)||1;
   const subtotal = parseFloat(tr.querySelectorAll('input')[3].value)||0;
   const total = subtotal * cantidad;
-  const iva = total * 0.12;
+  const tasaIva = getIvaCot();
+  const iva = total * tasaIva;
   tr.querySelector('.cot-iva-cell').textContent = 'Q'+fmt(iva);
   tr.querySelector('.cot-total-cell').textContent = 'Q'+fmt(total+iva);
 }
@@ -14132,12 +14185,13 @@ function eliminarFilaCot(btn) {
 function calcularTotalesCotizacion() {
   const filas = document.querySelectorAll('#cot-tbody tr');
   let totalSub=0, totalIva=0, totalTotal=0;
+  const tasaIva = getIvaCot();
   filas.forEach(tr => {
     const inputs = tr.querySelectorAll('input');
     const cantidad = parseFloat(inputs[1]?.value)||1;
     const subtotal = parseFloat(inputs[3]?.value)||0;
     const total = subtotal * cantidad;
-    const iva = total * 0.12;
+    const iva = total * tasaIva;
     totalSub += total;
     totalIva += iva;
     totalTotal += total + iva;
@@ -14169,7 +14223,8 @@ function _leerDatosCotizacion() {
     const titulo = inputs[0]?.value||''; const cantidad = inputs[1]?.value||'1';
     const desc = inputs[2]?.value||''; const sub = parseFloat(inputs[3]?.value)||0;
     if (!titulo && !sub) return;
-    itemsCot.push({ titulo, cantidad, desc, sub });
+    const tasaIvaItem = getIvaCot();
+    itemsCot.push({ titulo, cantidad: parseFloat(cantidad)||1, desc, sub: parseFloat(sub)||0, tasaIva: tasaIvaItem });
   });
   return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot };
 }
@@ -14183,12 +14238,18 @@ function guardarCotizacion() {
   if (cotEditandoId) {
     const idx = historial.findIndex(c => c.id === cotEditandoId);
     if (idx !== -1) {
+      /* Versionado: guardar snapshot de la versión anterior */
+      const prevSnap = { ...historial[idx] };
+      const versiones = prevSnap.versiones || [];
+      delete prevSnap.versiones;
+      versiones.push({ ...prevSnap, _versionTs: new Date().toISOString() });
       historial[idx] = { ...historial[idx],
         clienteNombre: d.nombre, proyecto: d.proyecto, email: d.email, tel: d.tel,
         notas: d.notas, totalSub: d.totalSub, totalIva: d.totalIva,
-        totalTotal: d.totalTotal, items: d.itemsCot };
+        totalTotal: d.totalTotal, items: d.itemsCot,
+        versiones, _editadoEn: new Date().toISOString() };
     }
-    mostrarToast('✅ Cotización actualizada', 'success');
+    mostrarToast('✅ Cotización actualizada (v' + ((historial[historial.findIndex(c=>c.id===cotEditandoId)]?.versiones?.length||0)) + ')', 'success');
   } else {
     const cotData = {
       id: 'cot_' + Date.now(), numero: d.numeroCot, fecha: d.fechaCotISO,
@@ -14473,10 +14534,15 @@ function imprimirCotizacion() {
     // MODO EDICIÓN: sobreescribir la cotización existente conservando su ID y número
     const idx = historial.findIndex(c => c.id === cotEditandoId);
     if (idx !== -1) {
+      const prevSnap2 = { ...historial[idx] };
+      const versiones2 = prevSnap2.versiones || [];
+      delete prevSnap2.versiones;
+      versiones2.push({ ...prevSnap2, _versionTs: new Date().toISOString() });
       historial[idx] = {
         ...historial[idx],
         clienteNombre: nombre, proyecto, email, tel, notas,
-        totalSub, totalIva, totalTotal, items: itemsCot
+        totalSub, totalIva, totalTotal, items: itemsCot,
+        versiones: versiones2, _editadoEn: new Date().toISOString()
       };
     }
     cotEditandoId = null;
@@ -14572,11 +14638,15 @@ function verCotizaciones(clienteId) {
                         <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
                         <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
                         ${cot.aprobada
-                          ? `<span style="font-size:11px;font-weight:700;color:#22c55e;white-space:nowrap;">✅ Aprobada</span>`
+                          ? `<span style="font-size:11px;font-weight:700;color:#22c55e;white-space:nowrap;">✅ Aprobada</span>
+                             ${cot.proyectoRef
+                               ? `<span style="font-size:11px;font-weight:700;color:#6366f1;white-space:nowrap;" title="Ya convertida a proyecto">📁 En Proyecto</span>`
+                               : `<button class="btn btn-sm" style="background:#6366f1;color:#fff;border-color:#6366f1;font-weight:600;white-space:nowrap;" onclick="cotizacionToProyecto('${clienteId}','${cot.id}')">📁 → Proyecto</button>`}`
                           : cot.noAprobada
                             ? `<span style="font-size:11px;font-weight:700;color:#ef4444;white-space:nowrap;">❌ No aprobada</span>`
                             : `<button class="btn btn-sm" style="background:#22c55e;color:#fff;border-color:#22c55e;font-weight:600;white-space:nowrap;" onclick="aprobarCotizacion('${clienteId}','${cot.id}')">✅ Aprobar</button>
                                <button class="btn btn-sm" style="background:#ef4444;color:#fff;border-color:#ef4444;font-weight:600;white-space:nowrap;" onclick="noAprobarCotizacion('${clienteId}','${cot.id}')">❌ No aprobada</button>`}
+                        ${cot.versiones?.length ? `<span style="font-size:10px;color:#94a3b8;" title="Versiones guardadas">v${cot.versiones.length+1}</span>` : ''}
                         <button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:13px;" onclick="eliminarCotizacion('${clienteId}','${cot.id}')" title="Eliminar">🗑</button>
                       </div>
                     </td>
@@ -14587,6 +14657,7 @@ function verCotizaciones(clienteId) {
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="document.getElementById('modal-hist-cot').remove()">Cerrar</button>
         <button class="btn btn-primary" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacion('${clienteId}')">+ Nueva Cotización</button>
+        <button class="btn btn-sm" style="background:#6366f1;color:#fff;border-color:#6366f1;" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacionStandalone()" title="Crear cotización para un cliente nuevo sin registrar en el sistema">+ Cotización rápida</button>
       </div>
     </div>`;
   modal.addEventListener('click', e => { if(e.target===modal) modal.remove(); });
@@ -14657,6 +14728,69 @@ function noAprobarCotizacion(clienteId, cotId) {
   verCotizaciones(clienteId);
 }
 
+function cotizacionToProyecto(clienteId, cotId) {
+  /* Conversión idempotente: si ya existe proyectoRef no crea duplicado */
+  const cots = getCotizaciones(clienteId);
+  const cotIdx = cots.findIndex(c => c.id === cotId);
+  if (cotIdx === -1) return mostrarToast('Cotización no encontrada', 'error');
+  const cot = cots[cotIdx];
+  if (!cot.aprobada) return mostrarToast('Solo se pueden convertir cotizaciones aprobadas', 'warning');
+
+  // Idempotencia: si ya tiene proyectoRef, abrir el proyecto existente
+  if (cot.proyectoRef) {
+    mostrarToast('⚠️ Esta cotización ya fue convertida a proyecto', 'warning');
+    const proyectos = DB.get('proyectos') || [];
+    const pExist = proyectos.find(p => p.id === cot.proyectoRef);
+    if (pExist) {
+      document.getElementById('modal-hist-cot')?.remove();
+      mostrarSeccion('proyectos');
+    }
+    return;
+  }
+
+  if (!confirm(`¿Crear proyecto a partir de la cotización ${cot.numero}?\n\nSe creará un proyecto con el presupuesto aprobado.`)) return;
+
+  const clientes = getClientes();
+  const cliente = clientes.find(c => c.id === clienteId) || {};
+
+  // Construir proyecto desde cotización
+  const proyectos = DB.get('proyectos') || [];
+  const newProyecto = {
+    id: 'proy_' + Date.now(),
+    nombre: cot.proyecto || cot.clienteNombre || 'Proyecto sin nombre',
+    cliente: cot.clienteNombre || '',
+    clienteId: clienteId,
+    estado: 'activo',
+    fechaInicio: new Date().toISOString().split('T')[0],
+    presupuesto: cot.totalTotal || 0,
+    descripcion: `Generado desde cotización ${cot.numero}`,
+    notas: cot.notas || '',
+    cotizacionRef: cotId,
+    cotizacionNumero: cot.numero,
+    createdAt: new Date().toISOString(),
+    items: (cot.items || []).map(it => ({
+      descripcion: it.titulo || it.desc || '',
+      cantidad: it.cantidad || 1,
+      unidad: it.unidad || 'global',
+      precioUnitario: it.sub || 0,
+      total: (it.cantidad || 1) * (it.sub || 0)
+    }))
+  };
+
+  proyectos.push(newProyecto);
+  DB.set('proyectos', proyectos);
+
+  // Marcar cotización con referencia al proyecto (idempotencia futura)
+  cots[cotIdx].proyectoRef = newProyecto.id;
+  setCotizaciones(clienteId, cots);
+
+  mostrarToast(`✅ Proyecto "${newProyecto.nombre}" creado desde ${cot.numero}`, 'success');
+  document.getElementById('modal-hist-cot')?.remove();
+
+  // Navegar a proyectos
+  setTimeout(() => mostrarSeccion('proyectos'), 800);
+}
+
 function eliminarCotizacion(clienteId, cotId) {
   if (!confirm('¿Eliminar esta cotización del historial?')) return;
   const historial = getCotizaciones(clienteId).filter(c => c.id !== cotId);
@@ -14673,8 +14807,9 @@ function reimprimirCotizacion(clienteId, cotId) {
   let filasHtml = '';
   cot.items.forEach((item, i) => {
     const bg = i % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
-    const ivaVal = item.sub * item.cantidad * 0.12;
-    const totalVal = item.sub * item.cantidad * 1.12;
+    const tasaI = item.tasaIva !== undefined ? item.tasaIva : 0.12;
+    const ivaVal = item.sub * item.cantidad * tasaI;
+    const totalVal = item.sub * item.cantidad * (1 + tasaI);
     filasHtml += `<tr style="background:${bg};">
       <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${item.titulo}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:center;font-size:13px;">${item.cantidad}</td>
@@ -14704,8 +14839,9 @@ function reimprimirCotizacion(clienteId, cotId) {
   tbody.innerHTML = '';
   cot.items.forEach(item => {
     const tr = document.createElement('tr');
-    const ivaV = (item.sub * item.cantidad * 0.12).toFixed(2);
-    const totV = (item.sub * item.cantidad * 1.12).toFixed(2);
+    const tI = item.tasaIva !== undefined ? item.tasaIva : 0.12;
+    const ivaV = (item.sub * item.cantidad * tI).toFixed(2);
+    const totV = (item.sub * item.cantidad * (1 + tI)).toFixed(2);
     tr.innerHTML = `
       <td><input type="text" value="${item.titulo}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
       <td><input type="number" value="${item.cantidad}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:center;"></td>
@@ -14758,7 +14894,7 @@ function editarCotizacion(clienteId, cotId) {
       <td><input type="text" value="${(item.titulo||'').replace(/"/g,'&quot;')}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;" oninput="calcularTotalesCotizacion()"></td>
       <td><input type="number" value="${item.cantidad||1}" min="1" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:center;" oninput="calcFilaCot(this);calcularTotalesCotizacion()"></td>
       <td><input type="text" value="${(item.desc||'').replace(/"/g,'&quot;')}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
-      <td><input type="number" value="${item.sub||0}" min="0" step="0.01" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:right;" oninput="calcFilaCot(this);calcularTotalesCotizacion()"></td>
+      <td><input type="number" value="${item.sub||0}" min="0" step="0.01" data-tasa-iva="${item.tasaIva!==undefined?item.tasaIva:0.12}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:right;" oninput="calcFilaCot(this);calcularTotalesCotizacion()"></td>
       <td style="text-align:right;font-size:12px;padding:8px;font-weight:500;" class="cot-iva-cell">Q0.00</td>
       <td style="text-align:right;font-size:12px;padding:8px;font-weight:600;color:#1A56DB;" class="cot-total-cell">Q0.00</td>
       <td style="text-align:center;"><button onclick="this.closest('tr').remove();calcularTotalesCotizacion()" style="background:none;border:none;color:var(--rojo);cursor:pointer;font-size:14px;">🗑</button></td>`;
