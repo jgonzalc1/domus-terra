@@ -1284,6 +1284,7 @@
           <div style="font-size:14px;font-weight:600;color:var(--texto);">Presupuesto por capítulos y renglones</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="abrirModalCapitulo()" style="font-size:12px;">+ Capítulo</button>
+            <button class="btn btn-secondary" onclick="generarPDFPresupuesto()" style="font-size:12px;background:#1e3a5f;color:#fff;border-color:#1e3a5f;">📄 Exportar PDF</button>
           </div>
         </div>
         <!-- Importar cotizaciones -->
@@ -17067,6 +17068,245 @@ function calcPresupTotal(proyId) {
     return s + (cap.renglones||[]).reduce((sr, r) => sr + (parseFloat(r.total)||0), 0);
   }, 0);
 }
+
+/* ── PDF Profesional de Presupuesto ───────────────────────────────────────── */
+function generarPDFPresupuesto() {
+  const p = getProyecto(proyectoActualId);
+  if (!p) { mostrarToast('No hay proyecto seleccionado', 'error'); return; }
+
+  const caps    = p.capitulos || [];
+  if (caps.length === 0) { mostrarToast('El presupuesto no tiene capítulos aún', 'warn'); return; }
+
+  const moneda  = getMoneda();
+  const total   = calcPresupTotal(p.id);
+  const cliente = getClientes().find(c => c.id === p.clienteId);
+  const hoy     = new Date().toLocaleDateString('es-GT', { year:'numeric', month:'long', day:'numeric' });
+  const fmtDate = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('es-GT', { year:'numeric', month:'short', day:'numeric' }) : '—';
+
+  /* ── Tabla de capítulos y renglones ── */
+  let rowsHtml = '';
+  let numCap   = 0;
+  caps.forEach(cap => {
+    numCap++;
+    const renTotal = (cap.renglones||[]).reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+    rowsHtml += `
+      <tr class="cap-row">
+        <td colspan="5" style="background:#1e3a5f;color:#fff;font-weight:700;font-size:12px;padding:8px 12px;letter-spacing:.4px;">
+          ${numCap}. ${cap.nombre}${cap.descripcion ? ' — ' + cap.descripcion : ''}
+        </td>
+        <td style="background:#1e3a5f;color:#fff;font-weight:700;font-size:12px;text-align:right;padding:8px 12px;font-family:monospace;">
+          ${moneda} ${fmt(renTotal)}
+        </td>
+      </tr>`;
+    (cap.renglones||[]).forEach((r, ri) => {
+      rowsHtml += `
+        <tr>
+          <td style="padding-left:20px;color:#64748b;font-size:11px;text-align:center;">${numCap}.${ri+1}</td>
+          <td style="font-size:12px;padding:6px 8px;">${r.descripcion||'—'}</td>
+          <td style="text-align:right;font-size:12px;font-family:monospace;">${parseFloat(r.cantidad||0).toLocaleString('es-GT',{maximumFractionDigits:3})}</td>
+          <td style="text-align:center;font-size:11px;color:#475569;">${r.unidad||''}</td>
+          <td style="text-align:right;font-size:12px;font-family:monospace;">${moneda} ${fmt(r.precioUnit||0)}</td>
+          <td style="text-align:right;font-size:12px;font-family:monospace;font-weight:600;">${moneda} ${fmt(r.total||0)}</td>
+        </tr>`;
+    });
+  });
+
+  /* ── Subtotales por capítulo para resumen ── */
+  const resumenRows = caps.map((cap, i) => {
+    const st = (cap.renglones||[]).reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+    const pct = total > 0 ? ((st/total)*100).toFixed(1) : '0.0';
+    return `<tr>
+      <td style="font-size:11px;padding:4px 8px;">${i+1}. ${cap.nombre}</td>
+      <td style="text-align:right;font-size:11px;font-family:monospace;padding:4px 8px;">${moneda} ${fmt(st)}</td>
+      <td style="text-align:right;font-size:11px;color:#64748b;padding:4px 8px;">${pct}%</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Presupuesto — ${p.codigo || ''} ${p.nombre}</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',Arial,sans-serif; color:#1e293b; background:#fff; font-size:12px; }
+    @page { size:letter; margin:15mm 18mm 20mm 18mm; }
+    @media print {
+      body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      .no-print { display:none !important; }
+      .page-break { page-break-before:always; }
+    }
+
+    /* ── Header ── */
+    .header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:3px solid #1e3a5f; padding-bottom:16px; margin-bottom:20px; }
+    .logo-area { display:flex; flex-direction:column; gap:4px; }
+    .empresa-nombre { font-size:22px; font-weight:800; color:#1e3a5f; letter-spacing:-0.5px; }
+    .empresa-sub    { font-size:11px; color:#64748b; }
+    .doc-info       { text-align:right; }
+    .doc-titulo     { font-size:18px; font-weight:700; color:#1e3a5f; }
+    .doc-codigo     { font-size:12px; color:#475569; margin-top:4px; }
+    .doc-fecha      { font-size:11px; color:#94a3b8; margin-top:2px; }
+
+    /* ── Ficha del proyecto ── */
+    .ficha { display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid #e2e8f0; border-radius:6px; overflow:hidden; margin-bottom:20px; }
+    .ficha-cell { padding:8px 14px; border-bottom:1px solid #f1f5f9; }
+    .ficha-cell:nth-child(odd) { background:#f8fafc; border-right:1px solid #e2e8f0; }
+    .ficha-label { font-size:10px; font-weight:600; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; margin-bottom:2px; }
+    .ficha-valor { font-size:12px; font-weight:500; color:#1e293b; }
+
+    /* ── Tabla presupuesto ── */
+    .pres-tabla { width:100%; border-collapse:collapse; margin-bottom:20px; }
+    .pres-tabla thead th { background:#1e3a5f; color:#fff; font-size:11px; font-weight:700; padding:8px 10px; text-transform:uppercase; letter-spacing:.4px; }
+    .pres-tabla tbody tr:nth-child(even) { background:#f8fafc; }
+    .pres-tabla tbody td { border-bottom:1px solid #f1f5f9; vertical-align:top; padding:5px 8px; }
+    .cap-row td { border-bottom:2px solid #cbd5e1 !important; }
+
+    /* ── Resumen ── */
+    .resumen-grid { display:grid; grid-template-columns:1fr auto; gap:20px; margin-bottom:20px; }
+    .resumen-tabla { width:100%; border-collapse:collapse; border:1px solid #e2e8f0; border-radius:6px; overflow:hidden; }
+    .resumen-tabla thead th { background:#f1f5f9; color:#475569; font-size:10px; font-weight:700; text-transform:uppercase; padding:6px 8px; }
+    .resumen-tabla tbody tr:nth-child(even) { background:#f8fafc; }
+    .total-box { background:#1e3a5f; color:#fff; border-radius:8px; padding:16px 24px; text-align:right; min-width:200px; display:flex; flex-direction:column; justify-content:center; }
+    .total-label { font-size:11px; opacity:.8; letter-spacing:.4px; text-transform:uppercase; margin-bottom:6px; }
+    .total-monto { font-size:26px; font-weight:800; font-family:monospace; letter-spacing:-1px; }
+    .total-moneda { font-size:13px; opacity:.7; margin-top:4px; }
+
+    /* ── Notas / pie ── */
+    .notas { background:#fefce8; border:1px solid #fde68a; border-radius:6px; padding:12px 16px; margin-bottom:20px; font-size:11px; color:#78350f; }
+    .pie { border-top:1px solid #e2e8f0; padding-top:12px; display:flex; justify-content:space-between; color:#94a3b8; font-size:10px; }
+
+    /* ── Print btn ── */
+    .print-bar { background:#1e3a5f; color:#fff; padding:12px 24px; display:flex; justify-content:space-between; align-items:center; }
+    .print-bar button { background:#fff; color:#1e3a5f; border:none; padding:8px 20px; border-radius:6px; font-weight:700; font-size:13px; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="print-bar no-print">
+    <span style="font-size:14px;font-weight:600;">📄 Presupuesto — ${p.nombre}</span>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <span style="font-size:12px;opacity:.8;">Ctrl+P → Guardar como PDF</span>
+      <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+    </div>
+  </div>
+
+  <div style="padding:20px 24px;">
+    <!-- ENCABEZADO -->
+    <div class="header">
+      <div class="logo-area">
+        <div class="empresa-nombre">DOMUS TERRA</div>
+        <div class="empresa-sub">Diseño · Arquitectura · Construcción</div>
+        <div class="empresa-sub" style="margin-top:4px;">Guatemala, C.A.</div>
+      </div>
+      <div class="doc-info">
+        <div class="doc-titulo">PRESUPUESTO DE OBRA</div>
+        <div class="doc-codigo">${p.codigo || 'Sin código'}</div>
+        <div class="doc-fecha">Fecha: ${hoy}</div>
+      </div>
+    </div>
+
+    <!-- FICHA DEL PROYECTO -->
+    <div class="ficha">
+      <div class="ficha-cell">
+        <div class="ficha-label">Proyecto</div>
+        <div class="ficha-valor" style="font-size:14px;font-weight:700;">${p.nombre}</div>
+      </div>
+      <div class="ficha-cell">
+        <div class="ficha-label">Cliente</div>
+        <div class="ficha-valor">${cliente ? cliente.nombre : (p.clienteNombre || '—')}${cliente && cliente.nit ? ' &nbsp;|&nbsp; NIT: '+cliente.nit : ''}</div>
+      </div>
+      <div class="ficha-cell">
+        <div class="ficha-label">Ubicación</div>
+        <div class="ficha-valor">${p.ubicacion || '—'}</div>
+      </div>
+      <div class="ficha-cell">
+        <div class="ficha-label">Estado</div>
+        <div class="ficha-valor">${(p.estado||'—').replace(/_/g,' ').replace(/\w/g,l=>l.toUpperCase())}</div>
+      </div>
+      <div class="ficha-cell">
+        <div class="ficha-label">Fecha de inicio</div>
+        <div class="ficha-valor">${fmtDate(p.fechaInicio)}</div>
+      </div>
+      <div class="ficha-cell">
+        <div class="ficha-label">Fecha de entrega</div>
+        <div class="ficha-valor">${fmtDate(p.fechaFin)}</div>
+      </div>
+      ${p.descripcion ? `
+      <div class="ficha-cell" style="grid-column:span 2;">
+        <div class="ficha-label">Descripción</div>
+        <div class="ficha-valor">${p.descripcion}</div>
+      </div>` : ''}
+    </div>
+
+    <!-- TABLA DETALLE -->
+    <div style="font-size:13px;font-weight:700;color:#1e3a5f;margin-bottom:10px;border-left:4px solid #1e3a5f;padding-left:10px;">
+      DESGLOSE POR CAPÍTULOS
+    </div>
+    <table class="pres-tabla">
+      <thead>
+        <tr>
+          <th style="width:40px;text-align:center;">#</th>
+          <th>Descripción</th>
+          <th style="width:80px;text-align:right;">Cant.</th>
+          <th style="width:60px;text-align:center;">U.</th>
+          <th style="width:110px;text-align:right;">Precio U.</th>
+          <th style="width:120px;text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+
+    <!-- RESUMEN Y TOTAL -->
+    <div class="resumen-grid">
+      <div>
+        <div style="font-size:11px;font-weight:700;color:#475569;margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px;">Resumen por capítulo</div>
+        <table class="resumen-tabla">
+          <thead><tr>
+            <th style="text-align:left;">Capítulo</th>
+            <th>Subtotal</th>
+            <th>%</th>
+          </tr></thead>
+          <tbody>${resumenRows}</tbody>
+        </table>
+      </div>
+      <div class="total-box">
+        <div class="total-label">Total presupuesto</div>
+        <div class="total-monto">${fmt(total)}</div>
+        <div class="total-moneda">${moneda === 'Q' ? 'Quetzales (GTQ)' : moneda}</div>
+      </div>
+    </div>
+
+    ${p.notas ? `<div class="notas"><strong>📝 Notas:</strong> ${p.notas}</div>` : ''}
+
+    <!-- FIRMAS -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px;margin-bottom:30px;">
+      <div style="border-top:1px solid #1e3a5f;padding-top:8px;">
+        <div style="font-size:11px;color:#475569;">Elaborado por</div>
+        <div style="font-size:12px;font-weight:600;color:#1e293b;margin-top:2px;">Domus Terra</div>
+      </div>
+      <div style="border-top:1px solid #1e3a5f;padding-top:8px;">
+        <div style="font-size:11px;color:#475569;">Aprobado por</div>
+        <div style="font-size:12px;font-weight:600;color:#1e293b;margin-top:2px;">${cliente ? cliente.nombre : '______________________'}</div>
+      </div>
+    </div>
+
+    <!-- PIE DE PÁGINA -->
+    <div class="pie">
+      <span>Domus Terra — Guatemala, C.A. — info@consultoriastecnicas.com</span>
+      <span>${p.codigo || ''} · Generado: ${hoy}</span>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (!win) { mostrarToast('Active las ventanas emergentes para generar el PDF', 'warn'); return; }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+}
+
 
 function renderPresupuestoProyecto() {
   const p = getProyecto(proyectoActualId);
