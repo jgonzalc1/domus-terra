@@ -5673,6 +5673,48 @@
   </div>
 
   <!-- ═══ Modal: Aplicar Nota de Crédito a Factura (CxC) ══════════════════ -->
+  <!-- Modal Pago Parcial CxP -->
+  <div id="modal-pago-parcial-cxp" class="modal-overlay">
+    <div class="modal" style="max-width:500px;width:95%;">
+      <div class="modal-header" style="background:#0f172a;">
+        <span class="modal-title" style="color:#fff;">💳 Pago Parcial — Factura Proveedor</span>
+        <button class="modal-close" onclick="cerrarModal('modal-pago-parcial-cxp')" style="color:#fff;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#0f172a;">
+          <strong id="ppago-info">—</strong>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:12px;font-weight:600;">Banco / Cuenta *</label>
+          <select id="ppago-banco" class="form-control"></select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div class="form-group">
+            <label style="font-size:12px;font-weight:600;">Monto a Pagar *</label>
+            <input type="number" id="ppago-monto" class="form-control" placeholder="0.00" step="0.01" min="0.01">
+          </div>
+          <div class="form-group">
+            <label style="font-size:12px;font-weight:600;">Fecha *</label>
+            <input type="date" id="ppago-fecha" class="form-control">
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:12px;font-weight:600;">No. Cheque / Referencia</label>
+          <input type="text" id="ppago-ref" class="form-control" placeholder="Ej. CHQ-0042 / transferencia">
+        </div>
+        <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:10px 14px;margin-bottom:12px;">
+          <div style="font-size:11px;font-weight:700;color:#92400e;margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">Retenciones</div>
+          <div id="ppago-ret-info"></div>
+        </div>
+        <div id="ppago-alerta" style="display:none;background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;padding:8px 12px;font-size:12px;color:#dc2626;margin-bottom:8px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-pago-parcial-cxp')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarPagoParcialCxP()">✅ Registrar Pago</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-nc-cxc" class="modal-overlay">
     <div class="modal" style="max-width:460px;width:95%;">
       <div class="modal-header" style="background:#7c3aed;">
@@ -6152,6 +6194,7 @@ const TABLE_MAP = {
   'empleados': 'empleados',
   'planillas': 'planillas',
   'retenciones': 'retenciones',
+  'pagos_cxp': 'pagos_cxp',
   'seguimiento': 'seguimiento',
   'cotizaciones': 'cotizaciones',
   'ordenes_compra': 'ordenes_compra',
@@ -7495,6 +7538,34 @@ function marcarGastoComoPagado(id) {
   renderGastos();
 }
 
+// ── Helper: saldo real de una factura proveedor ───────────────────────────
+// Descuenta pagos parciales (pagos_cxp con gastoRef=id), NC proveedor y anticipos aplicados
+function _calcularSaldoGasto(gastoId, gastosList) {
+  const lista  = gastosList || getGastos();
+  const gasto  = lista.find(g => g.id === gastoId);
+  if (!gasto) return 0;
+  if (gasto.estado === 'anulado') return 0;
+  const totalFac = parseFloat(gasto.total) || 0;
+
+  // Pagos parciales: registros en 'pagos_cxp' con gastoRef = gastoId y estado !== 'anulado'
+  const pagosCxP = DB.get('pagos_cxp') || [];
+  const totalPagado = pagosCxP
+    .filter(p => p.gastoRef === gastoId && p.estado !== 'anulado')
+    .reduce((s, p) => s + (parseFloat(p.monto) || 0), 0);
+
+  // NC de proveedor aplicadas: gastos con tipo='nc_proveedor', gastoRef=gastoId, no anulados
+  const totalNC = lista
+    .filter(g => g.tipo === 'nc_proveedor' && g.gastoRef === gastoId && g.estado !== 'anulado')
+    .reduce((s, g) => s + (parseFloat(g.total) || 0), 0);
+
+  // Anticipos aplicados: gastos con tipo='anticipo_proveedor', gastoRef=gastoId, no anulados
+  const totalAnticipo = lista
+    .filter(g => g.tipo === 'anticipo_proveedor' && g.gastoRef === gastoId && g.estado !== 'anulado')
+    .reduce((s, g) => s + (parseFloat(g.total) || 0), 0);
+
+  return Math.max(0, totalFac - totalPagado - totalNC - totalAnticipo);
+}
+
 // ── Reversión autorizada de pago de gasto ──────────────────────────────────
 function revertirPagoGasto(id) {
   const g = getGastos().find(x => x.id === id);
@@ -7544,6 +7615,14 @@ function anularGasto(id) {
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
   if (g.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
+
+  // Bloquear si tiene pagos parciales activos en pagos_cxp
+  const pagosCxP = DB.get('pagos_cxp') || [];
+  const pagosActivos = pagosCxP.filter(p => p.gastoRef === id && p.estado !== 'anulado');
+  if (pagosActivos.length > 0) {
+    mostrarToast(`No se puede anular: tiene ${pagosActivos.length} pago(s) registrado(s). Revierta los pagos primero.`, 'error');
+    return;
+  }
 
   const tipoLabel = { factura:'Factura', recibo:'Recibo', nota_debito:'Nota de Débito' }[g.tipo] || 'Documento';
 
@@ -9199,8 +9278,16 @@ function renderFacturasPendientes() {
   const hoy = new Date();
   const fmtQ = v => 'Q ' + Number(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-  // Gastos pendientes de pago (facturas y recibos de compra)
-  let gastos = (getGastos ? getGastos() : []).filter(g => g.estado === 'pendiente');
+  // Gastos pendientes de pago: estado pendiente O saldo real > 0
+  const todosGastos = getGastos ? getGastos() : [];
+  let gastos = todosGastos.filter(g => {
+    if (g.estado === 'anulado' || g.estado === 'pagado') {
+      // Incluir solo si aún tienen saldo real (pagos parciales dejaron algo)
+      return _calcularSaldoGasto(g.id, todosGastos) > 0.005;
+    }
+    return g.estado === 'pendiente';
+  });
+
   if (provFil) gastos = gastos.filter(g => g.proveedor === provFil);
   if (buscar) {
     const provs = getProveedores ? getProveedores() : [];
@@ -9211,7 +9298,7 @@ function renderFacturasPendientes() {
   }
 
   // Actualizar badge del botón
-  const totalPend = (getGastos ? getGastos() : []).filter(g => g.estado === 'pendiente').length;
+  const totalPend = gastos.length;
   const badge = document.getElementById('badge-facturas-pendientes');
   if (badge) { badge.textContent = totalPend; badge.style.display = totalPend > 0 ? 'inline' : 'none'; }
 
@@ -9227,19 +9314,22 @@ function renderFacturasPendientes() {
 
   const provs = getProveedores ? getProveedores() : [];
   tbody.innerHTML = gastos.map(g => {
-    const prov = provs.find(p => p.id === g.proveedor);
-    const dias = Math.floor((hoy - new Date(g.fecha)) / 86400000);
+    const prov  = provs.find(p => p.id === g.proveedor);
+    const saldo = _calcularSaldoGasto(g.id, todosGastos);
+    const dias  = Math.floor((hoy - new Date(g.fecha)) / 86400000);
     const diasColor = dias > 30 ? '#e53e3e' : dias > 15 ? '#d97706' : '#166534';
+    const parcial = saldo < (parseFloat(g.total)||0)
+      ? `<div style="font-size:10px;color:#d97706;font-weight:600;">Parcial</div>` : '';
     return `<tr>
       <td style="text-align:center;">
-        <input type="checkbox" class="chk-factura" data-id="${g.id}" data-total="${g.total||0}"
+        <input type="checkbox" class="chk-factura" data-id="${g.id}" data-total="${saldo}"
           style="width:16px;height:16px;cursor:pointer;" onchange="actualizarResumenPago()">
       </td>
       <td style="font-size:12px;font-weight:600;">${g.num||'—'}</td>
       <td style="font-size:12px;">${g.fecha||'—'}</td>
       <td style="font-size:13px;">${prov ? prov.nombre : '<span style="color:#9ca3af;">Sin proveedor</span>'}</td>
       <td style="font-size:13px;">${g.concepto||'—'}</td>
-      <td style="text-align:right;font-weight:700;color:#e53e3e;">${fmtQ(g.total||0)}</td>
+      <td style="text-align:right;font-weight:700;color:#e53e3e;">${fmtQ(saldo)}${parcial}</td>
       <td style="text-align:center;font-size:12px;font-weight:600;color:${diasColor};">${dias}d</td>
     </tr>`;
   }).join('');
@@ -9263,6 +9353,264 @@ function actualizarResumenPago() {
   const totalEl = document.getElementById('pagar-total');
   if (countEl) countEl.textContent = count;
   if (totalEl) totalEl.textContent = fmtQ(total);
+}
+
+// ── Pago parcial individual de factura proveedor (CxP) ───────────────────
+let _pagoParcialGastoId = null;
+
+function abrirPagoParcialCxP(gastoId) {
+  _pagoParcialGastoId = gastoId;
+  const gasto = getGastos().find(g => g.id === gastoId);
+  if (!gasto) return;
+  const saldo = _calcularSaldoGasto(gastoId);
+  const cfg = getConfig(); const sym = cfg.simboloMoneda || 'Q';
+  const fmt2 = v => parseFloat(v||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  document.getElementById('ppago-info').textContent =
+    `${gasto.num||'—'} — ${gasto.concepto||''} | Saldo: ${sym} ${fmt2(saldo)}`;
+  document.getElementById('ppago-monto').value = fmt2(saldo);
+  document.getElementById('ppago-monto').max   = saldo;
+  document.getElementById('ppago-fecha').value = new Date().toISOString().slice(0,10);
+  document.getElementById('ppago-ref').value   = '';
+  document.getElementById('ppago-alerta').style.display = 'none';
+
+  // Cargar bancos
+  const bancos = getBancos();
+  const sel = document.getElementById('ppago-banco');
+  sel.innerHTML = bancos.length
+    ? bancos.map(b => `<option value="${b.id}">${b.nombre} — ${b.cuentaNum||''}</option>`).join('')
+    : '<option value="">— Sin bancos —</option>';
+
+  // Mostrar retenciones disponibles para esta factura
+  const prov = getProveedores().find(p => p.id === gasto.proveedor);
+  const tieneIVA = (parseFloat(gasto.iva)||0) > 0;
+  const retInfo = document.getElementById('ppago-ret-info');
+  if (retInfo) {
+    if (tieneIVA) {
+      const baseGasto = parseFloat(gasto.subtotal)||0;
+      const ivaGasto  = parseFloat(gasto.iva)||0;
+      const retIVA    = ivaGasto * 0.15;
+      const retISR    = baseGasto * 0.05;
+      retInfo.innerHTML = `
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;margin-bottom:6px;">
+          <input type="checkbox" id="ppago-aplicar-ret-iva" onchange="ppAjustarMontoPorRet()">
+          Aplicar Ret. IVA (15% del IVA = ${sym} ${fmt2(retIVA)})
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="ppago-aplicar-ret-isr" onchange="ppAjustarMontoPorRet()">
+          Aplicar Ret. ISR (5% base = ${sym} ${fmt2(retISR)})
+        </label>`;
+    } else {
+      retInfo.innerHTML = `<div style="font-size:12px;color:#94a3b8;">Sin IVA — sin retenciones automáticas</div>`;
+    }
+  }
+
+  abrirModal('modal-pago-parcial-cxp');
+}
+
+function ppAjustarMontoPorRet() {
+  if (!_pagoParcialGastoId) return;
+  const gasto  = getGastos().find(g => g.id === _pagoParcialGastoId);
+  if (!gasto) return;
+  const saldo  = _calcularSaldoGasto(_pagoParcialGastoId);
+  const retIVA = (parseFloat(gasto.iva)||0) * 0.15;
+  const retISR = (parseFloat(gasto.subtotal)||0) * 0.05;
+  const aplicaIVA = document.getElementById('ppago-aplicar-ret-iva')?.checked;
+  const aplicaISR = document.getElementById('ppago-aplicar-ret-isr')?.checked;
+  const descuento = (aplicaIVA ? retIVA : 0) + (aplicaISR ? retISR : 0);
+  const neto = Math.max(0, saldo - descuento);
+  const inp = document.getElementById('ppago-monto');
+  if (inp) inp.value = neto.toFixed(2);
+}
+
+async function guardarPagoParcialCxP() {
+  if (!_pagoParcialGastoId) return;
+  const gasto  = getGastos().find(g => g.id === _pagoParcialGastoId);
+  if (!gasto) return;
+
+  const bancoId = document.getElementById('ppago-banco').value;
+  const monto   = parseFloat(document.getElementById('ppago-monto').value) || 0;
+  const fecha   = document.getElementById('ppago-fecha').value;
+  const ref     = (document.getElementById('ppago-ref').value || '').trim();
+  const alerta  = document.getElementById('ppago-alerta');
+
+  if (!bancoId) { alerta.style.display=''; alerta.textContent='Seleccione un banco.'; return; }
+  if (monto <= 0) { alerta.style.display=''; alerta.textContent='Ingrese un monto válido.'; return; }
+  if (!fecha)     { alerta.style.display=''; alerta.textContent='Seleccione una fecha.'; return; }
+
+  const saldo = _calcularSaldoGasto(_pagoParcialGastoId);
+  if (monto > saldo + 0.01) { alerta.style.display=''; alerta.textContent=`El monto (Q ${monto.toFixed(2)}) excede el saldo (Q ${saldo.toFixed(2)}).`; return; }
+
+  const banco   = getBancos().find(b => b.id === bancoId);
+  const aplicaRetIVA = document.getElementById('ppago-aplicar-ret-iva')?.checked;
+  const aplicaRetISR = document.getElementById('ppago-aplicar-ret-isr')?.checked;
+  const retIVA   = aplicaRetIVA ? (parseFloat(gasto.iva)||0) * 0.15 : 0;
+  const retISR   = aplicaRetISR ? (parseFloat(gasto.subtotal)||0) * 0.05 : 0;
+  const totalRet = retIVA + retISR;
+
+  const pagoId = 'pcxp_' + Date.now();
+
+  // 1. Registrar pago parcial en tabla pagos_cxp
+  const pagosCxP = DB.get('pagos_cxp') || [];
+  pagosCxP.push({
+    id:        pagoId,
+    gastoRef:  _pagoParcialGastoId,
+    bancoId,
+    monto,
+    retIVA,
+    retISR,
+    totalRet,
+    fecha,
+    referencia: ref,
+    estado:    'aplicado',
+    creadoEn:  new Date().toISOString(),
+  });
+  DB.set('pagos_cxp', pagosCxP);
+
+  // 2. Actualizar estado del gasto según saldo restante
+  const saldoRestante = saldo - monto;
+  const gastos = getGastos();
+  const idx = gastos.findIndex(g => g.id === _pagoParcialGastoId);
+  if (idx >= 0) {
+    const estadoNuevo = saldoRestante <= 0.005 ? 'pagado' : 'pendiente';
+    gastos[idx] = { ...gastos[idx], estado: estadoNuevo,
+      bancoId: saldoRestante <= 0.005 ? bancoId : gastos[idx].bancoId,
+      fechaPago: saldoRestante <= 0.005 ? fecha : gastos[idx].fechaPago };
+    setGastos(gastos);
+  }
+
+  // 3. Asientos contables
+  const cuentas = getCuentas ? getCuentas() : [];
+  const cta2101 = cuentas.find(c => c.codigo === '2101');
+  const ctaBanco= cuentas.find(c => c.codigo === (banco?.cuentaContable || banco?.cuentaContableId))
+                || cuentas.find(c => (c.nombre||'').toLowerCase().includes((banco?.nombre||'').toLowerCase().split(' ')[0]));
+  const cta1131 = cuentas.find(c => c.codigo === '1131'); // Ret IVA por recibir
+  const cta1132 = cuentas.find(c => c.codigo === '1132'); // Ret ISR por recibir
+
+  if (cta2101 && ctaBanco) {
+    const asientos = getAsientos();
+    const baseAsiento = {
+      fecha, referencia: ref, gastoId: _pagoParcialGastoId, pagoId,
+      origen: 'pago-parcial-cxp', creadoEn: new Date().toISOString(),
+    };
+
+    if (totalRet > 0) {
+      // Con retenciones: DR 2101 / CR Banco (neto) + CR 1131/1132 (retenciones)
+      asientos.push({ ...baseAsiento,
+        id: 'asi-ppago-' + pagoId,
+        numero: asientos.length + 1,
+        descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''} (neto Q ${(monto-totalRet).toFixed(2)})`,
+        debitoId:     cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+        creditoId:    ctaBanco.id, creditoNombre: `${ctaBanco.codigo} ${ctaBanco.nombre}`,
+        monto: monto - totalRet,
+      });
+      if (retIVA > 0 && cta1131) {
+        asientos.push({ ...baseAsiento,
+          id: 'asi-ppago-retiva-' + pagoId,
+          numero: asientos.length + 1,
+          descripcion: `Ret. IVA (15%) aplicada: ${gasto.num||''}`,
+          debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+          creditoId: cta1131.id, creditoNombre:`${cta1131.codigo} ${cta1131.nombre}`,
+          monto: retIVA,
+        });
+      }
+      if (retISR > 0 && cta1132) {
+        asientos.push({ ...baseAsiento,
+          id: 'asi-ppago-retisr-' + pagoId,
+          numero: asientos.length + 1,
+          descripcion: `Ret. ISR (5%) aplicada: ${gasto.num||''}`,
+          debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+          creditoId: cta1132.id, creditoNombre:`${cta1132.codigo} ${cta1132.nombre}`,
+          monto: retISR,
+        });
+      }
+    } else {
+      // Sin retenciones: DR 2101 / CR Banco por monto total del pago
+      asientos.push({ ...baseAsiento,
+        id: 'asi-ppago-' + pagoId,
+        numero: asientos.length + 1,
+        descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''}`,
+        debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+        creditoId: ctaBanco.id, creditoNombre:`${ctaBanco.codigo} ${ctaBanco.nombre}`,
+        monto,
+      });
+    }
+    setAsientos(asientos);
+  }
+
+  // 4. Movimiento bancario (solo el neto que sale del banco)
+  if (banco) {
+    const movs = getMovBancos();
+    if (!movs.find(m => m.pagoId === pagoId)) {
+      movs.push({
+        id:       'mov_ppago_' + pagoId,
+        bancoId,
+        tipo:     'egreso',
+        fecha,
+        descripcion: `Pago${saldoRestante <= 0.005 ? ' final' : ' parcial'}: ${gasto.num||''} — ${gasto.concepto||''}`,
+        monto:    monto - totalRet, // neto que sale del banco
+        referencia: ref,
+        referenciaGastoId: _pagoParcialGastoId,
+        pagoId,
+        generadoAuto: true,
+        creadoEn: new Date().toISOString(),
+      });
+      setMovBancos(movs);
+    }
+  }
+
+  cerrarModal('modal-pago-parcial-cxp');
+  const cfg = getConfig(); const sym = cfg.simboloMoneda || 'Q';
+  const retMsg = totalRet > 0 ? ` (Ret: ${sym} ${totalRet.toFixed(2)})` : '';
+  const estadoMsg = saldoRestante <= 0.005 ? ' — Factura saldada ✔' : ` — Saldo restante: ${sym} ${Math.max(0,saldoRestante).toFixed(2)}`;
+  mostrarToast(`✅ Pago de ${sym} ${monto.toFixed(2)} registrado${retMsg}${estadoMsg}`, 'success');
+  renderCxP();
+  renderFacturasPendientes();
+}
+
+// ── Reversión de pago parcial CxP ─────────────────────────────────────────
+function revertirPagoParcialCxP(pagoId) {
+  const pagosCxP = DB.get('pagos_cxp') || [];
+  const pago = pagosCxP.find(p => p.id === pagoId);
+  if (!pago) return;
+  if (pago.estado === 'anulado') { mostrarToast('Este pago ya está anulado', 'info'); return; }
+
+  const gasto = getGastos().find(g => g.id === pago.gastoRef);
+  if (!confirm(`¿Revertir pago de Q ${(pago.monto||0).toFixed(2)} del ${pago.fecha}?\n\nLa factura volverá a estado PENDIENTE.`)) return;
+
+  // 1. Marcar pago como anulado
+  const idx = pagosCxP.findIndex(p => p.id === pagoId);
+  pagosCxP[idx] = { ...pagosCxP[idx], estado: 'anulado', fechaAnulacion: new Date().toISOString() };
+  DB.set('pagos_cxp', pagosCxP);
+
+  // 2. Reabrir factura si estaba pagada
+  if (gasto && gasto.estado === 'pagado') {
+    const gastos = getGastos();
+    const idxG = gastos.findIndex(g => g.id === pago.gastoRef);
+    if (idxG >= 0) { gastos[idxG] = { ...gastos[idxG], estado: 'pendiente' }; setGastos(gastos); }
+  }
+
+  // 3. Anular asientos
+  if (getAsientos && setAsientos) {
+    setAsientos(getAsientos().map(a =>
+      a.pagoId === pagoId && !a.anulado
+        ? { ...a, anulado: true, fechaAnulacion: new Date().toISOString(), motivoAnulacion: 'Reversión pago parcial CxP' }
+        : a
+    ));
+  }
+
+  // 4. Anular movimiento bancario
+  if (getMovBancos && setMovBancos) {
+    setMovBancos(getMovBancos().map(m =>
+      m.pagoId === pagoId && !m.anulado
+        ? { ...m, anulado: true, fechaAnulacion: new Date().toISOString() }
+        : m
+    ));
+  }
+
+  mostrarToast('↩ Pago revertido. Factura vuelve a PENDIENTE.', 'info');
+  renderCxP();
+  renderFacturasPendientes();
 }
 
 function ejecutarPagoFacturas() {
@@ -9300,15 +9648,44 @@ function ejecutarPagoFacturas() {
   const credId  = cuentaBanco ? cuentaBanco.id  : null;
   const credNom = cuentaBanco ? `${cuentaBanco.codigo} ${cuentaBanco.nombre}` : (banco.nombre || 'Banco');
 
+  const pagosCxP = DB.get('pagos_cxp') || [];
+  let totalReal = 0;
+  let pagadas = 0;
+
   ids.forEach(id => {
     const idx = gastos.findIndex(g => g.id === id);
     if (idx < 0) return;
     const g = gastos[idx];
 
-    // 1. Marcar gasto como pagado
-    gastos[idx] = { ...g, estado: 'pagado', bancoId, cuentaPago: cuentaBanco?.codigo || banco.cuentaContable || '1110', referencia: ref, fechaPago: fecha };
+    // Usar saldo real (descuenta pagos previos, NC y anticipos)
+    const saldo = _calcularSaldoGasto(id, gastos);
+    if (saldo <= 0.005) return; // ya saldada — no duplicar
 
-    // 2. Asiento contable: Débito 2101 CxP / Crédito Banco (cancela el pasivo)
+    totalReal += saldo;
+
+    // 1. Registrar en pagos_cxp para trazabilidad y evitar duplicados
+    const pagoId = 'pcxp_batch_' + id + '_' + Date.now();
+    pagosCxP.push({
+      id:        pagoId,
+      gastoRef:  id,
+      bancoId,
+      monto:     saldo,
+      retIVA:    0,
+      retISR:    0,
+      totalRet:  0,
+      fecha,
+      referencia: ref,
+      estado:    'aplicado',
+      creadoEn:  new Date().toISOString(),
+    });
+
+    // 2. Marcar gasto como pagado
+    gastos[idx] = { ...g, estado: 'pagado', bancoId,
+      cuentaPago: cuentaBanco?.codigo || banco.cuentaContable || '1110',
+      referencia: ref, fechaPago: fecha };
+    pagadas++;
+
+    // 3. Asiento contable: Débito 2101 CxP / Crédito Banco (saldo real)
     if (debId && credId) {
       asientos.push({
         id:           'asi-pago-' + id + '-' + Date.now(),
@@ -9319,27 +9696,30 @@ function ejecutarPagoFacturas() {
         debitoNombre: debNom,
         creditoId:    credId,
         creditoNombre:credNom,
-        monto:        parseFloat(g.total) || 0,
+        monto:        saldo,
         referencia:   ref,
         creadoEn:     new Date().toISOString(),
         origen:       'pago-facturas',
         referenciaGastoId: id,
         gastoId:      id,
+        pagoId,
       });
     }
 
-    // 3. Movimiento bancario de egreso
-    if (!movs.find(m => m.referenciaGastoId === id)) {
+    // 4. Movimiento bancario de egreso (solo si no existe ya para este gasto)
+    if (!movs.find(m => m.pagoId === pagoId || (m.referenciaGastoId === id && !m.anulado))) {
       movs.push({
-        id:                Date.now().toString() + Math.random().toString(36).slice(2,6),
+        id:                'mov_' + pagoId,
         bancoId,
         fecha,
         tipo:              'egreso',
         descripcion:       `Pago: ${g.num||''} — ${g.concepto||''}`,
-        monto:             parseFloat(g.total) || 0,
+        monto:             saldo,
         referencia:        ref,
         referenciaGastoId: id,
+        pagoId,
         generadoAuto:      true,
+        creadoEn:          new Date().toISOString(),
       });
     }
   });
@@ -9347,8 +9727,13 @@ function ejecutarPagoFacturas() {
   if (setGastos)   setGastos(gastos);
   if (setAsientos) setAsientos(asientos);
   if (setMovBancos) setMovBancos(movs);
+  DB.set('pagos_cxp', pagosCxP);
 
-  mostrarToast(`✅ ${ids.length} factura(s) pagadas desde ${banco.nombre} — ${fmtQ(total)}`, 'success');
+  if (pagadas === 0) {
+    mostrarToast('Todas las facturas seleccionadas ya están saldadas', 'info');
+  } else {
+    mostrarToast(`✅ ${pagadas} factura(s) pagadas desde ${banco.nombre} — ${fmtQ(totalReal)}`, 'success');
+  }
   renderFacturasPendientes();
 
   // Actualizar badge
@@ -10607,10 +10992,24 @@ function renderCxP() {
     return { ...g, estadoCxP };
   });
 
-  // Resumen global
-  const totalPendiente = facturasData.filter(f => f.estadoCxP !== 'pagada').reduce((s,f) => s + (parseFloat(f.total)||0), 0);
-  const totalVencido   = facturasData.filter(f => f.estadoCxP === 'vencida').reduce((s,f) => s + (parseFloat(f.total)||0), 0);
-  const totalPagado    = facturasData.filter(f => f.estadoCxP === 'pagada').reduce((s,f)  => s + (parseFloat(f.total)||0), 0);
+  // Enriquecer con saldo real (pagos parciales, NC, anticipos)
+  const facturasConSaldo = facturasData.map(f => ({
+    ...f,
+    saldoReal: _calcularSaldoGasto(f.id, gastos),
+  }));
+
+  // Si saldo real <= 0.005 pero estado no es 'pagado', actualizar estado en memoria para visualización
+  const facturasEnriq = facturasConSaldo.map(f => {
+    if (f.saldoReal <= 0.005 && f.estadoCxP !== 'pagada' && f.estadoCxP !== 'anulada') {
+      return { ...f, estadoCxP: 'pagada' };
+    }
+    return f;
+  });
+
+  // Resumen global usando saldos reales
+  const totalPendiente = facturasEnriq.filter(f => f.estadoCxP !== 'pagada' && f.estadoCxP !== 'anulada').reduce((s,f) => s + f.saldoReal, 0);
+  const totalVencido   = facturasEnriq.filter(f => f.estadoCxP === 'vencida').reduce((s,f) => s + f.saldoReal, 0);
+  const totalPagado    = facturasEnriq.filter(f => f.estadoCxP === 'pagada').reduce((s,f)  => s + (parseFloat(f.total)||0), 0);
   const resumenEl = document.getElementById('cxp-resumen');
   if (resumenEl) {
     resumenEl.innerHTML = `
@@ -10635,7 +11034,7 @@ function renderCxP() {
 
   // Agrupar por proveedor
   const porProv = {};
-  facturasData.forEach(g => {
+  facturasEnriq.forEach(g => {
     const pid = g.proveedor || '__sin_proveedor__';
     if (!porProv[pid]) {
       const prov = provs.find(p => p.id === pid);
@@ -10674,44 +11073,73 @@ function renderCxP() {
     return;
   }
 
+  const hoy7 = new Date(); hoy7.setDate(hoy7.getDate() + 7);
+  const hoy7str = hoy7.toISOString().slice(0,10);
+
   contenedor.innerHTML = grupos.map(grupo => {
     const totalGrupo    = grupo.facturas.reduce((s,f) => s + (parseFloat(f.total)||0), 0);
-    const pendGrupo     = grupo.facturas.filter(f => f.estadoCxP !== 'pagada').reduce((s,f) => s + (parseFloat(f.total)||0), 0);
+    const saldoGrupo    = grupo.facturas.filter(f => f.estadoCxP !== 'pagada' && f.estadoCxP !== 'anulada')
+                                        .reduce((s,f) => s + f.saldoReal, 0);
     const hayVencida    = grupo.facturas.some(f => f.estadoCxP === 'vencida');
+    const hayPorVencer  = grupo.facturas.some(f => f.estadoCxP === 'pendiente' && f.vencimiento && f.vencimiento <= hoy7str && f.vencimiento > hoy);
 
     const filas = grupo.facturas.map(f => {
       const chip  = estadoChip[f.estadoCxP]  || '';
       const label = estadoLabel[f.estadoCxP] || f.estadoCxP;
       const diasStyle = f.estadoCxP === 'vencida' ? 'color:#dc2626;font-weight:700;' : 'color:#64748b;';
       let diasTxt = '—';
+      let alertaBadge = '';
       if (f.vencimiento) {
         const dias = Math.floor((new Date(hoy) - new Date(f.vencimiento)) / 86400000);
         diasTxt = dias > 0 ? `${dias}d vencida` : dias === 0 ? 'Hoy' : `${Math.abs(dias)}d restantes`;
+        // Badge de alerta: vence en ≤ 7 días o ya vencida
+        if (f.estadoCxP !== 'pagada' && f.estadoCxP !== 'anulada') {
+          if (dias > 0) alertaBadge = `<span style="background:#fee2e2;color:#dc2626;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:4px;">VENCIDA</span>`;
+          else if (Math.abs(dias) <= 7) alertaBadge = `<span style="background:#fef3c7;color:#d97706;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:4px;">VENCE PRONTO</span>`;
+        }
       }
+
+      const saldoFmt  = f.estadoCxP === 'pagada' ? `<span style="color:#166534;font-weight:600;">— Saldada —</span>` : `<span style="color:#dc2626;font-weight:700;">${fmtQ(f.saldoReal)}</span>`;
+      const pagadoPct = f.saldoReal < (parseFloat(f.total)||0) && f.estadoCxP !== 'pagada'
+        ? `<div style="font-size:10px;color:#64748b;">${fmtQ((parseFloat(f.total)||0) - f.saldoReal)} pagado</div>` : '';
+
+      const acciones = f.estadoCxP === 'pagada' || f.estadoCxP === 'anulada'
+        ? `<span style="font-size:12px;color:#166534;">✔</span>`
+        : `<div style="display:flex;gap:4px;align-items:center;">
+             <button onclick="abrirPagoParcialCxP('${f.id}')" style="background:#1e3a5f;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;" title="Pago parcial">💳</button>
+             <button onclick="showView('gastos')" style="background:none;border:1px solid #cbd5e1;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;color:#475569;" title="Ver en Gastos">👁️</button>
+           </div>`;
+
       return `<tr>
-        <td style="font-size:12px;font-weight:600;font-family:monospace;">${f.num||'—'}</td>
+        <td style="font-size:12px;font-weight:600;font-family:monospace;">${f.num||'—'}${alertaBadge}</td>
         <td style="font-size:12px;">${f.fecha||'—'}</td>
         <td style="font-size:12px;">${f.vencimiento||'—'}</td>
         <td style="font-size:13px;">${f.concepto||'—'}</td>
-        <td style="text-align:right;font-weight:700;color:#e53e3e;">${fmtQ(f.total)}</td>
+        <td style="text-align:right;font-size:12px;color:#94a3b8;">${fmtQ(f.total)}</td>
+        <td style="text-align:right;">${saldoFmt}${pagadoPct}</td>
         <td style="${diasStyle}font-size:12px;">${diasTxt}</td>
         <td><span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;${chip}">${label}</span></td>
-        <td>
-          ${f.estadoCxP !== 'pagada'
-            ? `<button onclick="showView('gastos')" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:12px;" title="Ver en Gastos">👁️</button>`
-            : `<span style="font-size:12px;color:#166534;">✔ Pagada</span>`}
-        </td>
+        <td>${acciones}</td>
       </tr>`;
     }).join('');
+
+    const alertaHeader = hayVencida
+      ? `<span style="background:#fee2e2;color:#dc2626;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:8px;">⚠ VENCIDA</span>`
+      : hayPorVencer
+      ? `<span style="background:#fef3c7;color:#d97706;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:8px;">⏰ Por Vencer</span>`
+      : '';
 
     return `
       <div style="background:#fff;border:1px solid ${hayVencida?'#fca5a5':'#e2e8f0'};border-radius:12px;margin-bottom:16px;overflow:hidden;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:${hayVencida?'#fff5f5':'#f8fafc'};border-bottom:1px solid ${hayVencida?'#fca5a5':'#e2e8f0'};">
-          <div style="font-size:14px;font-weight:700;color:#1e3a5f;">${grupo.provNombre}</div>
+          <div style="display:flex;align-items:center;">
+            <div style="font-size:14px;font-weight:700;color:#1e3a5f;">${grupo.provNombre}</div>
+            ${alertaHeader}
+          </div>
           <div style="display:flex;gap:24px;align-items:center;">
             <div style="text-align:right;">
-              <div style="font-size:10px;color:#64748b;text-transform:uppercase;">Por pagar</div>
-              <div style="font-size:16px;font-weight:700;color:#e53e3e;">${fmtQ(pendGrupo)}</div>
+              <div style="font-size:10px;color:#64748b;text-transform:uppercase;">Saldo pendiente</div>
+              <div style="font-size:16px;font-weight:700;color:#e53e3e;">${fmtQ(saldoGrupo)}</div>
             </div>
             <div style="text-align:right;">
               <div style="font-size:10px;color:#64748b;text-transform:uppercase;">Total facturas</div>
@@ -10728,9 +11156,10 @@ function renderCxP() {
                 <th>Vencimiento</th>
                 <th>Concepto</th>
                 <th style="text-align:right;">Total</th>
+                <th style="text-align:right;">Saldo</th>
                 <th>Días</th>
                 <th>Estado</th>
-                <th></th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>${filas}</tbody>
@@ -10768,18 +11197,19 @@ function renderAntiguedadCxP() {
   const hoyStr  = hoy.toISOString().split('T')[0];
   const fmtQ    = v => 'Q ' + (v||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-  // Solo facturas pendientes/vencidas (no pagadas ni anuladas)
+  // Solo facturas con saldo pendiente (usar saldo real)
   const facturas = gastos
     .filter(g => g.tipo === 'factura' || !g.tipo || g.tipo === 'gasto')
     .map(g => {
+      const saldoReal = _calcularSaldoGasto(g.id, gastos);
       let estadoCxP = g.estado || 'pendiente';
       if (estadoCxP === 'pagado') estadoCxP = 'pagada';
       else if (estadoCxP === 'pendiente' && g.vencimiento && g.vencimiento < hoyStr) estadoCxP = 'vencida';
       const refDate = g.vencimiento || g.fecha || hoyStr;
       const diff = Math.floor((hoy - new Date(refDate)) / 86400000);
-      return { ...g, estadoCxP, diasAtraso: diff };
+      return { ...g, estadoCxP, diasAtraso: diff, saldoReal };
     })
-    .filter(g => g.estadoCxP !== 'pagada' && g.estadoCxP !== 'anulada' && (parseFloat(g.total)||0) > 0);
+    .filter(g => g.estadoCxP !== 'anulada' && g.saldoReal > 0.005);
 
   // Bandas: Corriente (≤0), 1-30, 31-60, 61-90, +90
   const banda = d => d <= 0 ? 0 : d <= 30 ? 1 : d <= 60 ? 2 : d <= 90 ? 3 : 4;
@@ -10787,7 +11217,7 @@ function renderAntiguedadCxP() {
   const bandaColor = ['#166534','#d97706','#ea580c','#dc2626','#7f1d1d'];
   const bandaBg    = ['#dcfce7','#fef9c3','#ffedd5','#fee2e2','#fce7f3'];
 
-  // Agrupar por proveedor
+  // Agrupar por proveedor (usando saldo real)
   const porProv = {};
   facturas.forEach(f => {
     const pid = f.proveedor || '__sin__';
@@ -10796,8 +11226,8 @@ function renderAntiguedadCxP() {
       porProv[pid] = { nombre: prov?.nombre || 'Sin proveedor', tel: prov?.telefono || '', bandas: [0,0,0,0,0], total: 0 };
     }
     const b = banda(f.diasAtraso);
-    porProv[pid].bandas[b] += parseFloat(f.total)||0;
-    porProv[pid].total     += parseFloat(f.total)||0;
+    porProv[pid].bandas[b] += f.saldoReal;
+    porProv[pid].total     += f.saldoReal;
   });
 
   const grupos = Object.values(porProv).sort((a,b) => b.total - a.total);
@@ -22500,9 +22930,9 @@ function fmtMoney(n) {
 // Registra retenciones RECIBIDAS de clientes agentes retenedores.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const RET_KEY = 'dt_retenciones';
-function getRetenciones() { return JSON.parse(localStorage.getItem(RET_KEY) || '[]'); }
-function setRetenciones(d) { localStorage.setItem(RET_KEY, JSON.stringify(d)); }
+const RET_KEY = 'dt_retenciones'; // legacy key — migrado a DB
+function getRetenciones() { return DB.get('retenciones') || []; }
+function setRetenciones(d) { DB.set('retenciones', d); }
 
 function calcularDesglosesRet(tipo, montoFactura, tasaISR) {
   const total = parseFloat(montoFactura) || 0;
