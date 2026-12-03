@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="h01-h02-fase4-20261203">
+<meta name="domus-terra-build" content="h01-h02-conciliacion-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2884,12 +2884,17 @@
       <div class="card" style="border:2px solid #1e3a5f;">
         <div class="cfg-card-title" style="color:#1e3a5f;">☁️ Sincronización con Supabase</div>
         <p style="font-size:13px;color:#475569;">Durante la migración, los cambios se conservan localmente. Sincronice en orden de dependencias; los conflictos y módulos pendientes se informan sin sobrescribir datos remotos distintos.</p>
-        <button class="btn btn-primary" id="cfg-sync-cloud" onclick="syncDesdeConfiguracion()">☁️ Sincronizar con Supabase</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="cfg-reconcile-cloud" onclick="conciliarDesdeConfiguracion()">🔎 Comparar local / Supabase</button>
+          <button class="btn btn-primary" id="cfg-sync-cloud" onclick="syncDesdeConfiguracion()">☁️ Sincronizar con Supabase</button>
+        </div>
+        <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
+        <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Respaldo de Datos</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
-          Todos los datos de la app se almacenan en este navegador (localStorage). Exporte un respaldo periódicamente y guárdelo en SharePoint o en un lugar seguro. Si limpia el caché o cambia de equipo, puede restaurarlo desde aquí.
+          Los datos locales se conservan durante la transición a Supabase. No elimine la caché hasta verificar la conciliación y la recuperación. Exporte un respaldo y guárdelo en un lugar seguro.
         </p>
         <div id="cfg-respaldo-estado" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
           <span style="font-size:24px;">📅</span>
@@ -6420,9 +6425,38 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+async function conciliarDesdeConfiguracion() {
+  const btn=document.getElementById('cfg-reconcile-cloud'),sync=document.getElementById('cfg-sync-cloud'),out=document.getElementById('cfg-reconcile-result');
+  if(!btn||!out||btn.disabled||sync?.disabled)return;
+  btn.disabled=true;if(sync)sync.disabled=true;
+  out.textContent='Consultando Supabase, sin modificar información…';
+  try{
+    const r=await DB.previewReconciliation();
+    const label=(name,text)=>{const x=document.createElement(name);x.textContent=text;return x;};
+    out.textContent='';
+    out.appendChild(label('h4','Diagnóstico de conciliación (solo lectura)'));
+    out.appendChild(label('p','Tablas revisadas: '+r.rows.length+' | Local: '+r.totals.local+' | Nube: '+r.totals.remote+' | Solo local: '+r.totals.onlyLocal+' | Solo nube: '+r.totals.onlyRemote+' | Coincidentes: '+r.totals.equal+' | Diferencias: '+r.totals.different+' | Errores: '+r.totals.errors));
+    if(r.changed)out.appendChild(label('p','⚠️ Los datos o la sesión cambiaron durante la consulta. Vuelva a comparar antes de operar.'));
+    if(r.unsupported.length)out.appendChild(label('p','⚠️ Registros locales sin contrato remoto: '+r.unsupported.join(', ')+'. No se enviarán.'));
+    const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:right;font-size:12px;';
+    const header=document.createElement('tr');
+    for(const h of ['Tabla','Local','Nube','Solo local','Solo nube','Iguales','Distintos','Resultado']){const c=label('th',h);c.style.cssText='padding:6px;border-bottom:1px solid #cbd5e1;white-space:nowrap;';header.appendChild(c);}
+    const head=document.createElement('thead');head.appendChild(header);table.appendChild(head);
+    const body=document.createElement('tbody');
+    for(const row of r.rows){
+      const tr=document.createElement('tr');
+      const result=row.error?'Error: '+row.error:row.different?'Revisar diferencias':row.onlyRemote?'Conservar nube':row.onlyLocal?'Pendiente de envío':'Coincidente';
+      for(const v of [row.table,row.local,row.remote,row.onlyLocal,row.onlyRemote,row.equal,row.different,result]){const c=label('td',String(v??'—'));c.style.cssText='padding:6px;border-bottom:1px solid #e2e8f0;white-space:normal;';tr.appendChild(c);}
+      body.appendChild(tr);
+    }
+    table.appendChild(body);out.appendChild(table);
+    out.appendChild(label('p','“Coincidente” compara únicamente los campos mapeados; no es una certificación de recuperación ni de consistencia contable. No se modificó ningún registro.'));
+  }catch(e){out.textContent='No fue posible completar la conciliación: '+e.message;}
+  finally{btn.disabled=false;if(sync)sync.disabled=false;}
+}
 async function syncDesdeConfiguracion() {
   const btn=document.getElementById('cfg-sync-cloud'),result=document.getElementById('cfg-sync-result');
-  if(btn?.disabled)return;
+  if(btn?.disabled||document.getElementById('cfg-reconcile-cloud')?.disabled)return;
   if(btn)btn.disabled=true;
   if(result)result.textContent='Verificando registros y sincronizando en orden…';
   try{
@@ -7927,6 +7961,61 @@ function erpF4Snapshot(k) {
   return [{id:'principal',presupuesto:data,bloqueado:localStorage.getItem('dt_presupuesto_bloqueado')==='true'}];
 }
 
+function erpReadLocalStrict(k) {
+  if(Object.hasOwn(ERP_F4_SNAPSHOTS,k))return erpF4Snapshot(k);
+  const canonical=ERP_LEGACY_KEYS[k]||'dt_'+k;
+  const raw=localStorage.getItem(canonical)??localStorage.getItem('dt_'+k);
+  if(raw===null)return [];
+  const data=JSON.parse(raw);
+  if(!Array.isArray(data))throw new Error('Formato local no es una lista');
+  return data;
+}
+function erpCanonical(v) {
+  return JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+}
+function erpCompareMapped(remote,mapped) {
+  return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+}
+function erpCompareRows(k,local,remote) {
+  const result={key:k,table:TABLE_MAP[k],local:local.length,remote:remote.length,onlyLocal:0,onlyRemote:0,equal:0,different:0,error:null};
+  const l=new Map(),r=new Map();
+  for(const [rows,target] of [[local,l],[remote,r]])for(const row of rows){
+    if(!row||typeof row!=='object'||!['string','number'].includes(typeof row.id)||String(row.id).trim()==='')throw new Error('ID ausente o inválido');
+    const id=String(row.id);if(target.has(id))throw new Error('ID duplicado');target.set(id,row);
+  }
+  // Mapea cada registro, incluso los que aún no están en Supabase.
+  const mapped=new Map();
+  for(const [id,row] of l)mapped.set(id,DB._mapToSupabase(k,row));
+  for(const [id,row] of r){
+    if(!l.has(id))result.onlyRemote++;
+    else if(erpCompareMapped(row,mapped.get(id)))result.equal++;
+    else result.different++;
+  }
+  for(const id of l.keys())if(!r.has(id))result.onlyLocal++;
+  return result;
+}
+async function erpReadRemoteAll(k) {
+  const all=[];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await _sbClient.from(TABLE_MAP[k]).select('*').order('id',{ascending:true}).range(offset,offset+499);
+    if(error)throw new Error(error.message||'Consulta rechazada');
+    if(!Array.isArray(data))throw new Error('Respuesta remota no válida');
+    all.push(...data);if(data.length<500)break;
+  }
+  return all;
+}
+function erpUnsupportedKeys() {
+  const recognized=new Set([...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified']);
+  const result=[];
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(!key?.startsWith('dt_')||recognized.has(key))continue;
+    const raw=localStorage.getItem(key);
+    if(raw&&raw!=='[]'&&raw!=='{}'&&raw!=='null')result.push(key);
+  }
+  return result.sort();
+}
+
 const DB = {
   _queues: new Map(),
   _pendingKeys() {
@@ -8175,6 +8264,36 @@ const DB = {
     DB._queues.set(k,task);
     try { return await task; }
     finally { if (DB._queues.get(k) === task) DB._queues.delete(k); }
+  },
+
+  async previewReconciliation() {
+    if(!_sbInitialized||!_sbConnected||!_sbClient)throw new Error('Sin conexión autenticada');
+    const start=await _sbClient.auth.getUser();
+    if(start.error||!start.data?.user?.id)throw new Error('No hay sesión autenticada');
+    const rows=[],snapshots=new Map(),tables=ERP_SYNC_ORDER.filter(k=>TABLE_MAP[k]);
+    const totals={local:0,remote:0,onlyLocal:0,onlyRemote:0,equal:0,different:0,errors:0};
+    // Capturar todas las tablas locales antes de comenzar; no escribir en caché.
+    for(const k of tables){
+      try{const local=erpReadLocalStrict(k);snapshots.set(k,{local,hash:erpFingerprint(local)});}
+      catch(e){snapshots.set(k,{error:e.message});}
+    }
+    for(const k of tables){
+      const state=snapshots.get(k);let remote;
+      try{
+        remote=await erpReadRemoteAll(k);
+        if(state.error)throw new Error(state.error);
+        const row=erpCompareRows(k,state.local,remote);rows.push(row);
+        for(const field of ['local','remote','onlyLocal','onlyRemote','equal','different'])totals[field]+=row[field];
+      }catch(e){
+        const row={key:k,table:TABLE_MAP[k],local:state.local?.length??null,remote:remote?.length??null,onlyLocal:null,onlyRemote:null,equal:null,different:null,error:e.message};
+        rows.push(row);totals.local+=row.local??0;totals.remote+=row.remote??0;totals.errors++;
+      }
+    }
+    let changed=false;
+    for(const [k,state] of snapshots)try{if(!state.error&&erpFingerprint(erpReadLocalStrict(k))!==state.hash)changed=true;}catch{changed=true;}
+    const end=await _sbClient.auth.getUser();
+    if(end.error||end.data?.user?.id!==start.data.user.id)throw new Error('La sesión cambió durante la consulta; resultados descartados');
+    return {rows,totals,changed,unsupported:erpUnsupportedKeys()};
   },
 
   async syncAll() {
@@ -18989,7 +19108,7 @@ function actualizarBannerRespaldo() {
   if (!banner) return;
   const ult  = localStorage.getItem('dt_ultimo_respaldo');
   if (!ult) {
-    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Sin respaldo registrado</strong> — Sus datos solo existen en este dispositivo. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Crear respaldo ahora →</a></div>`;
+    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Sin respaldo registrado</strong> — La recuperación desde Supabase aún no está verificada. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Crear respaldo ahora →</a></div>`;
     banner.style.display = 'flex';
     banner.style.background = '#fffbeb';
     banner.style.borderColor = '#f59e0b';
