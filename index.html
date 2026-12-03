@@ -3980,6 +3980,11 @@
             </div>
           </div>
         </div>
+        <!-- No. Factura / Referencia proveedor -->
+        <div>
+          <label class="form-label">No. Factura / Doc. Proveedor <span style="font-size:11px;color:#9ca3af;">(referencia de origen)</span></label>
+          <input type="text" class="form-input" id="oc-ref-doc-prov" placeholder="Ej: FAC-001, REM-2024-456 — referencia del proveedor">
+        </div>
         <!-- Notas -->
         <div>
           <label class="form-label">Notas / condiciones de compra</label>
@@ -5859,6 +5864,7 @@ const TABLE_MAP = {
   'retenciones': 'retenciones',
   'seguimiento': 'seguimiento',
   'cotizaciones': 'cotizaciones',
+  'ordenes_compra': 'ordenes_compra',
 };
 
 // Estado de conexión
@@ -6935,6 +6941,18 @@ function guardarGasto() {
   const fecha    = document.getElementById('gasto-fecha').value;
   if (!concepto) { mostrarToast('El concepto es obligatorio', 'error'); return; }
   if (!fecha)    { mostrarToast('La fecha es obligatoria', 'error'); return; }
+
+  /* ── Anti-doble registro: validar que la OC seleccionada no esté ya operada ── */
+  const ocIdSel = document.getElementById('gasto-oc')?.value;
+  const gastoIdActual = document.getElementById('gasto-id')?.value;
+  if (ocIdSel && !gastoIdActual) {
+    // Solo al crear nuevo gasto (no al editar)
+    const gastosExist = (DB.get('gastos')||[]).filter(g => g.ocId === ocIdSel && g.estado !== 'anulado');
+    const ocData = getOCs().find(o => o.id === ocIdSel);
+    if (gastosExist.length && ocData?.estado !== 'recibida_parcial') {
+      if (!confirm(`Atención: la OC ${ocData?.numero||ocIdSel} ya tiene ${gastosExist.length} gasto(s) registrado(s).\n\n¿Desea crear otro gasto vinculado a esta misma OC? (Solo continúe si es una recepción adicional o corrección.)`)) return;
+    }
+  }
 
   // Alerta si falta proyecto en categorías que deberían tenerlo
   const catGasto = document.getElementById('gasto-categoria').value;
@@ -8217,7 +8235,7 @@ function abrirPanelPagarFacturas() {
   // Cargar selector de proveedores para filtrar
   const provSel = document.getElementById('pagar-filtro-proveedor');
   if (provSel) {
-    const provs = getProveedores ? getProveedores() : [];
+    const provs = (getProveedores ? getProveedores() : []).filter(p => !p.estado || p.estado === 'activo');
     provSel.innerHTML = '<option value="">Todos los proveedores</option>'
       + provs.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
   }
@@ -15483,8 +15501,8 @@ function actualizarBannerRespaldo() {
 
 // ========== ÓRDENES DE COMPRA ==========
 const OC_KEY = 'dt_ordenes_compra';
-function getOCs()     { return JSON.parse(localStorage.getItem(OC_KEY) || '[]'); }
-function setOCs(arr)  { localStorage.setItem(OC_KEY, JSON.stringify(arr)); }
+function getOCs()     { return (DB.get('ordenes_compra') || []); }
+function setOCs(arr)  { DB.set('ordenes_compra', arr); }
 
 function siguienteNumeroOC() {
   const ocs = getOCs();
@@ -15501,6 +15519,8 @@ function abrirModalOC(id = null) {
   document.getElementById('oc-fecha').value       = oc ? oc.fecha : new Date().toISOString().split('T')[0];
   document.getElementById('oc-fecha-entrega').value = oc ? (oc.fechaEntrega||'') : '';
   document.getElementById('oc-notas').value       = oc ? (oc.notas||'') : '';
+  const refDocEl = document.getElementById('oc-ref-doc-prov');
+  if (refDocEl) refDocEl.value = oc ? (oc.refDocProveedor||'') : '';
   poblarSelectProveedoresOC('oc-proveedor', oc ? oc.proveedorId : '');
   poblarSelectProyectosOC('oc-proyecto', oc ? (oc.proyectoId||'') : '');
   // Líneas
@@ -15664,6 +15684,13 @@ function guardarOC() {
   if (!prov)  { mostrarToast('Seleccione un proveedor','error'); return; }
   const lineas = _ocLineas.filter(l=>l.descripcion.trim());
   if (!lineas.length) { mostrarToast('Agregue al menos una línea','error'); return; }
+
+  /* ── Control de importes: alerta si total de lineas difiere del encabezado ── */
+  const totalLineas = lineas.reduce((s,l)=>s+(parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0),0);
+  const totalHeader = parseFloat(document.getElementById('oc-header-total')?.value||0);
+  if (totalHeader > 0 && Math.abs(totalLineas - totalHeader) > 0.50) {
+    if (!confirm(`Alerta: el total de líneas (Q ${totalLineas.toFixed(2)}) difiere del encabezado (Q ${totalHeader.toFixed(2)}).\n\n¿Continuar de todas formas?`)) return;
+  }
   const ocs = getOCs();
   const id  = document.getElementById('oc-id').value;
   const total = lineas.reduce((s,l)=>s+(parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0),0);
@@ -15719,6 +15746,7 @@ function guardarOC() {
     lineas,
     total,
     notas:        document.getElementById('oc-notas').value.trim(),
+    refDocProveedor: (document.getElementById('oc-ref-doc-prov')?.value||'').trim(),
     maquinaria:   maquinariaData,
     traslado:     trasladoData,
     estado:       id ? (ocs.find(o=>o.id===id)?.estado||'borrador') : 'borrador',
@@ -15828,9 +15856,30 @@ function marcarRecibidaOC(id, parcial=false) {
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
-  ocs[idx].estado = parcial ? 'recibida_parcial' : 'recibida';
+  const oc = ocs[idx];
+
+  /* Alerta: sin número de documento del proveedor */
+  const alertas = [];
+  if (!oc.refDocProveedor) alertas.push('⚠️ No se registró número de factura/documento del proveedor.');
+
+  /* Recepción parcial: solicitar porcentaje o cantidad recibida */
+  if (parcial) {
+    const pctStr = prompt(
+      `Recepción parcial de OC ${oc.numero}\nTotal OC: Q ${(oc.total||0).toFixed(2)}\n\n¿Qué porcentaje se recibió? (0-100)`,
+      oc._pctRecibido || '50'
+    );
+    if (pctStr === null) return; // canceló
+    const pct = Math.min(100, Math.max(0, parseFloat(pctStr)||0));
+    ocs[idx]._pctRecibido   = pct;
+    ocs[idx]._montoRecibido = (oc.total||0) * pct / 100;
+    ocs[idx]._cantRec       = (oc._cantRec||0) + 1; // número de recepciones
+  }
+
+  ocs[idx].estado     = parcial ? 'recibida_parcial' : 'recibida';
   ocs[idx].recibidoEn = new Date().toISOString();
   setOCs(ocs);
+
+  if (alertas.length) mostrarToast(alertas.join(' '), 'warning');
   cerrarModal('modal-oc-ver');
   renderOC();
   mostrarToast(`OC ${ocs[idx].numero} marcada como ${parcial?'recibida parcial':'recibida'}`, 'success');
@@ -15840,12 +15889,46 @@ function anularOC(id) {
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
-  if (!confirm(`¿Anular la OC ${ocs[idx].numero}? No se puede deshacer.`)) return;
-  ocs[idx].estado = 'anulada';
+  const oc = ocs[idx];
+
+  /* Verificar si tiene gastos activos vinculados */
+  const gastosVinc = (DB.get('gastos')||[]).filter(g => g.ocId === id && g.estado !== 'anulado');
+  if (gastosVinc.length) {
+    mostrarToast(`No se puede anular: hay ${gastosVinc.length} gasto(s) activo(s) vinculado(s). Anule los gastos primero.`, 'error');
+    return;
+  }
+
+  const motivo = prompt(`¿Motivo de anulación de OC ${oc.numero}?`);
+  if (motivo === null) return; // canceló
+
+  ocs[idx].estado       = 'anulada';
+  ocs[idx].anuladoEn    = new Date().toISOString();
+  ocs[idx].motivoAnulacion = motivo || 'No especificado';
   setOCs(ocs);
+
+  /* Rollback: eliminar registros de maquinaria/traslados pre-registrados desde esta OC */
+  if (oc.maquinaria) {
+    const arrMaq = getHorasMaquina ? getHorasMaquina() : [];
+    const idx2 = arrMaq.findIndex(r => r.ocId === id && !r.facturado);
+    if (idx2 >= 0) {
+      arrMaq.splice(idx2, 1);
+      if (saveHorasMaquina) saveHorasMaquina(arrMaq);
+      mostrarToast('🚜 Horas máquina pre-registradas revertidas', 'info');
+    }
+  }
+  if (oc.traslado) {
+    const arrTras = getTraslados ? getTraslados() : [];
+    const idx3 = arrTras.findIndex(r => r.ocId === id && !r.facturado);
+    if (idx3 >= 0) {
+      arrTras.splice(idx3, 1);
+      if (saveTraslados) saveTraslados(arrTras);
+      mostrarToast('🚛 Traslados pre-registrados revertidos', 'info');
+    }
+  }
+
   cerrarModal('modal-oc-ver');
   renderOC();
-  mostrarToast(`OC ${ocs[idx].numero} anulada`, 'error');
+  mostrarToast(`OC ${oc.numero} anulada`, 'error');
 }
 
 function eliminarOC(id) {
@@ -15893,9 +15976,27 @@ function verOC(id) {
         <td style="padding:10px 10px;text-align:right;border-top:2px solid #e2e8f0;color:#1A56DB;font-size:15px;">Q ${fmt(oc.total||0)}</td>
       </tr></tfoot>
     </table>
+    ${oc.refDocProveedor
+        ? `<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:8px;"><span style="color:#166534;font-weight:600;">📄 Doc. Proveedor:</span> ${oc.refDocProveedor}</div>`
+        : (oc.estado==='recibida'||oc.estado==='recibida_parcial'
+            ? '<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:10px 12px;font-size:12px;color:#dc2626;margin-bottom:8px;">⚠️ No se registró número de factura o documento del proveedor.</div>'
+            : '')}
+    ${oc.estado==='recibida_parcial' && oc._pctRecibido != null
+        ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:8px;"><span style="color:#1e40af;font-weight:600;">📦 Recepción parcial:</span> ${oc._pctRecibido}% — Q ${fmt(oc._montoRecibido||0)} de Q ${fmt(oc.total||0)} — ${oc._cantRec||1} recepción(es)</div>`
+        : ''}
+    ${oc.anuladoEn
+        ? `<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:8px;"><span style="color:#dc2626;font-weight:600;">🚫 Anulada el ${new Date(oc.anuladoEn).toLocaleDateString('es-GT')}.</span> Motivo: ${oc.motivoAnulacion||'—'}</div>`
+        : ''}
     ${oc.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:13px;"><strong>Notas:</strong> ${oc.notas}</div>` : ''}`;
   // Botones según estado
   let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver')">Cerrar</button>`;
+  /* Verificar si esta OC originó un activo fijo */
+  const activosVinc = (DB.get('activos')||[]).filter(a => a.gastoRef && (DB.get('gastos')||[]).some(g => g.id===a.gastoRef && g.ocId===oc.id));
+  if (activosVinc.length) {
+    const nomActivos = activosVinc.map(a=>a.nombre||a.id).join(', ');
+    document.getElementById('modal-oc-ver-body').innerHTML +=
+      `<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:8px;"><span style="color:#6d28d9;font-weight:600;">🏗️ Activo fijo generado:</span> ${nomActivos}</div>`;
+  }
   bts += ` <button class="btn btn-secondary" onclick="imprimirOC('${oc.id}')">🖨️ Imprimir</button>`;
   bts += ` <button class="btn btn-secondary" onclick="abrirEmailOC('${oc.id}')">✉️ Enviar</button>`;
   if (oc.estado === 'borrador') {
@@ -16142,7 +16243,11 @@ function renderOC() {
     const sumHuerfanas = sinOperar.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
     kpiEl.style.gridTemplateColumns = 'repeat(6,1fr)';
     kpiEl.innerHTML = `
-      <div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>
+      (() => {
+        const sinRef = todos.filter(o=>['recibida','recibida_parcial'].includes(o.estado)&&!o.refDocProveedor).length;
+        return sinRef > 0 ? `<div class="stat-card" style="border:2px solid #fbbf24;background:#fffbeb;" title="OCs recibidas sin número de factura del proveedor"><div class="stat-value" style="color:#d97706;">${sinRef}</div><div class="stat-label" style="color:#d97706;">📄 Sin doc.</div></div>` : '';
+      })() +
+      `<div class="stat-card"><div class="stat-value">${totBorr}</div><div class="stat-label">Borradores</div></div>`
       <div class="stat-card"><div class="stat-value" style="color:#166534;">${totApro}</div><div class="stat-label">Aprobadas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#1e40af;">${totRec}</div><div class="stat-label">Recibidas</div></div>
       <div class="stat-card"><div class="stat-value" style="color:#991b1b;">${totAnul}</div><div class="stat-label">Anuladas</div></div>
@@ -16203,6 +16308,7 @@ function renderOC() {
         <button class="btn btn-secondary btn-sm" onclick="imprimirOC('${o.id}')" title="Imprimir / PDF">🖨️</button>
         <button class="btn btn-secondary btn-sm" onclick="abrirEmailOC('${o.id}')" title="Enviar por correo">✉️</button>
         ${o.estado==='borrador'?`<button class="btn btn-secondary btn-sm" onclick="abrirModalOC('${o.id}')" title="Editar">✏️</button>`:''}
+        ${o.estado==='recibida_parcial'?`<button class="btn btn-sm" style="background:#1e40af;color:#fff;" onclick="marcarRecibidaOC('${o.id}',true)" title="Registrar otra recepción parcial">+📦</button>`:''}
         <button class="btn btn-sm" title="Eliminar OC" onclick="eliminarOC('${o.id}')" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:15px;padding:4px 6px;">🗑</button>
       </td>
     </tr>`;
@@ -17163,7 +17269,7 @@ function confirmarEliminarProyecto() {
 
   // Verificar dependencias antes de eliminar
   const gastosVinc = getGastos().filter(g => g.proyectoId === p.id);
-  const ocsVinc    = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o => o.proyectoId === p.id);
+  const ocsVinc    = getOCs().filter(o => o.proyectoId === p.id);
   let msg = `¿Eliminar el proyecto "${p.nombre}"? Esta acción no se puede deshacer.`;
   if (gastosVinc.length || ocsVinc.length) {
     msg += `\n\n⚠️ Tiene ${gastosVinc.length} gasto(s) y ${ocsVinc.length} OC(s) vinculados.`;
@@ -17978,7 +18084,7 @@ function calcCostoReal(proyId) {
   let total = 0;
   try {
     // OCs activas del proyecto (fuente principal de costos reales)
-    const ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra') || '[]');
+    const ocs = getOCs();
     total += ocs.filter(o => o.proyectoId === proyId && o.estado !== 'anulada')
                .reduce((s,o) => s + (parseFloat(o.total)||0), 0);
   } catch(e){}
