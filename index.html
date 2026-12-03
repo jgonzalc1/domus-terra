@@ -6337,7 +6337,8 @@ async function initSupabase() {
         _sbConnected = true;
         actualizarIndicadorConexion();
         // Sincronizar datos al iniciar sesión
-        DB.syncAll && DB.syncAll().catch(e => console.warn('[DB] Error sync:', e));
+        // QA: no enviar automáticamente una caché local sin verificar su empresa.
+        actualizarIndicadorConexion();
       } else if (event === 'SIGNED_OUT') {
         _sbConnected = false;
         actualizarIndicadorConexion();
@@ -6404,7 +6405,9 @@ function actualizarIndicadorConexion() {
   if (!el) return;
   if (_sbConnected) {
     el.innerHTML = '<span style="color:#22c55e">●</span> Cloud';
-    el.title = 'Conectado a Supabase — datos sincronizados';
+    const pendientes = DB._pendingKeys();
+    el.title = pendientes.length ? 'Conectado a Supabase — cambios pendientes o fallidos: ' + pendientes.join(', ') : 'Conectado a Supabase — persistencia no verificada';
+    if (pendientes.length) el.innerHTML = '<span style="color:#f59e0b">●</span> Pendiente';
   } else {
     el.innerHTML = '<span style="color:#f59e0b">●</span> Local';
     el.title = 'Sin conexión a Supabase — datos en dispositivo';
@@ -6421,6 +6424,32 @@ function getTableName(k) {
 }
 
 const DB = {
+  _queues: new Map(),
+  _pendingKeys() {
+    try {
+      const keys = new Set(JSON.parse(localStorage.getItem('dt_sync_pending') || '[]'));
+      for (const [k,storageKey] of Object.entries({diario_contable_local:'dt_conta_diario',catalogo_contable_local:'dt_conta_cuentas',presupuesto_contable_local:'dt_presupuesto_contable'}))
+        if (localStorage.getItem(storageKey)) keys.add(k);
+      return [...keys];
+    } catch { return []; }
+  },
+  _setPending(k, pendiente) {
+    const keys = new Set(DB._pendingKeys());
+    pendiente ? keys.add(k) : keys.delete(k);
+    localStorage.setItem('dt_sync_pending', JSON.stringify([...keys]));
+    if (typeof actualizarIndicadorConexion === 'function') actualizarIndicadorConexion();
+  },
+  _mapFromSupabase(k, row) {
+    const mapped = {...row};
+    const fields = k === 'clientes' ? {created_at:'creado',tipo:'empresa',email_alt:'emailAlt',telefono:'tel',departamento:'proyecto',contacto:'observaciones',sp_folder_url:'spFolderUrl'}
+      : k === 'gastos' ? {banco_id:'bancoId'}
+      : k === 'proveedores' ? {activo:'estado'}
+      : {};
+    Object.entries(fields).forEach(([remote,local]) => {
+      if (Object.hasOwn(row,remote)) mapped[local] = k === 'proveedores' && remote === 'activo' ? (row[remote] ? 'activo' : 'inactivo') : row[remote];
+    });
+    return mapped;
+  },
   // Leer todos los registros de una tabla (síncrono desde cache localStorage)
   get: (k) => {
     try {
@@ -6431,9 +6460,11 @@ const DB = {
   set: (k, v) => {
     try {
       localStorage.setItem('dt_'+k, JSON.stringify(v));
-    } catch {}
-    // Sync a Supabase en background (no bloquea UI)
-    DB._syncTableToSupabase(k, v);
+    } catch (e) { mostrarToast('No se pudo guardar localmente: ' + k, 'error'); throw e; }
+    if (getTableName(k) && Array.isArray(v)) {
+      DB._setPending(k, true);
+      DB._syncTableToSupabase(k, v);
+    }
   },
   getObj: (k) => {
     try {
@@ -6454,9 +6485,14 @@ const DB = {
     try {
       const { data, error } = await _sbClient.from(table).select('*').order('created_at', { ascending: false });
       if (error) throw error;
-      // Actualizar cache local
-      try { localStorage.setItem('dt_'+k, JSON.stringify(data)); } catch {}
-      return data || [];
+      const remoto = (data || []).map(r => DB._mapFromSupabase(k,r));
+      const local = DB.get(k);
+      if (DB._pendingKeys().includes(k) || local.length) {
+        // No reemplazar una caché con datos pendientes ni truncar los registros locales.
+        throw new Error('Caché existente: requiere conciliación manual antes de descargar');
+      }
+      localStorage.setItem('dt_'+k, JSON.stringify(remoto));
+      return remoto;
     } catch (e) {
       console.warn('[DB] getAsync error:', e.message, '— usando localStorage');
       return DB.get(k);
@@ -6548,6 +6584,9 @@ const DB = {
       };
       if (record.id)     mapped.id = record.id;
       if (record.creado) mapped.created_at = record.creado;
+      const source = {nombre:'nombre',nit:'nit',tipo:'empresa',email:'email',email_alt:'emailAlt',telefono:'tel',direccion:'direccion',departamento:'proyecto',contacto:'observaciones',cargo_contacto:'notas',notas:'notas',presupuesto:'presupuesto',estado:'estado',activo:'estado',sharepoint_folder_id:'spFolderUrl',sp_folder_url:'spFolderUrl'};
+      Object.entries(source).forEach(([dest,src]) => { if (!Object.hasOwn(record,src)) delete mapped[dest]; });
+      if (Object.hasOwn(record,'presupuesto')) mapped.presupuesto = Number.isFinite(Number(record.presupuesto)) ? Number(record.presupuesto) : null;
       return mapped;
     }
     if (k === 'cotizaciones') {
@@ -6572,59 +6611,74 @@ const DB = {
       if (record.id) mapped.id = record.id;
       return mapped;
     }
-    return record;
+    const mapped = {...record};
+    if (k === 'proveedores' && Object.hasOwn(mapped,'estado')) {
+      if (!['activo','inactivo'].includes(String(mapped.estado).toLowerCase())) throw new Error('Estado de proveedor sin equivalencia confirmada');
+      mapped.activo = String(mapped.estado).toLowerCase() === 'activo';
+      delete mapped.estado;
+    }
+    if (k === 'gastos' && Object.hasOwn(mapped,'bancoId')) {
+      mapped.banco_id = mapped.bancoId || null;
+      delete mapped.bancoId;
+    }
+    // No adivinar columnas para actividades, activoVentaId o diario. Validar esquema remoto.
+    return mapped;
   },
 
   // Sync tabla completa a Supabase (upsert masivo)
   async _syncTableToSupabase(k, records) {
-    if (!_sbInitialized) return;
     const table = getTableName(k);
-    if (!table || !_sbConnected || !Array.isArray(records) || records.length === 0) return;
-    try {
-      // Upsert en lotes de 100 (con mapeo de campos si aplica)
-      for (let i = 0; i < records.length; i += 100) {
-        const batch = records.slice(i, i + 100).map(r => DB._mapToSupabase(k, r));
-        const { error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' });
-        if (error) {
-          console.warn('[DB] sync error en tabla', table, ':', error.message);
-          return;
+    if (!table || !Array.isArray(records)) return {ok:false,error:'Tabla no sincronizable'};
+    if (!records.length) return {ok:false,error:'Lista vacía: no se eliminan filas remotas automáticamente'};
+    if (!_sbInitialized || !_sbConnected) return {ok:false,error:'Sin conexión'};
+    const snapshot = JSON.stringify(records);
+    const prior = DB._queues.get(k) || Promise.resolve();
+    const task = prior.catch(()=>{}).then(async () => {
+      try {
+        DB._setPending(k,true);
+        for (let i = 0; i < records.length; i += 100) {
+          const batch = records.slice(i, i + 100).map(r => DB._mapToSupabase(k, r));
+          const { error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' });
+          if (error) throw new Error(error.message || String(error));
         }
+        if (JSON.stringify(DB.get(k)) === snapshot) DB._setPending(k,false);
+        return {ok:true};
+      } catch(e) {
+        console.warn('[DB] sync error en tabla',table,e.message);
+        return {ok:false,error:e.message};
       }
-    } catch (e) {
-      console.warn('[DB] sync exception:', e.message);
-    }
+    });
+    DB._queues.set(k,task);
+    try { return await task; }
+    finally { if (DB._queues.get(k) === task) DB._queues.delete(k); }
   },
 
-  // Forzar sincronización de todas las tablas locales a Supabase
   async syncAll() {
     if (!_sbConnected) {
-      mostrarToast('Sin conexión a Supabase. Verifica tu internet.', 'error');
-      return;
+      mostrarToast('Sin conexión a Supabase. Cambios pendientes.', 'error');
+      return {ok:0,err:1};
     }
     const tablas = Object.keys(TABLE_MAP).filter(k => TABLE_MAP[k]);
     let ok = 0, err = 0;
+    const fallos = [];
     for (const k of tablas) {
       const data = DB.get(k);
-      if (data.length > 0) {
-        await DB._syncTableToSupabase(k, data);
-        ok++;
+      if (data.length > 0 || DB._pendingKeys().includes(k)) {
+        const resultado = await DB._syncTableToSupabase(k, data);
+        if (resultado.ok) ok++;
+        else { err++; fallos.push(k + ': ' + resultado.error); }
       }
     }
-    mostrarToast(`Sincronización completada: ${ok} tablas enviadas a Supabase.`, 'success');
+    for (const k of DB._pendingKeys().filter(k=>!TABLE_MAP[k])) { err++; fallos.push(k+': requiere esquema remoto verificado'); }
+    if (err) mostrarToast('Sincronización incompleta: ' + ok + ' correctas, ' + err + ' pendientes. ' + fallos.join('; '), 'error');
+    else mostrarToast(ok ? 'Sincronización confirmada por Supabase: ' + ok + ' tablas.' : 'No hay registros para sincronizar.', ok ? 'success' : 'info');
+    return {ok,err,fallos};
   },
 
   // Pull desde Supabase y actualizar localStorage
   async pullAll() {
-    if (!_sbConnected) {
-      mostrarToast('Sin conexión a Supabase.', 'error');
-      return;
-    }
-    const tablas = Object.keys(TABLE_MAP).filter(k => TABLE_MAP[k]);
-    for (const k of tablas) {
-      await DB.getAsync(k);
-    }
-    mostrarToast('Datos actualizados desde Supabase. Recarga para ver cambios.', 'success');
-    location.reload();
+    if (!_sbConnected) { mostrarToast('Sin conexión a Supabase.', 'error'); return; }
+    mostrarToast('Descarga masiva bloqueada hasta implementar conciliación local/nube sin pérdida de datos.', 'warning');
   }
 };
 
@@ -7408,8 +7462,15 @@ function guardarGasto() {
 
   // Partida doble automática — SOLO para documentos nuevos (no ediciones) o si aún no existe asiento
   const yaHayAsiento = getAsientos().some(a => a.gastoId === id && !a.anulado);
+  const anterior = getGastos().find(g=>g.id===id);
+  if (isEdicion && yaHayAsiento && anterior && ['fecha','num','tipo','total','subtotal','iva','cuentaGasto','cuentaPago','bancoId','estado'].some(k=>String(anterior[k]??'')!==String(gasto[k]??''))) {
+    mostrarToast('Gasto contabilizado: utilice el flujo de pago, anulación o reversión antes de modificar importes, estado o cuentas.', 'error'); return;
+  }
+  if (!Number.isFinite(total) || total <= 0 || !_cuentaOperativa(gasto.cuentaGasto) || (estado !== 'anulado' && (!_cuentaOperativa(gasto.cuentaPago) || (iva>0 && !_cuentaOperativa('1105'))))) {
+    mostrarToast('Verifique importes y cuentas contables antes de guardar.', 'error'); return;
+  }
   // Control período cerrado
-  if (!isEdicion && fecha) {
+  if (fecha) {
     const periodoGasto = fecha.substring(0, 7);
     if (getPeriodosCerrados().includes(periodoGasto)) {
       mostrarToast(`Período ${periodoGasto} está cerrado — no se puede contabilizar el gasto.`, 'error');
@@ -7572,15 +7633,9 @@ function guardarGasto() {
 }
 
 function marcarGastoComoPagado(id) {
-  const lista = getGastos();
-  const idx = lista.findIndex(x => x.id === id);
-  if (idx < 0) return;
-  const estadoPrev = lista[idx].estado;
-  lista[idx].estado = 'pagado';
-  setGastos(lista);
-  if (estadoPrev !== 'pagado') generarMovBancarioDeGasto(lista[idx]);
-  mostrarToast('Gasto marcado como pagado', 'success');
-  renderGastos();
+  const gasto = getGastos().find(g=>g.id===id);
+  if (!gasto || gasto.estado==='anulado' || _calcularSaldoGasto(id)<=0.005) return;
+  abrirPagoParcialCxP(id);
 }
 
 // ── Helper: saldo real de una factura proveedor ───────────────────────────
@@ -7818,23 +7873,11 @@ function marcarSolicitudCorreoEnviada(id) {
 }
 
 function limpiarAsientosHuerfanos() {
-  if (!getAsientos || !setAsientos) return 0;
-  const gastos  = getGastos();
-  const gastosIds = new Set(gastos.map(g => g.id));
-  const asientos  = getAsientos();
-  const limpios   = asientos.filter(a => {
-    // Asiento de registro de gasto: id = 'asi-gasto-{gastoId}'
-    if (a.id && a.id.startsWith('asi-gasto-')) {
-      const gId = a.id.replace('asi-gasto-', '');
-      if (!gastosIds.has(gId)) return false; // huérfano
-    }
-    // Asiento de pago: tiene referenciaGastoId
-    if (a.referenciaGastoId && !gastosIds.has(a.referenciaGastoId)) return false; // huérfano
-    return true;
-  });
-  const eliminados = asientos.length - limpios.length;
-  if (eliminados > 0) setAsientos(limpios);
-  return eliminados;
+  // Diagnóstico únicamente: nunca borrar asientos contabilizados de manera automática.
+  const ids = new Set(getGastos().map(g=>g.id));
+  const huerfanos = getAsientos().filter(a => !a.anulado && ((a.gastoId && !ids.has(a.gastoId)) || (a.referenciaGastoId && !ids.has(a.referenciaGastoId))));
+  if (huerfanos.length) console.warn('[Auditoría] Asientos de gasto sin origen:', huerfanos.length);
+  return 0;
 }
 
 function renderGastos() {
@@ -8263,46 +8306,15 @@ function agendarCitaCliente() {
 }
 
 function eliminarCliente(id) {
-  // Verificar dependencias antes de eliminar
-  const cliente = getClientes().find(c => c.id === id);
+  const clientes = getClientes();
+  const cliente = clientes.find(c => c.id === id);
   if (!cliente) return;
-
-  const proyDep = getProyectos().filter(p => p.clienteId === id);
-  const ingDep  = getIngresos().filter(i => i.clienteId === id);
-  const cotDep  = getCotizaciones(id);
-
-  const alertas = [];
-  if (proyDep.length)  alertas.push(`${proyDep.length} proyecto(s)`);
-  if (ingDep.length)   alertas.push(`${ingDep.length} factura(s)/ingreso(s)`);
-  if (cotDep.length)   alertas.push(`${cotDep.length} cotización(es)`);
-
-  let msg = `¿Eliminar al cliente "${cliente.nombre}" y todos sus datos?`;
-  if (alertas.length) {
-    msg += `\n\n⚠️ ADVERTENCIA: Este cliente tiene ${alertas.join(', ')} relacionados.\nEstos registros quedarán sin cliente asignado (no se eliminarán).`;
-  }
-  if (!confirm(msg)) return;
-
-  // Eliminar cliente
-  const cl = getClientes().filter(c => c.id !== id);
-  DB.set('clientes', cl);
-
-  // Limpiar datos propios del cliente
-  localStorage.removeItem('dt_mat_' + id);
-  localStorage.removeItem('dt_notas_' + id);
-  localStorage.removeItem(cotKey);  // Cotizaciones guardadas bajo clave por cliente
-
-  // Desvincular ingresos (no eliminar, solo quitar clienteId)
-  if (ingDep.length) {
-    const todosIngresos = getIngresos().map(i => {
-      if (i.clienteId === id) return { ...i, clienteId: '', clienteNombre: `[Eliminado] ${cliente.nombre}` };
-      return i;
-    });
-    setIngresos(todosIngresos);
-  }
-
+  if (!confirm('¿Archivar a "' + cliente.nombre + '"? Se conservarán sus proyectos, cotizaciones, facturas e historial.')) return;
+  cliente.estado = 'finalizado';
+  DB.set('clientes', clientes);
   cerrarModal('modal-ficha-cliente');
   renderClientes();
-  mostrarToast(`🗑️ Cliente "${cliente.nombre}" eliminado`, 'info');
+  mostrarToast('Cliente archivado; relaciones conservadas.', 'info');
 }
 
 function abrirModalCliente() {
@@ -8642,7 +8654,7 @@ function calcStockArticulo(artId) {
   let stock = 0, valorAcum = 0, costoPromedio = 0;
   movs.sort((a,b) => a.fecha.localeCompare(b.fecha) || a.creadoEn.localeCompare(b.creadoEn));
   for (const m of movs) {
-    if (m.anulado) continue;
+    if (m.anulado || m._reverso) continue; // espejo solo de auditoría
     const qty = parseFloat(m.cantidad) || 0;
     const cu  = parseFloat(m.costoUnit) || costoPromedio;
     if (m.tipo === 'entrada' || m.tipo === 'ajuste_mas' || m.tipo === 'devolucion_recepcion') {
@@ -8960,7 +8972,7 @@ function guardarMovInventario() {
 
   /* Generar asiento contable automático */
   if (['entrada','salida','devolucion'].includes(tipo) && costoUnit > 0) {
-    _registrarAsientoInv(mov);
+    if (!_registrarAsientoInv(mov)) return;
   }
 
   const movs = getMovsInv();
@@ -8973,30 +8985,21 @@ function guardarMovInventario() {
 
 /* ── Asiento contable automático de inventario ── */
 function _registrarAsientoInv(mov) {
-  const total = (mov.cantidad||0) * (mov.costoUnit||0);
-  if (!total) return;
-  const hoy  = mov.fecha || new Date().toISOString().slice(0,10);
-  const desc = `${mov.tipo==='entrada'?'Entrada':'Salida'} inventario: ${mov.articuloNombre} (${mov.cantidad} ${mov.unidad})`;
-  let debito='', credito='';
-  if (mov.tipo === 'entrada')   { debito='1120'; credito='2101'; }
-  else if (mov.tipo === 'salida')  { debito='5101'; credito='1120'; }
-  else if (mov.tipo === 'devolucion') { debito='2101'; credito='1120'; }
-  if (!debito) return;
-  const diario = DB.get('diario') || [];
-  diario.push({
-    id:        'asiento_inv_'+mov.id,
-    fecha:     hoy,
-    tipo:      'ajuste',
-    descripcion: desc,
-    lineas: [
-      { cuenta: debito,  nombre: debito==='1120'?'Inventario de Materiales':(debito==='5101'?'Costo de Materiales':'Cuentas por Pagar'), debe: total, haber: 0 },
-      { cuenta: credito, nombre: credito==='1120'?'Inventario de Materiales':(credito==='2101'?'Cuentas por Pagar':'Inventario de Materiales'), debe: 0, haber: total }
-    ],
-    creadoEn:  new Date().toISOString(),
-    origen:    'inventario',
-    refMovId:  mov.id
-  });
-  DB.set('diario', diario);
+  const total = Number(mov.cantidad) * Number(mov.costoUnit);
+  if (!total) return true;
+  const pares = {entrada:['1120','2101'],salida:['5101','1120'],devolucion:['2101','1120']};
+  if (!pares[mov.tipo]) return true;
+  const [debito,credito] = pares[mov.tipo];
+  const fecha = mov.fecha || new Date().toISOString().slice(0,10);
+  if (getAsientos().some(a=>a.refMovId===mov.id&&!a.anulado)) return true;
+  const d=_cuentaOperativa(debito), c=_cuentaOperativa(credito);
+  if (!d || !c) { mostrarToast('Inventario no registrado: faltan cuentas contables.', 'error'); return false; }
+  return _contabilizarAsientos([{
+    id:'asiento_inv_'+mov.id,numero:getAsientos().length+1,fecha,
+    descripcion:'Inventario: '+mov.tipo+' '+mov.articuloNombre,
+    debitoId:d.id,debitoNombre:d.nombre,creditoId:c.id,creditoNombre:c.nombre,
+    monto:total,origen:'inventario',refMovId:mov.id,creadoEn:new Date().toISOString()
+  }],'Inventario',fecha);
 }
 
 /* ── Anular movimiento (reverso trazable) ── */
@@ -9005,6 +9008,7 @@ function anularMovInventario(id) {
   const idx  = movs.findIndex(m=>m.id===id);
   if (idx<0) return;
   const m = movs[idx];
+  if (getPeriodosCerrados().includes((m.fecha||'').slice(0,7))) { mostrarToast('No se puede anular en un período cerrado.', 'error'); return; }
   if (m.anulado) { mostrarToast('Este movimiento ya está anulado','warning'); return; }
 
   /* Verificar que el reverso no deje stock negativo */
@@ -9043,9 +9047,14 @@ function anularMovInventario(id) {
   setMovsInv(movs);
 
   /* Anular asiento contable si existe */
-  const diario = DB.get('diario') || [];
-  const asIdx  = diario.findIndex(a=>a.refMovId===id);
-  if (asIdx>=0) { diario[asIdx].anulado=true; diario[asIdx].anuladoEn=new Date().toISOString(); DB.set('diario',diario); }
+  const diario = getAsientos();
+  const asIdx = diario.findIndex(a=>a.refMovId===id);
+  if (asIdx>=0) { diario[asIdx].anulado=true; diario[asIdx].anuladoEn=new Date().toISOString(); setAsientos(diario); }
+  // Conserva el diario anterior para conciliación; marca su asiento como anulado si existe.
+  const legado = DB.get('diario') || [];
+  if (legado.some(a=>a.refMovId===id)) {
+    DB.set('diario',legado.map(a=>a.refMovId===id?{...a,anulado:true,anuladoEn:new Date().toISOString()}:a));
+  }
 
   renderInventario();
   mostrarToast(`Movimiento anulado. Reverso registrado con ID rev_${m.id.slice(-8)}`, 'info');
@@ -9514,6 +9523,12 @@ async function guardarPagoParcialCxP() {
   const retISR   = aplicaRetISR ? (parseFloat(gasto.subtotal)||0) * 0.05 : 0;
   const totalRet = retIVA + retISR;
 
+  if (!banco || getPeriodosCerrados().includes(fecha.slice(0,7)) ||
+      !_cuentaOperativa('2101') || !_cuentaOperativa(banco.cuentaContable || banco.cuentaContableId) ||
+      (retIVA > 0 && !_cuentaOperativa('1131')) || (retISR > 0 && !_cuentaOperativa('1132')) || totalRet >= monto) {
+    mostrarToast('Pago bloqueado: revise banco, cuentas, retenciones y período contable.', 'error'); return;
+  }
+  if (ref && (DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===_pagoParcialGastoId&&p.bancoId===bancoId&&p.referencia===ref&&p.estado!=='anulado')) { mostrarToast('Referencia de pago ya registrada.', 'error'); return; }
   const pagoId = 'pcxp_' + Date.now();
 
   // 1. Registrar pago parcial en tabla pagos_cxp
@@ -9531,7 +9546,7 @@ async function guardarPagoParcialCxP() {
     estado:    'aplicado',
     creadoEn:  new Date().toISOString(),
   });
-  DB.set('pagos_cxp', pagosCxP);
+
 
   // 2. Actualizar estado del gasto según saldo restante
   const saldoRestante = saldo - monto;
@@ -9542,7 +9557,7 @@ async function guardarPagoParcialCxP() {
     gastos[idx] = { ...gastos[idx], estado: estadoNuevo,
       bancoId: saldoRestante <= 0.005 ? bancoId : gastos[idx].bancoId,
       fechaPago: saldoRestante <= 0.005 ? fecha : gastos[idx].fechaPago };
-    setGastos(gastos);
+
   }
 
   // 3. Asientos contables
@@ -9554,7 +9569,7 @@ async function guardarPagoParcialCxP() {
   const cta1132 = cuentas.find(c => c.codigo === '1132'); // Ret ISR por recibir
 
   if (!cta2101 || !ctaBanco) {
-    mostrarToast('No se pudo generar asiento de pago: cuenta 2101 o cuenta banco no configurada en el catálogo.', 'error');
+    mostrarToast('No se pudo generar asiento de pago: cuenta 2101 o cuenta banco no configurada en el catálogo.', 'error'); return;
   } else {
     const asientos = getAsientos();
     // Dedup: evitar doble asiento para el mismo pago parcial
@@ -9607,10 +9622,12 @@ async function guardarPagoParcialCxP() {
           monto,
         });
       }
-      _contabilizarAsientos(asientosNuevosPP, 'Gastos/PagoParcialCxP', fecha);
+      if (!_contabilizarAsientos(asientosNuevosPP, 'Gastos/PagoParcialCxP', fecha)) return;
     }
   }
 
+  DB.set('pagos_cxp', pagosCxP);
+  setGastos(gastos);
   // 4. Movimiento bancario (solo el neto que sale del banco)
   if (banco) {
     const movs = getMovBancos();
@@ -9942,9 +9959,21 @@ function guardarMovBanco() {
 
   const editId          = document.getElementById('modal-mov-banco').dataset.editId;
   const bancoDestinoId  = tipo === 'transferencia' ? document.getElementById('mb-banco-destino').value : null;
+  if (tipo === 'transferencia' && (!bancoDestinoId || bancoDestinoId === bancoId || !getBancos().some(b=>b.id===bancoDestinoId))) {
+    mostrarToast('Seleccione un banco destino distinto y válido.', 'error'); return;
+  }
+  if (getPeriodosCerrados().includes(fecha.substring(0,7))) { mostrarToast('Período contable cerrado.', 'error'); return; }
   const cuentaContable  = tipo !== 'transferencia'
     ? (document.getElementById('mb-cuenta-contable')?.value || '') : '';
 
+  const origen = getBancos().find(b=>b.id===bancoId);
+  const destino = bancoDestinoId ? getBancos().find(b=>b.id===bancoDestinoId) : null;
+  if (!origen || !_cuentaOperativa(origen.cuentaContable || origen.cuentaContableId) ||
+      (tipo === 'transferencia' && (!_cuentaOperativa(destino?.cuentaContable || destino?.cuentaContableId) ||
+        _cuentaOperativa(origen.cuentaContable || origen.cuentaContableId)?.id === _cuentaOperativa(destino?.cuentaContable || destino?.cuentaContableId)?.id)) ||
+      (tipo !== 'transferencia' && !_cuentaOperativa(cuentaContable))) {
+    mostrarToast('Movimiento bloqueado: revise las cuentas contables de origen y destino.', 'error'); return;
+  }
   const mov = {
     id: editId || crypto.randomUUID(),
     fecha, tipo, bancoId,
@@ -9964,6 +9993,13 @@ function guardarMovBanco() {
   mov.transferenciaId = transferenciaId || undefined;
 
   const lista = getMovBancos();
+  const previo = lista.find(m=>m.id===editId || m.transferenciaId===editId);
+  if (editId && (previo?.conciliado || previo?.transferenciaId || tipo==='transferencia' || previo?.generadoAuto)) {
+    mostrarToast('Movimiento vinculado o conciliado: use el flujo de reversión autorizado.', 'error'); return;
+  }
+  if (mov.referencia && lista.some(m=>!m.anulado&&m.bancoId===bancoId&&m.referencia===mov.referencia&&m.id!==editId)) {
+    mostrarToast('Referencia bancaria ya registrada.', 'error'); return;
+  }
 
   if (editId) {
     // En edición de transferencia: anular los DOS movimientos anteriores y recrearlos
@@ -12133,6 +12169,12 @@ function guardarIngreso() {
   const partida = CUENTAS_INGRESO[tipo] || CUENTAS_INGRESO['factura'];
   const cuentaIngreso = partida.credito.cod;
   const cuentaCobro   = partida.debito.cod;
+  if (!Number.isFinite(total) || total <= 0 || lineas.some(l=>l.cant<=0 || l.precio<0) || getPeriodosCerrados().includes(fecha.slice(0,7))) {
+    mostrarToast('Documento bloqueado: revise importes, cantidades y período.', 'error'); return;
+  }
+  if (!_esVentaActivo && estado !== 'anulado' && (!_cuentaOperativa(cuentaIngreso) || !_cuentaOperativa(cuentaCobro) || (aplicaIva && iva>0 && tipo==='factura' && !_cuentaOperativa('2301')))) {
+    mostrarToast('No se guardó el ingreso: cuentas contables no configuradas.', 'error'); return;
+  }
 
   // Nombre cliente
   const clientes = getClientes();
@@ -12144,6 +12186,11 @@ function guardarIngreso() {
   if (_ingresoEditandoId) {
     const idx = lista.findIndex(i => i.id === _ingresoEditandoId);
     if (idx !== -1) {
+      const anterior = lista[idx];
+      if (getAsientos().some(a=>a.ingresoId===anterior.id&&!a.anulado) &&
+          (['tipo','numero','fecha','clienteId','estado'].some(k=>String(anterior[k]??'')!==String(({tipo,numero,fecha,clienteId,estado})[k]??'')) || Math.abs(Number(anterior.total)-total)>0.005 || Math.abs(Number(anterior.iva||0)-iva)>0.005)) {
+        mostrarToast('Documento contabilizado: utilice cobro o anulación antes de modificarlo.', 'error'); return;
+      }
       // Preservar activoVentaId: solo actualizar si el modo venta-activo está activo en el form
       const _esVAEdit = document.getElementById('ing-es-venta-activo')?.checked || false;
       const _rawActEdit = document.getElementById('ing-activo-baja-select')?.value || '';
@@ -12189,54 +12236,6 @@ function guardarIngreso() {
       activoVentaId: activoVentaId || null,
       creado: new Date().toISOString() };
     lista.push(nuevo);
-
-    // Crear/actualizar CxC automáticamente al emitir una Factura
-    if (tipo === 'factura') {
-      _actualizarCxCDesdeIngreso(nuevo);
-    }
-
-    // Si tiene boleta de depósito, registrar automáticamente en Bancos
-    if (tipo === 'recibo' && boletaDeposito && estado !== 'anulado') {
-      const bancosList = getBancos();
-      // Usar banco seleccionado en el recibo; si no eligió, tomar el primero disponible
-      const bancoId = bancoSeleccionado || (bancosList.length ? bancosList[0].id : null);
-      const banco   = bancosList.find(b => b.id === bancoId);
-      const movBancos  = getMovBancos();
-      movBancos.push({
-        id: 'bmov_' + Date.now(),
-        fecha,
-        tipo: 'deposito',
-        bancoId,
-        descripcion: `Depósito — ${numero} ${clienteNombre}`,
-        referencia: boletaDeposito,
-        monto: total,
-        reciboId: nuevo.id,
-        clienteId,
-        clienteNombre,
-        creado: new Date().toISOString()
-      });
-      setMovBancos(movBancos);
-      const nomBanco = banco ? banco.nombre : 'Bancos';
-      mostrarToast(`🏦 Boleta ${boletaDeposito} registrada en ${nomBanco}`, 'success');
-    }
-
-    // Si el Recibo está vinculado a una Factura, revisar si queda saldada
-    if (tipo === 'recibo' && facturaRef) {
-      const idxFac = lista.findIndex(i => i.id === facturaRef);
-      if (idxFac >= 0) {
-        const fac = lista[idxFac];
-        const totalFac = parseFloat(fac.total) || 0;
-        const totalRecibos = lista
-          .filter(r => r.tipo === 'recibo' && r.facturaRef === facturaRef)
-          .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
-        if (totalRecibos >= totalFac) {
-          lista[idxFac] = { ...fac, estado: 'pagado' };
-          mostrarToast(`✅ Factura ${fac.numero} marcada como Pagada automáticamente`, 'success');
-        }
-      }
-    }
-
-    setIngresos(lista);
 
     // Asiento automático según tipo
     if (estado !== 'anulado') {
@@ -12357,7 +12356,7 @@ function guardarIngreso() {
           mostrarToast('El asiento contable para este documento ya fue generado.', 'info');
         } else {
           if (!cD || !cC) {
-            mostrarToast('No se pudo generar asiento: cuentas contables no configuradas.', 'error');
+            mostrarToast('No se pudo generar asiento: cuentas contables no configuradas.', 'error'); return;
           } else {
           const asientosNuevosIng = [];
           if (aplicaIva && iva > 0 && tipo === 'factura') {
@@ -12421,6 +12420,51 @@ function guardarIngreso() {
     } else {
       mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
     }
+    // Si tiene boleta de depósito, registrar automáticamente en Bancos
+    if (tipo === 'recibo' && boletaDeposito && estado !== 'anulado') {
+      const bancosList = getBancos();
+      // Usar banco seleccionado en el recibo; si no eligió, tomar el primero disponible
+      const bancoId = bancoSeleccionado || (bancosList.length ? bancosList[0].id : null);
+      const banco   = bancosList.find(b => b.id === bancoId);
+      const movBancos  = getMovBancos();
+      movBancos.push({
+        id: 'bmov_' + Date.now(),
+        fecha,
+        tipo: 'deposito',
+        bancoId,
+        descripcion: `Depósito — ${numero} ${clienteNombre}`,
+        referencia: boletaDeposito,
+        monto: total,
+        reciboId: nuevo.id,
+        clienteId,
+        clienteNombre,
+        creado: new Date().toISOString()
+      });
+      setMovBancos(movBancos);
+      const nomBanco = banco ? banco.nombre : 'Bancos';
+      mostrarToast(`🏦 Boleta ${boletaDeposito} registrada en ${nomBanco}`, 'success');
+    }
+
+    // Si el Recibo está vinculado a una Factura, revisar si queda saldada
+    if (tipo === 'recibo' && facturaRef) {
+      const idxFac = lista.findIndex(i => i.id === facturaRef);
+      if (idxFac >= 0) {
+        const fac = lista[idxFac];
+        const totalFac = parseFloat(fac.total) || 0;
+        const totalRecibos = lista
+          .filter(r => r.tipo === 'recibo' && r.facturaRef === facturaRef && r.estado!=='anulado')
+          .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+        if (totalRecibos >= totalFac) {
+          lista[idxFac] = { ...fac, estado: 'pagado' };
+          mostrarToast(`✅ Factura ${fac.numero} marcada como Pagada automáticamente`, 'success');
+        }
+      }
+    }
+
+    setIngresos(lista);
+    if (tipo==='factura') _actualizarCxCDesdeIngreso(nuevo);
+    if (tipo==='recibo' && facturaRef) { const factura=lista.find(i=>i.id===facturaRef); if(factura) _actualizarCxCDesdeIngreso(factura); }
+
   }
 
   cerrarModal('modal-ingreso');
@@ -12655,7 +12699,7 @@ function marcarIngresoComoPagado() {
 /* ── Helper: crear o actualizar registro CxC cuando se emite/edita/cobra una Factura ── */
 function _actualizarCxCDesdeIngreso(ing) {
   if (ing.tipo !== 'factura') return;
-  const ingresos = getIngresos();
+  const ingresos = [...getIngresos().filter(i=>i.id!==ing.id), ing];
   const saldo    = _calcularSaldoFactura(ing.id, ingresos);
 
   // Recalcular estado real independientemente del flag ing.estado
@@ -14005,6 +14049,7 @@ function getCuentas() {
 
 function setCuentas(arr) {
   localStorage.setItem(CUENTAS_KEY, JSON.stringify(arr));
+  DB._setPending('catalogo_contable_local',true);
 }
 
 function initCuentasIfEmpty() {
@@ -14086,7 +14131,7 @@ function getAsientos() {
 }
 // Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
 function getAsientosActivos() { return getAsientos().filter(a => !a.anulado); }
-function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); }
+function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); DB._setPending('diario_contable_local',true); }
 
 /** Retorna array de períodos cerrados (formato 'YYYY-MM') */
 function getPeriodosCerrados() {
@@ -14104,7 +14149,12 @@ function setPeriodosCerrados(arr) { localStorage.setItem(PERIODOS_KEY, JSON.stri
  * @param {string} [fecha]   Fecha del asiento para control de período cerrado.
  * @throws {Error}  Si debe ≠ haber o el período está cerrado.
  */
+function _cuentaOperativa(id) {
+  return (getCuentas() || []).find(c => (c.id === id || c.codigo === id) && !c.grupo && c.activa !== false);
+}
 function _validarPartidaDoble(entries, modulo, fecha) {
+  if (!Array.isArray(entries) || !entries.length) throw new Error('No hay asientos para contabilizar.');
+
   // Control de período cerrado
   if (fecha) {
     const periodo = fecha.substring(0, 7);
@@ -14117,12 +14167,19 @@ function _validarPartidaDoble(entries, modulo, fecha) {
   let totalDebe = 0, totalHaber = 0;
   entries.forEach((e, i) => {
     if ('debe' in e || 'haber' in e) {
-      totalDebe  += parseFloat(e.debe  || 0);
-      totalHaber += parseFloat(e.haber || 0);
+      const debe = Number(e.debe || 0), haber = Number(e.haber || 0);
+      if (!Number.isFinite(debe) || !Number.isFinite(haber) || debe < 0 || haber < 0) throw new Error('Importe de asiento inválido.');
+      totalDebe += debe; totalHaber += haber;
     } else if ('monto' in e) {
       // Formato legado: cada asiento es un registro débito/crédito simple
-      totalDebe  += parseFloat(e.monto || 0);
-      totalHaber += parseFloat(e.monto || 0);
+      const monto = Number(e.monto);
+      if (!Number.isFinite(monto) || monto <= 0 || !e.debitoId || !e.creditoId || e.debitoId === e.creditoId)
+        throw new Error('Asiento sin cuentas válidas o importe positivo.');
+      const d = _cuentaOperativa(e.debitoId), c = _cuentaOperativa(e.creditoId);
+      if (!d || !c || d.id === c.id) throw new Error('Cuenta inexistente, inactiva o repetida.');
+      // Normalizar códigos a IDs para que los auxiliares encuentren la cuenta.
+      e.debitoId=d.id; e.creditoId=c.id;
+      totalDebe += monto; totalHaber += monto;
     }
   });
 
@@ -14822,6 +14879,7 @@ function getPresupuestoContable() {
 }
 function savePresupuestoContable(data) {
   localStorage.setItem('dt_presupuesto_contable', JSON.stringify(data));
+  DB._setPending('presupuesto_contable_local',true);
 }
 
 function _pcAniosDisponibles() {
@@ -14932,8 +14990,11 @@ function renderDetallePresupuesto() {
   const real = {};
   cuentas.forEach(c => { real[c.id] = 0; });
   aFilt.forEach(a => {
-    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += a.monto;
-    if (real[a.creditoId] !== undefined) real[a.creditoId] += a.monto;
+    const monto = Number(a.monto);
+    if (!Number.isFinite(monto)) return;
+    const esDeudora = id => { const c = cuentas.find(x=>x.id===id); return c?.naturaleza ? c.naturaleza==='deudora' : ['1','5','6'].includes(String(c?.tipo)); };
+    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += esDeudora(a.debitoId) ? monto : -monto;
+    if (real[a.creditoId] !== undefined) real[a.creditoId] += esDeudora(a.creditoId) ? -monto : monto;
   });
 
   // Filas con presupuesto asignado o con movimiento real
@@ -15171,6 +15232,7 @@ function recalcTotalMPC(cuentaId) {
 }
 
 function guardarPresupuestoContable() {
+  if (_presupuestoBloqueado()) { mostrarToast('Presupuesto cerrado. Solicite apertura autorizada.', 'error'); return; }
   const anio   = document.getElementById('mpc-anio')?.value || new Date().getFullYear();
   const cuentas = getCuentas().filter(c => !c.grupo);
   const presup  = getPresupuestoContable();
@@ -15216,8 +15278,11 @@ function imprimirPresupuestoContable() {
   const real     = {};
   cuentas.forEach(c => { real[c.id] = 0; });
   aFilt.forEach(a => {
-    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += a.monto;
-    if (real[a.creditoId] !== undefined) real[a.creditoId] += a.monto;
+    const monto = Number(a.monto);
+    if (!Number.isFinite(monto)) return;
+    const esDeudora = id => { const c = cuentas.find(x=>x.id===id); return c?.naturaleza ? c.naturaleza==='deudora' : ['1','5','6'].includes(String(c?.tipo)); };
+    if (real[a.debitoId]  !== undefined) real[a.debitoId]  += esDeudora(a.debitoId) ? monto : -monto;
+    if (real[a.creditoId] !== undefined) real[a.creditoId] += esDeudora(a.creditoId) ? -monto : monto;
   });
   const meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const periodoTxt = mes ? `${meses[parseInt(mes,10)]} ${anio}` : `Año ${anio}`;
@@ -16128,7 +16193,7 @@ function calcularTotalesCotizacion() {
   const tasaIva = getIvaCot();
   filas.forEach(tr => {
     const inputs = tr.querySelectorAll('input');
-    const cantidad = parseFloat(inputs[1]?.value)||1;
+    const cantidad = Math.max(0, parseFloat(inputs[1]?.value)||0);
     const subtotal = parseFloat(inputs[3]?.value)||0;
     const total = subtotal * cantidad;
     const iva = total * tasaIva;
@@ -16164,7 +16229,7 @@ function _leerDatosCotizacion() {
     const desc = inputs[2]?.value||''; const sub = parseFloat(inputs[3]?.value)||0;
     if (!titulo && !sub) return;
     const tasaIvaItem = getIvaCot();
-    itemsCot.push({ titulo, cantidad: parseFloat(cantidad)||1, desc, sub: parseFloat(sub)||0, tasaIva: tasaIvaItem });
+    itemsCot.push({ titulo, cantidad: Math.max(0,parseFloat(cantidad)||0), desc, sub: parseFloat(sub)||0, tasaIva: tasaIvaItem });
   });
   return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot };
 }
@@ -16172,6 +16237,7 @@ function _leerDatosCotizacion() {
 /* ── Guardar cotización sin imprimir ── */
 function guardarCotizacion() {
   const d = _leerDatosCotizacion();
+  if (!d.itemsCot.length || d.itemsCot.some(it => !Number.isFinite(it.cantidad) || it.cantidad <= 0 || !Number.isFinite(it.sub) || it.sub < 0)) { mostrarToast('Verifique cantidades positivas y precios válidos.', 'error'); return; }
   if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return; }
   const historial = getCotizaciones(cotClienteId);
 
@@ -18887,7 +18953,7 @@ function generarMovBancarioDeGasto(gasto) {
 
 /* ── Almacenamiento ── */
 function getProyectos()  { try { return JSON.parse(localStorage.getItem('dt_proyectos') || '[]'); } catch(e){ return []; } }
-function setProyectos(a) { localStorage.setItem('dt_proyectos', JSON.stringify(a)); }
+function setProyectos(a) { DB.set('proyectos', a); }
 function getProyecto(id) { return getProyectos().find(p => p.id === id); }
 
 let proyectoActualId = null;
@@ -19402,6 +19468,9 @@ async function guardarPagoCxC() {
 
   const cliente  = getClientes().find(c => c.id === clienteId);
   const banco    = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+  if (!banco || !_cuentaOperativa(banco.cuentaContable || banco.cuentaContableId) || !_cuentaOperativa('1110') || getPeriodosCerrados().includes(fecha.slice(0,7))) {
+    mostrarToast('Cobro bloqueado: revise banco, cuentas y período contable.', 'error'); return;
+  }
   const reciboId = 'ing_' + Date.now();
 
   const recibo = {
@@ -19694,7 +19763,7 @@ async function guardarAplicarNcCxC() {
 function _calcularSaldoFactura(facturaId, ingresosList) {
   const lista = ingresosList || getIngresos();
   const factura = lista.find(i => i.id === facturaId);
-  if (!factura) return 0;
+  if (!factura || factura.anulado || factura.estado==='anulado') return 0;
   const totalFac = parseFloat(factura.total) || 0;
   // Recibos activos vinculados
   const pagadoRecibos = lista
