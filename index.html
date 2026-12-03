@@ -5361,6 +5361,52 @@
     </div>
   </div>
 
+
+  <!-- ═══ Modal: Registrar Pago CxC ═══════════════════════════════════════ -->
+  <div id="modal-pago-cxc" class="modal-overlay">
+    <div class="modal" style="max-width:480px;width:95%;">
+      <div class="modal-header">
+        <h3>💳 Registrar Pago</h3>
+        <button class="modal-close" onclick="cerrarModal('modal-pago-cxc')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="pcxc-factura-id">
+        <input type="hidden" id="pcxc-cliente-id">
+        <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 16px;margin-bottom:16px;">
+          <div style="font-size:11px;color:#0369a1;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Factura</div>
+          <div id="pcxc-info-factura" style="font-size:13px;font-weight:600;color:#1e293b;"></div>
+          <div id="pcxc-info-saldo"   style="font-size:12px;color:#0369a1;margin-top:4px;"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label class="form-label">Monto del pago *</label>
+            <input type="number" id="pcxc-monto" class="form-input" placeholder="0.00" min="0.01" step="0.01" oninput="pcxcValidarMonto()">
+          </div>
+          <div>
+            <label class="form-label">Fecha del pago *</label>
+            <input type="date" id="pcxc-fecha" class="form-input">
+          </div>
+          <div>
+            <label class="form-label">Banco / Cuenta</label>
+            <select id="pcxc-banco" class="form-input"></select>
+          </div>
+          <div>
+            <label class="form-label">No. Boleta / Referencia</label>
+            <input type="text" id="pcxc-boleta" class="form-input" placeholder="Ej. DEP-2024-001">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label class="form-label">Notas (opcional)</label>
+            <input type="text" id="pcxc-notas" class="form-input" placeholder="Pago parcial, transferencia, etc.">
+          </div>
+        </div>
+        <div id="pcxc-alerta-monto" style="display:none;background:#fef9c3;border:1px solid #fde047;border-radius:6px;padding:8px 12px;font-size:12px;color:#78350f;margin-bottom:8px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-pago-cxc')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarPagoCxC()" style="background:#166534;border-color:#166534;">💾 Registrar Pago</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
 
@@ -7546,6 +7592,7 @@ function renderClientes(filtro='') {
       <div style="padding:12px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirCotizacion('${c.id}')">Cotizar</button>
         <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verCotizaciones('${c.id}')">📋 Cotizaciones</button>
+        ${c.email ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();enviarCorreoOutlook('bienvenida',{clienteNombre:'${c.nombre.replace(/'/g,"\'")}',clienteEmail:'${c.email}'})" title="Enviar correo de bienvenida">✉️</button>` : ''}
         <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="event.stopPropagation();eliminarCliente('${c.id}')">🗑</button>
       </div>
     </div>`;
@@ -9347,6 +9394,8 @@ function renderCxC() {
             <td style="padding:10px 12px;text-align:right;font-size:12px;font-weight:700;color:${f.saldo>0?'#1e3a5f':'#166534'};">Q ${parseFloat(f.saldo||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
             <td style="padding:10px 12px;text-align:center;"><span style="font-size:11px;padding:2px 8px;border-radius:12px;${estadoChip[f.estadoCxC]||''}">${estadoLabel[f.estadoCxC]||f.estadoCxC}</span></td>
             <td style="padding:10px 12px;">
+              ${f.estadoCxC !== 'pagada' ? `<button onclick="abrirPagoCxC('${f.id}','${g.clienteId}','${g.clienteNombre.replace(/'/g,"\'")}')" style="background:#166534;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Registrar pago parcial o total">💳 Pagar</button>` : ''}
+              ${f.estadoCxC !== 'pagada' ? `<button onclick="enviarRecordatorioPago('${f.id}')" style="background:#0369a1;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;font-weight:600;" title="Enviar recordatorio de pago por Outlook">✉️</button>` : ''}
               <button onclick="showView('ingresos');setTimeout(()=>verIngreso('${f.id}'),300)" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:13px;" title="Ver factura">👁️</button>
             </td>
           </tr>`).join('')}
@@ -17067,6 +17116,188 @@ function calcPresupTotal(proyId) {
   return p.capitulos.reduce((s, cap) => {
     return s + (cap.renglones||[]).reduce((sr, r) => sr + (parseFloat(r.total)||0), 0);
   }, 0);
+}
+
+
+/* ── Pagos Parciales CxC ─────────────────────────────────────────────────── */
+function abrirPagoCxC(facturaId, clienteId, clienteNombre) {
+  const ingresos  = getIngresos();
+  const factura   = ingresos.find(i => i.id === facturaId);
+  if (!factura) return;
+
+  const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === facturaId && r.estado !== 'anulado');
+  const totalPagado = recibosAsoc.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+  const saldo       = (parseFloat(factura.total)||0) - totalPagado;
+
+  document.getElementById('pcxc-factura-id').value  = facturaId;
+  document.getElementById('pcxc-cliente-id').value  = clienteId;
+  document.getElementById('pcxc-info-factura').textContent =
+    `${factura.numero || '—'} · ${clienteNombre} · Total: Q ${fmt(factura.total)}`;
+  document.getElementById('pcxc-info-saldo').textContent =
+    `Pagado: Q ${fmt(totalPagado)} · Saldo pendiente: Q ${fmt(saldo)}`;
+  document.getElementById('pcxc-monto').value  = saldo > 0 ? saldo.toFixed(2) : '';
+  document.getElementById('pcxc-monto').max    = saldo;
+  document.getElementById('pcxc-fecha').value  = new Date().toISOString().split('T')[0];
+  document.getElementById('pcxc-boleta').value = '';
+  document.getElementById('pcxc-notas').value  = '';
+  document.getElementById('pcxc-alerta-monto').style.display = 'none';
+
+  // Poblar bancos
+  const selBanco = document.getElementById('pcxc-banco');
+  const bancos   = getBancos ? getBancos() : [];
+  selBanco.innerHTML = '<option value="">— Sin banco —</option>' +
+    bancos.map(b => `<option value="${b.id}">${b.nombre}</option>`).join('');
+
+  document.getElementById('modal-pago-cxc').style.display = 'flex';
+}
+
+function pcxcValidarMonto() {
+  const monto    = parseFloat(document.getElementById('pcxc-monto').value) || 0;
+  const max      = parseFloat(document.getElementById('pcxc-monto').max) || Infinity;
+  const alertEl  = document.getElementById('pcxc-alerta-monto');
+  if (monto > max) {
+    alertEl.style.display = 'block';
+    alertEl.textContent   = `⚠ El monto (Q ${fmt(monto)}) supera el saldo pendiente (Q ${fmt(max)}). Se ajustará automáticamente al guardar.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+}
+
+async function guardarPagoCxC() {
+  const facturaId  = document.getElementById('pcxc-factura-id').value;
+  const clienteId  = document.getElementById('pcxc-cliente-id').value;
+  const montoInput = parseFloat(document.getElementById('pcxc-monto').value) || 0;
+  const fecha      = document.getElementById('pcxc-fecha').value;
+  const bancoId    = document.getElementById('pcxc-banco').value;
+  const boleta     = document.getElementById('pcxc-boleta').value.trim();
+  const notas      = document.getElementById('pcxc-notas').value.trim();
+
+  if (!montoInput || montoInput <= 0) { mostrarToast('Ingrese un monto válido', 'error'); return; }
+  if (!fecha)                          { mostrarToast('Seleccione la fecha del pago', 'error'); return; }
+
+  const ingresos    = getIngresos();
+  const factura     = ingresos.find(i => i.id === facturaId);
+  if (!factura) return;
+  const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === facturaId && r.estado !== 'anulado');
+  const totalPagado = recibosAsoc.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
+  const saldoActual = (parseFloat(factura.total)||0) - totalPagado;
+  const monto       = Math.min(montoInput, saldoActual);  // nunca exceder saldo
+
+  // Generar número de recibo automático
+  const prefix = 'REC';
+  const nums   = ingresos.filter(i => i.tipo === 'recibo').map(i => parseInt((i.numero||'0').replace(/\D/g,''))||0);
+  const nextNum = (Math.max(0,...nums) + 1).toString().padStart(4,'0');
+  const numero  = `${prefix}-${nextNum}`;
+
+  const cliente = getClientes().find(c => c.id === clienteId);
+  const banco   = getBancos ? getBancos().find(b => b.id === bancoId) : null;
+
+  const recibo = {
+    id:             'ing_' + Date.now(),
+    tipo:           'recibo',
+    numero,
+    fecha,
+    clienteId,
+    clienteNombre:  cliente ? cliente.nombre : (factura.clienteNombre || ''),
+    total:          monto,
+    estado:         'pagado',
+    facturaRef:     facturaId,
+    bancoId:        bancoId || '',
+    bancoNombre:    banco ? banco.nombre : '',
+    boletaDeposito: boleta,
+    descripcion:    notas || `Pago parcial de factura ${factura.numero || facturaId}`,
+    creadoEn:       new Date().toISOString(),
+  };
+
+  ingresos.push(recibo);
+  setIngresos(ingresos);
+
+  // Si saldo queda en cero o menos, marcar factura como pagada
+  const saldoRestante = saldoActual - monto;
+  if (saldoRestante <= 0.01) {
+    const idx = ingresos.findIndex(i => i.id === facturaId);
+    if (idx >= 0) { ingresos[idx].estado = 'pagado'; setIngresos(ingresos); }
+  }
+
+  // Movimiento bancario si hay banco seleccionado
+  if (bancoId) {
+    const movs = JSON.parse(localStorage.getItem('dt_bancos_movimientos') || '[]');
+    movs.push({
+      id:          'mov_' + Date.now(),
+      bancoId,
+      tipo:        'deposito',
+      fecha,
+      descripcion: `Pago factura ${factura.numero || ''} — ${cliente ? cliente.nombre : ''} ${boleta ? '| Ref: '+boleta : ''}`,
+      monto,
+      categoriaId: '',
+      creadoEn:    new Date().toISOString(),
+    });
+    localStorage.setItem('dt_bancos_movimientos', JSON.stringify(movs));
+  }
+
+  cerrarModal('modal-pago-cxc');
+  mostrarToast(`✅ Pago de Q ${fmt(monto)} registrado como ${numero}${saldoRestante <= 0.01 ? ' — Factura saldada ✔' : ''}`, 'success');
+  renderCxC();
+}
+
+/* ── Plantillas de Correo Outlook ───────────────────────────────────────── */
+/**
+ * tipo: 'cotizacion' | 'factura' | 'recordatorio' | 'bienvenida' | 'oc'
+ * datos: { clienteNombre, clienteEmail, numero, total, fecha, vencimiento, proyectoNombre, notas, ocProveedor }
+ */
+function enviarCorreoOutlook(tipo, datos = {}) {
+  const empresa = 'Domus Terra';
+  const firma   = `\n\nAtentamente,\nDomus Terra\nDiseño · Arquitectura · Construcción\nGuatemala, C.A.\ninfo@consultoriastecnicas.com`;
+  const { clienteNombre='', clienteEmail='', numero='', total=0, fecha='', vencimiento='', proyectoNombre='', notas='', ocProveedor='' } = datos;
+
+  let asunto = '', cuerpo = '';
+
+  switch (tipo) {
+    case 'cotizacion':
+      asunto = `Cotización ${numero} — ${empresa}`;
+      cuerpo = `Estimado/a ${clienteNombre},\n\nAdjuntamos la cotización No. ${numero} por los servicios de ${proyectoNombre || 'diseño y construcción'} por un monto de Q ${fmt(total)}, con fecha ${fecha}.\n\nQuedamos atentos a sus comentarios para proceder con la planificación del proyecto. Si tiene alguna consulta, con gusto la atendemos.${notas ? '\n\n' + notas : ''}${firma}`;
+      break;
+    case 'factura':
+      asunto = `Factura ${numero} — ${empresa}`;
+      cuerpo = `Estimado/a ${clienteNombre},\n\nAdjuntamos la factura No. ${numero} por un monto de Q ${fmt(total)}, con fecha ${fecha}${vencimiento ? ' y vencimiento ' + vencimiento : ''}.\n\nAgradecemos su pronta gestión de pago.${notas ? '\n\n' + notas : ''}${firma}`;
+      break;
+    case 'recordatorio':
+      asunto = `Recordatorio de pago — Factura ${numero} — ${empresa}`;
+      cuerpo = `Estimado/a ${clienteNombre},\n\nLe recordamos que la factura No. ${numero} por Q ${fmt(total)} ${vencimiento ? 'venció el ' + vencimiento : 'se encuentra pendiente de pago'}.\n\nSi ya realizó el pago, por favor ignorer este mensaje. De lo contrario, agradecemos coordinar la cancelación a la brevedad.\n\nPara cualquier consulta estamos a sus órdenes.${firma}`;
+      break;
+    case 'bienvenida':
+      asunto = `Bienvenido/a a Domus Terra — ${clienteNombre}`;
+      cuerpo = `Estimado/a ${clienteNombre},\n\nEs un placer darle la bienvenida como cliente de Domus Terra.\n\nEstamos comprometidos a brindarle un servicio de excelencia en diseño, arquitectura y construcción. Pronto le estaremos contactando para coordinar los primeros pasos de su proyecto.\n\nMuchas gracias por su confianza.${firma}`;
+      break;
+    case 'oc':
+      asunto = `Orden de Compra ${numero} — ${empresa}`;
+      cuerpo = `Estimado/a ${ocProveedor || 'Proveedor'},\n\nAdjuntamos la Orden de Compra No. ${numero} por un monto de Q ${fmt(total)}, con fecha ${fecha}.\n\nSolicitamos confirmar recepción y tiempo estimado de entrega.${notas ? '\n\n' + notas : ''}${firma}`;
+      break;
+    default:
+      mostrarToast('Tipo de correo no reconocido', 'error');
+      return;
+  }
+
+  const para   = encodeURIComponent(clienteEmail || '');
+  const asEnc  = encodeURIComponent(asunto);
+  const cuEnc  = encodeURIComponent(cuerpo);
+  const url    = `https://outlook.office.com/mail/deeplink/compose?to=${para}&subject=${asEnc}&body=${cuEnc}`;
+  window.open(url, '_blank');
+}
+
+/* Acceso rápido desde CxC: recordatorio de pago */
+function enviarRecordatorioPago(facturaId) {
+  const ingresos = getIngresos();
+  const f        = ingresos.find(i => i.id === facturaId);
+  if (!f) return;
+  const cli = getClientes().find(c => c.id === f.clienteId);
+  enviarCorreoOutlook('recordatorio', {
+    clienteNombre: f.clienteNombre || (cli ? cli.nombre : ''),
+    clienteEmail:  cli ? (cli.email || '') : '',
+    numero:        f.numero || facturaId,
+    total:         f.total,
+    vencimiento:   f.vencimiento || '',
+  });
 }
 
 /* ── PDF Profesional de Presupuesto ───────────────────────────────────────── */
