@@ -1,0 +1,24 @@
+# Fase 6 — transición productiva
+## Entregado en interfaz
+- Configuración > Respaldo muestra estado de conexión y copia cifrada; MFA visible. Herramientas de diagnóstico plegadas; la separación visual **no** constituye autorización multiusuario.
+- Diferencia copia generada en memoria para descargar de una copia escrita y descifrada nuevamente desde una carpeta. La última fecha local sin cifrado no acredita respaldo externo. Fecha en navegador no acredita que la carpeta siga disponible ni su ubicación.
+- El enlace del aviso abre Respaldo; no modifica datos ni activa sincronización sin conciliación.
+- El esquema y permisos actuales (41 tablas públicas, MFA obligatorio) no se cambian.
+## H05 — pendiente de configuración externa
+- Usar el programa `scripts/respaldo-postgres.mjs` ya verificado en pruebas aisladas. Requiere equipo/servidor confiable y encendido, cliente PostgreSQL, TLS verify-full, destino independiente, credenciales y frase de cifrado almacenadas **fuera** del repositorio, no en chat.
+- La copia diaria del navegador requiere carpeta elegida por el propietario y contraseña de cifrado. Sólo funciona mientras está abierto; comprobar el archivo escrito. No confundir esto con el respaldo independiente.
+- Antes de operaciones reales: restaurar en un entorno separado, verificar usuarios, datos, restricciones, esquema, configuración, RLS y auditoría; comprobar también los archivos con un procedimiento aparte. Mantener copia independiente de Auth/configuración de plataforma.
+## Storage — propuesta técnica sin aplicar
+- `supabase/manual/fase6-storage-proyectos.sql` contiene un borrador explícitamente manual: bucket privado, máximo 6 MiB por archivo estándar, PDF/JPEG/PNG/WebP/DOCX/XLSX, ruta `uid/id-proyecto/uuid-nombre-sanitizado`. Políticas restrictivas impiden AAL1/anónimo/usuario ajeno incluso ante una política permisiva coincidente, y exigen proyecto visible. No actualizar ni borrar objetos desde cliente en primer despliegue.
+- Revisar políticas de proyectos, permisos de storage.objects y todos los roles preexistentes contra el esquema real antes de ejecutar; probar con cuentas de QA y archivos sin datos reales en un proyecto aislado: AAL1/anon/otro propietario, proyecto inexistente, MIME y tamaño, upload/list/download, denegación de URL pública, overwrite y DELETE. La prueba definitiva usa la API de Storage, no inserciones SQL en storage.objects.
+- Conservar descarga autenticada (no URL pública), no mostrar HTML/SVG/ejecutables de modo inline y nunca usar service_role en frontend. Codificar nombre seguro y UUID aleatorio; validar MIME y tamaño en cliente y servidor.
+- Antes de habilitar UI de subida, implementar exportación de archivos desde Storage API al destino independiente con manifiesto, longitud, SHA-256, cifrado, relectura y restauración de archivos en otro proyecto. El dump de PostgreSQL no contiene los binarios. Proteger contra eliminación/archivo del proyecto con documentos asociados hasta diseñar su retención.
+- Free: controlar cuota total y tamaño, no garantizar almacenamiento ilimitado. No se ha creado el bucket ni subido archivos en producción.
+## Arquitectura multiempresa — plan de migración
+1. Inventariar las tablas, claves, catálogos, funciones, CAS, auditoría y configuración de todos los módulos; distinguir datos de empresa de datos de usuario/globales. Inventariar también Storage, tareas y respaldos.
+2. Probar sólo en entorno aislado: tabla empresas + membresías con identificador de usuario Auth, rol (administrador/operador/lectura), estado y restricciones. Creación y asignación de membresías por flujo privilegiado con privilegios mínimos. Evitar políticas RLS recursivas. Mantener MFA.
+3. Agregar empresa_id de forma aditiva y rellenar bajo una transacción con empresa inicial explícita y dueño verificado. Validar conteos, no nulos, duplicados y pertenencia de cada FK. Índices por empresa; unicidad por empresa para códigos y relaciones compuestas donde corresponda; no aceptar referencias cruzadas.
+4. Reescribir RLS y funciones SECURITY INVOKER para membresía y empresa solicitada; no confiar en selector local ni permitir cambio de empresa desde UPDATE. Restringir administración, bitácora, exportación y membresías.
+5. Rediseñar cache y conciliación por usuario+empresa, no enviar datos de un contexto a otro. Actualizar catálogos, numeración, configuración, reportes, Storage y respaldos por empresa. No expandir lista fija de tablas de backup sin actualizar y validar su contrato.
+6. Probar dos empresas y distintos roles: SELECT/INSERT/UPDATE/DELETE, operaciones relacionales, CAS, auditoría, RTC/Storage, cambiar empresa y restaurar copia. Probar ataques directos API y no sólo interfaz.
+7. Sólo tras respaldo externo y simulacro integral, publicar migración controlada con ventana y reversión documentada. No abrir registro público ni dar acceso a usuarios nuevos hasta completar esa etapa.

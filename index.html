@@ -2870,7 +2870,53 @@
     <!-- ── TAB: RESPALDO ── -->
     <div id="cfg-tab-respaldo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
 
-      <div class="card" style="border:2px solid #1e3a5f;">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="cfg-card-title">Estado de tus datos</div>
+        <p id="cfg-simple-cloud" role="status" style="font-size:13px;color:#475569;">Comprobando conexión…</p>
+        <p style="font-size:12px;color:#475569;">Los cambios locales pendientes se conservan. La sincronización se pausa si detecta conflictos; no borres los datos del navegador.</p>
+        <div id="cfg-respaldo-estado" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
+          <span style="font-size:24px;">📅</span>
+          <div>
+            <div style="font-size:13px;font-weight:600;color:#334155;" id="cfg-respaldo-label">Calculando último respaldo...</div>
+            <div style="font-size:11px;color:#64748b;" id="cfg-respaldo-sub"></div>
+          </div>
+        </div>
+        <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Copia de seguridad cifrada</div>
+        <p style="font-size:12px;">Incluye las 41 tablas públicas visibles y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
+        <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+          <button class="btn btn-primary" onclick="erpDownloadBackup()">Descargar copia cifrada</button>
+          <button class="btn btn-secondary" onclick="erpChooseBackupFolder()">Configurar copia diaria en carpeta</button>
+          <button class="btn btn-secondary" onclick="erpStopBackup();erpBackupStatus('Respaldo automático pausado.')">Pausar copia diaria</button>
+          <button class="btn btn-secondary" onclick="document.getElementById('cfg-cloud-backup-file').click()">Verificar archivo cifrado</button>
+          <input type="file" id="cfg-cloud-backup-file" accept=".json" hidden onchange="erpVerifyBackupFile(this)">
+        </div>
+        <p id="cfg-cloud-backup-result" aria-live="polite" style="font-size:12px;"></p>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">Seguridad de acceso (MFA)</div>
+        <p style="font-size:12px;">Registre su aplicación de autenticación para exigir un código TOTP en futuros inicios. No comparta la clave. La base de datos exige un segundo factor verificado para acceder a los datos.</p>
+        <button class="btn btn-secondary" onclick="erpCheckMfa()">Comprobar segundo factor</button>
+        <button id="cfg-mfa-enroll" class="btn btn-primary" onclick="erpStartMfa()">Registrar aplicación de autenticación</button>
+        <p id="cfg-mfa-result" aria-live="polite" style="font-size:12px;"></p>
+        <div id="cfg-mfa-enrollment" hidden>
+          <div id="cfg-mfa-qr-wrap" hidden style="margin:12px 0;">
+            <p style="font-size:13px;">En Microsoft Authenticator, pulse + → Otra cuenta → Escanear código QR. Escanee este código desde su celular.</p>
+            <canvas id="cfg-mfa-qr-canvas" aria-label="Código QR local para Microsoft Authenticator" hidden style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;max-width:100%;height:auto;image-rendering:pixelated;"></canvas>
+            <img id="cfg-mfa-qr" hidden alt="Código QR para vincular Domus Terra ERP con su autenticador" width="232" height="232" style="background:#fff;border:12px solid #fff;border-radius:8px;image-rendering:pixelated;max-width:100%;height:auto;" referrerpolicy="no-referrer">
+            <p style="font-size:12px;color:#92400e;">Este QR es una clave privada. No lo comparta ni lo fotografíe.</p>
+          </div>
+          <details id="cfg-mfa-manual"><summary style="cursor:pointer;font-size:13px;">¿No puedes escanear el QR? Introducir clave manualmente</summary><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;display:block;margin:8px 0;"></code></details>
+          <label>Código de seis dígitos<input id="cfg-mfa-code" class="form-control" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+          <button id="cfg-mfa-confirm" class="btn btn-primary" onclick="erpVerifyEnrollment()">Confirmar segundo factor</button>
+        </div>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+      </div>
+      <div class="card">
+        <details id="cfg-technical-tools">
+          <summary style="cursor:pointer;font-weight:600;font-size:14px;color:#1e3a5f;">Herramientas de administración y diagnóstico</summary>
+          <p style="font-size:12px;color:#475569;">Sólo para mantenimiento del propietario. No son necesarias en el uso diario.</p>
         <div class="cfg-card-title" style="color:#1e3a5f;">☁️ Sincronización con Supabase</div>
         <p style="font-size:13px;color:#475569;">Durante la migración, los cambios se conservan localmente. Sincronice en orden de dependencias; los conflictos y módulos pendientes se informan sin sobrescribir datos remotos distintos.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -2910,46 +2956,10 @@
         </div>
         <section id="cfg-audit-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
-        <div class="cfg-card-title" style="color:#1e3a5f;">Seguridad de acceso (MFA)</div>
-        <p style="font-size:12px;">Registre su aplicación de autenticación para exigir un código TOTP en futuros inicios. No comparta la clave. La política de acceso AAL2 del servidor se activará después de verificar la adopción.</p>
-        <button class="btn btn-secondary" onclick="erpCheckMfa()">Comprobar segundo factor</button>
-        <button id="cfg-mfa-enroll" class="btn btn-primary" onclick="erpStartMfa()">Registrar aplicación de autenticación</button>
-        <p id="cfg-mfa-result" aria-live="polite" style="font-size:12px;"></p>
-        <div id="cfg-mfa-enrollment" hidden>
-          <div id="cfg-mfa-qr-wrap" hidden style="margin:12px 0;">
-            <p style="font-size:13px;">En Microsoft Authenticator, pulse + → Otra cuenta → Escanear código QR. Escanee este código desde su celular.</p>
-            <canvas id="cfg-mfa-qr-canvas" aria-label="Código QR local para Microsoft Authenticator" hidden style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;max-width:100%;height:auto;image-rendering:pixelated;"></canvas>
-            <img id="cfg-mfa-qr" hidden alt="Código QR para vincular Domus Terra ERP con su autenticador" width="232" height="232" style="background:#fff;border:12px solid #fff;border-radius:8px;image-rendering:pixelated;max-width:100%;height:auto;" referrerpolicy="no-referrer">
-            <p style="font-size:12px;color:#92400e;">Este QR es una clave privada. No lo comparta ni lo fotografíe.</p>
-          </div>
-          <details id="cfg-mfa-manual"><summary style="cursor:pointer;font-size:13px;">¿No puedes escanear el QR? Introducir clave manualmente</summary><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;display:block;margin:8px 0;"></code></details>
-          <label>Código de seis dígitos<input id="cfg-mfa-code" class="form-control" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
-          <button id="cfg-mfa-confirm" class="btn btn-primary" onclick="erpVerifyEnrollment()">Confirmar segundo factor</button>
-        </div>
-        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
-        <div class="cfg-card-title" style="color:#1e3a5f;">Respaldo cifrado de nube y dispositivo</div>
-        <p style="font-size:12px;">Incluye las 41 tablas públicas visibles y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
-        <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password"></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-          <button class="btn btn-primary" onclick="erpDownloadBackup()">Exportar respaldo cifrado</button>
-          <button class="btn btn-secondary" onclick="erpChooseBackupFolder()">Elegir carpeta para respaldo diario</button>
-          <button class="btn btn-secondary" onclick="erpStopBackup();erpBackupStatus('Respaldo automático pausado.')">Pausar respaldo diario</button>
-          <button class="btn btn-secondary" onclick="document.getElementById('cfg-cloud-backup-file').click()">Verificar archivo cifrado</button>
-          <input type="file" id="cfg-cloud-backup-file" accept=".json" hidden onchange="erpVerifyBackupFile(this)">
-        </div>
-        <p id="cfg-cloud-backup-result" aria-live="polite" style="font-size:12px;"></p>
-        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
-        <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Respaldo de Datos</div>
+        <div class="cfg-card-title" style="color:#1e3a5f;">Copia local de compatibilidad (sin cifrar)</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
-          Los datos locales se conservan durante la transición a Supabase. No elimine la caché hasta verificar la conciliación y la recuperación. Exporte un respaldo y guárdelo en un lugar seguro.
+          Herramienta heredada de migración. No sustituye el respaldo cifrado ni contiene necesariamente todos los datos en la nube.
         </p>
-        <div id="cfg-respaldo-estado" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
-          <span style="font-size:24px;">📅</span>
-          <div>
-            <div style="font-size:13px;font-weight:600;color:#334155;" id="cfg-respaldo-label">Calculando último respaldo...</div>
-            <div style="font-size:11px;color:#64748b;" id="cfg-respaldo-sub"></div>
-          </div>
-        </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="exportarRespaldo()" style="background:#1e3a5f;border-color:#1e3a5f;">
             ⬇️ Exportar respaldo (.json)
@@ -2960,8 +2970,9 @@
           <input type="file" id="cfg-import-file" accept=".json" style="display:none;" onchange="importarRespaldo(this)">
         </div>
         <div style="font-size:11px;color:#94a3b8;margin-top:12px;background:#fef9f0;border:1px solid #fed7aa;border-radius:6px;padding:8px 12px;">
-          ⚠️ Importar un respaldo reemplaza <strong>todos</strong> los datos actuales sin posibilidad de recuperarlos. Se pedirá confirmación antes de proceder.
+          ⚠️ Importar puede reemplazar datos de la caché local y pausa la sincronización automática. No restaura Supabase. Se pedirá confirmación antes de proceder.
         </div>
+        </details>
       </div>
     </div>
 
@@ -6678,6 +6689,7 @@ async function syncDesdeConfiguracion() {
 }
 
 function actualizarIndicadorConexion() {
+  if(typeof erpRefreshAutoControls==='function')erpRefreshAutoControls();
   const el = document.getElementById('sb-status');
   if (!el) return;
   if (_sbConnected) {
@@ -8990,7 +9002,12 @@ function erpDisableAutoSync(){
   erpAutoState('Sincronización automática pausada. Los cambios permanecen localmente.');
 }
 function erpRefreshAutoControls(){
-  const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=localStorage.getItem('dt_sync_auto')==='true'?'Activada en este navegador':'Desactivada';
+  const active=localStorage.getItem('dt_sync_auto')==='true';
+  const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=active?'Activada en este navegador':'Desactivada';
+  const status=document.getElementById('cfg-simple-cloud');if(status){
+    const pending=DB._pendingKeys().length;
+    status.textContent=!_sbConnected?'Sin conexión a la nube.':pending?'Hay cambios pendientes de guardar en la nube.':active?'Conexión disponible; no hay cambios locales marcados como pendientes.':'Conexión disponible; guardado automático desactivado en este navegador.';
+  }
 }
 async function erpSafeSyncTable(k,actor){
   const local=erpReadLocalStrict(k),snap=erpFingerprint(local);
@@ -9135,6 +9152,7 @@ async function erpCreateBackup(password,folder=null){
       a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     }
     localStorage.setItem('dt_cloud_backup_date',new Date().toISOString());
+    actualizarEstadoRespaldo();actualizarBannerRespaldo();
     erpBackupStatus('Respaldo cifrado '+(folder?'guardado y leído de nuevo':'generado y verificado en memoria')+': '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas.');
   }finally{erpBackupBusy=false;}
 }
@@ -15289,7 +15307,7 @@ function showCfgTab(tab) {
     }
   });
   if (tab === 'fiscal') renderCentrosCosto();
-  if (tab === 'respaldo') actualizarEstadoRespaldo();
+  if (tab === 'respaldo') { actualizarEstadoRespaldo(); erpRefreshAutoControls(); }
 }
 
 const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre','activos'];
@@ -19850,55 +19868,27 @@ function importarRespaldo(input) {
   input.value = '';
 }
 
-function actualizarEstadoRespaldo() {
-  const ult   = localStorage.getItem('dt_ultimo_respaldo');
-  const label = document.getElementById('cfg-respaldo-label');
-  const sub   = document.getElementById('cfg-respaldo-sub');
-  const wrap  = document.getElementById('cfg-respaldo-estado');
-  if (!ult) {
-    if (label) { label.textContent = '⚠️ Sin respaldo registrado'; label.style.color = '#92400e'; }
-    if (sub)   { sub.textContent   = 'Exporte un respaldo para proteger sus datos.'; sub.style.color = '#b45309'; }
-    if (wrap)  { wrap.style.background = '#fffbeb'; wrap.style.borderColor = '#fcd34d'; }
-    return;
-  }
-  const dias  = Math.floor((Date.now() - new Date(ult).getTime()) / 86400000);
-  const color = dias < 3 ? '#166534' : dias < 7 ? '#92400e' : '#dc2626';
-  const bg    = dias < 3 ? '#f0fdf4' : dias < 7 ? '#fffbeb' : '#fef2f2';
-  const borde = dias < 3 ? '#bbf7d0' : dias < 7 ? '#fcd34d' : '#fecaca';
-  const icon  = dias < 3 ? '✅' : dias < 7 ? '⚠️' : '🔴';
-  if (label) { label.textContent = `${icon} Último respaldo: hace ${dias} día${dias !== 1 ? 's' : ''}`; label.style.color = color; }
-  if (sub)   { sub.textContent   = new Date(ult).toLocaleString('es-GT'); sub.style.color = color; }
-  if (wrap)  { wrap.style.background = bg; wrap.style.borderColor = borde; }
+function erpBackupEvidence() {
+  const external=Date.parse(localStorage.getItem('dt_cloud_backup_auto_date')||'');
+  const generated=Date.parse(localStorage.getItem('dt_cloud_backup_date')||'');
+  const now=Date.now();
+  const valid=t=>Number.isFinite(t)&&t<=now;
+  return {external:valid(external)?external:null,generated:valid(generated)?generated:null,
+    days:valid(external)?Math.floor((now-external)/86400000):null};
 }
-
+function actualizarEstadoRespaldo() {
+  const evidence=erpBackupEvidence();
+  const label=document.getElementById('cfg-respaldo-label'),sub=document.getElementById('cfg-respaldo-sub'),wrap=document.getElementById('cfg-respaldo-estado');
+  const recent=evidence.days!==null&&evidence.days<3;
+  if(label){label.textContent=recent?'Copia cifrada en carpeta comprobada':evidence.external?'Copia en carpeta pendiente de actualizar':'Sin copia en carpeta comprobada';label.style.color=recent?'#166534':'#92400e';}
+  if(sub){sub.textContent=evidence.external?'Última lectura verificada: '+new Date(evidence.external).toLocaleString('es-GT'):evidence.generated?'Copia generada para descarga; su guardado no está verificado.':'Configure una carpeta independiente para comprobar la copia.';sub.style.color=recent?'#166534':'#92400e';}
+  if(wrap){wrap.style.background=recent?'#f0fdf4':'#fffbeb';wrap.style.borderColor=recent?'#bbf7d0':'#fcd34d';}
+}
 function actualizarBannerRespaldo() {
-  const banner = document.getElementById('dash-respaldo-banner');
-  if (!banner) return;
-  const ult  = localStorage.getItem('dt_ultimo_respaldo');
-  if (!ult) {
-    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Sin respaldo registrado</strong> — La recuperación desde Supabase aún no está verificada. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Crear respaldo ahora →</a></div>`;
-    banner.style.display = 'flex';
-    banner.style.background = '#fffbeb';
-    banner.style.borderColor = '#f59e0b';
-    banner.style.color = '#92400e';
-    return;
-  }
-  const dias = Math.floor((Date.now() - new Date(ult).getTime()) / 86400000);
-  if (dias >= 7) {
-    banner.innerHTML = `<span style="font-size:18px;">🔴</span><div><strong>Respaldo desactualizado</strong> — Han pasado ${dias} días desde el último respaldo. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#dc2626;font-weight:700;">Actualizar ahora →</a></div>`;
-    banner.style.display = 'flex';
-    banner.style.background = '#fef2f2';
-    banner.style.borderColor = '#fca5a5';
-    banner.style.color = '#dc2626';
-  } else if (dias >= 3) {
-    banner.innerHTML = `<span style="font-size:18px;">⚠️</span><div><strong>Respaldo recomendado</strong> — Último respaldo hace ${dias} días. <a href="#" onclick="navegarA('configuracion');setTimeout(()=>document.getElementById('cfg-respaldo-label')?.scrollIntoView({behavior:'smooth'}),300);return false;" style="color:#92400e;font-weight:700;">Respaldar ahora →</a></div>`;
-    banner.style.display = 'flex';
-    banner.style.background = '#fffbeb';
-    banner.style.borderColor = '#fcd34d';
-    banner.style.color = '#92400e';
-  } else {
-    banner.style.display = 'none';
-  }
+  const banner=document.getElementById('dash-respaldo-banner');if(!banner)return;
+  const e=erpBackupEvidence();if(e.days!==null&&e.days<3){banner.style.display='none';return;}
+  banner.innerHTML=`<span style="font-size:18px;">⚠️</span><div><strong>${e.external?'Actualice su copia de seguridad':'Configure una copia de seguridad'}</strong> — <a href="#" onclick="navegarA('configuracion');showCfgTab('respaldo');return false;" style="font-weight:700;">Ir a Respaldo →</a></div>`;
+  banner.style.display='flex';banner.style.background='#fffbeb';banner.style.borderColor='#fcd34d';banner.style.color='#92400e';
 }
 
 // ========== ÓRDENES DE COMPRA ==========
