@@ -182,5 +182,8 @@ check('F6 aplica y conserva historial original',[run("JSON.parse(localStorage.ge
 check('F6 corrección idempotente',run("(()=>{const p=erpPlanLegacyRepairs();return [p.diario.repaired.length,p.cotizaciones.added,p.cotizaciones.accepted.length]})()"),[0,0,0]);
 check('F6 respaldo y fuentes conciliadas',run("erpUnsupportedKeys()"),[]);
 check('F6 respaldo existe',[...store.keys()].some(k=>k.startsWith('dt_legacy_repair_backup_')),true);
+check('F6 cierre bloquea reparación',run("erpRepairDiarioLegacy([{id:'a',fecha:'2026-10-01',debitoId:'1105',debitoNombre:'Crédito Fiscal',creditoId:'banco',monto:12}],ctas,['2026-10']).blocked.length"),1);
+check('F6 dos fuentes en conflicto no eligen una arbitrariamente',run("(()=>{const q={id:'q',numero:'COT-2026-002',items:[],totalTotal:10};const x=erpPlanLegacyQuotes([],[{id:'c',nombre:'QA'}],[{key:'dt_cotizaciones_c',raw:JSON.stringify([q,{...q,totalTotal:20}])}],{});return [x.added,x.blocked.length]})()"),[0,2]);
+check('F6 plan obsoleto rechazado',run("(()=>{const p=erpPlanLegacyRepairs();localStorage.setItem('dt_clientes','[]');try{erpApplyLegacyPlan(p);return false}catch(e){return e.message.includes('cambiaron')}})()"),true);
 console.log(JSON.stringify({passCount,known,failures}));if(failures)process.exitCode=1;
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

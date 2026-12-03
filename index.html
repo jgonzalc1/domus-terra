@@ -2885,10 +2885,12 @@
         <div class="cfg-card-title" style="color:#1e3a5f;">☁️ Sincronización con Supabase</div>
         <p style="font-size:13px;color:#475569;">Durante la migración, los cambios se conservan localmente. Sincronice en orden de dependencias; los conflictos y módulos pendientes se informan sin sobrescribir datos remotos distintos.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="cfg-repair-legacy" onclick="repararLegadosDesdeConfiguracion()">🛠 Revisar datos antiguos</button>
           <button class="btn btn-secondary" id="cfg-reconcile-cloud" onclick="conciliarDesdeConfiguracion()">🔎 Comparar local / Supabase</button>
           <button class="btn btn-primary" id="cfg-sync-cloud" onclick="syncDesdeConfiguracion()">☁️ Sincronizar con Supabase</button>
         </div>
         <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
+        <section id="cfg-repair-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
@@ -6425,6 +6427,34 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+function repararLegadosDesdeConfiguracion() {
+  const btn=document.getElementById('cfg-repair-legacy'),out=document.getElementById('cfg-repair-result');
+  if(!btn||!out||btn.disabled||document.getElementById('cfg-sync-cloud')?.disabled||document.getElementById('cfg-reconcile-cloud')?.disabled)return;
+  const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;out.appendChild(el);return el;};
+  out.textContent='';
+  try{
+    const p=erpPlanLegacyRepairs(),d=p.diario,q=p.cotizaciones;
+    add('h4','Vista previa de recuperación local');
+    add('p','Asientos candidatos: '+d.repaired.length+' | Cotizaciones recuperables: '+q.added+' | Ya existentes: '+q.existing+' | Casos por revisar: '+(d.blocked.length+q.blocked.length));
+    for(const r of d.repaired)add('p','Asiento '+r.id+': referencia 1105 → 1130 (sin cambiar fecha ni importe).');
+    for(const r of [...d.blocked,...q.blocked])add('p','Pendiente '+(r.id||r.key||'sin ID')+': '+r.reason);
+    add('p','No se ha modificado información ni enviado datos a Supabase. Los períodos cerrados y conflictos se conservan intactos.');
+    if(!d.repaired.length&&!q.added&&!q.accepted.length)return;
+    const apply=add('button','Aplicar recuperación local con respaldo');
+    apply.className='btn btn-primary';
+    apply.onclick=()=>{
+      if(document.getElementById('cfg-sync-cloud')?.disabled||document.getElementById('cfg-reconcile-cloud')?.disabled)return;
+      if(!confirm('Se creará un respaldo local y se aplicarán únicamente las correcciones identificadas. No se eliminarán fuentes antiguas ni se enviarán datos a Supabase. ¿Continuar?'))return;
+      try{
+        const r=erpApplyLegacyPlan(p);
+        apply.disabled=true;
+        add('p','Recuperación local completada: '+r.diario.repaired.length+' asientos y '+r.cotizaciones.added+' cotizaciones. Vuelva a comparar local / Supabase.');
+        document.getElementById('cfg-reconcile-result').textContent='';
+        mostrarToast('Recuperación local completada con respaldo','success');
+      }catch(e){add('p','Recuperación detenida: '+e.message);apply.disabled=true;}
+    };
+  }catch(e){add('p','No se pudo revisar: '+e.message);}
+}
 async function conciliarDesdeConfiguracion() {
   const btn=document.getElementById('cfg-reconcile-cloud'),sync=document.getElementById('cfg-sync-cloud'),out=document.getElementById('cfg-reconcile-result');
   if(!btn||!out||btn.disabled||sync?.disabled)return;
@@ -8004,12 +8034,160 @@ async function erpReadRemoteAll(k) {
   }
   return all;
 }
+function erpCuentaCreditoFiscal(cuentas) {
+  const m=(cuentas||[]).filter(c=>String(c.codigo)==='1130'),c=m[0];
+  return m.length===1&&c.id&&!c.grupo&&c.activa!==false&&String(c.tipo)==='1'&&c.naturaleza==='deudora'&&/cr[eé]dito\s+fiscal/i.test(c.nombre||'')?c:null;
+}
+function erpRepairDiarioLegacy(rows,cuentas,closed=[]) {
+  const repaired=[],blocked=[],target=erpCuentaCreditoFiscal(cuentas);
+  const find=id=>cuentas.filter(c=>String(c.id)===String(id)||String(c.codigo)===String(id));
+  const old=id=>String(id)==='1105'&&!find(id).length;
+  const evidence=s=>/cr[eé]dito\s+fiscal/i.test(String(s||''));
+  const result=rows.map(a=>{
+    if(!a||typeof a!=='object')return a;
+    const compound=Array.isArray(a.partidas);
+    if(!(compound?a.partidas.some(p=>p&&(old(p.cuenta)||old(p.cuenta_codigo))):old(a.debitoId)||old(a.creditoId)))return a;
+    const reject=reason=>{blocked.push({id:a.id,reason});return a;};
+    if(!a.id||rows.filter(r=>r?.id===a.id).length!==1)return reject('ID ausente o duplicado');
+    if(!target)return reject('Cuenta 1130 no confirmada');
+    if(a.cerrado||closed.includes(String(a.fecha||'').slice(0,7)))return reject('Período cerrado: requiere revisión contable');
+    if(a.migracionCuenta)return reject('Migración previa: requiere revisión');
+    const next=JSON.parse(JSON.stringify(a)),referencias=[];
+    const change=(obj,key,value,label)=>{referencias.push({campo:label,anterior:obj[key],nuevo:value});obj[key]=value;};
+    if(compound){
+      let sum=0;
+      for(let i=0;i<next.partidas.length;i++){
+        const p=next.partidas[i];
+        if(!p||!['D','C'].includes(p.tipo)||!Number.isFinite(Number(p.monto))||Number(p.monto)<=0)return reject('Partida inválida');
+        sum+=(p.tipo==='D'?1:-1)*Number(p.monto);
+        const refs=['cuenta','cuenta_codigo'].filter(k=>p[k]!=null&&p[k]!=='');
+        if(!refs.length)return reject('Partida sin cuenta');
+        if(refs.some(k=>old(p[k]))){
+          if(!refs.every(k=>old(p[k]))||!evidence(p.descripcion))return reject('Referencia 1105 ambigua');
+          for(const k of refs)change(p,k,target.codigo,'partidas.'+i+'.'+k);
+        }
+        if(refs.some(k=>find(p[k]).length!==1)||new Set(refs.map(k=>find(p[k])[0].id)).size!==1)return reject('Cuenta inexistente o ambigua');
+      }
+      if(Math.abs(sum)>0.005)return reject('Partida descuadrada');
+    }else{
+      if(!Number.isFinite(Number(a.monto))||Number(a.monto)<=0)return reject('Importe inválido');
+      for(const side of ['debito','credito']){
+        const k=side+'Id',name=side+'Nombre';
+        if(old(next[k])){
+          if(!evidence(next[name])&&!(a.esIva===true&&side==='debito'&&evidence(a.descripcion)))return reject('Referencia 1105 ambigua');
+          change(next,k,target.id,k);
+          if(Object.hasOwn(next,name))change(next,name,target.codigo+' '+target.nombre,name);
+        }
+        if(find(next[k]).length!==1)return reject('Otra cuenta inexistente o ambigua');
+      }
+      if(find(next.debitoId)[0].id===find(next.creditoId)[0].id)return reject('Débito y crédito en la misma cuenta');
+    }
+    next.migracionCuenta={version:1,fecha:new Date().toISOString(),referencias};
+    repaired.push({id:a.id,referencias});return next;
+  });
+  return {rows:result,repaired,blocked};
+}
+function erpLegacyCotCounter(anio) {
+  const raw=localStorage.getItem('dt_cot_correlativo_'+anio);
+  if(raw===null)return 0;
+  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw new Error('Correlativo legado inválido: '+anio);
+  return Number(raw);
+}
+function erpLegacyQuoteSources() {
+  const sources=[];
+  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith('dt_cotizaciones_'))sources.push({key,raw:localStorage.getItem(key)});}
+  return sources.sort((a,b)=>a.key.localeCompare(b.key));
+}
+function erpPlanLegacyQuotes(current,clientes,sources,acceptedBefore) {
+  const rows=current.slice(),accepted=[],blocked=[];let existing=0,added=0;
+  const normalize=(q,cliente)=>{
+    const x={...q};
+    for(const [from,to] of Object.entries({cliente_id:'clienteId',cliente_nombre:'clienteNombre',total_sub:'totalSub',total_iva:'totalIva',total_total:'totalTotal',fecha_display:'fechaDisplay'}))if(Object.hasOwn(x,from)){
+      if(Object.hasOwn(x,to)&&erpCanonical(x[from])!==erpCanonical(x[to]))throw new Error('Alias en conflicto: '+to);
+      x[to]=x[from];delete x[from];
+    }
+    if(cliente){if(x.clienteId&&String(x.clienteId)!==String(cliente.id))throw new Error('Cliente en conflicto');x.clienteId=cliente.id;if(!x.clienteNombre)x.clienteNombre=cliente.nombre;}
+    return x;
+  };
+  const allCandidates=[];
+  for(const {key,raw} of sources){
+    if(acceptedBefore[key]===erpFingerprint(raw))continue;
+    try{
+      const client=clientes.filter(c=>String(c.id)===key.slice('dt_cotizaciones_'.length));
+      if(client.length!==1)continue;
+      for(const q of JSON.parse(raw))if(q&&q.id&&q.numero){
+        try{allCandidates.push(normalize(q,client[0]));}catch{}
+      }
+    }catch{}
+  }
+  for(const {key,raw} of sources){
+    const hash=erpFingerprint(raw);
+    if(acceptedBefore[key]===hash)continue;
+    const matches=clientes.filter(c=>String(c.id)===key.slice('dt_cotizaciones_'.length));
+    let batch;
+    try{batch=JSON.parse(raw);if(!Array.isArray(batch))throw new Error('Formato no válido');}catch(e){blocked.push({key,reason:e.message});continue;}
+    let ok=true;
+    for(const q of batch){
+      try{
+        if(!q||typeof q!=='object'||Array.isArray(q)||!q.id||!q.numero||matches.length!==1)throw new Error('ID, número o cliente inválido');
+        const x=normalize(q,matches[0]);
+        if(!Array.isArray(x.items)||x.totalTotal==null||x.totalTotal===''||!Number.isFinite(Number(x.totalTotal))||Number(x.totalTotal)<0)throw new Error('Detalle o total inválido');
+        DB._mapToSupabase('cotizaciones',x);
+        const conflicts=rows.filter(r=>String(r.id)===String(x.id)||String(r.numero)===String(x.numero));
+        if(conflicts.length){
+          if(conflicts.length===1&&erpCanonical(normalize(conflicts[0],null))===erpCanonical(x))existing++;
+          else throw new Error('ID o número en conflicto; no se sobrescribe');
+        }else{
+          if(allCandidates.some(r=>(String(r.id)===String(x.id)||String(r.numero)===String(x.numero))&&erpCanonical(r)!==erpCanonical(x)))throw new Error('Fuentes antiguas en conflicto; requiere revisión');
+          rows.push(x);added++;
+        }
+      }catch(e){ok=false;blocked.push({key,id:q?.id,reason:e.message});}
+    }
+    if(ok)accepted.push({key,hash});
+  }
+  return {rows,accepted,blocked,existing,added};
+}
+function erpRepairMarkers() {
+  const v=JSON.parse(localStorage.getItem('dt_legacy_repair_sources')||'{}');
+  if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('Marcadores de recuperación inválidos');
+  return v;
+}
+function erpPlanLegacyRepairs() {
+  const sources=erpLegacyQuoteSources(),markers=erpRepairMarkers();
+  const keys=['dt_conta_diario','dt_diario','dt_conta_cuentas','dt_cuentas','dt_cotizaciones','dt_clientes','dt_cierres','dt_periodos_cerrados','dt_legacy_repair_sources',...sources.map(s=>s.key)];
+  const snapshot=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+  const closed=Object.entries(erpCierreState()).filter(([k,v])=>v.cerrado).map(([k])=>k);
+  return {snapshot,diario:erpRepairDiarioLegacy(erpReadLocalStrict('diario'),erpReadLocalStrict('cuentas'),closed),cotizaciones:erpPlanLegacyQuotes(erpReadLocalStrict('cotizaciones'),erpReadLocalStrict('clientes'),sources,markers)};
+}
+function erpApplyLegacyPlan(plan) {
+  const fresh=erpPlanLegacyRepairs();
+  if(erpCanonical(fresh.snapshot)!==erpCanonical(plan.snapshot))throw new Error('Datos cambiaron: realice otra vista previa');
+  const {diario,cotizaciones}=fresh;
+  if(!diario.repaired.length&&!cotizaciones.added&&!cotizaciones.accepted.length)return fresh;
+  const markers=erpRepairMarkers();
+  for(const s of cotizaciones.accepted)markers[s.key]=s.hash;
+  const writes={};
+  if(diario.repaired.length)writes.dt_conta_diario=JSON.stringify(diario.rows);
+  if(cotizaciones.added)writes.dt_cotizaciones=JSON.stringify(cotizaciones.rows);
+  if(cotizaciones.accepted.length)writes.dt_legacy_repair_sources=JSON.stringify(markers);
+  const previous=Object.fromEntries([...Object.keys(writes),'dt_sync_pending','dt_sync_verified'].map(k=>[k,localStorage.getItem(k)]));
+  localStorage.setItem('dt_legacy_repair_backup_'+crypto.randomUUID(),JSON.stringify({version:1,fecha:new Date().toISOString(),datos:previous}));
+  try{
+    for(const [k,v] of Object.entries(writes))localStorage.setItem(k,v);
+    if(diario.repaired.length)DB._setPending('diario',true);
+    if(cotizaciones.added)DB._setPending('cotizaciones',true);
+  }catch(e){for(const [k,v] of Object.entries(previous))v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
+  return fresh;
+}
+
 function erpUnsupportedKeys() {
   const recognized=new Set([...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified']);
   const result=[];
   for(let i=0;i<localStorage.length;i++){
     const key=localStorage.key(i);
-    if(!key?.startsWith('dt_')||recognized.has(key))continue;
+    if(!key?.startsWith('dt_')||recognized.has(key)||key==='dt_legacy_repair_sources'||key.startsWith('dt_legacy_repair_backup_'))continue;
+    if(key.startsWith('dt_cotizaciones_')&&erpRepairMarkers()[key]===erpFingerprint(localStorage.getItem(key)))continue;
+    if(/^dt_cot_correlativo_\d{4}$/.test(key)){try{erpLegacyCotCounter(key.slice(-4));continue;}catch{}}
     const raw=localStorage.getItem(key);
     if(raw&&raw!=='[]'&&raw!=='{}'&&raw!=='null')result.push(key);
   }
@@ -9110,7 +9288,8 @@ function guardarGasto() {
   if (isEdicion && yaHayAsiento && anterior && ['fecha','num','tipo','total','subtotal','iva','cuentaGasto','cuentaPago','bancoId','estado'].some(k=>String(anterior[k]??'')!==String(gasto[k]??''))) {
     mostrarToast('Gasto contabilizado: utilice el flujo de pago, anulación o reversión antes de modificar importes, estado o cuentas.', 'error'); return;
   }
-  if (!Number.isFinite(total) || total <= 0 || !_cuentaOperativa(gasto.cuentaGasto) || (estado !== 'anulado' && (!_cuentaOperativa(gasto.cuentaPago) || (iva>0 && !_cuentaOperativa('1105'))))) {
+  const cuentaCF=iva>0 ? erpCuentaCreditoFiscal(getCuentas()) : null;
+  if (!Number.isFinite(total) || total <= 0 || !_cuentaOperativa(gasto.cuentaGasto) || (estado !== 'anulado' && (!_cuentaOperativa(gasto.cuentaPago) || (iva>0 && !cuentaCF)))) {
     mostrarToast('Verifique importes y cuentas contables antes de guardar.', 'error'); return;
   }
   // Control período cerrado
@@ -9125,7 +9304,7 @@ function guardarGasto() {
     const cuentas  = getCuentas();
     const cD       = cuentas.find(c => c.codigo === gasto.cuentaGasto);
     const cC       = cuentas.find(c => c.codigo === gasto.cuentaPago);
-    const cCF      = cuentas.find(c => c.codigo === '1105'); // Crédito Fiscal IVA
+    const cCF      = cuentaCF; // Crédito Fiscal IVA
     const asientos = getAsientos();
     const descGasto = `Gasto: ${concepto} [${gasto.num}]`;
 
@@ -9147,14 +9326,14 @@ function guardarGasto() {
         creadoEn: new Date().toISOString(),
         origen:   'gastos',
       });
-      // Partida 2: Débito 1105 Crédito Fiscal / Crédito cuenta pago (iva)
+      // Partida 2: Débito 1130 Crédito Fiscal / Crédito cuenta pago (iva)
       asientos.push({
         id: 'asi-gasto-iva-' + id,
         numero: asientos.length + 1,
         fecha,
         descripcion: `IVA Crédito Fiscal — ${concepto} [${gasto.num}]`,
-        debitoId:     cCF ? cCF.id : '1105',
-        debitoNombre: cCF ? `${cCF.codigo} ${cCF.nombre}` : '1105 Crédito Fiscal IVA',
+        debitoId:     cCF.id,
+        debitoNombre: `${cCF.codigo} ${cCF.nombre}`,
         creditoId:    cC ? cC.id : gasto.cuentaPago,
         creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
         monto:    iva,
@@ -17720,7 +17899,10 @@ function generarNumeroCotizacion() {
   const nums = todas
     .filter(c => (c.numero||'').startsWith(prefix))
     .map(c => parseInt((c.numero||'').replace(prefix,''))||0);
-  const nextN = (Math.max(0, ...nums) + 1);
+  const legacyNums=erpLegacyQuoteSources().flatMap(({raw})=>{
+    try{return JSON.parse(raw).map(q=>String(q.numero||'')).filter(n=>n.startsWith(prefix)).map(n=>Number(n.slice(prefix.length))).filter(Number.isSafeInteger);}catch{return [];}
+  });
+  const nextN = Math.max(erpLegacyCotCounter(anio), 0, ...nums, ...legacyNums)+1;
   return prefix + String(nextN).padStart(3, '0');
 }
 
@@ -20353,7 +20535,7 @@ function actualizarResumenIVA(mesFiltro) {
 
   const neto = ivaDebito - ivaCredito;
   const color = neto > 0 ? '#991b1b' : '#166534';
-  const label = neto > 0 ? '⚠️ IVA a pagar (2301)' : '✅ Crédito fiscal a favor (1105)';
+  const label = neto > 0 ? '⚠️ IVA a pagar (2301)' : '✅ Crédito fiscal a favor (1130)';
 
   div.style.display = 'block';
   div.innerHTML = `
@@ -25284,7 +25466,7 @@ function calcularMontoRetencion() {
   const preEl = document.getElementById('ret-preview-asiento');
   if (preEl && montoF > 0) {
     if (tipo === 'iva') {
-      preEl.innerHTML = '<b>Asiento:</b> DÉBITO 1131 Retención IVA por Cobrar Q ' + fmtMoney(d.ret) + ' | CRÉDITO 1105 Crédito Fiscal IVA Q ' + fmtMoney(d.ret);
+      preEl.innerHTML = '<b>Asiento:</b> DÉBITO 1131 Retención IVA por Cobrar Q ' + fmtMoney(d.ret) + ' | CRÉDITO 1130 Crédito Fiscal IVA Q ' + fmtMoney(d.ret);
     } else {
       preEl.innerHTML = '<b>Asiento:</b> DÉBITO 1132 Retención ISR por Cobrar Q ' + fmtMoney(d.ret) + ' | CRÉDITO 1101 Cuentas por Cobrar Q ' + fmtMoney(d.ret);
     }
@@ -25326,14 +25508,17 @@ function guardarRetencion() {
 
   const contabilizar = document.getElementById('ret-contabilizar')?.checked;
   if (contabilizar && !_retEditId) {
-    const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
+    if(getPeriodosCerrados().includes(fecha.slice(0,7)))return mostrarToast('Período cerrado: no se puede contabilizar la retención','error');
+    if(!Number.isFinite(montoRetenido)||montoRetenido<=0)return mostrarToast('Monto de retención inválido','error');
+    if(tipo==='iva'&&(!erpCuentaCreditoFiscal(getCuentas())||!_cuentaOperativa('1131')))return mostrarToast('Verifique las cuentas 1130 y 1131','error');
+    const diario = getAsientos();
     const idA    = 'RET-' + Date.now();
     obj.asientoId = idA;
     let partidas = [];
     if (tipo === 'iva') {
       partidas = [
         { tipo:'D', cuenta:'1131', descripcion:'Retención IVA — ' + clienteNombre + ' [' + numero + ']', monto: montoRetenido },
-        { tipo:'C', cuenta:'1105', descripcion:'Crédito Fiscal reducido por retención [' + numero + ']',  monto: montoRetenido }
+        { tipo:'C', cuenta:'1130', descripcion:'Crédito Fiscal reducido por retención [' + numero + ']',  monto: montoRetenido }
       ];
     } else {
       partidas = [
@@ -25343,7 +25528,7 @@ function guardarRetencion() {
     }
     diario.push({ id: idA, fecha, descripcion:'Retención ' + tipo.toUpperCase() + ' — ' + numero + ' — ' + clienteNombre,
       partidas, origen:'retenciones', cerrado:false, createdAt: new Date().toISOString() });
-    localStorage.setItem('dt_conta_diario', JSON.stringify(diario));
+    setAsientos(diario);
   }
 
   const lista = getRetenciones().filter(r => r.id !== obj.id);
