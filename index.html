@@ -2485,6 +2485,25 @@
     </div>
   </div>
 
+  <!-- MODAL PERÍODOS CERRADOS -->
+  <div class="modal-overlay" id="modal-periodos-cierre">
+    <div class="modal" style="width:460px;max-width:98vw;">
+      <div class="modal-header">
+        <span class="modal-title">🔒 Gestión de Períodos Contables</span>
+        <span class="modal-close" onclick="cerrarModal('modal-periodos-cierre')">×</span>
+      </div>
+      <div style="padding:20px;">
+        <p style="font-size:13px;color:#555;margin-bottom:16px;">Los períodos cerrados no permiten crear, modificar ni anular asientos contables.</p>
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+          <input type="month" id="periodo-cierre-mes" class="search-bar" style="flex:1;">
+          <button class="btn btn-primary" onclick="cerrarPeriodoContable()">Cerrar</button>
+          <button class="btn btn-secondary" onclick="reabrirPeriodoContable()">Reabrir</button>
+        </div>
+        <div id="lista-periodos-cerrados" style="max-height:220px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL ASIENTO CONTABLE -->
   <div class="modal-overlay" id="modal-asiento">
     <div class="modal" style="width:640px;max-width:98vw;">
@@ -3013,6 +3032,7 @@
             <input type="month" id="diario-mes" class="search-bar" style="width:150px;" onchange="renderDiario()">
           </div>
           <button class="btn btn-primary" onclick="abrirModalAsiento()">+ Nuevo Asiento</button>
+          <button class="btn btn-secondary" onclick="abrirModalPeriodoCierre()" title="Cerrar o reabrir períodos contables" style="font-size:13px;">🔒 Períodos</button>
         </div>
         <!-- Resumen del mes -->
         <div id="diario-resumen-mes" style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;"></div>
@@ -7388,6 +7408,14 @@ function guardarGasto() {
 
   // Partida doble automática — SOLO para documentos nuevos (no ediciones) o si aún no existe asiento
   const yaHayAsiento = getAsientos().some(a => a.gastoId === id && !a.anulado);
+  // Control período cerrado
+  if (!isEdicion && fecha) {
+    const periodoGasto = fecha.substring(0, 7);
+    if (getPeriodosCerrados().includes(periodoGasto)) {
+      mostrarToast(`Período ${periodoGasto} está cerrado — no se puede contabilizar el gasto.`, 'error');
+      return;
+    }
+  }
   if (!isEdicion && !yaHayAsiento && gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
     const cuentas  = getCuentas();
     const cD       = cuentas.find(c => c.codigo === gasto.cuentaGasto);
@@ -9525,55 +9553,62 @@ async function guardarPagoParcialCxP() {
   const cta1131 = cuentas.find(c => c.codigo === '1131'); // Ret IVA por recibir
   const cta1132 = cuentas.find(c => c.codigo === '1132'); // Ret ISR por recibir
 
-  if (cta2101 && ctaBanco) {
+  if (!cta2101 || !ctaBanco) {
+    mostrarToast('No se pudo generar asiento de pago: cuenta 2101 o cuenta banco no configurada en el catálogo.', 'error');
+  } else {
     const asientos = getAsientos();
-    const baseAsiento = {
-      fecha, referencia: ref, gastoId: _pagoParcialGastoId, pagoId,
-      origen: 'pago-parcial-cxp', creadoEn: new Date().toISOString(),
-    };
+    // Dedup: evitar doble asiento para el mismo pago parcial
+    const yaHayAsiParcial = asientos.some(a => a.pagoId === pagoId && a.origen === 'pago-parcial-cxp' && !a.anulado);
+    if (!yaHayAsiParcial) {
+      const baseAsiento = {
+        fecha, referencia: ref, gastoId: _pagoParcialGastoId, pagoId,
+        origen: 'pago-parcial-cxp', creadoEn: new Date().toISOString(),
+      };
+      const asientosNuevosPP = [];
 
-    if (totalRet > 0) {
-      // Con retenciones: DR 2101 / CR Banco (neto) + CR 1131/1132 (retenciones)
-      asientos.push({ ...baseAsiento,
-        id: 'asi-ppago-' + pagoId,
-        numero: asientos.length + 1,
-        descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''} (neto Q ${(monto-totalRet).toFixed(2)})`,
-        debitoId:     cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
-        creditoId:    ctaBanco.id, creditoNombre: `${ctaBanco.codigo} ${ctaBanco.nombre}`,
-        monto: monto - totalRet,
-      });
-      if (retIVA > 0 && cta1131) {
-        asientos.push({ ...baseAsiento,
-          id: 'asi-ppago-retiva-' + pagoId,
+      if (totalRet > 0) {
+        // Con retenciones: DR 2101 / CR Banco (neto) + CR 1131/1132 (retenciones)
+        asientosNuevosPP.push({ ...baseAsiento,
+          id: 'asi-ppago-' + pagoId,
           numero: asientos.length + 1,
-          descripcion: `Ret. IVA (15%) aplicada: ${gasto.num||''}`,
+          descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''} (neto Q ${(monto-totalRet).toFixed(2)})`,
+          debitoId:     cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+          creditoId:    ctaBanco.id, creditoNombre: `${ctaBanco.codigo} ${ctaBanco.nombre}`,
+          monto: monto - totalRet,
+        });
+        if (retIVA > 0 && cta1131) {
+          asientosNuevosPP.push({ ...baseAsiento,
+            id: 'asi-ppago-retiva-' + pagoId,
+            numero: asientos.length + asientosNuevosPP.length + 1,
+            descripcion: `Ret. IVA (15%) aplicada: ${gasto.num||''}`,
+            debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+            creditoId: cta1131.id, creditoNombre:`${cta1131.codigo} ${cta1131.nombre}`,
+            monto: retIVA,
+          });
+        }
+        if (retISR > 0 && cta1132) {
+          asientosNuevosPP.push({ ...baseAsiento,
+            id: 'asi-ppago-retisr-' + pagoId,
+            numero: asientos.length + asientosNuevosPP.length + 1,
+            descripcion: `Ret. ISR (5%) aplicada: ${gasto.num||''}`,
+            debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
+            creditoId: cta1132.id, creditoNombre:`${cta1132.codigo} ${cta1132.nombre}`,
+            monto: retISR,
+          });
+        }
+      } else {
+        // Sin retenciones: DR 2101 / CR Banco por monto total del pago
+        asientosNuevosPP.push({ ...baseAsiento,
+          id: 'asi-ppago-' + pagoId,
+          numero: asientos.length + 1,
+          descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''}`,
           debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
-          creditoId: cta1131.id, creditoNombre:`${cta1131.codigo} ${cta1131.nombre}`,
-          monto: retIVA,
+          creditoId: ctaBanco.id, creditoNombre:`${ctaBanco.codigo} ${ctaBanco.nombre}`,
+          monto,
         });
       }
-      if (retISR > 0 && cta1132) {
-        asientos.push({ ...baseAsiento,
-          id: 'asi-ppago-retisr-' + pagoId,
-          numero: asientos.length + 1,
-          descripcion: `Ret. ISR (5%) aplicada: ${gasto.num||''}`,
-          debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
-          creditoId: cta1132.id, creditoNombre:`${cta1132.codigo} ${cta1132.nombre}`,
-          monto: retISR,
-        });
-      }
-    } else {
-      // Sin retenciones: DR 2101 / CR Banco por monto total del pago
-      asientos.push({ ...baseAsiento,
-        id: 'asi-ppago-' + pagoId,
-        numero: asientos.length + 1,
-        descripcion: `Pago parcial CxP: ${gasto.num||''} — ${gasto.concepto||''}`,
-        debitoId:  cta2101.id, debitoNombre: `${cta2101.codigo} ${cta2101.nombre}`,
-        creditoId: ctaBanco.id, creditoNombre:`${ctaBanco.codigo} ${ctaBanco.nombre}`,
-        monto,
-      });
+      _contabilizarAsientos(asientosNuevosPP, 'Gastos/PagoParcialCxP', fecha);
     }
-    setAsientos(asientos);
   }
 
   // 4. Movimiento bancario (solo el neto que sale del banco)
@@ -9724,24 +9759,30 @@ function ejecutarPagoFacturas() {
     pagadas++;
 
     // 3. Asiento contable: Débito 2101 CxP / Crédito Banco (saldo real)
-    if (debId && credId) {
-      asientos.push({
-        id:           'asi-pago-' + id + '-' + Date.now(),
-        numero:       asientos.length + 1,
-        fecha,
-        descripcion:  `Pago factura: ${g.num||''} — ${g.concepto||''}`,
-        debitoId:     debId,
-        debitoNombre: debNom,
-        creditoId:    credId,
-        creditoNombre:credNom,
-        monto:        saldo,
-        referencia:   ref,
-        creadoEn:     new Date().toISOString(),
-        origen:       'pago-facturas',
-        referenciaGastoId: id,
-        gastoId:      id,
-        pagoId,
-      });
+    if (!debId || !credId) {
+      mostrarToast(`No se pudo generar asiento para factura ${g.num||id}: cuentas contables no configuradas.`, 'error');
+    } else {
+      // Dedup: evitar doble asiento para el mismo gasto
+      const yaHayAsiPago = asientos.some(a => a.gastoId === id && a.origen === 'pago-facturas' && !a.anulado);
+      if (!yaHayAsiPago) {
+        asientos.push({
+          id:           'asi-pago-' + pagoId,
+          numero:       asientos.length + 1,
+          fecha,
+          descripcion:  `Pago factura: ${g.num||''} — ${g.concepto||''}`,
+          debitoId:     debId,
+          debitoNombre: debNom,
+          creditoId:    credId,
+          creditoNombre:credNom,
+          monto:        saldo,
+          referencia:   ref,
+          creadoEn:     new Date().toISOString(),
+          origen:       'pago-facturas',
+          referenciaGastoId: id,
+          gastoId:      id,
+          pagoId,
+        });
+      }
     }
 
     // 4. Movimiento bancario de egreso (solo si no existe ya para este gasto)
@@ -12228,10 +12269,16 @@ function guardarIngreso() {
         const descVenta = `Factura ${numero} — Venta activo fijo ${activoVenta?.nombre || ''} — ${clienteNombre}`;
         const refVenta  = `Factura: ${numero}`;
 
+        // Dedup: si ya existe asiento de venta para este ingreso, no duplicar
+        const yaHayAsientoVentaAF = asientos.some(a => a.ingresoId === nuevo.id && a.tipo === 'baja_activo' && !a.anulado);
+        if (yaHayAsientoVentaAF) {
+          mostrarToast('El asiento de venta de activo fijo ya fue generado.', 'info');
+        } else {
         // Asiento 1: Dar de baja la depreciación acumulada del activo
+        const asientosNuevosVAF = [];
         if (depAcumA > 0) {
-          asientos.push({
-            id: 'asto_baja_dep_' + Date.now(),
+          asientosNuevosVAF.push({
+            id: 'asi-vaf-dep-' + nuevo.id,
             numero: asientos.length + 1,
             fecha,
             descripcion: `Baja dep. acumulada — ${activoVenta?.nombre || ''}`,
@@ -12250,9 +12297,9 @@ function guardarIngreso() {
 
         // Asiento 2: Cuentas x Cobrar vs cuenta del activo (valor en libros)
         if (valorLibrosA > 0) {
-          asientos.push({
-            id: 'asto_venta_af_' + Date.now(),
-            numero: asientos.length + 1,
+          asientosNuevosVAF.push({
+            id: 'asi-vaf-lib-' + nuevo.id,
+            numero: asientos.length + asientosNuevosVAF.length + 1,
             fecha,
             descripcion: descVenta,
             referencia: refVenta,
@@ -12271,9 +12318,9 @@ function guardarIngreso() {
 
         // Asiento 3: Ganancia si precio > valor en libros
         if (gananciaA > 0.01) {
-          asientos.push({
-            id: 'asto_gan_af_' + Date.now(),
-            numero: asientos.length + 1,
+          asientosNuevosVAF.push({
+            id: 'asi-vaf-gan-' + nuevo.id,
+            numero: asientos.length + asientosNuevosVAF.length + 1,
             fecha,
             descripcion: `Ganancia venta activo fijo — ${activoVenta?.nombre || ''} — ${clienteNombre}`,
             referencia: refVenta,
@@ -12290,8 +12337,12 @@ function guardarIngreso() {
           });
         }
 
-        setAsientos(asientos);
+        // Persistir atómicamente con validación partida doble
+        if (asientosNuevosVAF.length > 0) {
+          if (!_contabilizarAsientos(asientosNuevosVAF, 'Ingresos/VentaActivoFijo', fecha)) return;
+        }
         mostrarToast('✅ Factura guardada. Asiento de venta de activo fijo generado en el Diario.', 'success');
+        } // end if !yaHayAsientoVentaAF
 
       } else {
         // ── Asiento automático estándar de ingreso ────────────────────────────
@@ -12300,61 +12351,72 @@ function guardarIngreso() {
         const cC    = cuentas.find(c => c.codigo === partida.credito.cod);
         const cIvaP = cuentas.find(c => c.codigo === '2301'); // IVA por Pagar
 
-        if (aplicaIva && iva > 0 && tipo === 'factura') {
-          // ── Factura con IVA: separar base e IVA ──────────────────────────
-          // Partida 1: Débito CxC (subtotal) / Crédito Ingresos (subtotal)
-          asientos.push({
-            id: 'asto_' + Date.now(),
-            numero: asientos.length + 1,
-            fecha,
-            descripcion: desc,
-            debitoId:     cD ? cD.id : partida.debito.cod,
-            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-            creditoId:    cC ? cC.id : partida.credito.cod,
-            creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
-            monto: subtotal,
-            referencia: numero,
-            ingresoId: nuevo.id,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso'
-          });
-          // Partida 2: Débito CxC (iva) / Crédito 2301 IVA por Pagar
-          asientos.push({
-            id: 'asto_iva_' + Date.now(),
-            numero: asientos.length + 1,
-            fecha,
-            descripcion: `IVA — ${desc}`,
-            debitoId:     cD ? cD.id : partida.debito.cod,
-            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-            creditoId:    cIvaP ? cIvaP.id : '2301',
-            creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2301 IVA por Pagar',
-            monto: iva,
-            referencia: numero,
-            ingresoId: nuevo.id,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso',
-            esIva: true
-          });
+        // Dedup: evitar doble contabilización si ya existen asientos para este ingreso
+        const yaHayAsientoIng = asientos.some(a => a.ingresoId === nuevo.id && !a.anulado && a.origen === 'ingreso');
+        if (yaHayAsientoIng) {
+          mostrarToast('El asiento contable para este documento ya fue generado.', 'info');
         } else {
-          // Sin IVA o tipo recibo/nota: asiento único por total
-          asientos.push({
-            id: 'asto_' + Date.now(),
-            numero: asientos.length + 1,
-            fecha,
-            descripcion: desc,
-            debitoId:     cD ? cD.id : partida.debito.cod,
-            debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-            creditoId:    cC ? cC.id : partida.credito.cod,
-            creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
-            monto: total,
-            referencia: numero,
-            ingresoId: nuevo.id,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso'
-          });
-        }
-        setAsientos(asientos);
-        mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
+          if (!cD || !cC) {
+            mostrarToast('No se pudo generar asiento: cuentas contables no configuradas.', 'error');
+          } else {
+          const asientosNuevosIng = [];
+          if (aplicaIva && iva > 0 && tipo === 'factura') {
+            // ── Factura con IVA: separar base e IVA ──────────────────────────
+            // Partida 1: Débito CxC (subtotal) / Crédito Ingresos (subtotal)
+            asientosNuevosIng.push({
+              id: 'asi-ing-' + nuevo.id,
+              numero: asientos.length + 1,
+              fecha,
+              descripcion: desc,
+              debitoId:     cD.id,
+              debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+              creditoId:    cC.id,
+              creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
+              monto: subtotal,
+              referencia: numero,
+              ingresoId: nuevo.id,
+              creadoEn: new Date().toISOString(),
+              origen: 'ingreso'
+            });
+            // Partida 2: Débito CxC (iva) / Crédito 2301 IVA por Pagar
+            asientosNuevosIng.push({
+              id: 'asi-ing-iva-' + nuevo.id,
+              numero: asientos.length + 2,
+              fecha,
+              descripcion: `IVA — ${desc}`,
+              debitoId:     cD.id,
+              debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+              creditoId:    cIvaP ? cIvaP.id : '2301',
+              creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2301 IVA por Pagar',
+              monto: iva,
+              referencia: numero,
+              ingresoId: nuevo.id,
+              creadoEn: new Date().toISOString(),
+              origen: 'ingreso',
+              esIva: true
+            });
+          } else {
+            // Sin IVA o tipo recibo/nota: asiento único por total
+            asientosNuevosIng.push({
+              id: 'asi-ing-' + nuevo.id,
+              numero: asientos.length + 1,
+              fecha,
+              descripcion: desc,
+              debitoId:     cD.id,
+              debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
+              creditoId:    cC.id,
+              creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
+              monto: total,
+              referencia: numero,
+              ingresoId: nuevo.id,
+              creadoEn: new Date().toISOString(),
+              origen: 'ingreso'
+            });
+          }
+          if (!_contabilizarAsientos(asientosNuevosIng, 'Ingresos', fecha)) return;
+          mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
+          } // end if cD && cC
+        } // end if !yaHayAsientoIng
       }
     } else {
       mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
@@ -12555,23 +12617,32 @@ function marcarIngresoComoPagado() {
     const cuentas = getCuentas();
     const cD = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.debito.cod);
     const cC = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.credito.cod);
+    // Dedup: evitar doble asiento de cobro
     const asientos = getAsientos();
-    asientos.push({
-      id: 'asto_pago_' + Date.now(),
-      numero: asientos.length + 1,
-      fecha: new Date().toISOString().slice(0,10),
-      descripcion: `Cobro Factura ${ing.numero} — ${ing.clienteNombre}`,
-      debitoId:     cD ? cD.id : CUENTA_COBRO_PAGO.debito.cod,
-      debitoNombre: `${CUENTA_COBRO_PAGO.debito.cod} ${CUENTA_COBRO_PAGO.debito.nom}`,
-      creditoId:    cC ? cC.id : CUENTA_COBRO_PAGO.credito.cod,
-      creditoNombre:`${CUENTA_COBRO_PAGO.credito.cod} ${CUENTA_COBRO_PAGO.credito.nom}`,
-      monto: ing.total,
-      referencia: ing.numero,
-      ingresoId: ing.id,
-      creadoEn: new Date().toISOString(),
-      origen: 'cobro'
-    });
-    setAsientos(asientos);
+    const yaHayAsiCobro = asientos.some(a => a.ingresoId === ing.id && a.origen === 'cobro' && !a.anulado);
+    if (!yaHayAsiCobro) {
+      if (!cD || !cC) {
+        mostrarToast('No se pudo generar asiento de cobro: cuentas contables no configuradas.', 'error');
+      } else {
+        const fechaCobro = new Date().toISOString().slice(0,10);
+        const ok = _contabilizarAsientos([{
+          id: 'asi-cobro-' + ing.id,
+          numero: asientos.length + 1,
+          fecha: fechaCobro,
+          descripcion: `Cobro Factura ${ing.numero} — ${ing.clienteNombre}`,
+          debitoId:     cD.id,
+          debitoNombre: `${CUENTA_COBRO_PAGO.debito.cod} ${CUENTA_COBRO_PAGO.debito.nom}`,
+          creditoId:    cC.id,
+          creditoNombre:`${CUENTA_COBRO_PAGO.credito.cod} ${CUENTA_COBRO_PAGO.credito.nom}`,
+          monto: ing.total,
+          referencia: ing.numero,
+          ingresoId: ing.id,
+          creadoEn: new Date().toISOString(),
+          origen: 'cobro'
+        }], 'Ingresos/Cobro', fechaCobro);
+        if (!ok) return;
+      }
+    }
     // Actualizar CxC vinculada a cobrado
     _actualizarCxCDesdeIngreso({ ...ing, estado: 'pagado' });
   }
@@ -13725,6 +13796,11 @@ function generarDepreciacionMensual() {
     const idAsiento = 'dep-' + a.id + '-' + mes;
     const asientos  = getAsientos();
     if (asientos.some(asi => asi.id === idAsiento)) { yaExistian++; return; }
+    // Control de período cerrado
+    if (getPeriodosCerrados().includes(mes)) {
+      mostrarToast(`Período ${mes} está cerrado — no se puede registrar depreciación.`, 'error');
+      return;
+    }
 
     // Cuentas correctas del catálogo de Domus Terra:
     //   Débito  → 6111 "Depreciación del Período" (gasto)
@@ -14003,6 +14079,7 @@ function renderCatalogoCuentas() {
 
 // --- Diario General ---
 const DIARIO_KEY = 'dt_conta_diario';
+const PERIODOS_KEY = 'dt_periodos_cerrados';
 
 function getAsientos() {
   try { return JSON.parse(localStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
@@ -14010,6 +14087,70 @@ function getAsientos() {
 // Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
 function getAsientosActivos() { return getAsientos().filter(a => !a.anulado); }
 function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); }
+
+/** Retorna array de períodos cerrados (formato 'YYYY-MM') */
+function getPeriodosCerrados() {
+  try { return JSON.parse(localStorage.getItem(PERIODOS_KEY) || '[]'); } catch(e) { return []; }
+}
+function setPeriodosCerrados(arr) { localStorage.setItem(PERIODOS_KEY, JSON.stringify(arr)); }
+
+/**
+ * Valida que la suma de débitos === suma de créditos en un conjunto de asientos
+ * antes de persistirlos.  Lanza Error si no cuadran, identifica el módulo causante.
+ *
+ * @param {Array}  entries   Array de objetos {debe, haber, descripcion?, origen?}
+ *                           o bien asientos con {monto, debitoId, creditoId} (formato legado).
+ * @param {string} modulo    Nombre del módulo para el mensaje de error.
+ * @param {string} [fecha]   Fecha del asiento para control de período cerrado.
+ * @throws {Error}  Si debe ≠ haber o el período está cerrado.
+ */
+function _validarPartidaDoble(entries, modulo, fecha) {
+  // Control de período cerrado
+  if (fecha) {
+    const periodo = fecha.substring(0, 7);
+    if (getPeriodosCerrados().includes(periodo)) {
+      throw new Error(`Período ${periodo} está cerrado. No se pueden crear asientos en ese período.`);
+    }
+  }
+
+  // Normalizar a {debe, haber}
+  let totalDebe = 0, totalHaber = 0;
+  entries.forEach((e, i) => {
+    if ('debe' in e || 'haber' in e) {
+      totalDebe  += parseFloat(e.debe  || 0);
+      totalHaber += parseFloat(e.haber || 0);
+    } else if ('monto' in e) {
+      // Formato legado: cada asiento es un registro débito/crédito simple
+      totalDebe  += parseFloat(e.monto || 0);
+      totalHaber += parseFloat(e.monto || 0);
+    }
+  });
+
+  const diferencia = Math.abs(totalDebe - totalHaber);
+  if (diferencia > 0.005) {
+    const msg = `[${modulo}] Partida descuadrada: Debe Q${totalDebe.toFixed(2)} ≠ Haber Q${totalHaber.toFixed(2)} (diferencia Q${diferencia.toFixed(2)}). No se contabilizó.`;
+    console.error(msg);
+    throw new Error(msg);
+  }
+}
+
+/**
+ * Variante segura: intenta guardar asientos, mostrando toast en caso de error contable.
+ * Retorna true si se guardó, false si falló validación.
+ */
+function _contabilizarAsientos(asientosNuevos, modulo, fecha) {
+  try {
+    _validarPartidaDoble(asientosNuevos, modulo, fecha);
+    const todos = getAsientos();
+    asientosNuevos.forEach(a => todos.push(a));
+    setAsientos(todos);
+    return true;
+  } catch(err) {
+    mostrarToast(err.message, 'error');
+    console.error('[Contabilidad]', err);
+    return false;
+  }
+}
 
 function poblarSelectsCuentas() {
   initCuentasIfEmpty();
@@ -14038,6 +14179,55 @@ function actualizarPreviewAsiento() {
   document.getElementById('preview-debito').textContent  = cD ? `${cD.codigo} ${cD.nombre}` : '—';
   document.getElementById('preview-credito').textContent = cC ? `${cC.codigo} ${cC.nombre}` : '—';
   document.getElementById('preview-monto').textContent   = `Q ${fmt(monto)}`;
+}
+
+/* ── Gestión de Períodos Contables Cerrados ─────────────────────────────── */
+function abrirModalPeriodoCierre() {
+  const hoy = new Date();
+  const mesActual = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
+  const inp = document.getElementById('periodo-cierre-mes');
+  if (inp && !inp.value) inp.value = mesActual;
+  _renderListaPeriodos();
+  abrirModal('modal-periodos-cierre');
+}
+
+function _renderListaPeriodos() {
+  const contenedor = document.getElementById('lista-periodos-cerrados');
+  if (!contenedor) return;
+  const periodos = getPeriodosCerrados().sort().reverse();
+  if (periodos.length === 0) {
+    contenedor.innerHTML = '<p style="color:#888;font-size:13px;text-align:center;">No hay períodos cerrados.</p>';
+    return;
+  }
+  contenedor.innerHTML = periodos.map(p => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #eee;">
+      <span style="font-weight:600;">🔒 ${p}</span>
+      <button class="btn btn-secondary" style="font-size:12px;padding:4px 10px;" onclick="reabrirPeriodoEspecifico('${p}')">Reabrir</button>
+    </div>`).join('');
+}
+
+function cerrarPeriodoContable() {
+  const mes = document.getElementById('periodo-cierre-mes')?.value;
+  if (!mes) { mostrarToast('Seleccione un mes para cerrar.', 'error'); return; }
+  const periodos = getPeriodosCerrados();
+  if (periodos.includes(mes)) { mostrarToast(`El período ${mes} ya está cerrado.`, 'info'); return; }
+  periodos.push(mes);
+  setPeriodosCerrados(periodos);
+  mostrarToast(`✅ Período ${mes} cerrado. No se podrán crear asientos en este período.`, 'success');
+  _renderListaPeriodos();
+}
+
+function reabrirPeriodoContable() {
+  const mes = document.getElementById('periodo-cierre-mes')?.value;
+  if (!mes) { mostrarToast('Seleccione un mes para reabrir.', 'error'); return; }
+  reabrirPeriodoEspecifico(mes);
+}
+
+function reabrirPeriodoEspecifico(mes) {
+  const periodos = getPeriodosCerrados().filter(p => p !== mes);
+  setPeriodosCerrados(periodos);
+  mostrarToast(`✅ Período ${mes} reabierto.`, 'success');
+  _renderListaPeriodos();
 }
 
 function abrirModalAsiento(id) {
@@ -14087,6 +14277,14 @@ function guardarAsiento() {
   if (!creditoId)   { mostrarToast('⚠️ Seleccione la cuenta de crédito', 'warning'); return; }
   if (debitoId === creditoId) { mostrarToast('⚠️ Débito y Crédito no pueden ser la misma cuenta', 'warning'); return; }
   if (!monto || monto <= 0)   { mostrarToast('⚠️ El monto debe ser mayor a cero', 'warning'); return; }
+  // Control período cerrado en asiento manual
+  if (fecha) {
+    const periodo = fecha.substring(0, 7);
+    if (getPeriodosCerrados().includes(periodo)) {
+      mostrarToast(`⚠️ Período ${periodo} está cerrado. Reabra el período antes de registrar asientos.`, 'error');
+      return;
+    }
+  }
 
   const cuentas = getCuentas();
   const cD = cuentas.find(x => x.id === debitoId);
@@ -14124,6 +14322,14 @@ function anularAsiento(id) {
   const a = asientos.find(x => x.id === id);
   if (!a) return;
   if (a.anulado) { mostrarToast('Este asiento ya está anulado', 'info'); return; }
+  // Control período cerrado en anulación
+  if (a.fecha) {
+    const periodo = a.fecha.substring(0, 7);
+    if (getPeriodosCerrados().includes(periodo)) {
+      mostrarToast(`El período ${periodo} está cerrado. No se puede anular este asiento.`, 'error');
+      return;
+    }
+  }
   if (!confirm(`¿Anular el asiento "${a.descripcion}"?\n\nEl asiento quedará como ANULADO. No se borrará del historial contable.`)) return;
   const actualizados = asientos.map(x =>
     x.id === id ? { ...x, anulado: true, fechaAnulacion: new Date().toISOString() } : x
