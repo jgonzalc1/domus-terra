@@ -5858,6 +5858,7 @@ const TABLE_MAP = {
   'planillas': 'planillas',
   'retenciones': 'retenciones',
   'seguimiento': 'seguimiento',
+  'cotizaciones': 'cotizaciones',
 };
 
 // Estado de conexión
@@ -6169,6 +6170,28 @@ const DB = {
       };
       if (record.id)     mapped.id = record.id;
       if (record.creado) mapped.created_at = record.creado;
+      return mapped;
+    }
+    if (k === 'cotizaciones') {
+      const mapped = {
+        id:              record.id,
+        numero:          record.numero || null,
+        fecha:           record.fecha || null,
+        fecha_display:   record.fechaDisplay || null,
+        cliente_id:      record.clienteId || null,
+        cliente_nombre:  record.clienteNombre || null,
+        proyecto:        record.proyecto || null,
+        email:           record.email || null,
+        tel:             record.tel || null,
+        notas:           record.notas || null,
+        items:           record.items || [],
+        total_sub:       parseFloat(record.totalSub) || 0,
+        total_iva:       parseFloat(record.totalIva) || 0,
+        total_total:     parseFloat(record.totalTotal) || 0,
+        aprobada:        record.aprobada || false,
+        updated_at:      new Date().toISOString(),
+      };
+      if (record.id) mapped.id = record.id;
       return mapped;
     }
     return record;
@@ -6487,8 +6510,7 @@ function todasLasCotizaciones() {
   const clientes = getClientes();
   const all = [];
   clientes.forEach(c => {
-    const key = 'dt_cotizaciones_' + c.id;
-    const cots = JSON.parse(localStorage.getItem(key) || '[]');
+    const cots = getCotizaciones(c.id);
     cots.forEach(cot => all.push(cot));
   });
   // Ordenar: intentar parsear fecha ISO primero, luego ignorar si no es válida
@@ -7697,8 +7719,7 @@ function eliminarCliente(id) {
 
   const proyDep = getProyectos().filter(p => p.clienteId === id);
   const ingDep  = getIngresos().filter(i => i.clienteId === id);
-  const cotKey  = 'dt_cotizaciones_' + id;
-  const cotDep  = JSON.parse(localStorage.getItem(cotKey) || '[]');
+  const cotDep  = getCotizaciones(id);
 
   const alertas = [];
   if (proyDep.length)  alertas.push(`${proyDep.length} proyecto(s)`);
@@ -10145,8 +10166,7 @@ function cargarCotizacionesAprobadas() {
   const tipoActual = document.getElementById('ing-tipo')?.value;
   if (!clienteId || tipoActual === 'recibo') { row.style.display = 'none'; return; }
 
-  const key   = 'dt_cotizaciones_' + clienteId;
-  const todas = JSON.parse(localStorage.getItem(key) || '[]');
+  const todas = getCotizaciones(clienteId);
   const aprobadas = todas.filter(c => c.aprobada);
 
   row.style.display = aprobadas.length ? 'flex' : 'none';
@@ -10168,8 +10188,7 @@ function previsualizarCotizacion() {
   const preview   = document.getElementById('ing-cot-preview');
   if (!cotId) { preview.style.display = 'none'; return; }
 
-  const key  = 'dt_cotizaciones_' + clienteId;
-  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cots = getCotizaciones(clienteId);
   const cot  = cots.find(c => c.id === cotId);
   if (!cot)  { preview.style.display = 'none'; return; }
 
@@ -10213,8 +10232,7 @@ function importarCotizacion() {
   const cotId     = document.getElementById('ing-cot-select').value;
   if (!cotId) { mostrarToast('Selecciona una cotización aprobada primero', 'warning'); return; }
 
-  const key  = 'dt_cotizaciones_' + clienteId;
-  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cots = getCotizaciones(clienteId);
   const cot  = cots.find(c => c.id === cotId);
   if (!cot)  return;
 
@@ -14160,8 +14178,7 @@ function _leerDatosCotizacion() {
 function guardarCotizacion() {
   const d = _leerDatosCotizacion();
   if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return; }
-  const keyCots  = 'dt_cotizaciones_' + cotClienteId;
-  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+  const historial = getCotizaciones(cotClienteId);
 
   if (cotEditandoId) {
     const idx = historial.findIndex(c => c.id === cotEditandoId);
@@ -14194,7 +14211,7 @@ function guardarCotizacion() {
     if (avanzado) { setLeads(leads); mostrarToast('📄 Lead CRM avanzado a "Cotizado"', 'success'); }
     else mostrarToast('💾 Cotización guardada correctamente', 'success');
   }
-  localStorage.setItem(keyCots, JSON.stringify(historial));
+  setCotizaciones(cotClienteId, historial);
   cerrarModal('modal-cotizacion');
 }
 
@@ -14450,8 +14467,7 @@ function imprimirCotizacion() {
     if (!titulo && !sub) return;
     itemsCot.push({ titulo, cantidad, desc, sub });
   });
-  const keyCots = 'dt_cotizaciones_' + cotClienteId;
-  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+  const historial = getCotizaciones(cotClienteId);
 
   if (cotEditandoId) {
     // MODO EDICIÓN: sobreescribir la cotización existente conservando su ID y número
@@ -14483,7 +14499,7 @@ function imprimirCotizacion() {
     };
     historial.unshift(cotData);
   }
-  localStorage.setItem(keyCots, JSON.stringify(historial));
+  setCotizaciones(cotClienteId, historial);
 
   // Auto-avance CRM: si hay un lead en "prospecto" con mismo email o nombre → mover a "cotizado"
   if (!cotEditandoId) {
@@ -14514,8 +14530,7 @@ function imprimirCotizacion() {
 function verCotizaciones(clienteId) {
   const c = getClientes().find(x=>x.id===clienteId);
   if (!c) return;
-  const keyCots = 'dt_cotizaciones_' + clienteId;
-  const historial = JSON.parse(localStorage.getItem(keyCots) || '[]');
+  const historial = getCotizaciones(clienteId);
 
   const modal = document.createElement('div');
   modal.className = 'modal-overlay open';
@@ -14580,13 +14595,12 @@ function verCotizaciones(clienteId) {
 
 function aprobarCotizacion(clienteId, cotId) {
   if (!confirm('¿Confirmar aprobación de esta cotización?\n\nEsta acción marcará la cotización como aprobada y no podrá editarse.')) return;
-  const key = 'dt_cotizaciones_' + clienteId;
-  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cots = getCotizaciones(clienteId);
   const idx = cots.findIndex(c => c.id === cotId);
   if (idx === -1) return;
   cots[idx].aprobada = true;
   cots[idx].fechaAprobacion = new Date().toISOString();
-  localStorage.setItem(key, JSON.stringify(cots));
+  setCotizaciones(clienteId, cots);
 
   // Mover lead en CRM a "ganado"
   const clientes = getClientes();
@@ -14613,13 +14627,12 @@ function aprobarCotizacion(clienteId, cotId) {
 
 function noAprobarCotizacion(clienteId, cotId) {
   if (!confirm('¿Marcar esta cotización como NO aprobada?\n\nEl lead del cliente pasará a "Perdido" en el CRM.')) return;
-  const key = 'dt_cotizaciones_' + clienteId;
-  const cots = JSON.parse(localStorage.getItem(key) || '[]');
+  const cots = getCotizaciones(clienteId);
   const idx = cots.findIndex(c => c.id === cotId);
   if (idx === -1) return;
   cots[idx].noAprobada = true;
   cots[idx].fechaNoAprobacion = new Date().toISOString();
-  localStorage.setItem(key, JSON.stringify(cots));
+  setCotizaciones(clienteId, cots);
 
   // Mover lead en CRM a "perdido"
   const clientes = getClientes();
@@ -14646,16 +14659,14 @@ function noAprobarCotizacion(clienteId, cotId) {
 
 function eliminarCotizacion(clienteId, cotId) {
   if (!confirm('¿Eliminar esta cotización del historial?')) return;
-  const key = 'dt_cotizaciones_' + clienteId;
-  const historial = JSON.parse(localStorage.getItem(key) || '[]').filter(c => c.id !== cotId);
-  localStorage.setItem(key, JSON.stringify(historial));
+  const historial = getCotizaciones(clienteId).filter(c => c.id !== cotId);
+  setCotizaciones(clienteId, historial);
   document.getElementById('modal-hist-cot')?.remove();
   verCotizaciones(clienteId);
 }
 
 function reimprimirCotizacion(clienteId, cotId) {
-  const key = 'dt_cotizaciones_' + clienteId;
-  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const historial = getCotizaciones(clienteId);
   const cot = historial.find(c => c.id === cotId);
   if (!cot) return;
 
@@ -14712,8 +14723,7 @@ function reimprimirCotizacion(clienteId, cotId) {
 let cotEditandoId = null; // ID de la cotización que se está editando (null = nueva)
 
 function editarCotizacion(clienteId, cotId) {
-  const key = 'dt_cotizaciones_' + clienteId;
-  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const historial = getCotizaciones(clienteId);
   const cot = historial.find(c => c.id === cotId);
   if (!cot) return;
 
@@ -14802,8 +14812,7 @@ www.domusterra.net`
 
 // Enviar cotización del historial por Outlook
 function enviarCotizacionHistorial(clienteId, cotId) {
-  const key = 'dt_cotizaciones_' + clienteId;
-  const historial = JSON.parse(localStorage.getItem(key) || '[]');
+  const historial = getCotizaciones(clienteId);
   const cot = historial.find(c => c.id === cotId);
   if (!cot) return;
 
@@ -14839,6 +14848,26 @@ const CRM_ETAPAS = [
   { id: 'perdido',     label: 'Perdido',         icon: '❌', color: '#ef4444' },
 ];
 
+function _normCot(r) {
+  // Normaliza snake_case (Supabase) a camelCase (app)
+  if (!r) return r;
+  if (!r.clienteId   && r.cliente_id)     r.clienteId    = r.cliente_id;
+  if (!r.clienteNombre && r.cliente_nombre) r.clienteNombre = r.cliente_nombre;
+  if (r.total_sub    !== undefined && r.totalSub    === undefined) r.totalSub    = r.total_sub;
+  if (r.total_iva    !== undefined && r.totalIva    === undefined) r.totalIva    = r.total_iva;
+  if (r.total_total  !== undefined && r.totalTotal  === undefined) r.totalTotal  = r.total_total;
+  if (r.fecha_display !== undefined && r.fechaDisplay === undefined) r.fechaDisplay = r.fecha_display;
+  return r;
+}
+function getCotizaciones(clienteId) {
+  const todas = (DB.get('cotizaciones') || []).map(_normCot);
+  return clienteId ? todas.filter(c => c.clienteId === clienteId) : todas;
+}
+function setCotizaciones(clienteId, arr) {
+  const todas = (DB.get('cotizaciones') || []).map(_normCot);
+  const sinCliente = todas.filter(c => c.clienteId !== clienteId);
+  DB.set('cotizaciones', [...sinCliente, ...arr]);
+}
 function getLeads() { return JSON.parse(localStorage.getItem('dt_crm_leads') || '[]'); }
 function setLeads(arr) { localStorage.setItem('dt_crm_leads', JSON.stringify(arr)); }
 
@@ -17547,18 +17576,12 @@ function renderPresupuestoProyecto() {
   const selCot = document.getElementById('pres-sel-cotizacion');
   if (selCot) {
     selCot.innerHTML = '<option value="">Seleccione una cotización...</option>';
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith('dt_cotizaciones_')) continue;
-      try {
-        const lista = JSON.parse(localStorage.getItem(key) || '[]');
-        lista.forEach(cot => {
-          const opt = document.createElement('option');
-          opt.value = cot.id;
-          opt.textContent = `${cot.numero || '#'} — ${cot.clienteNombre || ''} (${cot.fechaDisplay || cot.fecha || ''}) Q${fmt(cot.totalTotal||0)}`;
-          selCot.appendChild(opt);
-        });
-      } catch(e) {}
-    }
+    getCotizaciones().forEach(cot => {
+      const opt = document.createElement('option');
+      opt.value = cot.id;
+      opt.textContent = `${cot.numero || '#'} — ${cot.clienteNombre || ''} (${cot.fechaDisplay || cot.fecha || ''}) Q${fmt(cot.totalTotal||0)}`;
+      selCot.appendChild(opt);
+    });
   }
 
   const caps    = p.capitulos || [];
@@ -17767,13 +17790,7 @@ function importarDesdeCotizacion() {
 
   try {
     /* Buscar en todas las cotizaciones de todos los clientes */
-    let cot = null;
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith('dt_cotizaciones_')) continue;
-      const lista = JSON.parse(localStorage.getItem(key) || '[]');
-      cot = lista.find(x => x.id === cotId);
-      if (cot) break;
-    }
+    const cot = getCotizaciones().find(x => x.id === cotId);
     if (!cot) { mostrarToast('Cotización no encontrada', 'error'); return; }
 
     const items = cot.items || cot.partidas || [];
