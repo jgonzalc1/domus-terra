@@ -7315,6 +7315,7 @@ function erpMapToCloud(k, record) {
     if (dest === 'datos_app') continue;
     const names = [...(spec.aliases[dest] || []), dest];
     names.forEach(name => consumed.add(name));
+    if((k==='activos'&&dest==='valor_en_libros')||(['cxc','cxp'].includes(k)&&dest==='saldo'))continue;
     const source = names.find(name => Object.hasOwn(record,name));
     if (!source) continue;
     let value = record[source];
