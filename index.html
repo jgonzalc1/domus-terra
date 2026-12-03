@@ -6275,8 +6275,23 @@ async function initSupabase() {
       }
     });
 
-    // ── Verificar si ya hay sesión activa ──────────────────────────────
-    const { data: { session } } = await _sbClient.auth.getSession();
+    // ── Verificar si ya hay sesión activa (con timeout de 5 s) ──────────────
+    let session = null;
+    try {
+      const sessionPromise = _sbClient.auth.getSession();
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('timeout')), 5000)
+      );
+      const result = await Promise.race([sessionPromise, timeout]);
+      session = result.data?.session || null;
+    } catch (tErr) {
+      console.warn('[Auth] getSession tardó demasiado o falló:', tErr.message);
+      // Timeout o error de red — mostrar app en modo local sin bloquear
+      _sbConnected = false;
+      actualizarIndicadorConexion();
+      authMostrarOverlay(false);
+      return false;
+    }
 
     if (session) {
       // Sesión existente válida — mostrar app directamente
