@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="h01-h02-fase3-20261203">
+<meta name="domus-terra-build" content="h01-h02-fase4-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6203,6 +6203,18 @@ const SUPABASE_KEY = 'sb_publishable_Xjlt3rVeEgK1oLuzbj4qSQ_-N3xfaHe';
 
 // Tabla de mapeo: clave localStorage → tabla Supabase
 const TABLE_MAP = {
+  'centros_costo': 'centros_costo',
+  'crm_leads': 'crm_leads',
+  'bitacora': 'bitacora_obra',
+  'cambios': 'ordenes_cambio',
+  'fianzas': 'fianzas',
+  'licencias': 'licencias_proyecto',
+  'entrega': 'pendientes_entrega',
+  'horas_maquina': 'horas_maquina',
+  'traslados': 'traslados',
+  'presupuesto_contable': 'presupuesto_contable',
+  'cierres_contables': 'cierres_contables',
+
   'clientes': 'clientes',
   'proveedores': 'proveedores',
   'proyectos': 'proyectos',
@@ -6443,10 +6455,370 @@ function getTableName(k) {
   return k; // intentar como nombre de tabla directamente
 }
 
-const ERP_LEGACY_KEYS = {mantenimientos:'dt_mantenimientos',cuentas:'dt_conta_cuentas',diario:'dt_conta_diario',activos:'dt_activos_fijos',empleados:'dt_nomina_empleados',planillas:'dt_nomina_planillas',vacaciones:'dt_nomina_vacaciones',bancos:'dt_bancos_catalogo',movimientos:'dt_bancos_movimientos'};
-const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','ordenes_compra','gastos','pagos_cxp','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','mantenimientos'];
+const ERP_LEGACY_KEYS = {centros_costo:'dt_centros_costo',crm_leads:'dt_crm_leads',bitacora:'dt_bitacora',cambios:'dt_cambios',fianzas:'dt_fianzas',licencias:'dt_licencias',entrega:'dt_entrega',horas_maquina:'dt_horas_maquina',traslados:'dt_traslados',mantenimientos:'dt_mantenimientos',cuentas:'dt_conta_cuentas',diario:'dt_conta_diario',activos:'dt_activos_fijos',empleados:'dt_nomina_empleados',planillas:'dt_nomina_planillas',vacaciones:'dt_nomina_vacaciones',bancos:'dt_bancos_catalogo',movimientos:'dt_bancos_movimientos'};
+const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','ordenes_compra','gastos','pagos_cxp','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','mantenimientos','centros_costo','crm_leads','bitacora','cambios','fianzas','licencias','entrega','horas_maquina','traslados','presupuesto_contable','cierres_contables'];
 function erpFingerprint(v) { const raw=JSON.stringify(v); let a=2166136261,b=5381; for(let i=0;i<raw.length;i++){a=Math.imul(a^raw.charCodeAt(i),16777619);b=Math.imul(b,33)^raw.charCodeAt(i);} return raw.length+':'+(a>>>0)+':'+(b>>>0); }
 const ERP_SYNC_SCHEMA = {
+
+  "centros_costo": {
+    "columns": {
+      "id": "text",
+      "codigo": "text",
+      "nombre": "text",
+      "descripcion": "text",
+      "activo": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "crm_leads": {
+    "columns": {
+      "id": "text",
+      "nombre": "text",
+      "empresa": "text",
+      "telefono": "text",
+      "email": "text",
+      "proyecto": "text",
+      "presupuesto": "numeric",
+      "fuente": "text",
+      "etapa": "text",
+      "fecha_seguimiento": "date",
+      "probabilidad": "integer",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creado"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "telefono": [
+        "tel"
+      ],
+      "fecha_seguimiento": [
+        "fechaSeg"
+      ],
+      "probabilidad": [
+        "prob"
+      ]
+    }
+  },
+  "bitacora": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "fecha": "date",
+      "tipo": "text",
+      "clima": "text",
+      "residente": "text",
+      "descripcion": "text",
+      "incidencias": "text",
+      "link_fotos": "text",
+      "personal": "text",
+      "avance": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "link_fotos": [
+        "linkFotos"
+      ]
+    }
+  },
+  "cambios": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "numero": "text",
+      "fecha": "date",
+      "descripcion": "text",
+      "monto": "numeric",
+      "dias": "integer",
+      "solicitante": "text",
+      "estado": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ]
+    }
+  },
+  "fianzas": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "tipo": "text",
+      "descripcion": "text",
+      "fecha_inicio": "date",
+      "fecha_vence": "date",
+      "monto": "numeric",
+      "estado": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "fecha_inicio": [
+        "fechaInicio"
+      ],
+      "fecha_vence": [
+        "fechaVence"
+      ]
+    }
+  },
+  "licencias": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "tipo": "text",
+      "numero": "text",
+      "descripcion": "text",
+      "entidad": "text",
+      "responsable": "text",
+      "fecha_emision": "date",
+      "fecha_vence": "date",
+      "costo": "numeric",
+      "estado": "text",
+      "link_doc": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "fecha_emision": [
+        "fechaEmision"
+      ],
+      "fecha_vence": [
+        "fechaVence"
+      ],
+      "link_doc": [
+        "linkDoc"
+      ]
+    }
+  },
+  "entrega": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "descripcion": "text",
+      "completado": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ]
+    }
+  },
+  "horas_maquina": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "oc_id": "text",
+      "oc_numero": "text",
+      "activo_id": "text",
+      "fecha": "date",
+      "tipo_equipo": "text",
+      "turno": "text",
+      "equipo": "text",
+      "propiedad": "text",
+      "horas_trabajadas": "numeric",
+      "horas_espera": "numeric",
+      "costo_hora": "numeric",
+      "total": "numeric",
+      "operador": "text",
+      "observaciones": "text",
+      "facturado": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "oc_id": [
+        "ocId"
+      ],
+      "oc_numero": [
+        "ocNumero"
+      ],
+      "activo_id": [
+        "activoId"
+      ],
+      "tipo_equipo": [
+        "tipoEquipo"
+      ],
+      "horas_trabajadas": [
+        "hrsTrabajas"
+      ],
+      "horas_espera": [
+        "hrsEspera"
+      ],
+      "costo_hora": [
+        "costoHora"
+      ],
+      "observaciones": [
+        "obs"
+      ]
+    }
+  },
+  "traslados": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "oc_id": "text",
+      "oc_numero": "text",
+      "activo_id": "text",
+      "fecha": "date",
+      "material": "text",
+      "proveedor": "text",
+      "viajes": "integer",
+      "capacidad": "numeric",
+      "volumen_total": "numeric",
+      "costo_viaje": "numeric",
+      "total": "numeric",
+      "placa": "text",
+      "piloto": "text",
+      "destino": "text",
+      "propiedad": "text",
+      "observaciones": "text",
+      "facturado": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "oc_id": [
+        "ocId"
+      ],
+      "oc_numero": [
+        "ocNumero"
+      ],
+      "activo_id": [
+        "activoId"
+      ],
+      "volumen_total": [
+        "volTotal"
+      ],
+      "costo_viaje": [
+        "costoViaje"
+      ],
+      "observaciones": [
+        "obs"
+      ]
+    }
+  },
+  "presupuesto_contable": {
+    "columns": {
+      "id": "text",
+      "presupuesto": "jsonb",
+      "bloqueado": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "cierres_contables": {
+    "columns": {
+      "id": "text",
+      "periodos": "jsonb",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  }
+,
 
   "ordenes_compra": {
     "columns": {
@@ -7520,19 +7892,54 @@ function erpMapFromCloud(k, row) {
   return mapped;
 }
 
+function erpCierreState() {
+  const obj = JSON.parse(localStorage.getItem('dt_cierres')||'{}');
+  const arr = JSON.parse(localStorage.getItem('dt_periodos_cerrados')||'[]');
+  if(!obj || typeof obj!=='object' || Array.isArray(obj) || !Array.isArray(arr)) throw new Error('Formatos de cierre inválidos');
+  const result = {};
+  for(const [k,v] of Object.entries(obj)) {
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||!v||typeof v!=='object'||typeof v.cerrado!=='boolean')throw new Error('Cierre contable inválido: '+k);
+    result[k]={...v};
+  }
+  for(const k of arr) {
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k))throw new Error('Período inválido: '+k);
+    result[k]={...result[k],cerrado:true};
+  }
+  return result;
+}
+function erpWriteCierres(data) {
+  const prev=erpCierreState(), next={...data};
+  // Mantener constancia de reaperturas sin eliminar registros históricos.
+  for(const [k,v] of Object.entries(prev)) if(!Object.hasOwn(next,k)) next[k]={...v,cerrado:false};
+  localStorage.setItem('dt_cierres',JSON.stringify(next));
+  localStorage.setItem('dt_periodos_cerrados',JSON.stringify(Object.keys(next).filter(k=>next[k].cerrado).sort()));
+  DB._setPending('cierres_contables',true);
+}
+const ERP_F4_SNAPSHOTS = {
+  presupuesto_contable:['dt_presupuesto_contable','dt_presupuesto_bloqueado'],
+  cierres_contables:['dt_cierres','dt_periodos_cerrados']
+};
+function erpF4Snapshot(k) {
+  if(!ERP_F4_SNAPSHOTS[k].some(sk=>localStorage.getItem(sk)!==null))return [];
+  if(k==='cierres_contables')return [{id:'principal',periodos:erpCierreState()}];
+  const data=JSON.parse(localStorage.getItem('dt_presupuesto_contable')||'{}');
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Presupuesto contable inválido');
+  return [{id:'principal',presupuesto:data,bloqueado:localStorage.getItem('dt_presupuesto_bloqueado')==='true'}];
+}
+
 const DB = {
   _queues: new Map(),
   _pendingKeys() {
     try {
       const keys=new Set(JSON.parse(localStorage.getItem('dt_sync_pending')||'[]'));
       const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
-      for(const old of ['diario_contable_local','catalogo_contable_local','mantenimientos_local'])keys.delete(old);
+      for(const old of ['diario_contable_local','catalogo_contable_local','mantenimientos_local','presupuesto_contable_local','crm_leads_local','periodos_cerrados_local'])keys.delete(old);
       for(const [k,sk] of Object.entries({...ERP_LEGACY_KEYS,ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})) {
         const raw=localStorage.getItem(sk);
         if(raw!==null&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
       }
-      for(const [k,sk] of Object.entries({presupuesto_contable_local:'dt_presupuesto_contable',crm_leads_local:'dt_crm_leads',periodos_cerrados_local:'dt_periodos_cerrados'})){
-        const v=localStorage.getItem(sk);if(v&&v!=='[]'&&v!=='{}')keys.add(k);
+      for(const [k,ks] of Object.entries(ERP_F4_SNAPSHOTS)){
+        if(ks.some(sk=>localStorage.getItem(sk)!==null)&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
       }
       for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
       return [...keys];
@@ -7565,6 +7972,7 @@ const DB = {
   },
   // Leer todos los registros de una tabla (síncrono desde cache localStorage)
   get: (k) => {
+    if(Object.hasOwn(ERP_F4_SNAPSHOTS,k))return erpF4Snapshot(k);
     try {
       return JSON.parse(localStorage.getItem(ERP_LEGACY_KEYS[k]||'dt_'+k)??localStorage.getItem('dt_'+k)) || [];
     } catch { return []; }
@@ -7594,6 +8002,7 @@ const DB = {
   // ── Métodos async directos a Supabase ─────────────────
   // Obtener todos los registros directo de Supabase (con fallback)
   async getAsync(k) {
+    if(Object.hasOwn(ERP_F4_SNAPSHOTS,k))return DB.get(k);
     const table = getTableName(k);
     if (!table || !_sbConnected) return DB.get(k);
     try {
@@ -7777,7 +8186,8 @@ const DB = {
     let ok = 0, err = 0;
     const fallos = [];
     for (const k of tablas) {
-      const data = DB.get(k);
+      let data;
+      try { data=DB.get(k); } catch(e) { err++; fallos.push(k+': '+e.message); continue; }
       if (data.length > 0 || DB._pendingKeys().includes(k)) {
         const resultado = await DB._syncTableToSupabase(k, data);
         if (resultado.ok) ok++;
@@ -7826,7 +8236,7 @@ function getCentrosCosto() {
 }
 
 function setCentrosCosto(arr) {
-  localStorage.setItem(CC_KEY, JSON.stringify(arr));
+  DB.setLegacy('centros_costo',arr);
 }
 
 function renderCentrosCosto() {
@@ -15249,9 +15659,14 @@ function setAsientos(arr) { DB.setLegacy('diario',arr); }
 
 /** Retorna array de períodos cerrados (formato 'YYYY-MM') */
 function getPeriodosCerrados() {
-  try { return JSON.parse(localStorage.getItem(PERIODOS_KEY) || '[]'); } catch(e) { return []; }
+  return Object.entries(erpCierreState()).filter(([k,v])=>v.cerrado).map(([k])=>k).sort();
 }
-function setPeriodosCerrados(arr) { localStorage.setItem(PERIODOS_KEY, JSON.stringify(arr)); }
+function setPeriodosCerrados(arr) {
+  const next=erpCierreState();
+  for(const k of Object.keys(next))next[k]={...next[k],cerrado:arr.includes(k)};
+  for(const k of arr) if(!next[k])next[k]={cerrado:true};
+  erpWriteCierres(next);
+}
 
 /**
  * Valida que la suma de débitos === suma de créditos en un conjunto de asientos
@@ -15395,10 +15810,8 @@ function reabrirPeriodoContable() {
 }
 
 function reabrirPeriodoEspecifico(mes) {
-  const periodos = getPeriodosCerrados().filter(p => p !== mes);
-  setPeriodosCerrados(periodos);
-  mostrarToast(`✅ Período ${mes} reabierto.`, 'success');
-  _renderListaPeriodos();
+  const [anio,nmes]=mes.split('-').map(Number);
+  confirmarReaperturaPeriodo(anio,nmes);
 }
 
 function abrirModalAsiento(id) {
@@ -15993,7 +16406,7 @@ function getPresupuestoContable() {
 }
 function savePresupuestoContable(data) {
   localStorage.setItem('dt_presupuesto_contable', JSON.stringify(data));
-  DB._setPending('presupuesto_contable_local',true);
+  DB._setPending('presupuesto_contable',true);
 }
 
 function _pcAniosDisponibles() {
@@ -16045,7 +16458,7 @@ function _actualizarUIBloqueo() {
 }
 function cerrarPresupuesto() {
   if (!confirm('¿Desea cerrar el presupuesto?\n\nUna vez cerrado no podrá editarlo hasta ingresarla contraseña de seguridad contable para reabrirlo.')) return;
-  localStorage.setItem('dt_presupuesto_bloqueado', 'true');
+  localStorage.setItem('dt_presupuesto_bloqueado', 'true'); DB._setPending('presupuesto_contable',true);
   _actualizarUIBloqueo();
   mostrarToast('🔒 Presupuesto cerrado correctamente', 'success');
 }
@@ -16053,7 +16466,7 @@ function abrirPresupuestoConClave() {
   const cfg = getConfig ? getConfig() : {};
   if (!cfg.claveCierre) {
     // Sin contraseña configurada: desbloquear directamente
-    localStorage.setItem('dt_presupuesto_bloqueado', 'false');
+    localStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
     _actualizarUIBloqueo();
     mostrarToast('🔓 Presupuesto abierto', 'success');
     return;
@@ -16074,7 +16487,7 @@ function confirmarAperturaPresupuesto() {
     if (msg) { msg.textContent = '❌ Contraseña incorrecta. Intente de nuevo.'; msg.style.display = ''; }
     return;
   }
-  localStorage.setItem('dt_presupuesto_bloqueado', 'false');
+  localStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
   cerrarModal('modal-desbloqueo-presupuesto');
   _actualizarUIBloqueo();
   mostrarToast('🔓 Presupuesto desbloqueado', 'success');
@@ -18125,7 +18538,7 @@ function setCotizaciones(clienteId, arr) {
   DB.set('cotizaciones', [...sinCliente, ...arr]);
 }
 function getLeads() { return JSON.parse(localStorage.getItem('dt_crm_leads') || '[]'); }
-function setLeads(arr) { localStorage.setItem('dt_crm_leads', JSON.stringify(arr)); }
+function setLeads(arr) { DB.setLegacy('crm_leads',arr); }
 
 // ── CONFIGURACIÓN — funciones ──────────────────────────────────────────────
 function cargarConfig() {
@@ -19843,13 +20256,8 @@ function actualizarResumenIVA(mesFiltro) {
 // =====================================================================
 const CIERRES_KEY = 'dt_cierres';
 
-function getCierresPeriodos() {
-  return JSON.parse(localStorage.getItem(CIERRES_KEY) || '{}');
-  // Estructura: { "2024-01": { cerrado: true, fechaCierre: "...", cerradoPor: "..." }, ... }
-}
-function setCierresPeriodos(data) {
-  localStorage.setItem(CIERRES_KEY, JSON.stringify(data));
-}
+function getCierresPeriodos() { return erpCierreState(); }
+function setCierresPeriodos(data) { erpWriteCierres(data); }
 
 function periodoKey(anio, mes) {
   return `${anio}-${String(mes).padStart(2,'0')}`;
@@ -20011,6 +20419,7 @@ function reabrirPeriodo(anio, mes, nombre) {
   setCierresPeriodos(cierres);
   mostrarToast(`🔓 Período ${nombre} reabierto correctamente`, 'success');
   renderCierrePeriodos();
+  _renderListaPeriodos();
 }
 
 // Inicializar libros contables al abrir el tab dentro de Contabilidad
@@ -22366,7 +22775,7 @@ function getBitacora(proyId) {
   try { return JSON.parse(localStorage.getItem('dt_bitacora')||'[]').filter(b => b.proyectoId === (proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
-function setBitacoraAll(arr) { localStorage.setItem('dt_bitacora', JSON.stringify(arr)); }
+function setBitacoraAll(arr) { DB.setLegacy('bitacora',arr); }
 
 function abrirModalBitacora(id) {
   document.getElementById('bit-modal-titulo').textContent = id ? 'Editar entrada' : 'Nueva entrada de bitácora';
@@ -22478,7 +22887,7 @@ function getCambios(proyId) {
   try { return JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
-function setCambiosAll(arr) { localStorage.setItem('dt_cambios', JSON.stringify(arr)); }
+function setCambiosAll(arr) { DB.setLegacy('cambios',arr); }
 
 function abrirModalOC_cambio(id) {
   document.getElementById('cambio-modal-titulo').textContent = id ? 'Editar Orden de Cambio' : 'Nueva Orden de Cambio';
@@ -22606,12 +23015,12 @@ function getFianzas(proyId) {
   try { return JSON.parse(localStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
-function setFianzasAll(arr) { localStorage.setItem('dt_fianzas', JSON.stringify(arr)); }
+function setFianzasAll(arr) { DB.setLegacy('fianzas',arr); }
 function getPendientesEntrega(proyId) {
   try { return JSON.parse(localStorage.getItem('dt_entrega')||'[]').filter(p=>p.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
-function setPendientesAll(arr) { localStorage.setItem('dt_entrega', JSON.stringify(arr)); }
+function setPendientesAll(arr) { DB.setLegacy('entrega',arr); }
 
 function abrirModalFianza(id) {
   document.getElementById('fianza-modal-titulo').textContent = id ? 'Editar Fianza' : 'Nueva Fianza / Póliza';
@@ -22671,7 +23080,7 @@ function getLicencias(proyId) {
   try { return JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
-function setLicenciasAll(arr) { localStorage.setItem('dt_licencias', JSON.stringify(arr)); }
+function setLicenciasAll(arr) { DB.setLegacy('licencias',arr); }
 
 function abrirModalLicencia(id) {
   document.getElementById('lic-modal-titulo').textContent = id ? 'Editar Licencia / Permiso' : 'Nueva Licencia / Permiso';
@@ -22903,7 +23312,7 @@ function renderGarantias() {
    HORAS MÁQUINA
    ════════════════════════════════════════════ */
 function getHorasMaquina()     { try { return JSON.parse(localStorage.getItem('dt_horas_maquina')||'[]'); } catch(e){ return []; } }
-function saveHorasMaquina(arr) { localStorage.setItem('dt_horas_maquina', JSON.stringify(arr)); }
+function saveHorasMaquina(arr) { DB.setLegacy('horas_maquina',arr); }
 
 function renderMaquinaria() {
   const p = getProyecto(proyectoActualId);
@@ -23086,7 +23495,7 @@ function guardarHoraMaquina() {
    TRASLADOS / VIAJES
    ════════════════════════════════════════════ */
 function getTraslados()     { try { return JSON.parse(localStorage.getItem('dt_traslados')||'[]'); } catch(e){ return []; } }
-function saveTraslados(arr) { localStorage.setItem('dt_traslados', JSON.stringify(arr)); }
+function saveTraslados(arr) { DB.setLegacy('traslados',arr); }
 
 function renderTraslados() {
   const p = getProyecto(proyectoActualId);
