@@ -3071,7 +3071,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</span>
-            <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="const n=limpiarAsientosHuerfanos();renderMayor();mostrarToast(n>0?'🧹 '+n+' asiento(s) huérfano(s) eliminados':'✔ No hay asientos huérfanos',n>0?'success':'info');" title="Eliminar asientos sin gasto vinculado">🧹 Limpiar huérfanos</button>
+            <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="const n=limpiarAsientosHuerfanos();mostrarToast(n>0?'⚠️ '+n+' asiento(s) sin gasto vinculado. Revisar; no se eliminó ninguno.':'✔ No se detectaron asientos de gastos huérfanos',n>0?'warning':'info');" title="Diagnóstico de asientos sin eliminación">🔎 Revisar huérfanos</button>
             <button class="btn btn-primary" style="font-size:12px;background:#166534;border-color:#166534;" onclick="imprimirLibroMayor()" title="Imprimir Libro Mayor completo — formato legal SAT">🖨️ Libro Mayor Completo</button>
           </div>
         </div>
@@ -7877,7 +7877,7 @@ function limpiarAsientosHuerfanos() {
   const ids = new Set(getGastos().map(g=>g.id));
   const huerfanos = getAsientos().filter(a => !a.anulado && ((a.gastoId && !ids.has(a.gastoId)) || (a.referenciaGastoId && !ids.has(a.referenciaGastoId))));
   if (huerfanos.length) console.warn('[Auditoría] Asientos de gasto sin origen:', huerfanos.length);
-  return 0;
+  return huerfanos.length;
 }
 
 function renderGastos() {
@@ -8208,7 +8208,7 @@ function renderClientes(filtro='') {
         <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirCotizacion('${c.id}')">Cotizar</button>
         <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verCotizaciones('${c.id}')">📋 Cotizaciones</button>
         ${c.email ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();enviarCorreoOutlook('bienvenida',{clienteNombre:'${c.nombre.replace(/'/g,"\'")}',clienteEmail:'${c.email}'})" title="Enviar correo de bienvenida">✉️</button>` : ''}
-        <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="event.stopPropagation();eliminarCliente('${c.id}')">🗑</button>
+        <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" title="Archivar cliente sin eliminar historial" aria-label="Archivar cliente" onclick="event.stopPropagation();eliminarCliente('${c.id}')">📁</button>
       </div>
     </div>`;
   }).join('');
