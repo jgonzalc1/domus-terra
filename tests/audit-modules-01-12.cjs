@@ -56,5 +56,22 @@ run("localStorage.setItem(PERIODOS_KEY,JSON.stringify(['2026-12']))");check('11 
 ctx.getCuentas=()=>[{id:'e',codigo:'6000',nombre:'Gasto',tipo:'6'}];el('pc-anio').value='2026';
 run("savePresupuestoContable({'2026':{e:{anual:1000}}});setAsientos([{fecha:'2026-12-01',debitoId:'e',creditoId:'b',monto:300}]);renderDetallePresupuesto()");check('12 presupuesto saldo 700',el('pc-tbody').innerHTML.includes('700.00'),true);
 run("setAsientos([{fecha:'2026-12-01',debitoId:'e',creditoId:'b',monto:300},{fecha:'2026-12-02',debitoId:'b',creditoId:'e',monto:100}]);renderDetallePresupuesto()");check('12 reverso 100 deja ejecución 200',el('pc-tbody').innerHTML.includes('800.00'),true);
+// Regresiones adicionales de seguridad/integridad, sin red y sin tocar datos reales.
+for(const name of ['eliminarCliente','_registrarAsientoInv'])add(name);
+run("DB.set('clientes',[{id:'keep',nombre:'Cliente QA',estado:'activo'}]);DB.set('proyectos',[{id:'p',clienteId:'keep'}]);eliminarCliente('keep')");
+check('01 archivar conserva cliente y relación',run("[DB.get('clientes')[0].estado,DB.get('proyectos')[0].clienteId]"),['finalizado','keep']);
+check('01 mapeo nube a app',run("DB._mapFromSupabase('clientes',{id:'x',telefono:'123',departamento:'QA'}).proyecto"),'QA');
+ctx.getMovsInv=()=>[{articuloId:'a',tipo:'entrada',cantidad:10,fecha:'2026-12-01',creadoEn:'1',costoUnit:10},{articuloId:'a',tipo:'salida',cantidad:4,fecha:'2026-12-01',creadoEn:'2',costoUnit:10,anulado:true},{articuloId:'a',tipo:'entrada',cantidad:4,fecha:'2026-12-01',creadoEn:'3',costoUnit:10,_reverso:true}];
+check('05 anulación conserva saldo real sin doble reverso',run("calcStockArticulo('a').stock"),10);
+run("localStorage.setItem(PERIODOS_KEY,'[]');setAsientos([])");
+ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'},{id:'p',codigo:'2101',nombre:'CxP'}];
+check('05 inventario contabiliza en diario principal',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
+check('05 asiento de inventario idempotente',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
+ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'}];
+check('05 inventario sin cuenta no contabiliza',run("_registrarAsientoInv({id:'mv2',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'})"),false);
+check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario_contable_local')"),true);
+add('limpiarAsientosHuerfanos');
+run("DB.set('gastos',[]);setAsientos([{id:'orphan',gastoId:'missing',monto:100}])");
+check('11 detectar huérfano sin eliminar',run("[limpiarAsientosHuerfanos(), getAsientos().length]"),[1,1]);
 console.log(JSON.stringify({passCount,known,failures}));if(failures)process.exitCode=1;
 })().catch(e=>{console.error(e.stack);process.exitCode=1});
