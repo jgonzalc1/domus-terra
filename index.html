@@ -698,6 +698,9 @@
     <div class="nav-item" onclick="showView('ordenes-compra')" id="nav-ordenes-compra">
       <span class="nav-icon">📦</span> Órdenes de Compra
     </div>
+    <div class="nav-item" onclick="showView('inventario')" id="nav-inventario">
+      <span class="nav-icon">🏪</span> Inventario / Bodega
+    </div>
     <div class="nav-label" style="margin-top:16px;">Proyectos</div>
     <div class="nav-item" onclick="showView('proyectos')" id="nav-proyectos">
       <span class="nav-icon">🏗️</span> Proyectos
@@ -2076,6 +2079,256 @@
         </thead>
         <tbody id="all-materiales-tabla"></tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       INVENTARIO / BODEGA
+  ══════════════════════════════════════════════════════════════ -->
+  <div id="view-inventario" class="view">
+    <div class="topbar">
+      <div>
+        <div class="page-title">🏪 Inventario / Bodega</div>
+        <div class="page-subtitle">Control físico de artículos — entradas, salidas, traslados</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <select id="inv-filtro-tipo" class="search-bar" style="width:150px;" onchange="renderInventario()">
+          <option value="">Todos los tipos</option>
+          <option value="entrada">Entradas</option>
+          <option value="salida">Salidas</option>
+          <option value="ajuste">Ajustes</option>
+          <option value="traslado">Traslados</option>
+          <option value="devolucion">Devoluciones</option>
+        </select>
+        <input type="text" id="inv-buscar" class="search-bar" placeholder="🔍 Buscar artículo..." oninput="renderInventario()" style="width:180px;">
+        <button class="btn btn-secondary" onclick="abrirModalArticulo()">+ Artículo</button>
+        <button class="btn btn-primary" onclick="abrirModalMovInventario()">+ Movimiento</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="cards-row" style="grid-template-columns:repeat(5,1fr);margin-bottom:16px;" id="inv-kpis"></div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;border-bottom:2px solid #e2e8f0;margin-bottom:16px;">
+      <button id="inv-tab-articulos" onclick="invTab('articulos')" style="padding:8px 20px;border:none;background:none;border-bottom:2px solid #1A56DB;color:#1A56DB;font-weight:600;cursor:pointer;font-size:13px;margin-bottom:-2px;">📋 Artículos</button>
+      <button id="inv-tab-movimientos" onclick="invTab('movimientos')" style="padding:8px 20px;border:none;background:none;color:#64748b;cursor:pointer;font-size:13px;">🔄 Movimientos</button>
+      <button id="inv-tab-kardex" onclick="invTab('kardex')" style="padding:8px 20px;border:none;background:none;color:#64748b;cursor:pointer;font-size:13px;">📊 Kardex</button>
+    </div>
+
+    <!-- Panel Artículos -->
+    <div id="inv-panel-articulos">
+      <div class="panel" style="padding:0;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Artículo</th>
+              <th>Categoría</th>
+              <th>Unidad</th>
+              <th style="text-align:right;">Stock</th>
+              <th style="text-align:right;">Costo Prom.</th>
+              <th style="text-align:right;">Valor Total</th>
+              <th style="text-align:center;">Estado</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="inv-articulos-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Panel Movimientos -->
+    <div id="inv-panel-movimientos" style="display:none;">
+      <div class="panel" style="padding:0;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Tipo</th>
+              <th>Artículo</th>
+              <th style="text-align:right;">Cant.</th>
+              <th>Unidad</th>
+              <th style="text-align:right;">Costo Unit.</th>
+              <th style="text-align:right;">Total</th>
+              <th>Referencia</th>
+              <th>Proyecto / OC</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="inv-movimientos-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Panel Kardex -->
+    <div id="inv-panel-kardex" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
+        <select id="inv-kardex-art" class="search-bar" style="width:280px;" onchange="renderKardex()">
+          <option value="">Seleccionar artículo...</option>
+        </select>
+        <span style="font-size:12px;color:#64748b;">Método: <strong>Costo Promedio Ponderado</strong></span>
+      </div>
+      <div id="inv-kardex-tabla"></div>
+    </div>
+  </div>
+
+  <!-- MODAL ARTÍCULO DE INVENTARIO -->
+  <div class="modal-overlay" id="modal-articulo-inv">
+    <div class="modal" style="max-width:580px;">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-articulo-inv-titulo">Nuevo Artículo</span>
+        <button class="modal-close" onclick="cerrarModal('modal-articulo-inv')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="art-inv-id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label class="form-label">Código *</label>
+            <input type="text" class="form-input" id="art-inv-codigo" placeholder="Ej. CEM-50KG, BLOC-15CM">
+          </div>
+          <div>
+            <label class="form-label">Nombre del artículo *</label>
+            <input type="text" class="form-input" id="art-inv-nombre" placeholder="Cemento gris 50kg, Block 15cm…">
+          </div>
+          <div>
+            <label class="form-label">Categoría</label>
+            <select class="form-input" id="art-inv-categoria">
+              <option value="Cemento y concreto">Cemento y concreto</option>
+              <option value="Block y ladrillo">Block y ladrillo</option>
+              <option value="Hierro y acero">Hierro y acero</option>
+              <option value="Arena y piedrín">Arena y piedrín</option>
+              <option value="Madera">Madera</option>
+              <option value="Acabados">Acabados</option>
+              <option value="Instalaciones">Instalaciones</option>
+              <option value="Herramientas">Herramientas</option>
+              <option value="Equipos">Equipos</option>
+              <option value="Otros">Otros</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Unidad de medida</label>
+            <select class="form-input" id="art-inv-unidad">
+              <option value="UND">UND — Unidad</option>
+              <option value="SAC">SAC — Saco</option>
+              <option value="M3">M³ — Metro cúbico</option>
+              <option value="M2">M² — Metro cuadrado</option>
+              <option value="ML">ML — Metro lineal</option>
+              <option value="KG">KG — Kilogramo</option>
+              <option value="TON">TON — Tonelada</option>
+              <option value="LT">LT — Litro</option>
+              <option value="GL">GL — Galón</option>
+              <option value="CJA">CJA — Caja</option>
+              <option value="BLS">BLS — Bolsa</option>
+              <option value="VAR">VAR — Varilla</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Stock mínimo (alerta)</label>
+            <input type="number" class="form-input" id="art-inv-stock-min" placeholder="0" min="0" step="0.01">
+          </div>
+          <div>
+            <label class="form-label">Ubicación / Bodega</label>
+            <input type="text" class="form-input" id="art-inv-ubicacion" placeholder="Bodega central, Obra X…">
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <label class="form-label">Notas</label>
+          <textarea class="form-input" id="art-inv-notas" rows="2" placeholder="Especificaciones, proveedor habitual…"></textarea>
+        </div>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="art-inv-permitir-neg" style="width:15px;height:15px;">
+          <label for="art-inv-permitir-neg" style="font-size:13px;cursor:pointer;">
+            Permitir stock negativo (ej. artículo con reabastecimiento garantizado)
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-articulo-inv')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarArticuloInv()">Guardar Artículo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MOVIMIENTO DE INVENTARIO -->
+  <div class="modal-overlay" id="modal-mov-inv">
+    <div class="modal" style="max-width:620px;">
+      <div class="modal-header">
+        <span class="modal-title" id="modal-mov-inv-titulo">Nuevo Movimiento</span>
+        <button class="modal-close" onclick="cerrarModal('modal-mov-inv')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="mov-inv-id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label class="form-label">Tipo de movimiento *</label>
+            <select class="form-input" id="mov-inv-tipo" onchange="toggleCamposMovInv()">
+              <option value="entrada">📥 Entrada (compra / recepción)</option>
+              <option value="salida">📤 Salida (uso en obra)</option>
+              <option value="ajuste_mas">➕ Ajuste positivo</option>
+              <option value="ajuste_menos">➖ Ajuste negativo</option>
+              <option value="traslado">🔀 Traslado entre bodegas</option>
+              <option value="devolucion">↩️ Devolución a proveedor</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Fecha *</label>
+            <input type="date" class="form-input" id="mov-inv-fecha">
+          </div>
+          <div>
+            <label class="form-label">Artículo *</label>
+            <select class="form-input" id="mov-inv-articulo" onchange="onSelectArtMovInv()">
+              <option value="">Seleccionar artículo…</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Cantidad *</label>
+            <input type="number" class="form-input" id="mov-inv-cantidad" placeholder="0.00" min="0.001" step="0.001" oninput="calcTotalMovInv()">
+          </div>
+          <div id="mov-inv-row-costo">
+            <label class="form-label">Costo unitario (Q)</label>
+            <input type="number" class="form-input" id="mov-inv-costo" placeholder="0.00" min="0" step="0.01" oninput="calcTotalMovInv()">
+          </div>
+          <div id="mov-inv-row-total" style="display:flex;align-items:flex-end;">
+            <div style="width:100%;">
+              <label class="form-label">Total (Q)</label>
+              <input type="text" class="form-input" id="mov-inv-total" readonly style="background:#f8fafc;font-weight:600;">
+            </div>
+          </div>
+          <div id="mov-inv-row-oc">
+            <label class="form-label">OC vinculada (opcional)</label>
+            <select class="form-input" id="mov-inv-oc">
+              <option value="">Sin OC…</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Proyecto (opcional)</label>
+            <select class="form-input" id="mov-inv-proyecto">
+              <option value="">Sin proyecto…</option>
+            </select>
+          </div>
+          <div id="mov-inv-row-destino" style="display:none;">
+            <label class="form-label">Bodega destino</label>
+            <input type="text" class="form-input" id="mov-inv-destino" placeholder="Nombre de bodega destino">
+          </div>
+          <div>
+            <label class="form-label">Referencia / documento</label>
+            <input type="text" class="form-input" id="mov-inv-ref" placeholder="FAC-001, Remisión 23, OC-045…">
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <label class="form-label">Notas</label>
+          <textarea class="form-input" id="mov-inv-notas" rows="2" placeholder="Observaciones del movimiento…"></textarea>
+        </div>
+        <div id="mov-inv-asiento-preview" style="display:none;margin-top:12px;padding:10px 12px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;font-size:12px;">
+          <strong style="color:#166534;">📒 Asiento contable automático:</strong>
+          <div id="mov-inv-asiento-txt" style="margin-top:4px;font-family:monospace;color:#15803d;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-mov-inv')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarMovInventario()">Guardar Movimiento</button>
+      </div>
     </div>
   </div>
 
@@ -5865,6 +6118,8 @@ const TABLE_MAP = {
   'seguimiento': 'seguimiento',
   'cotizaciones': 'cotizaciones',
   'ordenes_compra': 'ordenes_compra',
+  'inv_articulos':  'articulos_inv',
+  'inv_movimientos': 'movimientos_inventario',
 };
 
 // Estado de conexión
@@ -6463,6 +6718,12 @@ function showView(id) {
   if (id === 'presupuestos') { poblarSelectClientes('select-cliente-presupuesto'); }
   if (id === 'seguimiento') poblarSelectClientes('select-cliente-seg');
   if (id === 'materiales') renderAllMateriales();
+  if (id === 'inventario') {
+    const navInv = document.getElementById('nav-inventario');
+    if (navInv) navInv.classList.add('active');
+    invTab(_invTab || 'articulos');
+    renderInventario();
+  }
   if (id === 'crm') renderCRM();
   if (id === 'conectores') renderConectores();
   if (id === 'configuracion') { cargarConfig(); renderCentrosCosto(); showCfgTab('empresa'); }
@@ -8089,6 +8350,527 @@ function eliminarMaterial(cid, idx) {
   mats.splice(idx, 1);
   DB.set('mat_'+cid, mats);
   renderMateriales(cid);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// MÓDULO INVENTARIO / BODEGA
+// Método de costo: Promedio Ponderado (cada entrada recalcula el costo promedio)
+// Stock negativo: bloqueado salvo flag art.permitirNeg = true
+// Reverso: movimiento de tipo 'reverso' con refMovId apuntando al original
+// Contabilidad: asiento automático 1120↔5101 en entradas, 5101↔1120 en salidas
+// ══════════════════════════════════════════════════════════════════════════
+
+function getArticulosInv()       { return DB.get('inv_articulos') || []; }
+function setArticulosInv(arr)    { DB.set('inv_articulos', arr); }
+function getMovsInv()            { return DB.get('inv_movimientos') || []; }
+function setMovsInv(arr)         { DB.set('inv_movimientos', arr); }
+
+/* ── Calcula el stock y costo promedio de un artículo dado su historial ── */
+function calcStockArticulo(artId) {
+  const movs = getMovsInv().filter(m => m.articuloId === artId && m.tipo !== 'reverso_pendiente');
+  let stock = 0, valorAcum = 0, costoPromedio = 0;
+  movs.sort((a,b) => a.fecha.localeCompare(b.fecha) || a.creadoEn.localeCompare(b.creadoEn));
+  for (const m of movs) {
+    if (m.anulado) continue;
+    const qty = parseFloat(m.cantidad) || 0;
+    const cu  = parseFloat(m.costoUnit) || costoPromedio;
+    if (m.tipo === 'entrada' || m.tipo === 'ajuste_mas' || m.tipo === 'devolucion_recepcion') {
+      // Recalcular costo promedio ponderado
+      const valorNuevo  = qty * cu;
+      const valorActual = stock * costoPromedio;
+      stock        += qty;
+      valorAcum     = valorActual + valorNuevo;
+      costoPromedio = stock > 0 ? valorAcum / stock : cu;
+    } else if (m.tipo === 'salida' || m.tipo === 'ajuste_menos' || m.tipo === 'devolucion') {
+      stock        -= qty;
+      valorAcum     = Math.max(0, stock * costoPromedio);
+    } else if (m.tipo === 'traslado') {
+      stock        -= qty; // la bodega origen pierde
+      valorAcum     = Math.max(0, stock * costoPromedio);
+    }
+  }
+  return { stock: Math.round(stock * 10000) / 10000, costoPromedio: Math.round(costoPromedio * 100) / 100, valorTotal: Math.round(stock * costoPromedio * 100) / 100 };
+}
+
+/* ── Render KPIs ── */
+function renderInvKPIs() {
+  const arts  = getArticulosInv();
+  const movs  = getMovsInv().filter(m => !m.anulado);
+  let totalValor = 0, sinStock = 0, bajoMin = 0, sinRef = 0;
+  arts.forEach(a => {
+    const s = calcStockArticulo(a.id);
+    totalValor += s.valorTotal;
+    if (s.stock <= 0) sinStock++;
+    if (a.stockMin > 0 && s.stock < a.stockMin && s.stock > 0) bajoMin++;
+  });
+  const hoy = new Date().toISOString().slice(0,10);
+  const movsHoy = movs.filter(m => m.fecha === hoy).length;
+  document.getElementById('inv-kpis').innerHTML = `
+    <div class="stat-card"><div class="stat-value">${arts.length}</div><div class="stat-label">Artículos</div></div>
+    <div class="stat-card"><div class="stat-value currency">Q${fmt(totalValor)}</div><div class="stat-label">Valor en Bodega</div></div>
+    ${bajoMin > 0 ? `<div class="stat-card" style="border:2px solid #fbbf24;background:#fffbeb;"><div class="stat-value" style="color:#d97706;">${bajoMin}</div><div class="stat-label" style="color:#d97706;">⚠️ Bajo mínimo</div></div>` : `<div class="stat-card"><div class="stat-value" style="color:#059669;">0</div><div class="stat-label">Bajo mínimo</div></div>`}
+    ${sinStock > 0 ? `<div class="stat-card" style="border:2px solid #fca5a5;background:#fef2f2;"><div class="stat-value" style="color:#dc2626;">${sinStock}</div><div class="stat-label" style="color:#dc2626;">🔴 Sin stock</div></div>` : `<div class="stat-card"><div class="stat-value" style="color:#059669;">0</div><div class="stat-label">Sin stock</div></div>`}
+    <div class="stat-card"><div class="stat-value">${movsHoy}</div><div class="stat-label">Movimientos hoy</div></div>`;
+}
+
+/* ── Tab switcher ── */
+let _invTab = 'articulos';
+function invTab(tab) {
+  _invTab = tab;
+  ['articulos','movimientos','kardex'].forEach(t => {
+    document.getElementById(`inv-panel-${t}`).style.display = t===tab ? '' : 'none';
+    const btn = document.getElementById(`inv-tab-${t}`);
+    btn.style.borderBottom = t===tab ? '2px solid #1A56DB' : 'none';
+    btn.style.color        = t===tab ? '#1A56DB' : '#64748b';
+    btn.style.fontWeight   = t===tab ? '600' : '400';
+  });
+  if (tab === 'kardex') poblarSelectKardex();
+}
+
+/* ── Render principal ── */
+function renderInventario() {
+  renderInvKPIs();
+  const filtTipo  = document.getElementById('inv-filtro-tipo')?.value || '';
+  const buscar    = (document.getElementById('inv-buscar')?.value || '').toLowerCase();
+  const arts      = getArticulosInv();
+  const tipoIcons = { entrada:'📥',salida:'📤',ajuste_mas:'➕',ajuste_menos:'➖',traslado:'🔀',devolucion:'↩️',reverso:'🔄' };
+  const tipoLabel = { entrada:'Entrada',salida:'Salida',ajuste_mas:'Ajuste +',ajuste_menos:'Ajuste −',traslado:'Traslado',devolucion:'Devolución',reverso:'Reverso' };
+
+  /* Artículos */
+  const tbody1 = document.getElementById('inv-articulos-tbody');
+  const artsFilt = arts.filter(a => !buscar || a.nombre.toLowerCase().includes(buscar) || (a.codigo||'').toLowerCase().includes(buscar));
+  if (!artsFilt.length) {
+    tbody1.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#9ca3af;padding:30px;">No hay artículos. Use "+ Artículo" para crear el catálogo.</td></tr>`;
+  } else {
+    tbody1.innerHTML = artsFilt.map(a => {
+      const s = calcStockArticulo(a.id);
+      const alerta = s.stock <= 0 ? '🔴' : (a.stockMin > 0 && s.stock < a.stockMin ? '🟡' : '🟢');
+      return `<tr>
+        <td><code style="font-size:11px;">${a.codigo||'—'}</code></td>
+        <td><strong>${a.nombre}</strong>${a.ubicacion?`<br><span style="font-size:11px;color:#9ca3af;">${a.ubicacion}</span>`:''}</td>
+        <td><span class="badge badge-pending" style="font-size:11px;">${a.categoria||'—'}</span></td>
+        <td style="text-align:center;">${a.unidad||'UND'}</td>
+        <td style="text-align:right;font-weight:600;${s.stock<0?'color:#dc2626':''}">${s.stock.toFixed(3)}</td>
+        <td style="text-align:right;">Q${fmt(s.costoPromedio)}</td>
+        <td style="text-align:right;font-weight:600;">Q${fmt(s.valorTotal)}</td>
+        <td style="text-align:center;font-size:16px;" title="${s.stock<=0?'Sin stock':s.stock<(a.stockMin||0)?'Bajo mínimo':'OK'}">${alerta}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-sm btn-secondary" onclick="abrirModalArticulo('${a.id}')" title="Editar">✏️</button>
+          <button class="btn btn-sm btn-secondary" onclick="verKardexArt('${a.id}')" title="Ver kardex">📊</button>
+          <button class="btn btn-sm" style="background:none;border:none;color:#ef4444;cursor:pointer;" onclick="eliminarArticuloInv('${a.id}')" title="Eliminar">🗑</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  /* Movimientos */
+  const tbody2 = document.getElementById('inv-movimientos-tbody');
+  let movsFilt = getMovsInv().filter(m => !filtTipo || m.tipo === filtTipo);
+  if (buscar) movsFilt = movsFilt.filter(m => (m.articuloNombre||'').toLowerCase().includes(buscar) || (m.referencia||'').toLowerCase().includes(buscar));
+  movsFilt.sort((a,b) => b.fecha.localeCompare(a.fecha) || b.creadoEn.localeCompare(a.creadoEn));
+  if (!movsFilt.length) {
+    tbody2.innerHTML = `<tr><td colspan="10" style="text-align:center;color:#9ca3af;padding:30px;">Sin movimientos${filtTipo?' de tipo '+tipoLabel[filtTipo]:''}.</td></tr>`;
+  } else {
+    tbody2.innerHTML = movsFilt.slice(0,200).map(m => {
+      const anuladoCls = m.anulado ? 'style="text-decoration:line-through;opacity:0.5;"' : '';
+      return `<tr ${m.anulado?'style="opacity:0.5;"':''}>
+        <td ${anuladoCls}>${m.fecha}</td>
+        <td><span style="background:${tipoColor(m.tipo)}22;color:${tipoColor(m.tipo)};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${tipoIcons[m.tipo]||''} ${tipoLabel[m.tipo]||m.tipo}</span></td>
+        <td><strong>${m.articuloNombre||'—'}</strong></td>
+        <td style="text-align:right;">${parseFloat(m.cantidad).toFixed(3)}</td>
+        <td style="text-align:center;">${m.unidad||'UND'}</td>
+        <td style="text-align:right;">Q${fmt(m.costoUnit||0)}</td>
+        <td style="text-align:right;font-weight:600;">Q${fmt((m.cantidad||0)*(m.costoUnit||0))}</td>
+        <td style="font-size:11px;">${m.referencia||'—'}</td>
+        <td style="font-size:11px;">${m.proyectoNombre||m.ocNumero||'—'}</td>
+        <td style="white-space:nowrap;">
+          ${!m.anulado ? `<button class="btn btn-sm" style="background:none;border:none;color:#ef4444;cursor:pointer;" onclick="anularMovInventario('${m.id}')" title="Anular / revertir">↩️</button>` : '<span style="font-size:11px;color:#9ca3af;">Anulado</span>'}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+}
+
+function tipoColor(tipo) {
+  return { entrada:'#059669', salida:'#dc2626', ajuste_mas:'#2563eb', ajuste_menos:'#7c3aed', traslado:'#d97706', devolucion:'#9ca3af', reverso:'#6b7280' }[tipo] || '#1A56DB';
+}
+
+/* ── Artículos CRUD ── */
+function abrirModalArticulo(id='') {
+  const art = id ? getArticulosInv().find(a=>a.id===id) : null;
+  document.getElementById('art-inv-id').value         = art?.id || '';
+  document.getElementById('art-inv-codigo').value     = art?.codigo || '';
+  document.getElementById('art-inv-nombre').value     = art?.nombre || '';
+  document.getElementById('art-inv-categoria').value  = art?.categoria || 'Otros';
+  document.getElementById('art-inv-unidad').value     = art?.unidad || 'UND';
+  document.getElementById('art-inv-stock-min').value  = art?.stockMin || '';
+  document.getElementById('art-inv-ubicacion').value  = art?.ubicacion || '';
+  document.getElementById('art-inv-notas').value      = art?.notas || '';
+  document.getElementById('art-inv-permitir-neg').checked = art?.permitirNeg || false;
+  document.getElementById('modal-articulo-inv-titulo').textContent = art ? `Editar: ${art.nombre}` : 'Nuevo Artículo';
+  abrirModal('modal-articulo-inv');
+}
+
+function guardarArticuloInv() {
+  const nombre = document.getElementById('art-inv-nombre').value.trim();
+  const codigo = document.getElementById('art-inv-codigo').value.trim();
+  if (!nombre) { mostrarToast('El nombre es obligatorio', 'error'); return; }
+  const arts = getArticulosInv();
+  const id   = document.getElementById('art-inv-id').value || 'art_' + Date.now();
+  const idx  = arts.findIndex(a=>a.id===id);
+  const art  = { id, codigo, nombre,
+    categoria:   document.getElementById('art-inv-categoria').value,
+    unidad:      document.getElementById('art-inv-unidad').value,
+    stockMin:    parseFloat(document.getElementById('art-inv-stock-min').value)||0,
+    ubicacion:   document.getElementById('art-inv-ubicacion').value.trim(),
+    notas:       document.getElementById('art-inv-notas').value.trim(),
+    permitirNeg: document.getElementById('art-inv-permitir-neg').checked,
+    creadoEn:    idx>=0 ? arts[idx].creadoEn : new Date().toISOString(),
+    actualizadoEn: new Date().toISOString()
+  };
+  if (idx>=0) arts[idx]=art; else arts.push(art);
+  setArticulosInv(arts);
+  cerrarModal('modal-articulo-inv');
+  renderInventario();
+  mostrarToast(`Artículo "${nombre}" guardado`, 'success');
+}
+
+function eliminarArticuloInv(id) {
+  const movs = getMovsInv().filter(m=>m.articuloId===id && !m.anulado);
+  if (movs.length) { mostrarToast('No puede eliminar: tiene movimientos activos. Anule los movimientos primero.','error'); return; }
+  if (!confirm('¿Eliminar este artículo del catálogo? Solo se puede si no tiene movimientos.')) return;
+  setArticulosInv(getArticulosInv().filter(a=>a.id!==id));
+  renderInventario();
+  mostrarToast('Artículo eliminado','info');
+}
+
+/* ── Modal movimiento: poblar selects y toggles ── */
+function abrirModalMovInventario(opts={}) {
+  // opts: { tipo, articuloId, ocId, proyectoId, costoUnit, cantidad }
+  document.getElementById('mov-inv-id').value       = '';
+  document.getElementById('mov-inv-tipo').value     = opts.tipo || 'entrada';
+  document.getElementById('mov-inv-fecha').value    = new Date().toISOString().slice(0,10);
+  document.getElementById('mov-inv-cantidad').value = opts.cantidad || '';
+  document.getElementById('mov-inv-costo').value    = opts.costoUnit || '';
+  document.getElementById('mov-inv-total').value    = '';
+  document.getElementById('mov-inv-ref').value      = opts.ref || '';
+  document.getElementById('mov-inv-notas').value    = '';
+  document.getElementById('mov-inv-asiento-preview').style.display = 'none';
+
+  // Poblar artículos
+  const selArt = document.getElementById('mov-inv-articulo');
+  selArt.innerHTML = '<option value="">Seleccionar artículo…</option>'
+    + getArticulosInv().map(a=>`<option value="${a.id}" data-unidad="${a.unidad}" ${a.id===opts.articuloId?'selected':''}>${a.codigo?a.codigo+' — ':''}${a.nombre} (${a.unidad})</option>`).join('');
+
+  // Poblar OCs aprobadas/recibidas
+  const selOC = document.getElementById('mov-inv-oc');
+  selOC.innerHTML = '<option value="">Sin OC…</option>'
+    + (getOCs ? getOCs().filter(o=>['aprobada','recibida_parcial','recibida'].includes(o.estado))
+        .map(o=>`<option value="${o.id}" ${o.id===opts.ocId?'selected':''}>${o.numero} — ${o.proveedor}</option>`).join('') : '');
+
+  // Poblar proyectos
+  const selProy = document.getElementById('mov-inv-proyecto');
+  const proyectos = DB.get('proyectos') || [];
+  selProy.innerHTML = '<option value="">Sin proyecto…</option>'
+    + proyectos.map(p=>`<option value="${p.id}" ${p.id===opts.proyectoId?'selected':''}>${p.nombre}</option>`).join('');
+
+  toggleCamposMovInv();
+  abrirModal('modal-mov-inv');
+}
+
+function toggleCamposMovInv() {
+  const tipo = document.getElementById('mov-inv-tipo').value;
+  const isEntrada  = tipo === 'entrada';
+  const isTraslado = tipo === 'traslado';
+  document.getElementById('mov-inv-row-costo').style.display   = (isEntrada||tipo==='ajuste_mas'||tipo==='devolucion_recepcion') ? '' : 'none';
+  document.getElementById('mov-inv-row-oc').style.display      = (isEntrada||tipo==='devolucion') ? '' : 'none';
+  document.getElementById('mov-inv-row-destino').style.display = isTraslado ? '' : 'none';
+  calcTotalMovInv();
+  mostrarAsientoPreview();
+}
+
+function onSelectArtMovInv() {
+  const selArt = document.getElementById('mov-inv-articulo');
+  const artId  = selArt.value;
+  if (!artId) return;
+  const s = calcStockArticulo(artId);
+  // Sugerir costo promedio vigente en entradas
+  const tipo = document.getElementById('mov-inv-tipo').value;
+  if ((tipo==='salida'||tipo==='traslado'||tipo==='devolucion') && s.costoPromedio>0) {
+    document.getElementById('mov-inv-costo').value = s.costoPromedio;
+  }
+  mostrarAsientoPreview();
+}
+
+function calcTotalMovInv() {
+  const qty = parseFloat(document.getElementById('mov-inv-cantidad').value)||0;
+  const cu  = parseFloat(document.getElementById('mov-inv-costo').value)||0;
+  document.getElementById('mov-inv-total').value = cu>0 ? 'Q ' + fmt(qty*cu) : (qty ? '(costo prom.)' : '');
+  mostrarAsientoPreview();
+}
+
+function mostrarAsientoPreview() {
+  const tipo  = document.getElementById('mov-inv-tipo').value;
+  const qty   = parseFloat(document.getElementById('mov-inv-cantidad').value)||0;
+  const cu    = parseFloat(document.getElementById('mov-inv-costo').value)||0;
+  const total = qty * cu;
+  const preview = document.getElementById('mov-inv-asiento-preview');
+  const txt     = document.getElementById('mov-inv-asiento-txt');
+  if (!qty || !cu || !['entrada','salida','devolucion'].includes(tipo)) { preview.style.display='none'; return; }
+  let lines = [];
+  if (tipo==='entrada') {
+    lines = [`Débito  1120 Inventario de Materiales   Q ${fmt(total)}`,`Crédito 2101 Cuentas por Pagar            Q ${fmt(total)}`];
+  } else if (tipo==='salida') {
+    lines = [`Débito  5101 Costo de Materiales          Q ${fmt(total)}`,`Crédito 1120 Inventario de Materiales     Q ${fmt(total)}`];
+  } else if (tipo==='devolucion') {
+    lines = [`Débito  2101 Cuentas por Pagar            Q ${fmt(total)}`,`Crédito 1120 Inventario de Materiales     Q ${fmt(total)}`];
+  }
+  txt.innerHTML = lines.join('<br>');
+  preview.style.display = '';
+}
+
+/* ── Guardar movimiento ── */
+function guardarMovInventario() {
+  const artId   = document.getElementById('mov-inv-articulo').value;
+  const tipo    = document.getElementById('mov-inv-tipo').value;
+  const fecha   = document.getElementById('mov-inv-fecha').value;
+  const qtyStr  = document.getElementById('mov-inv-cantidad').value;
+  const qty     = parseFloat(qtyStr);
+
+  if (!artId)   { mostrarToast('Selecciona un artículo', 'error'); return; }
+  if (!fecha)   { mostrarToast('La fecha es obligatoria', 'error'); return; }
+  if (!qty||qty<=0){ mostrarToast('La cantidad debe ser mayor a cero', 'error'); return; }
+
+  const arts  = getArticulosInv();
+  const art   = arts.find(a=>a.id===artId);
+  if (!art)   { mostrarToast('Artículo no encontrado', 'error'); return; }
+
+  /* Validar stock negativo para salidas */
+  if (['salida','ajuste_menos','traslado','devolucion'].includes(tipo) && !art.permitirNeg) {
+    const s = calcStockArticulo(artId);
+    if (s.stock - qty < 0) {
+      mostrarToast(`⛔ Stock insuficiente: ${s.stock.toFixed(3)} ${art.unidad} disponibles. Active "Permitir stock negativo" en el artículo si desea continuar.`, 'error');
+      return;
+    }
+  }
+
+  const selOC   = document.getElementById('mov-inv-oc');
+  const selProy = document.getElementById('mov-inv-proyecto');
+  const ocId    = selOC?.value || '';
+  const proyId  = selProy?.value || '';
+  const ocObj   = ocId ? (getOCs ? getOCs().find(o=>o.id===ocId) : null) : null;
+  const proyObj = proyId ? ((DB.get('proyectos')||[]).find(p=>p.id===proyId)) : null;
+
+  let costoUnit = parseFloat(document.getElementById('mov-inv-costo').value) || 0;
+  /* Para salidas sin costo explícito, usar costo promedio vigente */
+  if (!costoUnit && ['salida','traslado','ajuste_menos','devolucion'].includes(tipo)) {
+    costoUnit = calcStockArticulo(artId).costoPromedio;
+  }
+
+  const mov = {
+    id:              'mov_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
+    articuloId:      artId,
+    articuloNombre:  art.nombre,
+    unidad:          art.unidad,
+    tipo,
+    fecha,
+    cantidad:        qty,
+    costoUnit,
+    ocId,
+    ocNumero:        ocObj?.numero || '',
+    proyectoId:      proyId,
+    proyectoNombre:  proyObj?.nombre || '',
+    referencia:      document.getElementById('mov-inv-ref').value.trim(),
+    destino:         document.getElementById('mov-inv-destino')?.value.trim() || '',
+    notas:           document.getElementById('mov-inv-notas').value.trim(),
+    creadoEn:        new Date().toISOString(),
+    anulado:         false
+  };
+
+  /* Generar asiento contable automático */
+  if (['entrada','salida','devolucion'].includes(tipo) && costoUnit > 0) {
+    _registrarAsientoInv(mov);
+  }
+
+  const movs = getMovsInv();
+  movs.push(mov);
+  setMovsInv(movs);
+  cerrarModal('modal-mov-inv');
+  renderInventario();
+  mostrarToast(`Movimiento registrado: ${tipo} de ${qty} ${art.unidad} de ${art.nombre}`, 'success');
+}
+
+/* ── Asiento contable automático de inventario ── */
+function _registrarAsientoInv(mov) {
+  const total = (mov.cantidad||0) * (mov.costoUnit||0);
+  if (!total) return;
+  const hoy  = mov.fecha || new Date().toISOString().slice(0,10);
+  const desc = `${mov.tipo==='entrada'?'Entrada':'Salida'} inventario: ${mov.articuloNombre} (${mov.cantidad} ${mov.unidad})`;
+  let debito='', credito='';
+  if (mov.tipo === 'entrada')   { debito='1120'; credito='2101'; }
+  else if (mov.tipo === 'salida')  { debito='5101'; credito='1120'; }
+  else if (mov.tipo === 'devolucion') { debito='2101'; credito='1120'; }
+  if (!debito) return;
+  const diario = DB.get('diario') || [];
+  diario.push({
+    id:        'asiento_inv_'+mov.id,
+    fecha:     hoy,
+    tipo:      'ajuste',
+    descripcion: desc,
+    lineas: [
+      { cuenta: debito,  nombre: debito==='1120'?'Inventario de Materiales':(debito==='5101'?'Costo de Materiales':'Cuentas por Pagar'), debe: total, haber: 0 },
+      { cuenta: credito, nombre: credito==='1120'?'Inventario de Materiales':(credito==='2101'?'Cuentas por Pagar':'Inventario de Materiales'), debe: 0, haber: total }
+    ],
+    creadoEn:  new Date().toISOString(),
+    origen:    'inventario',
+    refMovId:  mov.id
+  });
+  DB.set('diario', diario);
+}
+
+/* ── Anular movimiento (reverso trazable) ── */
+function anularMovInventario(id) {
+  const movs = getMovsInv();
+  const idx  = movs.findIndex(m=>m.id===id);
+  if (idx<0) return;
+  const m = movs[idx];
+  if (m.anulado) { mostrarToast('Este movimiento ya está anulado','warning'); return; }
+
+  /* Verificar que el reverso no deje stock negativo */
+  const art = getArticulosInv().find(a=>a.id===m.articuloId);
+  if (art && !art.permitirNeg) {
+    const s = calcStockArticulo(m.articuloId);
+    // Si fue entrada, revertirla reduciría el stock
+    const esEntrada = ['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo);
+    if (esEntrada && s.stock - m.cantidad < 0) {
+      mostrarToast(`⛔ No se puede revertir: el stock resultante quedaría negativo (${s.stock} − ${m.cantidad} = ${(s.stock-m.cantidad).toFixed(3)}).`,'error');
+      return;
+    }
+  }
+
+  const motivo = prompt(`¿Motivo de anulación del movimiento (${m.tipo} de ${m.cantidad} ${m.unidad} de ${m.articuloNombre})?`);
+  if (motivo === null) return;
+
+  movs[idx].anulado = true;
+  movs[idx].anuladoEn = new Date().toISOString();
+  movs[idx].motivoAnulacion = motivo || 'No especificado';
+
+  /* Movimiento espejo de reverso para trazabilidad */
+  const tipoRev = { entrada:'salida', salida:'entrada', ajuste_mas:'ajuste_menos', ajuste_menos:'ajuste_mas', traslado:'entrada', devolucion:'entrada' };
+  const movRev = {
+    ...m,
+    id:          'rev_' + m.id,
+    tipo:        tipoRev[m.tipo] || 'ajuste_menos',
+    creadoEn:    new Date().toISOString(),
+    anulado:     false,
+    _reverso:    true,
+    refMovId:    m.id,
+    notas:       `[REVERSO de ${m.id}] ${motivo||''}`,
+    referencia:  'REV-' + (m.referencia||m.id.slice(-6))
+  };
+  movs.push(movRev);
+  setMovsInv(movs);
+
+  /* Anular asiento contable si existe */
+  const diario = DB.get('diario') || [];
+  const asIdx  = diario.findIndex(a=>a.refMovId===id);
+  if (asIdx>=0) { diario[asIdx].anulado=true; diario[asIdx].anuladoEn=new Date().toISOString(); DB.set('diario',diario); }
+
+  renderInventario();
+  mostrarToast(`Movimiento anulado. Reverso registrado con ID rev_${m.id.slice(-8)}`, 'info');
+}
+
+/* ── Kardex por artículo ── */
+function poblarSelectKardex() {
+  const sel = document.getElementById('inv-kardex-art');
+  if (!sel) return;
+  const arts = getArticulosInv();
+  sel.innerHTML = '<option value="">Seleccionar artículo...</option>'
+    + arts.map(a=>`<option value="${a.id}">${a.codigo?a.codigo+' — ':''}${a.nombre}</option>`).join('');
+}
+
+function verKardexArt(artId) {
+  invTab('kardex');
+  document.getElementById('inv-kardex-art').value = artId;
+  renderKardex();
+}
+
+function renderKardex() {
+  const artId = document.getElementById('inv-kardex-art').value;
+  const div   = document.getElementById('inv-kardex-tabla');
+  if (!artId) { div.innerHTML='<p style="color:#9ca3af;text-align:center;">Seleccione un artículo para ver su kardex.</p>'; return; }
+  const art  = getArticulosInv().find(a=>a.id===artId);
+  if (!art) return;
+  const movs = getMovsInv().filter(m=>m.articuloId===artId).sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.creadoEn.localeCompare(b.creadoEn));
+  let stock=0, costoPromedio=0, rows='';
+  for (const m of movs) {
+    if (m.anulado && !m._reverso) {
+      rows += `<tr style="opacity:0.4;text-decoration:line-through;"><td>${m.fecha}</td><td colspan="8" style="font-size:11px;color:#9ca3af;">Anulado — ${m.articuloNombre} ${m.tipo} ${m.cantidad} ${m.unidad}</td></tr>`;
+      continue;
+    }
+    const qty = parseFloat(m.cantidad)||0;
+    const cu  = parseFloat(m.costoUnit)||0;
+    const esEntrada = ['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo);
+    let entQty=0, entVal=0, salQty=0, salVal=0;
+    if (esEntrada || (m._reverso && !['entrada','ajuste_mas'].includes(m.tipo))) {
+      // Para reversos de salidas, se trata como entrada
+      if (m._reverso) { entQty=qty; entVal=qty*cu; }
+      else            { entQty=qty; entVal=qty*cu; }
+      const valorActual = stock*costoPromedio;
+      stock        += qty;
+      costoPromedio = stock>0 ? (valorActual+entVal)/stock : cu;
+    } else {
+      salQty=qty; salVal=qty*cu;
+      stock -= qty;
+      costoPromedio = costoPromedio; // promedio no cambia en salidas
+    }
+    const refText = m.referencia ? `<br><span style="font-size:10px;color:#9ca3af;">${m.referencia}</span>` : '';
+    rows += `<tr style="${m._reverso?'background:#fffbeb;':''}">
+      <td>${m.fecha}</td>
+      <td><span style="font-size:11px;font-weight:600;color:${tipoColor(m.tipo)};">${m.tipo}${m._reverso?' ↩':''}${refText}</span></td>
+      <td style="text-align:right;">${entQty||'—'}</td>
+      <td style="text-align:right;">${entQty?'Q'+fmt(cu):'—'}</td>
+      <td style="text-align:right;">${entQty?'Q'+fmt(entVal):'—'}</td>
+      <td style="text-align:right;">${salQty||'—'}</td>
+      <td style="text-align:right;">${salQty?'Q'+fmt(cu):'—'}</td>
+      <td style="text-align:right;">${salQty?'Q'+fmt(salVal):'—'}</td>
+      <td style="text-align:right;font-weight:600;${stock<0?'color:#dc2626':''}">${stock.toFixed(3)}</td>
+      <td style="text-align:right;">Q${fmt(costoPromedio)}</td>
+      <td style="text-align:right;font-weight:600;">Q${fmt(Math.max(0,stock)*costoPromedio)}</td>
+    </tr>`;
+  }
+  const s = calcStockArticulo(artId);
+  div.innerHTML = `
+    <div style="display:flex;gap:16px;margin-bottom:12px;flex-wrap:wrap;">
+      <div class="stat-card" style="min-width:140px;"><div class="stat-value">${s.stock.toFixed(3)}</div><div class="stat-label">Stock actual (${art.unidad})</div></div>
+      <div class="stat-card" style="min-width:140px;"><div class="stat-value currency">Q${fmt(s.costoPromedio)}</div><div class="stat-label">Costo prom. / ${art.unidad}</div></div>
+      <div class="stat-card" style="min-width:140px;"><div class="stat-value currency">Q${fmt(s.valorTotal)}</div><div class="stat-label">Valor en bodega</div></div>
+      ${art.stockMin>0?`<div class="stat-card" style="min-width:140px;${s.stock<art.stockMin?'border:2px solid #fbbf24;background:#fffbeb;':''}"><div class="stat-value ${s.stock<art.stockMin?'':'currency'}">${art.stockMin} ${art.unidad}</div><div class="stat-label">${s.stock<art.stockMin?'⚠️ ':''}Stock mínimo</div></div>`:''}
+    </div>
+    <div style="overflow-x:auto;">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead><tr style="background:#1e3a5f;color:#fff;">
+        <th style="padding:8px 10px;text-align:left;">Fecha</th>
+        <th style="padding:8px 10px;">Tipo</th>
+        <th style="padding:8px 10px;text-align:right;" colspan="3">— ENTRADAS —</th>
+        <th style="padding:8px 10px;text-align:right;" colspan="3">— SALIDAS —</th>
+        <th style="padding:8px 10px;text-align:right;">Stock</th>
+        <th style="padding:8px 10px;text-align:right;">C.Prom.</th>
+        <th style="padding:8px 10px;text-align:right;">Valor</th>
+      </tr>
+      <tr style="background:#334155;color:#cbd5e1;font-size:10px;">
+        <th></th><th></th>
+        <th style="padding:4px 10px;text-align:right;">Qty</th>
+        <th style="padding:4px 10px;text-align:right;">C.Unit</th>
+        <th style="padding:4px 10px;text-align:right;">Total</th>
+        <th style="padding:4px 10px;text-align:right;">Qty</th>
+        <th style="padding:4px 10px;text-align:right;">C.Unit</th>
+        <th style="padding:4px 10px;text-align:right;">Total</th>
+        <th></th><th></th><th></th>
+      </tr></thead>
+      <tbody>${rows||`<tr><td colspan="11" style="text-align:center;color:#9ca3af;padding:20px;">Sin movimientos registrados para este artículo.</td></tr>`}</tbody>
+    </table>
+    </div>`;
 }
 
 // ========== ALL MATERIALES ==========
