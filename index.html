@@ -417,12 +417,7 @@
   .toast-error { background: #C0392B; color: white; }
   @keyframes slideIn { from { opacity:0; transform: translateX(20px); } to { opacity:1; transform: translateX(0); } }
 
-  .sp-link {
-    display: inline-flex; align-items: center; gap: 4px;
-    font-size: 11px; color: #1A56DB; text-decoration: none;
-    margin-top: 4px;
-  }
-  .sp-link:hover { text-decoration: underline; }
+
 
   /* CRM KANBAN */
   .crm-col {
@@ -1275,12 +1270,6 @@
             <textarea class="form-control" id="pdet-descripcion" rows="3" placeholder="Descripción del alcance, tipo de obra, especificaciones generales..." style="resize:vertical;"></textarea>
           </div>
         </div>
-        <!-- SharePoint -->
-        <div class="card" style="margin-bottom:16px;background:#f0f9ff;border:1px solid #bae6fd;">
-          <div class="cfg-card-title" style="color:#0369a1;">📁 Carpeta en SharePoint</div>
-          <div id="pdet-sharepoint-info" style="font-size:13px;color:#475569;"></div>
-          <button class="btn btn-secondary" style="margin-top:10px;font-size:12px;" onclick="crearCarpetaProyecto()">📁 Crear / Abrir carpeta</button>
-        </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="guardarFichaProyecto()">💾 Guardar ficha</button>
           <button class="btn btn-secondary" onclick="abrirReporteProyecto()" style="background:#1e3a5f;color:#fff;border:none;">📄 Generar Reporte</button>
@@ -1765,9 +1754,9 @@
             <textarea class="form-input" id="bit-incidencias" rows="2" placeholder="Problemas encontrados, retrasos, conflictos..."></textarea>
           </div>
           <div style="grid-column:1/-1;">
-            <label class="form-label">🔗 Enlace de fotos en SharePoint</label>
-            <input class="form-input" id="bit-linkFotos" placeholder="https://cteigt2024-my.sharepoint.com/...">
-            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Suba las fotos manualmente a la carpeta del proyecto en SharePoint y pegue el enlace aquí.</div>
+            <label class="form-label">🔗 Enlace de fotos (opcional)</label>
+            <input class="form-input" id="bit-linkFotos" placeholder="https://...">
+            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Pegue un enlace a las fotos si ya están disponibles en un almacén autorizado.</div>
           </div>
           <div>
             <label class="form-label">Personal presente</label>
@@ -1959,8 +1948,8 @@
             </select>
           </div>
           <div style="grid-column:1/-1;">
-            <label class="form-label">🔗 Enlace al documento en SharePoint</label>
-            <input class="form-input" id="lic-linkDoc" placeholder="https://cteigt2024-my.sharepoint.com/...">
+            <label class="form-label">🔗 Enlace al documento (opcional)</label>
+            <input class="form-input" id="lic-linkDoc" placeholder="https://...">
           </div>
         </div>
       </div>
@@ -2422,14 +2411,6 @@
           <div>
             <div class="conector-nombre">Microsoft Teams</div>
             <div class="conector-desc">Comunicación interna y videoconferencias</div>
-          </div>
-          <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
-        </a>
-        <a class="conector-card" href="https://consultoriastecnicas.sharepoint.com" target="_blank">
-          <span class="conector-icon">📁</span>
-          <div>
-            <div class="conector-nombre">SharePoint</div>
-            <div class="conector-desc">Carpetas de clientes y documentos del proyecto</div>
           </div>
           <span class="conector-badge" style="background:rgba(0,120,212,0.12);color:#0078D4;">Microsoft</span>
         </a>
@@ -6061,7 +6042,6 @@
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-wa" onclick="whatsappCliente()" style="background:#25D366;color:#fff;border-color:#25D366;display:inline-flex;align-items:center;gap:6px;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cots" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
-        <button class="btn btn-secondary btn-sm" id="ficha-btn-sp" onclick="abrirCarpetaSP()" style="display:none;">📁 Carpeta SharePoint</button>
       </div>
     </div>
   </div>
@@ -6231,43 +6211,6 @@
 </div>
 
 <script>
-// ========== SHAREPOINT CONFIG ==========
-const SP_DRIVE_ID = 'b!yxfr39IvNk2789wF18DccSRqyvPd-edAnNIHmkfUPKByecAYVnwyQaGC7HnIboMz';
-// ID de la carpeta "02 CLIENTES Y PROSPECTOS" — se detecta en runtime
-let SP_CLIENTES_FOLDER_ID = localStorage.getItem('dt_sp_folder_id') || null;
-
-async function crearCarpetaSharePoint(nombreCliente) {
-  try {
-    // Si no tenemos el folder ID aún, buscamos la carpeta padre
-    if (!SP_CLIENTES_FOLDER_ID) {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
-          max_tokens: 1000,
-          system: 'Eres un asistente que crea carpetas en SharePoint. Responde SOLO en JSON: {"status":"ok","message":"texto"} o {"status":"error","message":"texto"}',
-          messages: [{
-            role: 'user',
-            content: `Necesito crear una carpeta llamada "${nombreCliente}" dentro de la carpeta "02 CLIENTES Y PROSPECTOS" en SharePoint de Domus Terra. El driveId es: ${SP_DRIVE_ID}. El parentItemId de la carpeta 02 CLIENTES Y PROSPECTOS es: 01EGD6JC55ORMHQLZX25HJVWJ57PB7BHHD. Confirma que se creó o describe el error.`
-          }],
-          mcp_servers: [{
-            type: 'url',
-            url: 'https://microsoft365.mcp.claude.com/mcp',
-            name: 'microsoft365'
-          }]
-        })
-      });
-      const data = await res.json();
-      const text = data.content?.find(b => b.type === 'text')?.text || '';
-      return { ok: true, message: text };
-    }
-    return { ok: true, message: 'Carpeta creada en SharePoint' };
-  } catch(e) {
-    return { ok: false, message: e.message };
-  }
-}
-
 // ========== BASE DE DATOS (Supabase + localStorage fallback) ==========
 const SUPABASE_URL = 'https://fzbevtsxdqzskqfqanyi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Xjlt3rVeEgK1oLuzbj4qSQ_-N3xfaHe';
@@ -10742,9 +10685,6 @@ function renderClientes(filtro='') {
         <div style="font-size:13px;color:var(--gris);margin-bottom:4px;">📍 ${c.proyecto||'Sin proyecto'}</div>
         <div style="font-size:13px;margin-bottom:4px;">Presupuesto: <strong class="currency">Q${fmt(parseFloat(c.presupuesto)||0)}</strong></div>
         ${c.nit ? `<div style="font-size:12px;color:#1e40af;margin-bottom:4px;">🪪 NIT: <strong>${c.nit}</strong></div>` : ''}
-        ${c.spFolderUrl
-          ? `<a class="sp-link" href="${c.spFolderUrl}" target="_blank">📁 Ver carpeta SharePoint</a>`
-          : `<button class="btn btn-sm" style="margin-top:4px;background:rgba(26,86,219,0.08);border:1px solid rgba(26,86,219,0.3);color:#1A56DB;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;" onclick="event.stopPropagation();solicitarCarpeta('${c.id}','${c.nombre.replace(/'/g,"\\'")}')">📁 Crear carpeta SharePoint</button>`}
         ${c.tel ? `<button class="btn btn-sm" style="margin-top:4px;background:#25D366;border:1px solid #25D366;color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" onclick="event.stopPropagation();abrirWhatsApp('${c.tel.replace(/'/g,"\\'")}','${c.nombre.replace(/'/g,"\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>` : ''}
       </div>
       <div style="padding:12px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;flex-wrap:wrap;">
@@ -10785,9 +10725,6 @@ function abrirCliente(id) {
   const obsWrap = document.getElementById('ficha-obs-wrap');
   obsWrap.style.display = c.observaciones ? '' : 'none';
   document.getElementById('ficha-obs').textContent = c.observaciones||'';
-  const spBtn = document.getElementById('ficha-btn-sp');
-  spBtn.style.display = c.spFolderUrl ? '' : 'none';
-  spBtn.onclick = () => { if(c.spFolderUrl) window.open(c.spFolderUrl,'_blank'); };
   document.getElementById('ficha-btn-editar').dataset.clienteId = id;
   document.getElementById('ficha-btn-cots').dataset.clienteId = id;
   abrirModal('modal-ficha-cliente');
@@ -10922,17 +10859,9 @@ async function guardarCliente() {
       creado: new Date().toISOString(),
       spFolderUrl: null
     };
-    // Crear carpeta en SharePoint
-    mostrarToast('⏳ Creando carpeta en SharePoint...', 'info');
-    const spResult = await crearCarpetaSharePointDirecto(nombre);
-    if (spResult.ok) {
-      c.spFolderUrl = spResult.url || null;
-      mostrarToast('✅ Carpeta creada en SharePoint: ' + nombre, 'success');
-    } else {
-      mostrarToast('⚠️ Cliente guardado. Carpeta SharePoint: ' + spResult.message, 'warning');
-    }
     cl.push(c);
     DB.set('clientes', cl);
+    mostrarToast('✅ Cliente guardado', 'success');
 
     // Auto-crear prospecto en CRM si no existe ya un lead con mismo correo o nombre
     const leads = getLeads();
@@ -10969,74 +10898,6 @@ async function guardarCliente() {
   poblarSelectClientes('ing-cliente');
   poblarSelectClientes('nuevo-proy-cliente');
   poblarSelectClientes('baja-cliente');
-}
-
-async function solicitarCarpeta(clienteId, nombreCliente) {
-  const WORKER_URL = 'https://domus-terra-sp.twilight-mountain-5ecb.workers.dev';
-  mostrarToast('⏳ Creando carpeta en SharePoint...', 'info');
-  try {
-    const res = await fetch(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre: nombreCliente })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      const clientes = getClientes();
-      const c = clientes.find(x => x.id === clienteId);
-      if (c) {
-        c.spFolderUrl = data.url;
-        DB.set('clientes', clientes);
-        renderClientes(document.getElementById('search-cliente')?.value || '');
-      }
-      mostrarToast('✅ Carpeta creada en SharePoint: ' + nombreCliente, 'success');
-    } else {
-      mostrarToast('❌ Error: ' + data.message, 'error');
-    }
-  } catch(e) {
-    mostrarToast('❌ Error de conexión: ' + e.message, 'error');
-  }
-}
-
-async function actualizarUrlCarpeta(clienteId, url) {
-  const clientes = getClientes();
-  const c = clientes.find(x => x.id === clienteId);
-  if (!c) return;
-  c.spFolderUrl = url;
-  DB.set('clientes', clientes);
-  renderClientes(document.getElementById('search-cliente')?.value || '');
-  mostrarToast('✅ Carpeta vinculada al cliente.', 'success');
-}
-
-async function crearCarpetaSharePointDirecto(nombreCliente) {
-  try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 500,
-        system: 'Crea una carpeta en SharePoint usando la herramienta disponible. Responde SOLO con JSON puro sin markdown: {"ok":true,"url":"webUrl de la carpeta"} si se creó exitosamente, o {"ok":false,"message":"descripcion del error"} si falló.',
-        messages: [{
-          role: 'user',
-          content: `Crea una carpeta con el nombre exacto: "${nombreCliente}" dentro de la carpeta con parentItemId "01EGD6JC55ORMHQLZX25HJVWJ57PB7BHHD" en el driveId "${SP_DRIVE_ID}". Si ya existe, usa conflictBehavior rename.`
-        }],
-        mcp_servers: [{ type: 'url', url: 'https://microsoft365.mcp.claude.com/mcp', name: 'microsoft365' }]
-      })
-    });
-    const data = await res.json();
-    const text = data.content?.filter(b => b.type === 'text').map(b => b.text).join('') || '';
-    const clean = text.replace(/```json|```/g, '').trim();
-    try {
-      return JSON.parse(clean);
-    } catch {
-      // Si no es JSON, buscar señal de éxito en texto
-      if (text.includes('webUrl') || text.includes('ok') || text.includes('cread')) return { ok: true, url: null };
-      return { ok: false, message: text.substring(0, 120) };
-    }
-  } catch(e) {
-    return { ok: false, message: e.message };
-  }
 }
 
 // ========== PRESUPUESTOS / MATERIALES ==========
@@ -18628,7 +18489,7 @@ function generarNumeroCotizacion() {
 
 function abrirCotizacionStandalone() {
   /* Modo standalone: permite crear cotización sin cliente registrado.
-     Crea un cliente mínimo (sin SharePoint) si se confirma. */
+     Crea un cliente mínimo si se confirma. */
   const nombre = prompt('Nombre del cliente para esta cotización:');
   if (!nombre || !nombre.trim()) return;
   const clientes = getClientes();
@@ -18638,7 +18499,7 @@ function abrirCotizacionStandalone() {
     abrirCotizacion(existing.id);
     return;
   }
-  // Crear cliente mínimo sin carpeta SharePoint
+  // Crear cliente mínimo
   const clienteMin = {
     id: 'cli_min_' + Date.now(),
     nombre: nombre.trim(),
@@ -18647,7 +18508,7 @@ function abrirCotizacionStandalone() {
     direccion: '',
     tipo: 'prospecto',
     createdAt: new Date().toISOString(),
-    _standalone: true  // flag: creado desde módulo cotizaciones, sin SharePoint
+    _standalone: true  // flag: creado desde módulo cotizaciones
   };
   clientes.push(clienteMin);
   DB.set('clientes', clientes);
@@ -21651,16 +21512,6 @@ function abrirDetalleProy(id) {
   const selCot = document.getElementById('pdet-cotizacion');
   if (selCot) selCot.value = p.cotizacionId || '';
 
-  /* SharePoint info */
-  const spEl = document.getElementById('pdet-sharepoint-info');
-  if (spEl) {
-    if (p.sharePointFolderId) {
-      spEl.innerHTML = `<span style="color:#166534;">✅ Carpeta creada en SharePoint</span><br><small style="color:#64748b;">ID: ${p.sharePointFolderId}</small>`;
-    } else {
-      spEl.innerHTML = `<span style="color:#9ca3af;">📂 Carpeta aún no creada en SharePoint</span>`;
-    }
-  }
-
   /* KPIs detalle + avance */
   actualizarKpisDetalle(p);
 
@@ -21868,34 +21719,6 @@ function cerrarProyecto() {
 
   actualizarKpisDetalle(lista[idx]);
   mostrarToast(`✅ Proyecto "${p.nombre}" cerrado correctamente`, 'success');
-}
-
-/* ── SHAREPOINT: CREAR CARPETA PROYECTO ── */
-async function crearCarpetaProyecto() {
-  if (!proyectoActualId) return;
-  const p = getProyecto(proyectoActualId);
-  if (!p) return;
-  if (p.sharePointFolderId) {
-    mostrarToast('📁 La carpeta ya existe en SharePoint', 'info');
-    return;
-  }
-  mostrarToast('📁 Creando carpeta en SharePoint…', 'info');
-  try {
-    const nombre = `${p.codigo || 'PROY'} - ${p.nombre}`.replace(/[\\/:*?"<>|]/g, '_');
-    const result = await crearCarpetaSharePoint(nombre,
-      'b!yxfr39IvNk2789wF18DccSRqyvPd-edAnNIHmkfUPKByecAYVnwyQaGC7HnIboMz',
-      '01EGD6JC55ORMHQLZX25HJVWJ57PB7BHHD');
-    if (result?.id) {
-      const lista = getProyectos();
-      const idx   = lista.findIndex(x => x.id === proyectoActualId);
-      if (idx >= 0) { lista[idx].sharePointFolderId = result.id; setProyectos(lista); }
-      const spEl = document.getElementById('pdet-sharepoint-info');
-      if (spEl) spEl.innerHTML = `<span style="color:#166534;">✅ Carpeta creada en SharePoint</span><br><small style="color:#64748b;">ID: ${result.id}</small>`;
-      mostrarToast('✅ Carpeta creada en SharePoint', 'success');
-    }
-  } catch(e) {
-    mostrarToast('⚠️ No se pudo crear la carpeta: ' + (e.message||e), 'error');
-  }
 }
 
 /* ── POPULATE HELPERS ── */
@@ -23900,7 +23723,7 @@ function renderBitacora() {
       <div style="font-size:13px;color:#1e293b;margin-bottom:6px;line-height:1.5;">${b.descripcion}</div>
       ${b.incidencias ? `<div style="font-size:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px;color:#991b1b;margin-bottom:6px;"><strong>⚠️ Incidencia:</strong> ${b.incidencias}</div>` : ''}
       ${b.personal ? `<div style="font-size:11px;color:#64748b;">👥 Personal: ${b.personal}</div>` : ''}
-      ${b.linkFotos ? `<div style="margin-top:6px;"><a href="${b.linkFotos}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📷 Ver fotos en SharePoint →</a></div>` : ''}
+      ${b.linkFotos ? `<div style="margin-top:6px;"><a href="${b.linkFotos}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📷 Ver fotos →</a></div>` : ''}
     </div>`;
   }).join('');
 }
@@ -24251,7 +24074,7 @@ function renderGarantias() {
               <span style="background:${sbg};color:${sc};font-size:10px;padding:2px 8px;border-radius:12px;font-weight:600;">${sl}</span>
               ${alertaTexto}
             </div>
-            ${l.linkDoc?`<div style="margin-top:6px;"><a href="${l.linkDoc}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📄 Ver documento en SharePoint →</a></div>`:''}
+            ${l.linkDoc?`<div style="margin-top:6px;"><a href="${l.linkDoc}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📄 Ver documento →</a></div>`:''}
           </div>
           <div style="display:flex;gap:5px;flex-shrink:0;">
             <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;" onclick="abrirModalLicencia('${l.id}')">✏️</button>

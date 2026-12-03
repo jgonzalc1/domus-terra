@@ -15,7 +15,7 @@
 
 ## MFA y CAPTCHA
 - MFA TOTP: comprobar segundo factor, registrar autenticador, ingresar la clave en el dispositivo propio y confirmar código. Autenticación AAL2 requerida en el frontend si hay factor verificado. Políticas RLS de AAL2 obligatorias en las 41 tablas de producción desde 2026-12-03; el propietario confirmó un nuevo inicio de sesión con código.
-- CAPTCHA: integración Turnstile preparada pero desactivada. Crear widget propio en Cloudflare, autorizando el dominio `jgonzalc1.github.io`. Configurar sólo site key pública en `ERP_TURNSTILE_SITE_KEY`. Nunca guardar secret key en GitHub: configurar exclusivamente en Supabase Auth > Bot and Abuse Protection. Activar únicamente después de desplegar la site key y comprobar el widget. Probar inicio de sesión.
+- CAPTCHA (H07): activación pospuesta por decisión del propietario. Integración Turnstile preparada pero desactivada; es independiente de SharePoint y del Worker retirado. MFA no sustituye a CAPTCHA. Crear widget propio en Cloudflare, autorizando el dominio `jgonzalc1.github.io`. Configurar sólo site key pública en `ERP_TURNSTILE_SITE_KEY`. Nunca guardar secret key en GitHub: configurar exclusivamente en Supabase Auth > Bot and Abuse Protection. Activar únicamente después de desplegar la site key y comprobar el widget. Probar inicio de sesión.
 - La aplicación no abre datos locales sin una sesión validada por Supabase. No es cifrado de localStorage en reposo, ni aislamiento multiempresa en el dispositivo.
 
 ## Simulacro de recuperación — 2026-12-03
@@ -35,3 +35,6 @@ Se incorporó `scripts/respaldo-postgres.mjs` para programar una copia fuera de 
 - Ejecutar `node scripts/respaldo-postgres.mjs verify /ruta/archivo.dterp` para autenticar el archivo y validar su catálogo. No toca ninguna base de datos.
 - Programar el comando backup en el planificador del equipo (Task Scheduler o cron), con la cuenta y entorno de ejecución adecuados. Revisar el resultado diario y la existencia del archivo externo. **No** programarlo en un repositorio público ni colocar credenciales o datos allí.
 - El archivo .dterp es distinto del JSON cifrado del ERP. Se excluyen esquemas Auth/Storage, archivos externos y configuración de plataforma. En un proyecto de prueba se debe revisar DDL/roles/usuarios y políticas con UUID, y ensayar una restauración completa con pg_restore antes de certificar recuperación de desastre. La validación de catálogo no equivale a una restauración completa.
+
+## Retiro de integración SharePoint (2026-12-03)
+Por decisión del propietario se retiraron la creación automática de carpetas para clientes/proyectos, los accesos directos a SharePoint y las llamadas al Worker y al servicio de IA asociados. Las altas de clientes conservan el flujo CRM y de sincronización Supabase. Los enlaces opcionales de bitácora y licencias son independientes de proveedor. Se conservan campos históricos en el esquema y en el mapeo de datos; no se eliminan archivos externos, registros ni recursos de terceros. Supabase Storage para documentos privados es un trabajo posterior, no implementado en este cambio.

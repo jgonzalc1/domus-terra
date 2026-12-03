@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),path=require('path');
+const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const src=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
+new vm.Script(src);
+assert.doesNotMatch(html,/workers\.dev|api\.anthropic\.com|microsoft365\.mcp|sharepoint\.com|crearCarpetaSharePoint|solicitarCarpeta|crearCarpetaProyecto|ficha-btn-sp|pdet-sharepoint-info/i);
+assert.match(html,/id="bit-linkFotos"/);assert.match(html,/id="lic-linkDoc"/);
+assert.match(src,/sharepoint_folder_id: record\.spFolderUrl/);
+const clients=[],leads=[],fields=new Map(),writes=[],toasts=[];
+const el=k=>{if(!fields.has(k))fields.set(k,{value:'',textContent:'Guardar',disabled:false});return fields.get(k)};
+el('c-nombre').value='Cliente QA';el('c-email').value='qa@example.invalid';
+const ctx=vm.createContext({document:{getElementById:el},getClientes:()=>clients,getLeads:()=>leads,DB:{set:(k,v)=>writes.push([k,v.length])},setLeads:v=>{assert.equal(v,leads)},mostrarToast:(...v)=>toasts.push(v),cerrarModal(){},renderClientes(){},poblarSelectClientes(){},fetch(){throw new Error('No network allowed')}});
+const start=src.indexOf('async function guardarCliente()'),end=src.indexOf('\n}',start)+2;
+vm.runInContext(src.slice(start,end),ctx);
+(async()=>{
+ await vm.runInContext('guardarCliente()',ctx);
+ assert.equal(clients.length,1);assert.equal(clients[0].nombre,'Cliente QA');assert.equal(leads.length,1);assert.equal(leads[0].etapa,'prospecto');assert.equal(el('btn-guardar-cliente').disabled,false);assert.equal(writes.length,1);assert.ok(toasts.some(x=>x[0].includes('Cliente guardado')));
+ clients[0].spFolderUrl='https://example.invalid/historical';el('c-id').value=clients[0].id;el('c-nombre').value='QA editado';await vm.runInContext('guardarCliente()',ctx);
+ assert.equal(clients.length,1);assert.equal(clients[0].nombre,'QA editado');assert.equal(clients[0].spFolderUrl,'https://example.invalid/historical');assert.equal(leads.length,1);
+ console.log('OK: no dependencias activas, enlaces genéricos conservados, alta y edición de cliente, CRM y metadatos históricos.');
+})().catch(e=>{console.error(e);process.exitCode=1});
