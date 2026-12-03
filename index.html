@@ -6967,16 +6967,22 @@ function renderDashboard() {
 }
 
 // ========== GASTOS ==========
-const GASTOS_KEY = 'dt_gastos';
-function getGastos() { return JSON.parse(localStorage.getItem(GASTOS_KEY) || '[]'); }
-function setGastos(arr) { localStorage.setItem(GASTOS_KEY, JSON.stringify(arr)); }
+// ── Capa de acceso unificada con DB (localStorage + Supabase sync) ──
+function getGastos() { return DB.get('gastos') || []; }
+function setGastos(arr) { DB.set('gastos', arr); }
 
+/* Siguiente número de documento — ignora anulados para evitar reutilizar numeración */
 function siguienteNumGasto(tipo) {
   const prefix = tipo === 'recibo' ? 'REC' : tipo === 'nota_debito' ? 'ND' : 'FAC';
-  const lista = getGastos().filter(g => (g.num||'').startsWith(prefix+'-'));
+  const lista = getGastos().filter(g => g.estado !== 'anulado' && (g.num||'').startsWith(prefix+'-'));
   const nums = lista.map(g => parseInt((g.num||'').replace(prefix+'-','')) || 0);
   const next = nums.length ? Math.max(...nums) + 1 : 1;
   return `${prefix}-${String(next).padStart(4,'0')}`;
+}
+
+/* Validar unicidad de número en documentos activos */
+function validarNumGasto(num, idExcluir='') {
+  return !getGastos().some(g => g.num === num && g.id !== idExcluir && g.estado !== 'anulado');
 }
 
 function actualizarPrefijoGasto() {
@@ -7223,11 +7229,23 @@ function guardarGasto() {
     if (!confirm(`⚠️ Categoría "${catGasto}" normalmente requiere un proyecto asignado.\n¿Deseas guardar el gasto sin proyecto?`)) return;
   }
 
+  const isEdicion = !!document.getElementById('gasto-id').value;
   const id      = document.getElementById('gasto-id').value || 'gasto-' + Date.now();
   const sub     = parseFloat(document.getElementById('gasto-subtotal').value) || 0;
   const ivaPct  = parseFloat(document.getElementById('gasto-iva-pct').value) || 0;
   const iva     = sub * ivaPct / 100;
   const total   = sub + iva;
+
+  // Validar cuenta contable obligatoria
+  const cuentaGastoSel = document.getElementById('gasto-cuenta-gasto').value;
+  if (!cuentaGastoSel) { mostrarToast('⚠️ Selecciona una cuenta contable para el gasto', 'error'); return; }
+
+  // Validar unicidad de número (solo en creación)
+  const numDoc = document.getElementById('gasto-num').value.trim();
+  if (!isEdicion && !validarNumGasto(numDoc)) {
+    mostrarToast(`⚠️ Ya existe un documento activo con el número ${numDoc}`, 'error');
+    return;
+  }
 
   const estado = document.getElementById('gasto-estado').value;
   // Cuenta de pago según estado:
@@ -7243,7 +7261,7 @@ function guardarGasto() {
     if (!bancoId) { mostrarToast('Seleccione el banco con que se realizó el pago', 'error'); return; }
     // Obtener la cuenta contable del banco elegido
     const bancoSel = getBancos().find(b => b.id === bancoId);
-    cuentaPago = bancoSel?.cuentaContable || bancoSel?.cuentaContableId || '1110';
+    cuentaPago = bancoSel?.cuentaContable || bancoSel?.cuentaContableId || '1102'; // 1102 Bancos (no 1110 CxC)
   }
 
   const gasto = {
@@ -7271,8 +7289,9 @@ function guardarGasto() {
     creadoEn:     new Date().toISOString(),
   };
 
-  // Partida doble automática — mismo formato que asientos manuales
-  if (gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
+  // Partida doble automática — SOLO para documentos nuevos (no ediciones) o si aún no existe asiento
+  const yaHayAsiento = getAsientos().some(a => a.gastoId === id && !a.anulado);
+  if (!isEdicion && !yaHayAsiento && gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
     const cuentas  = getCuentas();
     const cD       = cuentas.find(c => c.codigo === gasto.cuentaGasto);
     const cC       = cuentas.find(c => c.codigo === gasto.cuentaPago);
@@ -7294,6 +7313,7 @@ function guardarGasto() {
         creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
         monto:    sub,
         referencia: gasto.num,
+        gastoId:  id,
         creadoEn: new Date().toISOString(),
         origen:   'gastos',
       });
@@ -7309,6 +7329,7 @@ function guardarGasto() {
         creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
         monto:    iva,
         referencia: gasto.num,
+        gastoId:  id,
         creadoEn: new Date().toISOString(),
         origen:   'gastos',
         esIva:    true
@@ -7326,10 +7347,23 @@ function guardarGasto() {
         creditoNombre:cC ? `${cC.codigo} ${cC.nombre}` : gasto.cuentaPago,
         monto:    total,
         referencia: gasto.num,
+        gastoId:  id,
         creadoEn: new Date().toISOString(),
         origen:   'gastos',
       });
     }
+    setAsientos(asientos);
+  } else if (isEdicion && yaHayAsiento) {
+    // En edición: si cambió monto o cuenta, advertir que el asiento original no se modifica automáticamente
+    // (requeriría reversión manual para mantener trazabilidad)
+    // Solo actualizamos la descripción del asiento existente
+    const asientos = getAsientos();
+    asientos.forEach(a => {
+      if (a.gastoId === id && !a.anulado) {
+        a.descripcion = `Gasto: ${concepto} [${gasto.num}]`;
+        a.referencia  = gasto.num;
+      }
+    });
     setAsientos(asientos);
   }
 
@@ -7424,13 +7458,72 @@ function marcarGastoComoPagado(id) {
   renderGastos();
 }
 
+// ── Reversión autorizada de pago de gasto ──────────────────────────────────
+function revertirPagoGasto(id) {
+  const g = getGastos().find(x => x.id === id);
+  if (!g) return;
+  if (g.estado !== 'pagado') { mostrarToast('Solo se pueden revertir gastos en estado PAGADO', 'info'); return; }
+
+  // Buscar movimiento bancario vinculado para informar
+  const movBanc = getMovBancos ? getMovBancos().find(m => m.referenciaGastoId === id && !m.anulado) : null;
+  const banco   = movBanc && getBancos ? getBancos().find(b => b.id === movBanc.bancoId) : null;
+
+  const msgBanco = banco ? `\n\nTambién se anulará el movimiento bancario de ${banco.nombre}.` : '';
+  if (!confirm(`¿Revertir pago del documento "${g.num||g.id} — ${g.concepto}"?\n\nEl gasto volverá a estado PENDIENTE.${msgBanco}\n\nEsta acción requiere autorización del responsable contable.`)) return;
+
+  // 1. Revertir estado del gasto → pendiente
+  const gastos = getGastos();
+  const idx = gastos.findIndex(x => x.id === id);
+  if (idx < 0) return;
+  gastos[idx] = { ...gastos[idx], estado: 'pendiente', bancoId: null, fechaPago: null, referencia: gastos[idx].referencia || '' };
+  setGastos(gastos);
+
+  // 2. Anular asiento contable del pago (origen pago-facturas, gastoId === id)
+  if (getAsientos && setAsientos) {
+    const ahora = new Date().toISOString();
+    const actualizados = getAsientos().map(a =>
+      (a.gastoId === id && a.origen === 'pago-facturas' && !a.anulado)
+        ? { ...a, anulado: true, fechaAnulacion: ahora, motivoAnulacion: 'Reversión de pago autorizada' }
+        : a
+    );
+    setAsientos(actualizados);
+  }
+
+  // 3. Anular movimiento bancario vinculado
+  if (movBanc && getMovBancos && setMovBancos) {
+    const movs = getMovBancos().map(m =>
+      m.referenciaGastoId === id && !m.anulado
+        ? { ...m, anulado: true, fechaAnulacion: new Date().toISOString() }
+        : m
+    );
+    setMovBancos(movs);
+  }
+
+  mostrarToast(`↩ Pago revertido. Gasto ${g.num||''} vuelve a PENDIENTE.`, 'info');
+  renderGastos();
+}
+
 function anularGasto(id) {
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
   if (g.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
-  if (!confirm(`¿Anular la factura "${g.concepto}"?\n\nEl documento quedará como ANULADO y se conservará en el historial. Los asientos contables vinculados también serán anulados.`)) return;
 
-  // Marcar el gasto como anulado (no se borra)
+  const tipoLabel = { factura:'Factura', recibo:'Recibo', nota_debito:'Nota de Débito' }[g.tipo] || 'Documento';
+
+  // Contar asientos y movimiento bancario vinculados para informar
+  const asientosVinc = getAsientos().filter(a =>
+    a.gastoId === id || a.referenciaGastoId === id ||
+    a.id === ('asi-gasto-' + id) || a.id === ('asi-gasto-iva-' + id)
+  );
+  const movBancVinc = getMovBancos().find(m => m.referenciaGastoId === id);
+  const msgExtra = [
+    asientosVinc.length ? `${asientosVinc.length} asiento(s) contable(s)` : '',
+    movBancVinc ? `1 movimiento bancario en ${(getBancos().find(b=>b.id===movBancVinc.bancoId)||{}).nombre||'banco'}` : ''
+  ].filter(Boolean).join(' y ');
+
+  if (!confirm(`¿Anular ${tipoLabel} ${g.num||g.id} — "${g.concepto}"?\n\nEl documento quedará como ANULADO en el historial.${msgExtra ? `\n\nTambién se anularán: ${msgExtra}.` : ''}`)) return;
+
+  // Marcar el gasto como anulado
   const gastos = getGastos();
   const idx = gastos.findIndex(x => x.id === id);
   if (idx !== -1) {
@@ -7439,19 +7532,33 @@ function anularGasto(id) {
     setGastos(gastos);
   }
 
-  // Anular los asientos contables vinculados (no se borran)
+  // Anular TODOS los asientos vinculados: por gastoId, referenciaGastoId o id heredado
   if (getAsientos && setAsientos) {
-    const asientos = getAsientos();
-    const actualizados = asientos.map(a => {
-      const esVinculado = a.referenciaGastoId === id ||
+    const ahora = new Date().toISOString();
+    const actualizados = getAsientos().map(a => {
+      const esVinculado = a.gastoId === id ||
+                          a.referenciaGastoId === id ||
                           a.id === ('asi-gasto-' + id) ||
-                          (a.origen === 'pago-facturas' && a.id && a.id.includes(id));
-      return esVinculado ? { ...a, anulado: true, fechaAnulacion: new Date().toISOString() } : a;
+                          a.id === ('asi-gasto-iva-' + id);
+      return (esVinculado && !a.anulado) ? { ...a, anulado: true, fechaAnulacion: ahora } : a;
     });
     setAsientos(actualizados);
   }
 
-  mostrarToast('⊘ Factura anulada y conservada en historial', 'info');
+  // Anular movimiento bancario vinculado (si era gasto pagado)
+  if (movBancVinc && getMovBancos && setMovBancos) {
+    const movs = getMovBancos().map(m =>
+      m.referenciaGastoId === id ? { ...m, anulado: true, fechaAnulacion: new Date().toISOString() } : m
+    );
+    setMovBancos(movs);
+  }
+
+  // Si el gasto estaba pagado y tenía movimiento bancario, advertir que se revirtió
+  if (g.estado === 'pagado' && movBancVinc) {
+    mostrarToast('⊘ Gasto y movimiento bancario anulados. El banco ya no refleja este pago.', 'info');
+  } else {
+    mostrarToast(`⊘ ${tipoLabel} ${g.num||''} anulado y conservado en historial`, 'info');
+  }
   renderGastos();
 }
 
@@ -7512,6 +7619,9 @@ function verGasto(id) {
   if (g.estado === 'pendiente') {
     bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${g.id}')">✏️ Editar</button>`;
     bts += ` <button class="btn btn-primary" onclick="cerrarModal('modal-gasto-ver');marcarGastoComoPagado('${g.id}')">✔ Marcar Pagado</button>`;
+  }
+  if (g.estado === 'pagado') {
+    bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');revertirPagoGasto('${g.id}')" title="Revertir el pago y volver a estado Pendiente">↩ Revertir Pago</button>`;
   }
   if (g.estado !== 'anulado') {
     bts += ` <button class="btn" style="background:#ef4444;color:#fff;" onclick="cerrarModal('modal-gasto-ver');anularGasto('${g.id}')">⊘ Anular</button>`;
@@ -7643,9 +7753,9 @@ function renderGastos() {
 }
 
 // ========== PROVEEDORES ==========
-const PROVEEDORES_KEY = 'dt_proveedores';
-function getProveedores() { return JSON.parse(localStorage.getItem(PROVEEDORES_KEY) || '[]'); }
-function setProveedores(arr) { localStorage.setItem(PROVEEDORES_KEY, JSON.stringify(arr)); }
+// ── Proveedores: capa de acceso unificada con DB ──
+function getProveedores() { return DB.get('proveedores') || []; }
+function setProveedores(arr) { DB.set('proveedores', arr); }
 
 function renderProveedores(filtro = '') {
   const provs = getProveedores().filter(p => {
@@ -9177,6 +9287,7 @@ function ejecutarPagoFacturas() {
         creadoEn:     new Date().toISOString(),
         origen:       'pago-facturas',
         referenciaGastoId: id,
+        gastoId:      id,
       });
     }
 
@@ -17087,7 +17198,7 @@ function renderOC() {
   if (!tbody) return;
 
   // Calcular qué OCs están operadas en Gastos
-  const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
+  const gastos = getGastos();
   const ocsConGasto = new Set(gastos.filter(g => g.ocId && g.estado !== 'anulado').map(g => g.ocId));
 
   // OCs huérfanas: recibidas (total o parcial) sin ningún gasto vinculado
@@ -17197,7 +17308,7 @@ function poblarSelectOCEnGasto(proveedorId='') {
   if (!sel) return;
 
   // OCs ya operadas: tienen al menos un gasto activo vinculado
-  const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
+  const gastos = getGastos();
   const ocsOperadas = new Set(gastos.filter(g => g.ocId && g.estado !== 'anulado').map(g => g.ocId));
 
   // Mostrar solo OCs activas que aún no están completamente operadas
@@ -17808,10 +17919,11 @@ function generarMovBancarioDeGasto(gasto) {
     banco = bancos.find(b => b.id === gasto.bancoId);
   }
   if (!banco && gasto.cuentaPago) {
+    // Solo comparar por cuenta contable, NUNCA por b.id === gasto.cuentaPago
+    // (b.id es un UUID; gasto.cuentaPago es un código contable como '1102')
     banco = bancos.find(b =>
       b.cuentaContable === gasto.cuentaPago ||
-      b.cuentaContableId === gasto.cuentaPago ||
-      b.id === gasto.cuentaPago
+      b.cuentaContableId === gasto.cuentaPago
     );
   }
   if (!banco) return;
@@ -18966,7 +19078,7 @@ function calcCostoReal(proyId) {
   } catch(e){}
   try {
     // Gastos directos (sin OC vinculada) — para gastos menores no formalizados en OC
-    const gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]');
+    const gastos = getGastos();
     total += gastos.filter(g => g.proyectoId === proyId && g.estado !== 'anulado' && !g.ocId)
                    .reduce((s,g) => s + (parseFloat(g.total)||0), 0);
   } catch(e){}
@@ -19012,7 +19124,7 @@ function renderCostosProyecto() {
 
   /* Gastos directos sin OC vinculada */
   let gastos = [];
-  try { gastos = JSON.parse(localStorage.getItem('dt_gastos') || '[]').filter(g => g.proyectoId === p.id && g.estado !== 'anulado' && !g.ocId); } catch(e){}
+  try { gastos = getGastos().filter(g => g.proyectoId === p.id && g.estado !== 'anulado' && !g.ocId); } catch(e){}
   const totalGastos = gastos.reduce((s,g) => s + (parseFloat(g.total)||0), 0);
 
   // Costo real = OCs activas + gastos directos sin OC
@@ -19049,7 +19161,7 @@ function renderCostosProyecto() {
 
   /* IDs de OCs que ya tienen gasto vinculado (facturadas) */
   const ocsCubiertasIds = new Set(
-    JSON.parse(localStorage.getItem('dt_gastos') || '[]')
+    getGastos()
       .filter(g => g.proyectoId === p.id && g.ocId)
       .map(g => g.ocId)
   );
@@ -19408,7 +19520,7 @@ function generarHTMLReporte(p) {
   try { _ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada'); } catch(e){}
   const totalOCsPend  = _ocs.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
   let _gastosAll = [];
-  try { _gastosAll = JSON.parse(localStorage.getItem('dt_gastos')||'[]').filter(g=>g.proyectoId===p.id && g.estado!=='anulado' && !g.ocId); } catch(e){}
+  try { _gastosAll = getGastos().filter(g=>g.proyectoId===p.id && g.estado!=='anulado' && !g.ocId); } catch(e){}
   const totalGastos   = _gastosAll.reduce((s,g)=>s+(parseFloat(g.total)||0),0);
   const totalCosto    = totalOCsPend + totalGastos;
   const desviacion    = totalCosto - totalPres;
