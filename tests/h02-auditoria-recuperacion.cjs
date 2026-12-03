@@ -50,7 +50,7 @@ ctx.mock=mock;run('_sbClient=mock');
   rr=await run('erpVerifyCloudRecovery()');check('diferencia contable informada',[rr.verified,rr.review],[3,1]);
   fixture.proveedores={error:{message:'denegado'}};rr=await run('erpVerifyCloudRecovery()');check('errores remotos visibles',rr.queryErrors,1);
   fixture.centros_costo.data.push(fixture.centros_costo.data[0]);rr=await run('erpVerifyCloudRecovery()');check('IDs duplicados bloqueados',rr.rows.find(x=>x.key==='centros_costo').review,2);
-  fixture.presupuestos={data:[{id:'b',importe:10}]};rr=await run('erpVerifyCloudRecovery()');check('contrato no tipado no se certifica',rr.rows.find(x=>x.key==='presupuestos').review,1);
+  fixture.presupuestos={data:[{id:'b',importe:10}]};rr=await run('erpVerifyCloudRecovery()');check('columna remota desconocida no se certifica',rr.rows.find(x=>x.key==='presupuestos').review,1);
   authSwap=true;actorCalls=0;await reject('cambio de sesión descarta recuperación',()=>run('erpVerifyCloudRecovery()'),/sesión cambió/);
   console.log(JSON.stringify({passed,failures:0}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

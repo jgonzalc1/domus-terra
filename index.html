@@ -631,6 +631,7 @@
           onblur="this.style.borderColor='rgba(255,255,255,0.15)'"
         />
       </div>
+      <div id="auth-captcha" hidden style="margin-bottom:12px;"></div>
       <button
         type="submit"
         id="auth-btn"
@@ -652,6 +653,12 @@
       >Iniciar Sesión</button>
     </form>
 
+    <form id="auth-mfa-form" style="display:none;text-align:left;" onsubmit="erpSubmitMfa(event)">
+      <label style="color:#cbd5e1;font-size:13px;">Código de autenticación (6 dígitos)</label>
+      <input id="auth-mfa-code" type="text" class="form-control" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <button id="auth-mfa-btn" type="submit" class="btn btn-primary" style="margin:12px 0;">Verificar código</button>
+      <button type="button" class="btn btn-secondary" onclick="authLogout()">Cerrar sesión</button>
+    </form>
     <!-- Nota de seguridad -->
     <div style="margin-top:20px;font-size:11px;color:#475569;line-height:1.5;">
       🔒 Conexión segura HTTPS · La contraseña no se almacena localmente
@@ -2892,6 +2899,14 @@
         <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
         <section id="cfg-repair-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
+        <div style="margin:12px 0;padding:12px;background:#f1f5f9;border-radius:8px;">
+          <strong>Sincronización automática</strong>
+          <p id="cfg-auto-toggle" style="font-size:12px;">Disponible tras una conciliación completa.</p>
+          <p style="font-size:12px;">Funciona mientras el ERP esté abierto. No elimina registros; usa control de versiones y se pausa ante conflictos. Se vincula a este usuario y dispositivo.</p>
+          <button class="btn btn-secondary" id="cfg-auto-enable" onclick="erpEnableAutoSync()">Activar tras conciliación</button>
+          <button class="btn btn-secondary" onclick="erpDisableAutoSync()">Pausar</button>
+          <p id="cfg-auto-result" aria-live="polite" style="font-size:12px;"></p>
+        </div>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🧪 Verificación de recuperación desde Supabase</div>
@@ -2912,6 +2927,29 @@
           <button class="btn btn-secondary" id="cfg-audit-next" onclick="consultarAuditoriaERP(true)" disabled>Eventos anteriores</button>
         </div>
         <section id="cfg-audit-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">Seguridad de acceso (MFA)</div>
+        <p style="font-size:12px;">Registre su aplicación de autenticación para exigir un código TOTP en futuros inicios. No comparta la clave. La política de acceso AAL2 del servidor se activará después de verificar la adopción.</p>
+        <button class="btn btn-secondary" onclick="erpCheckMfa()">Comprobar segundo factor</button>
+        <button id="cfg-mfa-enroll" class="btn btn-primary" onclick="erpStartMfa()">Registrar aplicación de autenticación</button>
+        <p id="cfg-mfa-result" aria-live="polite" style="font-size:12px;"></p>
+        <div id="cfg-mfa-enrollment" hidden>
+          <p>Clave TOTP para introducir manualmente en su autenticador:</p><code id="cfg-mfa-secret" style="overflow-wrap:anywhere;"></code>
+          <label>Código de seis dígitos<input id="cfg-mfa-code" class="form-control" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+          <button id="cfg-mfa-confirm" class="btn btn-primary" onclick="erpVerifyEnrollment()">Confirmar segundo factor</button>
+        </div>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">Respaldo cifrado de nube y dispositivo</div>
+        <p style="font-size:12px;">Incluye las 41 tablas públicas visibles y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
+        <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+          <button class="btn btn-primary" onclick="erpDownloadBackup()">Exportar respaldo cifrado</button>
+          <button class="btn btn-secondary" onclick="erpChooseBackupFolder()">Elegir carpeta para respaldo diario</button>
+          <button class="btn btn-secondary" onclick="erpStopBackup();erpBackupStatus('Respaldo automático pausado.')">Pausar respaldo diario</button>
+          <button class="btn btn-secondary" onclick="document.getElementById('cfg-cloud-backup-file').click()">Verificar archivo cifrado</button>
+          <input type="file" id="cfg-cloud-backup-file" accept=".json" hidden onchange="erpVerifyBackupFile(this)">
+        </div>
+        <p id="cfg-cloud-backup-result" aria-live="polite" style="font-size:12px;"></p>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Respaldo de Datos</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
@@ -6306,6 +6344,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout() {
+  ++erpAuthGeneration;_sbConnected=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
   if (!_sbClient) return;
   erpClearCloudViews();
   await _sbClient.auth.signOut();
@@ -6328,76 +6367,37 @@ async function initSupabase() {
     if (typeof supabase === 'undefined') {
       console.warn('[DB] Supabase SDK no cargado, usando localStorage');
       _sbConnected = false;
-      // Sin Supabase no hay auth — mostrar app directamente
-      authMostrarOverlay(false);
+      authMostrarOverlay(true);authMostrarError('No se pudo cargar el servicio de autenticación.');
       return false;
     }
 
     // Crear cliente Supabase (la clave publishable es segura en frontend)
     _sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
-        // NO persistir la sesión en localStorage de forma accesible
-        // supabase-js la maneja en su propio mecanismo interno
+        // SDK persiste sesión; la contraseña nunca se guarda. El acceso requiere validación remota.
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
       }
     });
 
-    // ── Verificar si ya hay sesión activa (con timeout de 5 s) ──────────────
-    let session = null;
-    try {
-      const sessionPromise = _sbClient.auth.getSession();
-      const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('timeout')), 5000)
-      );
-      const result = await Promise.race([sessionPromise, timeout]);
-      session = result.data?.session || null;
-    } catch (tErr) {
-      console.warn('[Auth] getSession tardó demasiado o falló:', tErr.message);
-      // Timeout o error de red — mostrar app en modo local sin bloquear
-      _sbConnected = false;
-      actualizarIndicadorConexion();
-      authMostrarOverlay(false);
-      return false;
-    }
-
-    if (session) {
-      // Sesión existente válida — mostrar app directamente
-      console.log('[Auth] ✓ Sesión activa:', session.user.email);
-      authMostrarOverlay(false);
-      authMostrarLogout(session.user.email);
-      _sbConnected = true;
-    } else {
-      // No hay sesión — mostrar pantalla de login
-      console.log('[Auth] Sin sesión — mostrando login');
-      authMostrarOverlay(true);
-      _sbConnected = false;
-    }
-
-    // ── Escuchar cambios de sesión ─────────────────────────────────────
-    _sbClient.auth.onAuthStateChange((event, session) => {
-      console.log('[Auth] Evento:', event, session ? session.user.email : 'sin sesión');
-      if (event === 'SIGNED_IN' && session) {
-        erpClearCloudViews();
-        authMostrarOverlay(false);
-        authMostrarLogout(session.user.email);
-        _sbConnected = true;
-        actualizarIndicadorConexion();
-        // Sincronizar datos al iniciar sesión
-        // QA: no enviar automáticamente una caché local sin verificar su empresa.
-        actualizarIndicadorConexion();
-      } else if (event === 'SIGNED_OUT') {
-        erpClearCloudViews();
-        _sbConnected = false;
-        actualizarIndicadorConexion();
+    _sbClient.auth.onAuthStateChange((event,session)=>{
+      // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
+      if(event==='SIGNED_OUT'){
+        ++erpAuthGeneration;_sbConnected=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
+        authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
+      }else if(session&&['SIGNED_IN','TOKEN_REFRESHED','MFA_CHALLENGE_VERIFIED'].includes(event)){
+        setTimeout(()=>erpAcceptSession(session),0);
       }
     });
+    const result=await _sbClient.auth.getSession();
+    if(result.error)throw result.error;
+    await erpAcceptSession(result.data?.session||null);
 
   } catch (e) {
     console.warn('[DB] Error inicializando Supabase:', e.message);
     _sbConnected = false;
-    authMostrarOverlay(false); // Si hay error, mostrar app en modo local
+    authMostrarOverlay(true);authMostrarError('No se pudo verificar la sesión. Recargue e intente nuevamente.');
   }
   actualizarIndicadorConexion();
   return _sbConnected;
@@ -6407,6 +6407,7 @@ async function initSupabase() {
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('auth-form');
   if (!form) return;
+  erpInitCaptcha();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('auth-email').value.trim();
@@ -6421,6 +6422,7 @@ document.addEventListener('DOMContentLoaded', () => {
       authMostrarError('Error: Supabase no está disponible.');
       return;
     }
+    if(ERP_TURNSTILE_SITE_KEY&&!erpCaptchaToken){authMostrarError('Complete CAPTCHA antes de iniciar sesión.');return;}
     // Deshabilitar botón mientras procesa
     btn.disabled = true;
     btn.textContent = 'Verificando...';
@@ -6429,25 +6431,124 @@ document.addEventListener('DOMContentLoaded', () => {
       // ★ SEGURIDAD: signInWithPassword envía credenciales por HTTPS a Supabase.
       //   La contraseña NUNCA se guarda en localStorage, sessionStorage ni ningún
       //   almacenamiento local. Supabase verifica con bcrypt en sus servidores.
-      const { data, error } = await _sbClient.auth.signInWithPassword({ email, password });
+      const { data, error } = await _sbClient.auth.signInWithPassword({email,password,...(ERP_TURNSTILE_SITE_KEY?{options:{captchaToken:erpCaptchaToken}}:{})});
       if (error) {
         authMostrarError('Credenciales incorrectas. Intente nuevamente.');
         console.warn('[Auth] Error login:', error.message);
       } else {
-        // El evento onAuthStateChange(SIGNED_IN) se dispara automáticamente
-        document.getElementById('auth-password').value = ''; // Limpiar campo
+        document.getElementById('auth-password').value = '';
+        await erpAcceptSession(data.session);
         console.log('[Auth] ✓ Login exitoso:', data.user.email);
       }
     } catch (err) {
       authMostrarError('Error de conexión. Verifique su internet.');
       console.error('[Auth] Error inesperado:', err);
     } finally {
+      erpResetCaptcha();
       btn.disabled = false;
       btn.textContent = 'Iniciar Sesión';
       btn.style.background = '#2563eb';
     }
   });
 });
+
+// MFA: no mostrar datos ni permitir escrituras hasta validar sesión y nivel de autenticación.
+let erpAuthGeneration=0,erpMfaFactor='',erpEnrollmentFactor='';
+function erpMfaPrompt(factor){
+  erpMfaFactor=factor||'';
+  document.getElementById('auth-form').style.display=factor?'none':'';
+  document.getElementById('auth-mfa-form').style.display=factor?'block':'none';
+  document.getElementById('auth-mfa-code').value='';
+}
+async function erpAcceptSession(session){
+  const version=++erpAuthGeneration;
+  _sbConnected=false;authMostrarOverlay(true);
+  if(!session){erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
+  try{
+    const user=await _sbClient.auth.getUser();
+    if(user.error||!user.data?.user?.id||user.data.user.id!==session.user.id)throw new Error('No se pudo verificar la sesión.');
+    const owner=localStorage.getItem('dt_sync_owner');
+    if(owner&&owner!==user.data.user.id)throw new Error('Este navegador contiene datos de otra cuenta. Use otro perfil del navegador.');
+    const level=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(level.error||!level.data)throw new Error('No se pudo verificar el nivel de autenticación.');
+    if(version!==erpAuthGeneration)return false;
+    if(level.data.nextLevel==='aal2'&&level.data.currentLevel!=='aal2'){
+      const factors=await _sbClient.auth.mfa.listFactors();
+      if(factors.error)throw new Error('No se pudieron consultar los factores.');
+      const factor=factors.data.totp.find(f=>f.status==='verified');
+      if(!factor)throw new Error('No se encontró el segundo factor TOTP verificado.');
+      if(version!==erpAuthGeneration)return false;
+      erpMfaPrompt(factor.id);authMostrarError('Ingrese el código de su aplicación de autenticación.');return false;
+    }
+    erpMfaPrompt('');authMostrarError('');authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
+    _sbConnected=true;
+    erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);
+    actualizarIndicadorConexion();return true;
+  }catch(e){
+    if(version!==erpAuthGeneration)return false;
+    erpMfaPrompt('');authMostrarError(e.message);actualizarIndicadorConexion();return false;
+  }
+}
+async function erpSubmitMfa(event){
+  event.preventDefault();
+  const btn=document.getElementById('auth-mfa-btn'),field=document.getElementById('auth-mfa-code');
+  if(!/^\d{6}$/.test(field.value)||!erpMfaFactor){authMostrarError('Ingrese un código de seis dígitos.');return;}
+  btn.disabled=true;
+  try{
+    const r=await _sbClient.auth.mfa.challengeAndVerify({factorId:erpMfaFactor,code:field.value});
+    if(r.error)throw new Error('Código inválido o vencido.');
+    const session=await _sbClient.auth.getSession();await erpAcceptSession(session.data?.session);
+  }catch(e){authMostrarError(e.message);}finally{field.value='';btn.disabled=false;}
+}
+function erpMfaStatus(msg){const el=document.getElementById('cfg-mfa-result');if(el)el.textContent=msg;}
+function erpClearEnrollment(){
+  erpEnrollmentFactor='';
+  const panel=document.getElementById('cfg-mfa-enrollment');if(panel)panel.hidden=true;
+  const sec=document.getElementById('cfg-mfa-secret');if(sec)sec.textContent='';
+  const code=document.getElementById('cfg-mfa-code');if(code)code.value='';
+}
+async function erpCheckMfa(){
+  try{await erpCloudActor();const r=await _sbClient.auth.mfa.listFactors();if(r.error)throw r.error;
+    erpMfaStatus(r.data.totp.some(f=>f.status==='verified')?'Hay un factor TOTP verificado. Se solicitará al iniciar sesión.':'No hay factor TOTP verificado.');
+  }catch(e){erpMfaStatus('No se pudo comprobar MFA: '+e.message);}
+}
+async function erpStartMfa(){
+  const b=document.getElementById('cfg-mfa-enroll');if(b)b.disabled=true;
+  try{
+    const actor=await erpCloudActor();const list=await _sbClient.auth.mfa.listFactors();if(list.error)throw list.error;
+    if(list.data.totp.some(f=>f.status==='verified'))throw new Error('Ya existe un factor TOTP verificado.');
+    if(erpEnrollmentFactor)throw new Error('Complete el registro ya iniciado.');
+    const r=await _sbClient.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra ERP'});
+    if(r.error)throw r.error;if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+    erpEnrollmentFactor=r.data.id;
+    document.getElementById('cfg-mfa-secret').textContent=r.data.totp.secret;
+    document.getElementById('cfg-mfa-enrollment').hidden=false;
+    erpMfaStatus('Agregue manualmente la clave a su autenticador y confirme con un código. No comparta la clave.');
+  }catch(e){erpMfaStatus('No se inició MFA: '+e.message);}finally{if(b)b.disabled=false;}
+}
+async function erpVerifyEnrollment(){
+  const field=document.getElementById('cfg-mfa-code'),btn=document.getElementById('cfg-mfa-confirm');
+  if(!erpEnrollmentFactor||!/^\d{6}$/.test(field.value)){erpMfaStatus('Ingrese el código de seis dígitos.');return;}
+  btn.disabled=true;
+  try{await erpCloudActor();const r=await _sbClient.auth.mfa.challengeAndVerify({factorId:erpEnrollmentFactor,code:field.value});
+    if(r.error)throw new Error('Código inválido o vencido.');
+    erpClearEnrollment();erpMfaStatus('MFA verificado. Conserve su autenticador; los próximos inicios solicitarán un código.');
+  }catch(e){erpMfaStatus(e.message);}finally{field.value='';btn.disabled=false;}
+}
+// Cloudflare Turnstile: sólo la site key pública se configura aquí.
+// La secret key se conserva exclusivamente en Supabase; sin site key no se carga el proveedor.
+const ERP_TURNSTILE_SITE_KEY='';
+let erpCaptchaToken='',erpCaptchaWidget=null;
+function erpInitCaptcha(){
+  if(!ERP_TURNSTILE_SITE_KEY)return;
+  const host=document.getElementById('auth-captcha');host.hidden=false;
+  const script=document.createElement('script');
+  script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+  script.onload=()=>{erpCaptchaWidget=window.turnstile.render(host,{sitekey:ERP_TURNSTILE_SITE_KEY,callback:token=>{erpCaptchaToken=token;},'expired-callback':()=>{erpCaptchaToken='';},'error-callback':()=>{erpCaptchaToken='';authMostrarError('No se pudo verificar CAPTCHA.');}});};
+  script.onerror=()=>authMostrarError('No se pudo cargar la protección CAPTCHA.');
+  document.head.appendChild(script);
+}
+function erpResetCaptcha(){erpCaptchaToken='';if(erpCaptchaWidget!==null)window.turnstile?.reset(erpCaptchaWidget);}
 
 let erpCloudViewVersion=0,erpAuditView=null;
 function erpClearCloudViews() {
@@ -6607,6 +6708,175 @@ const ERP_LEGACY_KEYS = {centros_costo:'dt_centros_costo',crm_leads:'dt_crm_lead
 const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','ordenes_compra','gastos','pagos_cxp','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','mantenimientos','centros_costo','crm_leads','bitacora','cambios','fianzas','licencias','entrega','horas_maquina','traslados','presupuesto_contable','cierres_contables'];
 function erpFingerprint(v) { const raw=JSON.stringify(v); let a=2166136261,b=5381; for(let i=0;i<raw.length;i++){a=Math.imul(a^raw.charCodeAt(i),16777619);b=Math.imul(b,33)^raw.charCodeAt(i);} return raw.length+':'+(a>>>0)+':'+(b>>>0); }
 const ERP_SYNC_SCHEMA = {
+"presupuestos": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "cliente_id": "text",
+      "proyecto_id": "text",
+      "fecha": "date",
+      "fecha_validez": "date",
+      "estado": "text",
+      "subtotal": "numeric",
+      "descuento_pct": "numeric",
+      "descuento_monto": "numeric",
+      "iva_pct": "numeric",
+      "iva_monto": "numeric",
+      "total": "numeric",
+      "notas": "text",
+      "condiciones": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "cliente_id": [
+        "clienteId"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "fecha_validez": [
+        "fechaValidez"
+      ],
+      "descuento_pct": [
+        "descuentoPct"
+      ],
+      "descuento_monto": [
+        "descuentoMonto"
+      ],
+      "iva_pct": [
+        "ivaPct"
+      ],
+      "iva_monto": [
+        "ivaMonto"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "presupuesto_items": {
+    "columns": {
+      "id": "text",
+      "presupuesto_id": "text",
+      "orden": "integer",
+      "descripcion": "text",
+      "unidad": "text",
+      "cantidad": "numeric",
+      "precio_unitario": "numeric",
+      "descuento_pct": "numeric",
+      "subtotal": "numeric",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "presupuesto_id": [
+        "presupuestoId"
+      ],
+      "precio_unitario": [
+        "precioUnitario"
+      ],
+      "descuento_pct": [
+        "descuentoPct"
+      ]
+    }
+  },
+  "cxp": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "fecha_emision": "date",
+      "fecha_vencimiento": "date",
+      "proveedor_id": "text",
+      "proyecto_id": "text",
+      "concepto": "text",
+      "monto_original": "numeric",
+      "monto_pagado": "numeric",
+      "saldo": "numeric",
+      "estado": "text",
+      "notas": "text",
+      "asiento_id": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "fecha_emision": [
+        "fechaEmision"
+      ],
+      "fecha_vencimiento": [
+        "fechaVencimiento"
+      ],
+      "proveedor_id": [
+        "proveedorId"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "monto_original": [
+        "montoOriginal"
+      ],
+      "monto_pagado": [
+        "montoPagado"
+      ],
+      "asiento_id": [
+        "asientoId"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "seguimiento": {
+    "columns": {
+      "id": "text",
+      "proyecto_id": "text",
+      "titulo": "text",
+      "descripcion": "text",
+      "tipo": "text",
+      "estado": "text",
+      "prioridad": "text",
+      "fecha_inicio": "date",
+      "fecha_vencimiento": "date",
+      "fecha_completado": "date",
+      "responsable": "text",
+      "avance_pct": "integer",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "fecha_inicio": [
+        "fechaInicio"
+      ],
+      "fecha_vencimiento": [
+        "fechaVencimiento"
+      ],
+      "fecha_completado": [
+        "fechaCompletado"
+      ],
+      "avance_pct": [
+        "avancePct"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+
 
   "centros_costo": {
     "columns": {
@@ -8346,7 +8616,7 @@ async function erpVerifyCloudRecovery() {
 }
 
 function erpUnsupportedKeys() {
-  const recognized=new Set([...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified']);
+  const recognized=new Set([...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
   const result=[];
   for(let i=0;i<localStorage.length;i++){
     const key=localStorage.key(i);
@@ -8372,6 +8642,9 @@ const DB = {
       }
       for(const [k,ks] of Object.entries(ERP_F4_SNAPSHOTS)){
         if(ks.some(sk=>localStorage.getItem(sk)!==null)&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
+      }
+      if(localStorage.getItem('dt_sync_owner'))for(const k of ERP_SYNC_ORDER){
+        if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
       for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
       return [...keys];
@@ -8650,6 +8923,7 @@ const DB = {
   },
 
   async syncAll() {
+    if(localStorage.getItem('dt_sync_owner'))return erpSafeSyncAll();
     if (!_sbConnected) {
       mostrarToast('Sin conexión a Supabase. Cambios pendientes.', 'error');
       return {ok:0,err:1};
@@ -8679,12 +8953,230 @@ const DB = {
   }
 };
 
+// Fase 5: opción local, vinculada a una cuenta; reintento sólo mientras el ERP está abierto.
+let erpAutoBusy=false,erpAutoTimer=null;
+function erpAutoOwner(){return localStorage.getItem('dt_sync_owner')||'';}
+function erpAutoState(text){const out=document.getElementById('cfg-auto-result');if(out)out.textContent=text;}
+function erpCloudHash(row){return erpFingerprint(erpCanonical(row));}
+async function erpEnableAutoSync(){
+  const btn=document.getElementById('cfg-auto-enable');
+  if(btn)btn.disabled=true;
+  try{
+    const actor=await erpCloudActor(),owner=erpAutoOwner();
+    if(owner&&owner!==actor)throw new Error('La caché pertenece a otro usuario; no se enviarán datos.');
+    if(!navigator.locks)throw new Error('Navegador sin bloqueo entre pestañas; use sincronización manual.');
+    await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+      if(!lock)throw new Error('Otra pestaña está sincronizando.');
+      const verified={},base={};
+      for(const k of ERP_SYNC_ORDER){
+        const local=erpReadLocalStrict(k),remote=await erpReadRemoteAll(k);
+        const diff=erpCompareRows(k,local,remote);
+        if(diff.onlyLocal||diff.onlyRemote||diff.different)throw new Error('Primero concilie '+TABLE_MAP[k]);
+        if(erpFingerprint(erpReadLocalStrict(k))!==erpFingerprint(local))throw new Error('Datos locales cambiaron durante la comprobación.');
+        verified[k]=erpFingerprint(local);base[k]=Object.fromEntries(remote.map(r=>[String(r.id),erpCloudHash(r)]));
+      }
+      if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+      if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
+      for(const k of ERP_SYNC_ORDER)if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])throw new Error('Datos locales cambiaron durante la comprobación.');
+      localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+      localStorage.setItem('dt_sync_verified',JSON.stringify(verified));
+      localStorage.setItem('dt_sync_pending','[]');
+      localStorage.setItem('dt_sync_owner',actor);
+      localStorage.setItem('dt_sync_auto','true');
+      actualizarIndicadorConexion();
+      erpAutoState('Sincronización automática activada para este usuario y navegador. No elimina datos.');
+    });
+  }catch(e){erpAutoState('No se activó: '+e.message);}
+  finally{if(btn)btn.disabled=false;erpRefreshAutoControls();}
+}
+function erpDisableAutoSync(){
+  localStorage.setItem('dt_sync_auto','false');erpRefreshAutoControls();
+  erpAutoState('Sincronización automática pausada. Los cambios permanecen localmente.');
+}
+function erpRefreshAutoControls(){
+  const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=localStorage.getItem('dt_sync_auto')==='true'?'Activada en este navegador':'Desactivada';
+}
+async function erpSafeSyncTable(k,actor){
+  const local=erpReadLocalStrict(k),snap=erpFingerprint(local);
+  let known=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}')[k]||{};
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+  const remote=await erpReadRemoteAll(k);
+  const diff=erpCompareRows(k,local,remote);
+  if(diff.onlyRemote)throw new Error(TABLE_MAP[k]+': registros remotos sin copia local; conciliación requerida.');
+  const byId=new Map(remote.map(r=>[String(r.id),r])),next={},changes=[];
+  for(const row of local){
+    const mapped=DB._mapToSupabase(k,row),id=String(row.id),existing=byId.get(id);
+    if(existing&&erpCompareMapped(existing,mapped)){next[id]=erpCloudHash(existing);continue;}
+    if(existing&&known[id]!==erpCloudHash(existing))throw new Error(TABLE_MAP[k]+': conflicto remoto '+id);
+    if(!existing&&Object.hasOwn(known,id))throw new Error(TABLE_MAP[k]+': registro remoto desaparecido '+id);
+    changes.push({expected:existing||null,new:mapped});
+  }
+  // Cada RPC es transaccional. Una tabla >100 filas se confirma por lotes.
+  const saveBase=()=>{
+    const all=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');all[k]=next;localStorage.setItem('dt_sync_remote',JSON.stringify(all));
+  };
+  for(let i=0;i<changes.length;i+=100){
+    const batch=changes.slice(i,i+100);
+    if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+    const r=await _sbClient.rpc('erp_sync_cas',{p_table:TABLE_MAP[k],p_actor:actor,p_changes:batch});
+    if(r.error)throw new Error(r.error.message);
+    if(!Array.isArray(r.data)||r.data.length!==batch.length)throw new Error('Respuesta de escritura incompleta');
+    const returned=new Map(r.data.map(x=>[String(x.id),x]));
+    for(const x of batch){
+      const rr=returned.get(String(x.new.id));
+      if(!rr||!erpCompareMapped(rr,x.new))throw new Error('Escritura no conciliada');
+      next[String(rr.id)]=erpCloudHash(rr);
+    }
+    if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+    // Conservar bases de lotes pendientes y confirmados para reintentos.
+    const all=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');all[k]={...known,...next};localStorage.setItem('dt_sync_remote',JSON.stringify(all));
+  }
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+  saveBase();
+  if(erpFingerprint(erpReadLocalStrict(k))===snap)DB._setPending(k,false);
+  return true;
+}
+async function erpSafeSyncAll({automatic=false}={}){
+  if(erpAutoBusy)throw new Error('Ya hay una sincronización en curso.');
+  if(!navigator.locks)throw new Error('El navegador no admite el bloqueo de sincronización.');
+  const actor=await erpCloudActor();
+  if(erpAutoOwner()!==actor)throw new Error('La caché no está vinculada a esta cuenta.');
+  erpAutoBusy=true;
+  try{
+    return await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+      if(!lock)throw new Error('Otra pestaña está sincronizando.');
+      let ok=0,err=0,fallos=[];
+      const pending=DB._pendingKeys();
+      if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
+      for(const k of ERP_SYNC_ORDER){
+        if(!pending.includes(k))continue;
+        if(automatic&&localStorage.getItem('dt_sync_auto')!=='true')break;
+        try{await erpSafeSyncTable(k,actor);ok++;}
+        catch(e){err++;fallos.push(k+': '+e.message);break;} // detener dependientes
+      }
+      return {ok,err,fallos};
+    });
+  }finally{erpAutoBusy=false;}
+}
+async function erpAutoTick(){
+  erpBackupTick();
+  if(!_sbConnected||erpAutoBusy||document.visibilityState==='hidden'||localStorage.getItem('dt_sync_auto')!=='true')return;
+  if(!DB._pendingKeys().length)return;
+  try{
+    const r=await erpSafeSyncAll({automatic:true});
+    if(r.err){erpDisableAutoSync();erpAutoState('Pausada por conflicto: '+r.fallos.join('; '));}
+    else erpAutoState('Última confirmación automática: '+new Date().toLocaleString('es-GT')+' ('+r.ok+' tablas).');
+  }catch(e){erpDisableAutoSync();erpAutoState('Pausada: '+e.message);}
+  actualizarIndicadorConexion();
+}
+
+// Respaldo lógico independiente: snapshot consistente en DB + datos locales, cifrado en el navegador.
+const ERP_BACKUP_TABLES=[...new Set([...Object.values(TABLE_MAP).filter(Boolean),'auditoria_operaciones','diario_partidas','planilla_empleados','contactos','materiales'])].sort();
+let erpBackupFolder=null,erpBackupPassword='',erpBackupActor='',erpBackupBusy=false;
+function erpBackupStatus(msg){let out=document.getElementById('cfg-cloud-backup-result');if(out)out.textContent=msg;}
+function erpBackupB64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(s);}
+function erpBackupBytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0));}
+async function erpBackupKey(password,salt){
+  if(typeof password!=='string'||password.length<12)throw new Error('Use una contraseña de respaldo de al menos 12 caracteres.');
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+function erpValidateBackup(payload){
+  if(!payload||payload.version!==2||payload.cloud?.format!==1||!payload.cloud.tables||!payload.local||typeof payload.local!=='object')throw new Error('Formato de respaldo no válido.');
+  const keys=Object.keys(payload.cloud.tables).sort();
+  if(JSON.stringify(keys)!==JSON.stringify(ERP_BACKUP_TABLES))throw new Error('El respaldo no contiene las 41 tablas esperadas.');
+  for(const k of keys){
+    const rows=payload.cloud.tables[k];
+    if(!Array.isArray(rows)||rows.some(r=>!r||r.id==null)||new Set(rows.map(r=>String(r.id))).size!==rows.length)throw new Error('Registros inválidos o duplicados: '+k);
+  }
+  if(Object.entries(payload.local).some(([k,v])=>!k.startsWith('dt_')||typeof v!=='string'))throw new Error('Caché del respaldo no válida.');
+  return {tables:keys.length,records:keys.reduce((n,k)=>n+payload.cloud.tables[k].length,0),accounts:payload.cloud.tables.cuentas_contables.length};
+}
+async function erpEncryptBackup(payload,password){
+  erpValidateBackup(payload);
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await erpBackupKey(password,salt);
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v2')},key,new TextEncoder().encode(JSON.stringify(payload)));
+  return JSON.stringify({format:'domus-terra-encrypted-v2',kdf:'PBKDF2-SHA256',iterations:310000,salt:erpBackupB64(salt),iv:erpBackupB64(iv),ciphertext:erpBackupB64(new Uint8Array(data))});
+}
+async function erpDecryptBackup(text,password){
+  const envelope=JSON.parse(text);
+  if(envelope.format!=='domus-terra-encrypted-v2'||envelope.kdf!=='PBKDF2-SHA256'||envelope.iterations!==310000)throw new Error('Formato cifrado no reconocido.');
+  const salt=erpBackupBytes(envelope.salt),iv=erpBackupBytes(envelope.iv);
+  if(salt.length!==16||iv.length!==12)throw new Error('Formato cifrado inválido.');
+  const key=await erpBackupKey(password,salt);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v2')},key,erpBackupBytes(envelope.ciphertext));
+  const payload=JSON.parse(new TextDecoder().decode(plain));
+  return {payload,summary:erpValidateBackup(payload)};
+}
+async function erpCollectBackup(){
+  const actor=await erpCloudActor();
+  if(erpAutoOwner()&&erpAutoOwner()!==actor)throw new Error('La caché pertenece a otra cuenta.');
+  const readLocal=()=>{const d={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto'].includes(k))d[k]=localStorage.getItem(k);}return d;};
+  const before=readLocal();
+  const r=await _sbClient.rpc('erp_backup_snapshot',{p_actor:actor});
+  if(r.error)throw new Error(r.error.message);
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+  if(erpCanonical(before)!==erpCanonical(readLocal()))throw new Error('Datos locales cambiaron durante el respaldo; reintente.');
+  const payload={version:2,fecha:new Date().toISOString(),cloud:r.data,local:before};
+  erpValidateBackup(payload);return payload;
+}
+async function erpCreateBackup(password,folder=null){
+  if(erpBackupBusy)throw new Error('Ya hay un respaldo en curso.');
+  erpBackupBusy=true;
+  try{
+    const actor=await erpCloudActor(),payload=await erpCollectBackup(),text=await erpEncryptBackup(payload,password);
+    const {summary}=await erpDecryptBackup(text,password);
+    if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+    const name='domus-terra-cifrado-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+    if(folder){
+      const file=await folder.getFileHandle(name,{create:true}),w=await file.createWritable();
+      try{await w.write(text);await w.close();}catch(e){await w.abort().catch(()=>{});throw e;}
+      const saved=await file.getFile();await erpDecryptBackup(await saved.text(),password);
+      localStorage.setItem('dt_cloud_backup_auto_date',new Date().toISOString());
+    }else{
+      const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    }
+    localStorage.setItem('dt_cloud_backup_date',new Date().toISOString());
+    erpBackupStatus('Respaldo cifrado '+(folder?'guardado y leído de nuevo':'generado y verificado en memoria')+': '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas.');
+  }finally{erpBackupBusy=false;}
+}
+function erpTakeBackupPassword(){const el=document.getElementById('cfg-cloud-backup-password'),p=el.value;el.value='';if(p.length<12)throw new Error('Ingrese una contraseña de al menos 12 caracteres y consérvela fuera del ERP.');return p;}
+async function erpDownloadBackup(){try{await erpCreateBackup(erpTakeBackupPassword());}catch(e){erpBackupStatus('Error: '+e.message);}}
+async function erpChooseBackupFolder(){
+  try{
+    if(!window.showDirectoryPicker)throw new Error('Este navegador no permite seleccionar una carpeta. Use la descarga manual.');
+    const password=erpTakeBackupPassword(),folder=await window.showDirectoryPicker({mode:'readwrite'});
+    const actor=await erpCloudActor();
+    await erpCreateBackup(password,folder);
+    erpBackupFolder=folder;erpBackupPassword=password;erpBackupActor=actor;
+    erpBackupStatus('Respaldo guardado y verificado. Se repetirá cada 24 horas mientras el ERP permanezca abierto y autenticado.');
+  }catch(e){erpBackupStatus('No se activó: '+e.message);}
+}
+function erpStopBackup(){erpBackupFolder=null;erpBackupPassword='';erpBackupActor='';}
+async function erpBackupTick(){
+  if(!erpBackupFolder||!_sbConnected||erpBackupBusy)return;
+  try{
+    if(await erpCloudActor()!==erpBackupActor){erpStopBackup();return;}
+    const last=Date.parse(localStorage.getItem('dt_cloud_backup_auto_date')||'');
+    if(!Number.isFinite(last)||Date.now()-last>=86400000)await erpCreateBackup(erpBackupPassword,erpBackupFolder);
+  }catch(e){erpStopBackup();erpBackupStatus('Respaldo automático pausado: '+e.message);}
+}
+async function erpVerifyBackupFile(input){
+  try{const file=input.files?.[0];if(!file)return;const {summary}=await erpDecryptBackup(await file.text(),erpTakeBackupPassword());
+    erpBackupStatus('Archivo descifrado y verificado: '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas. No se restauró ni modificó información.');
+  }catch(e){erpBackupStatus('No se pudo verificar el archivo. Revise la contraseña y su integridad.');}finally{input.value='';}
+}
+
 // Inicializar Supabase al cargar la página
 // initSupabase se llama desde el DOMContentLoaded del auth (arriba)
 // y también en el arranque inicial aquí:
 document.addEventListener('DOMContentLoaded', () => {
   initSupabase().then(connected => {
     if (connected) {
+      erpRefreshAutoControls();
+      if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);
       console.log('[DB] Supabase listo con sesión autenticada.');
     }
   });
@@ -19429,7 +19921,11 @@ function importarRespaldo(input) {
         input.value = '';
         return;
       }
-      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')) localStorage.setItem(k, v); });
+      if(obj.format==='domus-terra-encrypted-v2')throw new Error('Use Verificar archivo cifrado para este formato.');
+      if(Object.entries(datos).some(([k,v])=>k.startsWith('dt_')&&typeof v!=='string'))throw new Error('Formato de respaldo inválido');
+      // Una importación no certifica equivalencia con la nube ni cambia el propietario de la caché.
+      localStorage.setItem('dt_sync_auto','false');
+      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')&&!['dt_sync_owner','dt_sync_auto','dt_sync_verified','dt_sync_remote','dt_sync_pending'].includes(k)) localStorage.setItem(k, v); });
       mostrarToast('✅ Respaldo restaurado correctamente. Recargando...', 'success');
       setTimeout(() => location.reload(), 1500);
     } catch (err) {
