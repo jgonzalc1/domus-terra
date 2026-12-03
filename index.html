@@ -3746,10 +3746,12 @@
         </div>
 
         <!-- Acciones conciliación -->
-        <div style="display:flex;gap:12px;margin-top:16px;">
+        <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="marcarTodosConciliados()">✔ Marcar todos como conciliados</button>
           <button class="btn btn-secondary" onclick="desmarcarTodosConciliados()">✕ Desmarcar todos</button>
           <button class="btn btn-secondary" onclick="imprimirConciliacion()">🖨 Imprimir resumen</button>
+          <button class="btn" style="background:#166534;color:#fff;border:none;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;"
+            onclick="cerrarConciliacionMes()" title="Cierra el mes solo si la diferencia es Q 0.00">🔒 Cerrar mes</button>
         </div>
       </div>
     </div>
@@ -9148,10 +9150,31 @@ function cargarSeguimiento() {
 // =====================================================================
 const BANCOS_KEY     = 'dt_bancos_catalogo';
 const BANCOS_MOV_KEY = 'dt_bancos_movimientos';
-function getBancos()    { return JSON.parse(localStorage.getItem(BANCOS_KEY)     || '[]'); }
-function setBancos(arr) { localStorage.setItem(BANCOS_KEY,     JSON.stringify(arr)); }
-function getMovBancos() { return JSON.parse(localStorage.getItem(BANCOS_MOV_KEY) || '[]'); }
-function setMovBancos(arr) { localStorage.setItem(BANCOS_MOV_KEY, JSON.stringify(arr)); }
+// getBancos / setMovBancos ahora usan DB.get/set para sincronización Supabase.
+// Las claves en DB mapean a TABLE_MAP: 'bancos' → 'cuentas_bancarias', 'movimientos' → 'movimientos_bancarios'.
+// Se mantiene un fallback al localStorage directo para compatibilidad con datos existentes.
+function getBancos() {
+  if (typeof DB !== 'undefined' && DB.get) {
+    const v = DB.get('bancos');
+    if (v && v.length) return v;
+  }
+  return JSON.parse(localStorage.getItem(BANCOS_KEY) || '[]');
+}
+function setBancos(arr) {
+  if (typeof DB !== 'undefined' && DB.set) DB.set('bancos', arr);
+  localStorage.setItem(BANCOS_KEY, JSON.stringify(arr));
+}
+function getMovBancos() {
+  if (typeof DB !== 'undefined' && DB.get) {
+    const v = DB.get('movimientos');
+    if (v && v.length) return v;
+  }
+  return JSON.parse(localStorage.getItem(BANCOS_MOV_KEY) || '[]');
+}
+function setMovBancos(arr) {
+  if (typeof DB !== 'undefined' && DB.set) DB.set('movimientos', arr);
+  localStorage.setItem(BANCOS_MOV_KEY, JSON.stringify(arr));
+}
 
 // ID del banco actualmente en vista detalle
 let bancoPanelActualId = null;
@@ -9893,11 +9916,58 @@ function guardarMovBanco() {
     creadoEn:   editId ? undefined : new Date().toISOString(),
   };
 
+  // Para transferencias: crear el movimiento de EGRESO en origen (ya en 'mov')
+  // y crear también el movimiento de INGRESO en destino con transferenciaId compartido.
+  const transferenciaId = tipo === 'transferencia' ? (editId || crypto.randomUUID()) : null;
+  if (transferenciaId && !editId) mov.id = transferenciaId + '_orig';
+  mov.transferenciaId = transferenciaId || undefined;
+
   const lista = getMovBancos();
+
   if (editId) {
-    const idx = lista.findIndex(m => m.id === editId);
-    if (idx >= 0) lista[idx] = { ...lista[idx], ...mov };
+    // En edición de transferencia: anular los DOS movimientos anteriores y recrearlos
+    if (tipo === 'transferencia') {
+      const origOld = lista.find(m => m.id === editId || m.transferenciaId === editId);
+      if (origOld) {
+        lista.forEach(m => {
+          if (m.transferenciaId === (origOld.transferenciaId || editId)) m.anulado = true;
+        });
+      } else {
+        lista.forEach(m => { if (m.id === editId) m.anulado = true; });
+      }
+      // Crear nuevos movimientos atómicos
+      const movOrig = { ...mov, id: transferenciaId + '_orig', tipo: 'egreso', bancoId, bancoDestinoId, transferenciaId, anulado: false };
+      const movDest = { ...mov, id: transferenciaId + '_dest', tipo: 'deposito', bancoId: bancoDestinoId, bancoDestinoId: null, transferenciaId, descripcion: `[Entrada] ${desc}`, anulado: false };
+      lista.push(movOrig);
+      lista.push(movDest);
+    } else {
+      const idx = lista.findIndex(m => m.id === editId);
+      if (idx >= 0) lista[idx] = { ...lista[idx], ...mov };
+    }
+  } else if (tipo === 'transferencia' && bancoDestinoId) {
+    // Creación atómica: egreso en origen + ingreso en destino
+    const movOrig = { ...mov, tipo: 'egreso', anulado: false };
+    const movDest = {
+      id:             transferenciaId + '_dest',
+      fecha, tipo:    'deposito',
+      bancoId:        bancoDestinoId,
+      bancoDestinoId: null,
+      descripcion:    `[Entrada] ${desc}`,
+      monto,
+      referencia:     document.getElementById('mb-referencia').value.trim(),
+      notas:          document.getElementById('mb-notas').value.trim(),
+      transferenciaId,
+      creadoEn:       new Date().toISOString(),
+      anulado:        false,
+    };
+    lista.push(movOrig);
+    lista.push(movDest);
   } else {
+    // Depósito / Retiro / Egreso normal — verificar duplicados por referencia
+    const ref = mov.referencia;
+    if (ref && lista.some(m => m.referencia === ref && m.bancoId === bancoId && !m.anulado && m.id !== mov.id)) {
+      if (!confirm(`Ya existe un movimiento con la referencia "${ref}" en este banco. ¿Desea registrar de todas formas?`)) return;
+    }
     lista.push(mov);
   }
   setMovBancos(lista);
@@ -9912,50 +9982,51 @@ function guardarMovBanco() {
 
     // Anular asiento anterior si es edición
     if (editId) {
-      asientos.forEach(a => { if (a.movBancoId === editId) a.anulado = true; });
+      asientos.forEach(a => { if (a.movBancoId === editId || a.movBancoId?.startsWith(editId)) a.anulado = true; });
     }
 
     if (tipo === 'transferencia' && bancoDestinoId) {
-      // Transferencia: Débito banco destino / Crédito banco origen
+      // Transferencia: Débito banco destino / Crédito banco origen (un único asiento de partida doble)
       const bancoD  = getBancos ? getBancos().find(b => b.id === bancoDestinoId) : null;
       const cuentaD = bancoD?.cuentaContable || '1110';
       const nombreD = bancoD?.nombre || 'Banco destino';
-      const cuentaOrigen = cuentas.find(c => c.codigo === cuentaB);
-      const cuentaDest   = cuentas.find(c => c.codigo === cuentaD);
+      // Usar IDs de los objetos cuenta, no el código
+      const cuentaOrigenObj = cuentas.find(c => c.codigo === cuentaB);
+      const cuentaDestObj   = cuentas.find(c => c.codigo === cuentaD);
       asientos.push({
         id:            crypto.randomUUID(),
         numero:        asientos.length + 1,
         fecha,
         descripcion:   `Transferencia bancaria: ${nombreB} → ${nombreD}${desc ? ' — ' + desc : ''}`,
-        debitoId:      cuentaD,
-        debitoNombre:  cuentaDest?.nombre || nombreD,
-        creditoId:     cuentaB,
-        creditoNombre: cuentaOrigen?.nombre || nombreB,
+        debitoId:      cuentaDestObj?.id   || cuentaD,
+        debitoNombre:  cuentaDestObj?.nombre || nombreD,
+        creditoId:     cuentaOrigenObj?.id  || cuentaB,
+        creditoNombre: cuentaOrigenObj?.nombre || nombreB,
         monto,
-        referencia:    document.getElementById('mb-referencia').value.trim() || mov.id,
+        referencia:    document.getElementById('mb-referencia').value.trim() || transferenciaId,
         tipo:          'transferencia_banco',
-        movBancoId:    mov.id,
+        movBancoId:    transferenciaId,
         origen:        'bancos',
         anulado:       false,
         creadoEn:      new Date().toISOString(),
       });
     } else if (cuentaContable) {
       // Depósito o Retiro con cuenta de contrapartida seleccionada
-      const cuentaCC = cuentas.find(c => c.codigo === cuentaContable);
+      const cuentaCC    = cuentas.find(c => c.codigo === cuentaContable);
       const cuentaBanco = cuentas.find(c => c.codigo === cuentaB);
-      const debitoId    = tipo === 'deposito' ? cuentaB   : cuentaContable;
-      const debitoNom   = tipo === 'deposito' ? (cuentaBanco?.nombre || nombreB) : (cuentaCC?.nombre || cuentaContable);
-      const creditoId   = tipo === 'deposito' ? cuentaContable : cuentaB;
-      const creditoNom  = tipo === 'deposito' ? (cuentaCC?.nombre || cuentaContable) : (cuentaBanco?.nombre || nombreB);
+      const debitoObj   = tipo === 'deposito' ? cuentaBanco : cuentaCC;
+      const creditoObj  = tipo === 'deposito' ? cuentaCC    : cuentaBanco;
+      const debitoId    = debitoObj?.id  || (tipo === 'deposito' ? cuentaB : cuentaContable);
+      const creditoId   = creditoObj?.id || (tipo === 'deposito' ? cuentaContable : cuentaB);
       asientos.push({
         id:            crypto.randomUUID(),
         numero:        asientos.length + 1,
         fecha,
         descripcion:   `${tipo === 'deposito' ? 'Depósito bancario' : 'Retiro/pago bancario'}: ${desc}`,
         debitoId,
-        debitoNombre:  debitoNom,
+        debitoNombre:  debitoObj?.nombre || (tipo === 'deposito' ? nombreB : cuentaContable),
         creditoId,
-        creditoNombre: creditoNom,
+        creditoNombre: creditoObj?.nombre || (tipo === 'deposito' ? cuentaContable : nombreB),
         monto,
         referencia:    document.getElementById('mb-referencia').value.trim() || mov.id,
         tipo:          tipo === 'deposito' ? 'deposito_banco' : 'retiro_banco',
@@ -9976,42 +10047,76 @@ function guardarMovBanco() {
 }
 
 function eliminarMovBanco(id) {
-  const mov = getMovBancos().find(m => m.id === id);
+  // Usar reversal suave: nunca borrar, siempre marcar anulado.
+  const movs = getMovBancos();
+  const mov = movs.find(m => m.id === id);
   if (!mov) return;
+  if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
 
-  // Si el movimiento está asociado a un gasto (pago de factura), avisar que se revertirá
-  const tieneGasto = !!mov.referenciaGastoId;
-  const msg = tieneGasto
-    ? `¿Eliminar este pago de factura?\n\nMonto: Q ${parseFloat(mov.monto).toFixed(2)}\n\nLa factura volverá a quedar como PENDIENTE DE PAGO.`
-    : `¿Eliminar movimiento "${mov.descripcion}" por Q ${parseFloat(mov.monto).toFixed(2)}?\n\nEsta acción no se puede deshacer.`;
+  const tieneGasto        = !!mov.referenciaGastoId;
+  const esTransferencia   = !!mov.transferenciaId;
+  const tienePagoCxP      = !!mov.pagoId;
+
+  let msgExtra = '';
+  if (tieneGasto)      msgExtra = '\n\nLa factura volverá a quedar como PENDIENTE DE PAGO.';
+  if (tienePagoCxP)    msgExtra = '\n\nEl pago parcial CxP quedará sin movimiento bancario.';
+  if (esTransferencia) msgExtra = '\n\nSe anularán AMBOS movimientos de la transferencia.';
+
+  const msg = `¿Revertir movimiento "${mov.descripcion}" por Q ${parseFloat(mov.monto).toFixed(2)}?${msgExtra}\n\nEl movimiento quedará anulado (no se borrará del registro).`;
   if (!confirm(msg)) return;
 
-  // Eliminar el movimiento bancario
-  setMovBancos(getMovBancos().filter(m => m.id !== id));
+  // Marcar como anulado — reversal suave
+  if (esTransferencia) {
+    // Anular los dos lados de la transferencia
+    movs.forEach(m => { if (m.transferenciaId === mov.transferenciaId) m.anulado = true; });
+  } else {
+    const idx = movs.findIndex(m => m.id === id);
+    if (idx >= 0) movs[idx].anulado = true;
+  }
+  setMovBancos(movs);
 
   // Anular asiento contable vinculado
   if (getAsientos && setAsientos) {
     const diario = getAsientos();
     let cambios = false;
-    diario.forEach(a => { if (a.movBancoId === id && !a.anulado) { a.anulado = true; cambios = true; } });
+    const refId = esTransferencia ? mov.transferenciaId : id;
+    diario.forEach(a => {
+      if (!a.anulado && (a.movBancoId === refId || a.movBancoId === id)) {
+        a.anulado = true; cambios = true;
+      }
+    });
     if (cambios) setAsientos(diario);
   }
 
-  // Si era un pago de factura, revertir el gasto a pendiente
+  // Si era pago de factura clásico (campo referenciaGastoId), revertir gasto
   if (tieneGasto && getGastos && setGastos) {
     const gastos = getGastos();
     const idx = gastos.findIndex(g => g.id === mov.referenciaGastoId);
     if (idx >= 0) {
       gastos[idx] = { ...gastos[idx], estado: 'pendiente', bancoId: '', cuentaPago: '2101', referencia: '', fechaPago: '' };
       setGastos(gastos);
-      mostrarToast('Pago eliminado — la factura vuelve a estar pendiente', 'info');
-    } else {
-      mostrarToast('Movimiento eliminado', 'info');
     }
-  } else {
-    mostrarToast('Movimiento eliminado', 'info');
   }
 
+  // Si era pago parcial CxP, marcar pagos_cxp como anulado y reabrir factura
+  if (tienePagoCxP) {
+    const pagosCxP = DB.get('pagos_cxp') || [];
+    const idxP = pagosCxP.findIndex(p => p.id === mov.pagoId || p.pagoId === mov.pagoId);
+    if (idxP >= 0) {
+      pagosCxP[idxP].estado = 'anulado';
+      // Reabrir factura si estaba pagada
+      const refGasto = pagosCxP[idxP].gastoRef;
+      if (refGasto && getGastos && setGastos) {
+        const gastos = getGastos();
+        const gi = gastos.findIndex(g => g.id === refGasto);
+        if (gi >= 0 && gastos[gi].estado === 'pagado') gastos[gi].estado = 'pendiente';
+        setGastos(gastos);
+      }
+      DB.set('pagos_cxp', pagosCxP);
+    }
+  }
+
+  mostrarToast('Movimiento anulado — el registro histórico se mantiene', 'info');
   if (bancoPanelActualId) renderDetalleBanco(); else renderBancos();
 }
 
@@ -10046,20 +10151,22 @@ function renderBancos() {
     return;
   }
 
-  // Calcular saldo en libros por banco (suma de movimientos)
+  // Calcular saldo en libros por banco (suma de movimientos no anulados)
   const saldosLibros = {};
   bancos.forEach(b => { saldosLibros[b.id] = b.saldoInicial || 0; });
-  movimientos.forEach(m => {
+  movimientos.filter(m => !m.anulado).forEach(m => {
     const bid   = m.bancoId || null;
     const monto = parseFloat(m.monto) || 0;
     if (!bid || saldosLibros[bid] === undefined) return;
     if (m.tipo === 'deposito')    saldosLibros[bid] += monto;
     else if (m.tipo === 'retiro' || m.tipo === 'egreso') saldosLibros[bid] -= monto;
     else if (m.tipo === 'transferencia') {
+      // Modelo legado: un solo mov con tipo=transferencia (antes del fix atómico)
       saldosLibros[bid] -= monto;
       if (m.bancoDestinoId && saldosLibros[m.bancoDestinoId] !== undefined)
         saldosLibros[m.bancoDestinoId] += monto;
     }
+    // Nuevos movimientos atómicos: tipo 'egreso'/'deposito' con transferenciaId — ya contados arriba
   });
 
   const tipoCuentaLabel = { corriente:'Cta. Corriente', ahorro:'Cta. Ahorro', monetaria:'Cta. Monetaria', otro:'Otra cuenta' };
@@ -10193,6 +10300,15 @@ function toggleConciliado(movId) {
   const movs = getMovBancos();
   const idx = movs.findIndex(m => m.id === movId);
   if (idx === -1) return;
+
+  // Verificar si el mes de este movimiento está cerrado
+  const banco = getBancos().find(b => b.id === movs[idx].bancoId);
+  const mesMov = (movs[idx].fecha||'').substring(0,7);
+  if (banco && (banco.mesesCerrados||[]).includes(mesMov)) {
+    mostrarToast('El mes está cerrado — no se puede modificar la conciliación', 'error');
+    return;
+  }
+
   movs[idx].conciliado = !movs[idx].conciliado;
   if (movs[idx].conciliado) {
     movs[idx].fechaConciliacion = new Date().toISOString().split('T')[0];
@@ -10209,12 +10325,56 @@ function marcarTodosConciliados() {
   const mes = document.getElementById('concil-mes')?.value || '';
   const movs = getMovBancos();
   movs.forEach(m => {
-    if (m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
+    // Solo marcar no-anulados
+    if (!m.anulado && m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
       m.conciliado = true;
       m.fechaConciliacion = new Date().toISOString().split('T')[0];
     }
   });
   setMovBancos(movs);
+  renderConciliacion();
+}
+
+function cerrarConciliacionMes() {
+  // Bloquea el cierre si la diferencia entre saldo conciliado y saldo banco es > Q 0.01
+  const bancoId = bancoPanelActualId;
+  if (!bancoId) return;
+  const banco = getBancos().find(b => b.id === bancoId);
+  if (!banco) return;
+  const mes = document.getElementById('concil-mes')?.value || '';
+  const movs = getMovBancos().filter(m => m.bancoId === bancoId && !m.anulado);
+  const movsDelMes = mes ? movs.filter(m => (m.fecha||'').startsWith(mes)) : movs;
+
+  const movsAnteriores = mes ? movs.filter(m => (m.fecha||'') < mes+'-01') : [];
+  let saldoInicio = banco.saldoInicial || 0;
+  movsAnteriores.forEach(m => {
+    const mt = parseFloat(m.monto) || 0;
+    saldoInicio += m.tipo === 'deposito' ? mt : -mt;
+  });
+
+  let totalConcDebito = 0, totalConcCredito = 0;
+  movsDelMes.filter(m => m.conciliado).forEach(m => {
+    const mt = parseFloat(m.monto) || 0;
+    if (m.tipo === 'deposito') totalConcCredito += mt; else totalConcDebito += mt;
+  });
+  const saldoConciliado = saldoInicio + totalConcCredito - totalConcDebito;
+  const saldoBanco = banco.saldoBanco || 0;
+  const diferencia = Math.abs(saldoConciliado - saldoBanco);
+
+  if (diferencia > 0.01) {
+    mostrarToast(`No se puede cerrar la conciliación con diferencia de Q ${diferencia.toLocaleString('es-GT',{minimumFractionDigits:2})}. Revisa los movimientos pendientes o actualiza el saldo del banco.`, 'error');
+    return;
+  }
+
+  // Marcar el mes como cerrado en el banco
+  const bancos = getBancos();
+  const idx = bancos.findIndex(b => b.id === bancoId);
+  if (idx >= 0) {
+    if (!bancos[idx].mesesCerrados) bancos[idx].mesesCerrados = [];
+    if (!bancos[idx].mesesCerrados.includes(mes)) bancos[idx].mesesCerrados.push(mes);
+    setBancos(bancos);
+  }
+  mostrarToast(`✅ Conciliación de ${mes} cerrada — diferencia Q 0.00`, 'success');
   renderConciliacion();
 }
 
@@ -10240,10 +10400,11 @@ function renderConciliacion() {
   if (!banco) return;
 
   const mes = document.getElementById('concil-mes')?.value || '';
-  const todosMovs = getMovBancos().filter(m => m.bancoId === bancoId);
+  // Excluir movimientos anulados de la conciliación
+  const todosMovs = getMovBancos().filter(m => m.bancoId === bancoId && !m.anulado);
   const movsDelMes = mes ? todosMovs.filter(m => (m.fecha||'').startsWith(mes)) : todosMovs;
 
-  // Calcular saldo en libros al inicio del período (antes del mes seleccionado)
+  // Calcular saldo en libros al inicio del período (antes del mes seleccionado, solo no-anulados)
   const movsAnteriores = mes
     ? [...todosMovs].filter(m => (m.fecha||'') < mes+'-01').sort((a,b)=>a.fecha.localeCompare(b.fecha))
     : [];
@@ -10307,6 +10468,9 @@ function renderConciliacion() {
       </div>`;
   }
 
+  // Indicador de mes cerrado
+  const mesCerrado = mes && (banco.mesesCerrados || []).includes(mes);
+
   // Tabla de movimientos
   const tbody = document.getElementById('concil-tbody');
   if (!tbody) return;
@@ -10314,10 +10478,18 @@ function renderConciliacion() {
   const movsOrdenados = [...movsDelMes].sort((a,b) => a.fecha.localeCompare(b.fecha));
   if (!movsOrdenados.length) {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:40px;">No hay movimientos en este período</td></tr>`;
+    // Mostrar indicador de mes cerrado aunque no haya movimientos
+    if (mesCerrado) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:40px;">
+        <div style="display:inline-flex;align-items:center;gap:8px;background:#dcfce7;border:1px solid #bbf7d0;border-radius:10px;padding:12px 20px;">
+          <span style="font-size:18px;">🔒</span>
+          <span style="color:#166534;font-weight:700;font-size:14px;">Mes cerrado — conciliación aprobada</span>
+        </div></td></tr>`;
+    }
     return;
   }
 
-  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago Factura' };
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago', 'deposito':'Ingreso' };
   tbody.innerHTML = movsOrdenados.map(m => {
     const monto = parseFloat(m.monto) || 0;
     const esCredito = m.tipo === 'deposito';
@@ -10325,9 +10497,13 @@ function renderConciliacion() {
     const esConcil  = !!m.conciliado;
     const rowStyle  = esConcil ? 'background:rgba(22,101,52,0.04);' : '';
     const textStyle = esConcil ? '' : 'color:#374151;';
-    const checkHtml = `<input type="checkbox" ${esConcil?'checked':''} onchange="toggleConciliado('${m.id}')"
-      style="width:16px;height:16px;cursor:pointer;accent-color:#166534;">`;
-    const estadoChip = esConcil
+    // Si el mes está cerrado, deshabilitar checkbox
+    const checkDisabled = mesCerrado ? 'disabled title="Mes cerrado"' : '';
+    const checkHtml = `<input type="checkbox" ${esConcil?'checked':''} ${checkDisabled} onchange="toggleConciliado('${m.id}')"
+      style="width:16px;height:16px;cursor:${mesCerrado?'default':'pointer'};accent-color:#166534;">`;
+    const estadoChip = mesCerrado && esConcil
+      ? `<span style="font-size:10px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:10px;font-weight:600;">🔒 Cerrado</span>`
+      : esConcil
       ? `<span style="font-size:10px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:10px;font-weight:600;">✓ Conciliado</span>`
       : `<span style="font-size:10px;background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-weight:600;">Pendiente</span>`;
     return `<tr style="${rowStyle}">
@@ -10556,16 +10732,17 @@ function renderDetalleBanco() {
         <div style="font-size:13px;color:#475569;margin-top:2px;">${banco.notas}</div></div>`:''}`;
   }
 
-  // Movimientos de este banco
+  // Movimientos de este banco (incluye anulados para historial completo)
   const todosMovs = getMovBancos().filter(m => m.bancoId === bancoId || (!m.bancoId && bancoId === '_legacy'));
 
-  // Saldo en libros
+  // Saldo en libros — solo movimientos NO anulados
   let saldoLibros = banco.saldoInicial || 0;
-  [...todosMovs].sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(m => {
+  [...todosMovs].filter(m => !m.anulado).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(m => {
     const monto = parseFloat(m.monto) || 0;
     if (m.tipo === 'deposito') saldoLibros += monto;
     else if (m.tipo === 'retiro' || m.tipo === 'egreso') saldoLibros -= monto;
     else if (m.tipo === 'transferencia') saldoLibros -= monto;
+    // tipo 'egreso' de transferencia atómica ya contado arriba
   });
   const saldoBanco = banco.saldoBanco || 0;
   const diferencia = saldoLibros - saldoBanco;
@@ -10594,31 +10771,37 @@ function renderDetalleBanco() {
     return;
   }
 
-  // Saldo acumulado partiendo del saldo inicial
+  // Saldo acumulado partiendo del saldo inicial (solo movimientos NO anulados)
   let acum = banco.saldoInicial || 0;
-  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago Factura' };
+  const tiposLabel = { deposito:'Depósito', retiro:'Retiro', transferencia:'Transferencia', egreso:'Pago', 'deposito':'Ingreso' };
   tbody.innerHTML = lista.map(m => {
-    const monto = parseFloat(m.monto) || 0;
-    if (m.tipo === 'deposito') acum += monto;
-    else if (m.tipo === 'retiro' || m.tipo === 'egreso') acum -= monto;
-    else if (m.tipo === 'transferencia') acum -= monto;
+    const monto    = parseFloat(m.monto) || 0;
+    const anulado  = !!m.anulado;
+    if (!anulado) {
+      if (m.tipo === 'deposito') acum += monto;
+      else if (m.tipo === 'retiro' || m.tipo === 'egreso') acum -= monto;
+      else if (m.tipo === 'transferencia') acum -= monto;
+    }
     const esDebito  = m.tipo === 'retiro' || m.tipo === 'transferencia' || m.tipo === 'egreso';
     const esCredito = m.tipo === 'deposito';
-    const tipoChip  = { deposito:'background:#dcfce7;color:#166534', retiro:'background:#fee2e2;color:#dc2626', transferencia:'background:#dbeafe;color:#1e40af', egreso:'background:#fef3c7;color:#92400e' }[m.tipo] || '';
     const esAutoRecibo = !!m.reciboId;
+    const esTransferencia = !!m.transferenciaId;
     const refCell = m.referencia
-      ? `<span style="font-family:monospace;font-size:11px;">${m.referencia}</span>${esAutoRecibo?'<span style="margin-left:4px;font-size:10px;background:#ede9fe;color:#6d28d9;padding:1px 6px;border-radius:8px;">Recibo</span>':''}`
-      : '—';
-    const acciones = esAutoRecibo
+      ? `<span style="font-family:monospace;font-size:11px;">${m.referencia}</span>${esAutoRecibo?'<span style="margin-left:4px;font-size:10px;background:#ede9fe;color:#6d28d9;padding:1px 6px;border-radius:8px;">Recibo</span>':''}${esTransferencia?'<span style="margin-left:4px;font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:8px;">Transf</span>':''}`
+      : esTransferencia ? '<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:8px;">Transf</span>' : '—';
+    const acciones = anulado
+      ? `<span style="font-size:10px;background:#fee2e2;color:#dc2626;padding:2px 7px;border-radius:8px;font-weight:600;">ANULADO</span>`
+      : esAutoRecibo
       ? `<button onclick="showView('ingresos');setTimeout(()=>verIngreso('${m.reciboId}'),300)" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:13px;" title="Ver recibo">👁️</button>`
-      : `<button onclick="abrirModalMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:14px;">✏️</button>
-         <button onclick="eliminarMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#e53e3e;font-size:14px;">🗑️</button>`;
-    return `<tr${esAutoRecibo?' style="background:rgba(109,40,217,0.03);"':''}>
-      <td style="font-size:12px;">${m.fecha}</td>
-      <td style="font-size:12px;">${m.descripcion}</td>
+      : `<button onclick="abrirModalMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#1A56DB;font-size:14px;" title="Editar">✏️</button>
+         <button onclick="eliminarMovBanco('${m.id}')" style="background:none;border:none;cursor:pointer;color:#e53e3e;font-size:14px;" title="Anular">🗑️</button>`;
+    const rowOpacity = anulado ? 'opacity:0.45;' : '';
+    return `<tr style="${esAutoRecibo?'background:rgba(109,40,217,0.03);':''}${rowOpacity}">
+      <td style="font-size:12px;${anulado?'text-decoration:line-through;color:#94a3b8;':''}">${m.fecha}</td>
+      <td style="font-size:12px;${anulado?'text-decoration:line-through;color:#94a3b8;':''}">${m.descripcion}</td>
       <td style="font-size:12px;color:#64748b;">${refCell}</td>
-      <td style="text-align:right;font-size:12px;color:#dc2626;">${esDebito?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
-      <td style="text-align:right;font-size:12px;color:#166534;">${esCredito?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):'—'}</td>
+      <td style="text-align:right;font-size:12px;color:${anulado?'#94a3b8':'#dc2626'};">${esDebito&&!anulado?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):esDebito?'('+monto.toLocaleString('es-GT',{minimumFractionDigits:2})+')':'—'}</td>
+      <td style="text-align:right;font-size:12px;color:${anulado?'#94a3b8':'#166534'};">${esCredito&&!anulado?'Q '+monto.toLocaleString('es-GT',{minimumFractionDigits:2}):esCredito?'('+monto.toLocaleString('es-GT',{minimumFractionDigits:2})+')':'—'}</td>
       <td style="text-align:right;font-size:12px;font-weight:600;color:${acum>=0?'#166534':'#dc2626'};">Q ${acum.toLocaleString('es-GT',{minimumFractionDigits:2})}</td>
       <td style="white-space:nowrap;">${acciones}</td>
     </tr>`;
