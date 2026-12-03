@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="h01-h02-fase1-64ebf9d">
+<meta name="domus-terra-build" content="h01-h02-fase2-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2882,6 +2882,11 @@
     <div id="cfg-tab-respaldo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
 
       <div class="card" style="border:2px solid #1e3a5f;">
+        <div class="cfg-card-title" style="color:#1e3a5f;">☁️ Sincronización con Supabase</div>
+        <p style="font-size:13px;color:#475569;">Durante la migración, los cambios se conservan localmente. Sincronice en orden de dependencias; los conflictos y módulos pendientes se informan sin sobrescribir datos remotos distintos.</p>
+        <button class="btn btn-primary" id="cfg-sync-cloud" onclick="syncDesdeConfiguracion()">☁️ Sincronizar con Supabase</button>
+        <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
+        <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Respaldo de Datos</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
           Todos los datos de la app se almacenan en este navegador (localStorage). Exporte un respaldo periódicamente y guárdelo en SharePoint o en un lugar seguro. Si limpia el caché o cambia de equipo, puede restaurarlo desde aquí.
@@ -6217,12 +6222,13 @@ const TABLE_MAP = {
   'empleados': 'empleados',
   'planillas': 'planillas',
   'retenciones': 'retenciones',
-  'pagos_cxp': 'pagos_cxp',
+  'pagos_cxp': null,
   'seguimiento': 'seguimiento',
   'cotizaciones': 'cotizaciones',
-  'ordenes_compra': 'ordenes_compra',
+  'ordenes_compra': null,
   'inv_articulos':  'articulos_inv',
   'inv_movimientos': 'movimientos_inventario',
+  'vacaciones': 'vacaciones',
 };
 
 // Estado de conexión
@@ -6401,6 +6407,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+async function syncDesdeConfiguracion() {
+  const btn=document.getElementById('cfg-sync-cloud'),result=document.getElementById('cfg-sync-result');
+  if(btn?.disabled)return;
+  if(btn)btn.disabled=true;
+  if(result)result.textContent='Verificando registros y sincronizando en orden…';
+  try{
+    const r=await DB.syncAll();
+    if(result)result.textContent='Tablas confirmadas: '+r.ok+' | Pendientes: '+r.err+(r.fallos?.length?'\n'+r.fallos.join('\n'):'');
+  }catch(e){if(result)result.textContent='Error: '+e.message;}
+  finally{if(btn)btn.disabled=false;actualizarIndicadorConexion();}
+}
+
 function actualizarIndicadorConexion() {
   const el = document.getElementById('sb-status');
   if (!el) return;
@@ -6424,6 +6442,9 @@ function getTableName(k) {
   return k; // intentar como nombre de tabla directamente
 }
 
+const ERP_LEGACY_KEYS = {cuentas:'dt_conta_cuentas',diario:'dt_conta_diario',activos:'dt_activos_fijos',empleados:'dt_nomina_empleados',planillas:'dt_nomina_planillas',vacaciones:'dt_nomina_vacaciones',bancos:'dt_bancos_catalogo',movimientos:'dt_bancos_movimientos'};
+const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','gastos','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','ordenes_compra','pagos_cxp'];
+function erpFingerprint(v) { const raw=JSON.stringify(v); let a=2166136261,b=5381; for(let i=0;i<raw.length;i++){a=Math.imul(a^raw.charCodeAt(i),16777619);b=Math.imul(b,33)^raw.charCodeAt(i);} return raw.length+':'+(a>>>0)+':'+(b>>>0); }
 const ERP_SYNC_SCHEMA = {
   "proyectos": {
     "columns": {
@@ -6631,6 +6652,657 @@ const ERP_SYNC_SCHEMA = {
         "proyectoRef"
       ]
     }
+  },
+  "proveedores": {
+    "columns": {
+      "id": "text",
+      "nombre": "text",
+      "nit": "text",
+      "tipo": "text",
+      "email": "text",
+      "telefono": "text",
+      "direccion": "text",
+      "departamento": "text",
+      "municipio": "text",
+      "contacto": "text",
+      "categoria": "text",
+      "condiciones_pago": "text",
+      "notas": "text",
+      "activo": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "regimen": "text",
+      "web": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "condiciones_pago": [
+        "pago"
+      ],
+      "created_at": [
+        "creadoEn",
+        "createdAt"
+      ],
+      "updated_at": [
+        "actualizadoEn",
+        "updatedAt"
+      ]
+    }
+  },
+  "gastos": {
+    "columns": {
+      "id": "text",
+      "numero_documento": "text",
+      "fecha": "date",
+      "proveedor_id": "text",
+      "proyecto_id": "text",
+      "concepto": "text",
+      "categoria": "text",
+      "departamento": "text",
+      "monto": "numeric",
+      "iva_incluido": "boolean",
+      "iva_monto": "numeric",
+      "metodo_pago": "text",
+      "banco_id": "text",
+      "estado": "text",
+      "notas": "text",
+      "asiento_id": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "tipo_documento": "text",
+      "subtotal": "numeric",
+      "iva_pct": "numeric",
+      "cuenta_gasto": "text",
+      "cuenta_pago": "text",
+      "centro_costo": "text",
+      "oc_id": "text",
+      "renglon_id": "text",
+      "referencia": "text",
+      "fecha_pago": "date",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "numero_documento": [
+        "num"
+      ],
+      "proveedor_id": [
+        "proveedor"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "monto": [
+        "total"
+      ],
+      "iva_monto": [
+        "iva"
+      ],
+      "banco_id": [
+        "bancoId"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "asiento_id": [
+        "asientoId"
+      ],
+      "tipo_documento": [
+        "tipo"
+      ],
+      "iva_pct": [
+        "ivaPct"
+      ],
+      "cuenta_gasto": [
+        "cuentaGasto"
+      ],
+      "cuenta_pago": [
+        "cuentaPago"
+      ],
+      "centro_costo": [
+        "centroCosto"
+      ],
+      "oc_id": [
+        "ocId"
+      ],
+      "renglon_id": [
+        "renglonId"
+      ],
+      "fecha_pago": [
+        "fechaPago"
+      ]
+    }
+  },
+  "bancos": {
+    "columns": {
+      "id": "text",
+      "nombre": "text",
+      "banco": "text",
+      "numero_cuenta": "text",
+      "tipo": "text",
+      "moneda": "text",
+      "saldo_inicial": "numeric",
+      "saldo_actual": "numeric",
+      "activa": "boolean",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "saldo_banco": "numeric",
+      "alerta_saldo": "numeric",
+      "cuenta_contable": "text",
+      "meses_cerrados": "jsonb",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "numero_cuenta": [
+        "cuentaNum"
+      ],
+      "tipo": [
+        "tipoCuenta"
+      ],
+      "saldo_inicial": [
+        "saldoInicial"
+      ],
+      "created_at": [
+        "creado"
+      ],
+      "saldo_banco": [
+        "saldoBanco"
+      ],
+      "alerta_saldo": [
+        "alertaSaldo"
+      ],
+      "cuenta_contable": [
+        "cuentaContable",
+        "cuentaContableId"
+      ],
+      "meses_cerrados": [
+        "mesesCerrados"
+      ]
+    }
+  },
+  "movimientos": {
+    "columns": {
+      "id": "text",
+      "cuenta_id": "text",
+      "fecha": "date",
+      "tipo": "text",
+      "concepto": "text",
+      "monto": "numeric",
+      "saldo_despues": "numeric",
+      "referencia": "text",
+      "origen": "text",
+      "conciliado": "boolean",
+      "asiento_id": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "banco_destino_id": "text",
+      "transferencia_id": "text",
+      "cuenta_contable": "text",
+      "anulado": "boolean",
+      "pago_id": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "cuenta_id": [
+        "bancoId"
+      ],
+      "concepto": [
+        "descripcion"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "asiento_id": [
+        "asientoId"
+      ],
+      "banco_destino_id": [
+        "bancoDestinoId"
+      ],
+      "transferencia_id": [
+        "transferenciaId"
+      ],
+      "cuenta_contable": [
+        "cuentaContable"
+      ],
+      "pago_id": [
+        "pagoId"
+      ]
+    }
+  },
+  "activos": {
+    "columns": {
+      "id": "text",
+      "codigo": "text",
+      "nombre": "text",
+      "categoria": "text",
+      "descripcion": "text",
+      "fecha_adquisicion": "date",
+      "costo": "numeric",
+      "vida_util_anios": "integer",
+      "metodo_depreciacion": "text",
+      "valor_residual": "numeric",
+      "depreciacion_acumulada": "numeric",
+      "valor_en_libros": "numeric",
+      "estado": "text",
+      "ubicacion": "text",
+      "proveedor_id": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "marca": "text",
+      "modelo": "text",
+      "serie": "text",
+      "cuenta_contable": "text",
+      "gasto_id": "text",
+      "fecha_baja": "date",
+      "razon_baja": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "fecha_adquisicion": [
+        "fechaAdq"
+      ],
+      "costo": [
+        "valorCompra"
+      ],
+      "vida_util_anios": [
+        "vidaUtil"
+      ],
+      "valor_residual": [
+        "valorResidual"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "proveedor_id": [
+        "proveedorId"
+      ],
+      "cuenta_contable": [
+        "cuentaContable"
+      ],
+      "gasto_id": [
+        "gastoId"
+      ],
+      "fecha_baja": [
+        "fechaBaja"
+      ],
+      "razon_baja": [
+        "razonBaja"
+      ]
+    }
+  },
+  "empleados": {
+    "columns": {
+      "id": "text",
+      "nombre": "text",
+      "dpi": "text",
+      "nit": "text",
+      "cargo": "text",
+      "departamento": "text",
+      "salario_base": "numeric",
+      "bonificacion": "numeric",
+      "igss_afiliado": "boolean",
+      "fecha_ingreso": "date",
+      "fecha_baja": "date",
+      "estado": "text",
+      "email": "text",
+      "telefono": "text",
+      "banco": "text",
+      "numero_cuenta_banco": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "codigo": "text",
+      "tipo_contrato": "text",
+      "regimen": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "cargo": [
+        "puesto"
+      ],
+      "salario_base": [
+        "salario"
+      ],
+      "fecha_ingreso": [
+        "ingreso"
+      ],
+      "fecha_baja": [
+        "fechaBaja"
+      ],
+      "telefono": [
+        "tel"
+      ],
+      "numero_cuenta_banco": [
+        "cuenta"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ],
+      "tipo_contrato": [
+        "tipo"
+      ]
+    }
+  },
+  "vacaciones": {
+    "columns": {
+      "id": "text",
+      "empleado_id": "text",
+      "fecha_inicio": "date",
+      "fecha_fin": "date",
+      "dias_habiles": "integer",
+      "tipo": "text",
+      "estado": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "empleado_id": [
+        "empId"
+      ],
+      "fecha_inicio": [
+        "inicio"
+      ],
+      "fecha_fin": [
+        "fin"
+      ],
+      "dias_habiles": [
+        "dias"
+      ],
+      "notas": [
+        "obs"
+      ],
+      "created_at": [
+        "createdAt"
+      ]
+    }
+  },
+  "planillas": {
+    "columns": {
+      "id": "text",
+      "periodo": "text",
+      "fecha_pago": "date",
+      "estado": "text",
+      "total_bruto": "numeric",
+      "total_igss_laboral": "numeric",
+      "total_isr": "numeric",
+      "total_descuentos": "numeric",
+      "total_neto": "numeric",
+      "total_igss_patronal": "numeric",
+      "asiento_id": "text",
+      "notas": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "tipo_planilla": "text",
+      "lineas": "jsonb",
+      "totales": "jsonb",
+      "lineas_sync": "jsonb",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "asiento_id": [
+        "asientoId"
+      ],
+      "fecha_pago": [
+        "fechaPago"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "tipo_planilla": [
+        "tipo"
+      ]
+    }
+  },
+  "cuentas": {
+    "columns": {
+      "id": "text",
+      "codigo": "text",
+      "nombre": "text",
+      "tipo": "text",
+      "naturaleza": "text",
+      "descripcion": "text",
+      "activa": "boolean",
+      "created_at": "timestamp with time zone",
+      "grupo": "boolean",
+      "datos_app": "jsonb"
+    },
+    "aliases": {}
+  },
+  "diario": {
+    "columns": {
+      "id": "text",
+      "fecha": "date",
+      "descripcion": "text",
+      "origen": "text",
+      "cerrado": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "numero": "integer",
+      "anulado": "boolean",
+      "referencia": "text",
+      "partidas_sync": "jsonb",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "created_at": [
+        "creadoEn",
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "inv_articulos": {
+    "columns": {
+      "id": "text",
+      "codigo": "text",
+      "nombre": "text",
+      "categoria": "text",
+      "unidad": "text",
+      "stock_min": "numeric",
+      "ubicacion": "text",
+      "notas": "text",
+      "permitir_neg": "boolean",
+      "creado_en": "timestamp with time zone",
+      "actualizado_en": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "stock_min": [
+        "stockMin"
+      ],
+      "permitir_neg": [
+        "permitirNeg"
+      ],
+      "creado_en": [
+        "creadoEn"
+      ],
+      "actualizado_en": [
+        "actualizadoEn"
+      ]
+    }
+  },
+  "inv_movimientos": {
+    "columns": {
+      "id": "text",
+      "articulo_id": "text",
+      "articulo_nombre": "text",
+      "unidad": "text",
+      "tipo": "text",
+      "fecha": "date",
+      "cantidad": "numeric",
+      "costo_unit": "numeric",
+      "oc_id": "text",
+      "oc_numero": "text",
+      "proyecto_id": "text",
+      "proyecto_nombre": "text",
+      "referencia": "text",
+      "destino": "text",
+      "notas": "text",
+      "anulado": "boolean",
+      "anulado_en": "timestamp with time zone",
+      "motivo_anulacion": "text",
+      "es_reverso": "boolean",
+      "ref_mov_id": "text",
+      "creado_en": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "articulo_id": [
+        "articuloId"
+      ],
+      "articulo_nombre": [
+        "articuloNombre"
+      ],
+      "costo_unit": [
+        "costoUnit"
+      ],
+      "oc_id": [
+        "ocId"
+      ],
+      "oc_numero": [
+        "ocNumero"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "proyecto_nombre": [
+        "proyectoNombre"
+      ],
+      "anulado_en": [
+        "anuladoEn"
+      ],
+      "motivo_anulacion": [
+        "motivoAnulacion"
+      ],
+      "es_reverso": [
+        "_reverso"
+      ],
+      "ref_mov_id": [
+        "refMovId"
+      ],
+      "creado_en": [
+        "creadoEn"
+      ]
+    }
+  },
+  "cxc": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "fecha_emision": "date",
+      "fecha_vencimiento": "date",
+      "cliente_id": "text",
+      "proyecto_id": "text",
+      "concepto": "text",
+      "monto_original": "numeric",
+      "monto_pagado": "numeric",
+      "saldo": "numeric",
+      "estado": "text",
+      "notas": "text",
+      "asiento_id": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "ingreso_id": "text",
+      "cliente_nombre": "text",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "cliente_id": [
+        "clienteId"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "fecha_emision": [
+        "fecha"
+      ],
+      "fecha_vencimiento": [
+        "vencimiento"
+      ],
+      "monto_original": [
+        "monto"
+      ],
+      "monto_pagado": [
+        "totalAplicado"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "actualizadoEn"
+      ],
+      "ingreso_id": [
+        "ingresoId"
+      ],
+      "cliente_nombre": [
+        "clienteNombre"
+      ]
+    }
+  },
+  "retenciones": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "fecha": "date",
+      "tipo": "text",
+      "tasa_isr": "numeric",
+      "cliente_id": "text",
+      "cliente_nombre": "text",
+      "cliente_manual": "text",
+      "nit_agente": "text",
+      "factura_ref": "text",
+      "monto_factura": "numeric",
+      "monto_retenido": "numeric",
+      "desglose": "jsonb",
+      "estado": "text",
+      "obs": "text",
+      "asiento_id": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "tasa_isr": [
+        "tasaISR"
+      ],
+      "cliente_id": [
+        "clienteId"
+      ],
+      "cliente_nombre": [
+        "clienteNombre"
+      ],
+      "cliente_manual": [
+        "clienteManual"
+      ],
+      "nit_agente": [
+        "nitAgente"
+      ],
+      "factura_ref": [
+        "facturaRef"
+      ],
+      "monto_factura": [
+        "montoFactura"
+      ],
+      "monto_retenido": [
+        "montoRetenido"
+      ],
+      "asiento_id": [
+        "asientoId"
+      ],
+      "created_at": [
+        "createdAt"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
   }
 };
 
@@ -6650,9 +7322,13 @@ function erpMapToCloud(k, record) {
     if ((['date','timestamp with time zone'].includes(type) || /_(?:id|ref)$/.test(dest)) && value === '') value = null;
     if (dest === 'estado' && k === 'proyectos' && value === 'finalizado') value = 'completado';
     if (dest === 'estado' && k === 'ingresos' && value === 'pagado') value = 'cobrado';
-    if (type === 'numeric' && value !== null) {
+    if (dest==='estado' && k==='activos') value = ({operativo:'activo',mantenimiento:'en_mantenimiento',baja:'dado_de_baja'})[value] || value;
+    if (dest==='estado' && k==='cxc' && value==='cobrado') value='pagado';
+    if (dest==='estado' && k==='planillas' && value==='contabilizada') value='procesada';
+    if ((type === 'numeric' || type === 'integer') && value !== null) {
       if (value === '' || typeof value === 'boolean' || !Number.isFinite(Number(value))) throw new Error(k + ': importe no válido en ' + dest);
       value = Number(value);
+      if(type==='integer'&&!Number.isInteger(value))throw new Error(k+': entero inválido en '+dest);
     }
     if (type === 'boolean' && value !== null && typeof value !== 'boolean') throw new Error(k + ': valor booleano inválido en ' + dest);
     if (type === 'jsonb' && value !== null && !Array.isArray(value) && typeof value !== 'object') throw new Error(k + ': JSON inválido en ' + dest);
@@ -6666,13 +7342,40 @@ function erpMapToCloud(k, record) {
   if (k === 'ingresos' && Object.hasOwn(record,'aplicaIva')) {
     mapped.iva_pct = record.aplicaIva ? (Number(mapped.base) > 0 ? Math.round(Number(mapped.iva_monto || 0) / Number(mapped.base) * 1000000) / 10000 : 12) : 0;
   }
+
+  if (k==='proveedores' && Object.hasOwn(record,'estado')) {
+    if(!['activo','inactivo'].includes(record.estado))throw new Error('Estado de proveedor inválido');
+    mapped.activo=record.estado==='activo'; consumed.add('estado');
+  }
+  if(k==='empleados'&&Object.hasOwn(record,'igss')){
+    if(!['si','no'].includes(record.igss))throw new Error('IGSS sin valor válido');
+    mapped.igss_afiliado=record.igss==='si';consumed.add('igss');
+  }
+  if(k==='gastos'&&Object.hasOwn(record,'ivaPct'))mapped.iva_incluido=Number(record.ivaPct)>0;
+  if(k==='bancos'&&!mapped.banco&&record.nombre)mapped.banco=record.nombre;
+  if(k==='cxc'&&!mapped.concepto&&record.numero)mapped.concepto='Factura '+record.numero;
+  if(k==='diario'){
+    const cuentas=DB.get('cuentas');
+    const code=id=>{const c=cuentas.find(x=>x.id===id||x.codigo===id);if(!c)throw new Error('Diario: cuenta inexistente '+id);return c.codigo;};
+    const partidas=Array.isArray(record.partidas)?record.partidas.map(p=>({tipo:p.tipo,cuenta_codigo:code(p.cuenta||p.cuenta_codigo),descripcion:p.descripcion||record.descripcion,monto:Number(p.monto)})):[{tipo:'D',cuenta_codigo:code(record.debitoId),descripcion:record.descripcion,monto:Number(record.monto)},{tipo:'C',cuenta_codigo:code(record.creditoId),descripcion:record.descripcion,monto:Number(record.monto)}];
+    if(partidas.some(p=>!['D','C'].includes(p.tipo)||!Number.isFinite(p.monto)||p.monto<=0)||Math.abs(partidas.reduce((a,p)=>a+(p.tipo==='D'?p.monto:-p.monto),0))>0.005)throw new Error('Diario: partida descuadrada o inválida '+record.id);
+    mapped.partidas_sync=partidas;
+  }
+  if(k==='planillas'){
+    if(!Array.isArray(record.lineas)||!record.lineas.length)throw new Error('Planilla sin detalle');
+    const num=v=>{let n=Number(v||0);if(!Number.isFinite(n)||n<0)throw new Error('Monto de planilla inválido');return n;};
+    const lineas=record.lineas.map(l=>({empleado_id:l.empId,salario_base:num(l.salario),bonificacion:num(l.bonificacion),otros_ingresos:num(l.otrosIngresos)+num(l.horasExtra),salario_bruto:num(l.totalDevengado),igss_laboral:num(l.igssLaboral),isr:num(l.isr),otros_descuentos:num(l.otrasDeducc),salario_neto:num(l.liquidoPagar),igss_patronal:num(l.igssPatronal)}));
+    if(new Set(lineas.map(l=>l.empleado_id)).size!==lineas.length||lineas.some(l=>!l.empleado_id||Math.abs(l.salario_bruto-l.igss_laboral-l.isr-l.otros_descuentos-l.salario_neto)>0.005))throw new Error('Planilla con empleado repetido o descuadre');
+    mapped.lineas_sync=lineas;
+    for(const [k,v] of Object.entries({total_bruto:'salario_bruto',total_igss_laboral:'igss_laboral',total_isr:'isr',total_descuentos:'otros_descuentos',total_neto:'salario_neto',total_igss_patronal:'igss_patronal'}))mapped[k]=lineas.reduce((a,l)=>a+l[v],0);
+  }
   // Las columnas declaradas son la fuente autoritativa; el JSON sólo guarda extensiones.
   if (record.datos_app && typeof record.datos_app === 'object' && !Array.isArray(record.datos_app)) {
     for (const [key,value] of Object.entries(record.datos_app)) if (!consumed.has(key) && !['__proto__','constructor','prototype'].includes(key)) extra[key] = value;
   }
   for (const [key,value] of Object.entries(record)) if (!consumed.has(key) && !['__proto__','constructor','prototype'].includes(key)) extra[key] = value;
   mapped.datos_app = extra;
-  if (!Object.hasOwn(mapped,'updated_at')) mapped.updated_at = new Date().toISOString();
+  if (Object.hasOwn(spec.columns,'updated_at') && !Object.hasOwn(mapped,'updated_at')) mapped.updated_at = new Date().toISOString();
   return mapped;
 }
 function erpMapFromCloud(k, row) {
@@ -6692,6 +7395,11 @@ function erpMapFromCloud(k, row) {
     let value = row[dest];
     if (dest === 'estado' && k === 'proyectos' && value === 'completado') value = 'finalizado';
     if (dest === 'estado' && k === 'ingresos' && value === 'cobrado') value = 'pagado';
+    if(dest==='estado'&&k==='activos')value=({activo:'operativo',en_mantenimiento:'mantenimiento',dado_de_baja:'baja'})[value]||value;
+    if(dest==='estado'&&k==='cxc'&&value==='pagado')value='cobrado';
+    if(dest==='estado'&&k==='planillas'&&value==='procesada')value='contabilizada';
+    if(k==='proveedores'&&dest==='activo')mapped.estado=value?'activo':'inactivo';
+    if(k==='empleados'&&dest==='igss_afiliado')mapped.igss=value?'si':'no';
     names.forEach(name=>{ mapped[name]=value; });
   }
   return mapped;
@@ -6701,17 +7409,32 @@ const DB = {
   _queues: new Map(),
   _pendingKeys() {
     try {
-      const keys = new Set(JSON.parse(localStorage.getItem('dt_sync_pending') || '[]'));
-      for (const [k,storageKey] of Object.entries({diario_contable_local:'dt_conta_diario',catalogo_contable_local:'dt_conta_cuentas',presupuesto_contable_local:'dt_presupuesto_contable'}))
-        if (localStorage.getItem(storageKey)) keys.add(k);
+      const keys=new Set(JSON.parse(localStorage.getItem('dt_sync_pending')||'[]'));
+      const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
+      for(const old of ['diario_contable_local','catalogo_contable_local'])keys.delete(old);
+      for(const [k,sk] of Object.entries(ERP_LEGACY_KEYS)) {
+        const raw=localStorage.getItem(sk);
+        if(raw!==null&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
+      }
+      for(const [k,sk] of Object.entries({presupuesto_contable_local:'dt_presupuesto_contable',mantenimientos_local:'dt_mantenimientos',crm_leads_local:'dt_crm_leads',periodos_cerrados_local:'dt_periodos_cerrados',ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})){
+        const v=localStorage.getItem(sk);if(v&&v!=='[]'&&v!=='{}')keys.add(k);
+      }
+      for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
       return [...keys];
-    } catch { return []; }
+    } catch { return ['error_cache_local']; }
   },
   _setPending(k, pendiente) {
-    const keys = new Set(DB._pendingKeys());
-    pendiente ? keys.add(k) : keys.delete(k);
-    localStorage.setItem('dt_sync_pending', JSON.stringify([...keys]));
-    if (typeof actualizarIndicadorConexion === 'function') actualizarIndicadorConexion();
+    const keys=new Set(DB._pendingKeys());
+    if(!pendiente){
+      const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
+      verified[k]=erpFingerprint(DB.get(k));localStorage.setItem('dt_sync_verified',JSON.stringify(verified));keys.delete(k);
+    }else keys.add(k);
+    localStorage.setItem('dt_sync_pending',JSON.stringify([...keys]));
+    if(typeof actualizarIndicadorConexion==='function')actualizarIndicadorConexion();
+  },
+  setLegacy(k,v) {
+    localStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
+    DB._setPending(k,true);
   },
   _mapFromSupabase(k, row) {
     if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapFromCloud(k,row);
@@ -6728,17 +7451,18 @@ const DB = {
   // Leer todos los registros de una tabla (síncrono desde cache localStorage)
   get: (k) => {
     try {
-      return JSON.parse(localStorage.getItem('dt_'+k)) || [];
+      return JSON.parse(localStorage.getItem(ERP_LEGACY_KEYS[k]||'dt_'+k)??localStorage.getItem('dt_'+k)) || [];
     } catch { return []; }
   },
   // Escribir array completo (localStorage inmediato + sync Supabase en background)
   set: (k, v) => {
     try {
       localStorage.setItem('dt_'+k, JSON.stringify(v));
+      if(ERP_LEGACY_KEYS[k])localStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
     } catch (e) { mostrarToast('No se pudo guardar localmente: ' + k, 'error'); throw e; }
     if (getTableName(k) && Array.isArray(v)) {
       DB._setPending(k, true);
-      DB._syncTableToSupabase(k, v);
+      // Fase 2: sincronización explícita y ordenada; evita carreras de claves foráneas.
     }
   },
   getObj: (k) => {
@@ -6758,7 +7482,7 @@ const DB = {
     const table = getTableName(k);
     if (!table || !_sbConnected) return DB.get(k);
     try {
-      const { data, error } = await _sbClient.from(table).select('*').order('created_at', { ascending: false });
+      const { data, error } = await _sbClient.from(table).select('*').order('id', { ascending: true });
       if (error) throw error;
       const remoto = (data || []).map(r => DB._mapFromSupabase(k,r));
       const local = DB.get(k);
@@ -6885,20 +7609,38 @@ const DB = {
     const table = getTableName(k);
     if (!table || !Array.isArray(records)) return {ok:false,error:'Tabla no sincronizable'};
     if (!records.length) return {ok:false,error:'Lista vacía: no se eliminan filas remotas automáticamente'};
+    if(new Set(records.map(r=>String(r.id))).size!==records.length)return {ok:false,error:'IDs duplicados'};
     if (!_sbInitialized || !_sbConnected) return {ok:false,error:'Sin conexión'};
     const snapshot = JSON.stringify(records);
     const prior = DB._queues.get(k) || Promise.resolve();
     const task = prior.catch(()=>{}).then(async () => {
       try {
         DB._setPending(k,true);
+        const localIds=new Set(records.map(r=>String(r.id)));
+        const mappedRows=records.map(r=>DB._mapToSupabase(k,r));
+        const byId=new Map(mappedRows.map(r=>[String(r.id),r]));
+        const known=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}')[k]||{};
+        const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x);
+        const hash=v=>erpFingerprint(stable(v));
+        const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+        for(let offset=0;;offset+=500){
+          const {data:remote,error:readError}=await _sbClient.from(table).select('*').order('id').range(offset,offset+499);
+          if(readError)throw new Error('No se pudo conciliar IDs: '+readError.message);
+          if((remote||[]).some(r=>!localIds.has(String(r.id))))throw new Error('Hay registros remotos que faltan localmente; conciliar antes de sobrescribir');
+          if((remote||[]).some(r=>known[String(r.id)]!==hash(r)&&!equivalent(r,byId.get(String(r.id)))))throw new Error('Datos remotos distintos sin una versión base verificada; conciliar antes de sobrescribir');
+          if((remote||[]).length<500)break;
+        }
+        const confirmed={};
         for (let i = 0; i < records.length; i += 100) {
-          const batch = records.slice(i, i + 100).map(r => DB._mapToSupabase(k, r));
+          const batch = mappedRows.slice(i,i+100);
           if (batch.some(r=>!r.id) || new Set(batch.map(r=>String(r.id))).size !== batch.length) throw new Error('IDs faltantes o duplicados');
-          const { data, error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' }).select('id');
+          const { data, error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' }).select('*');
           if (error) throw new Error(error.message || String(error));
           const returned = new Set((data || []).map(r=>String(r.id)));
           if (returned.size !== batch.length || batch.some(r=>!returned.has(String(r.id)))) throw new Error('Supabase no confirmó todos los registros enviados');
+          for(const row of data)confirmed[String(row.id)]=hash(row);
         }
+        const remoteState=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');remoteState[k]=confirmed;localStorage.setItem('dt_sync_remote',JSON.stringify(remoteState));
         if (JSON.stringify(DB.get(k)) === snapshot) DB._setPending(k,false);
         return {ok:true};
       } catch(e) {
@@ -6916,7 +7658,7 @@ const DB = {
       mostrarToast('Sin conexión a Supabase. Cambios pendientes.', 'error');
       return {ok:0,err:1};
     }
-    const tablas = Object.keys(TABLE_MAP).filter(k => TABLE_MAP[k]);
+    const tablas=ERP_SYNC_ORDER.filter(k=>TABLE_MAP[k]);
     let ok = 0, err = 0;
     const fallos = [];
     for (const k of tablas) {
@@ -13203,7 +13945,7 @@ const ACTIVOS_KEY = 'dt_activos_fijos';
 const MANT_KEY    = 'dt_mantenimientos';
 
 function getActivos()   { try { return JSON.parse(localStorage.getItem(ACTIVOS_KEY)||'[]'); } catch(e){ return []; } }
-function setActivos(a)  { localStorage.setItem(ACTIVOS_KEY, JSON.stringify(a)); }
+function setActivos(a)  { DB.setLegacy('activos',a); }
 function getMants()     { try { return JSON.parse(localStorage.getItem(MANT_KEY)||'[]'); } catch(e){ return []; } }
 function setMants(a)    { localStorage.setItem(MANT_KEY, JSON.stringify(a)); }
 
@@ -14306,8 +15048,7 @@ function getCuentas() {
 }
 
 function setCuentas(arr) {
-  localStorage.setItem(CUENTAS_KEY, JSON.stringify(arr));
-  DB._setPending('catalogo_contable_local',true);
+  DB.setLegacy('cuentas',arr);
 }
 
 function initCuentasIfEmpty() {
@@ -14389,7 +15130,7 @@ function getAsientos() {
 }
 // Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
 function getAsientosActivos() { return getAsientos().filter(a => !a.anulado); }
-function setAsientos(arr) { localStorage.setItem(DIARIO_KEY, JSON.stringify(arr)); DB._setPending('diario_contable_local',true); }
+function setAsientos(arr) { DB.setLegacy('diario',arr); }
 
 /** Retorna array de períodos cerrados (formato 'YYYY-MM') */
 function getPeriodosCerrados() {
@@ -22528,9 +23269,9 @@ const NOMINA_VAC_KEY  = 'dt_nomina_vacaciones';
 function getEmpleados()   { return JSON.parse(localStorage.getItem(NOMINA_EMP_KEY)  || '[]'); }
 function getPlanillas()   { return JSON.parse(localStorage.getItem(NOMINA_PLAN_KEY) || '[]'); }
 function getVacaciones()  { return JSON.parse(localStorage.getItem(NOMINA_VAC_KEY)  || '[]'); }
-function setEmpleados(d)  { localStorage.setItem(NOMINA_EMP_KEY,  JSON.stringify(d)); }
-function setPlanillas(d)  { localStorage.setItem(NOMINA_PLAN_KEY, JSON.stringify(d)); }
-function setVacaciones(d) { localStorage.setItem(NOMINA_VAC_KEY,  JSON.stringify(d)); }
+function setEmpleados(d) { DB.setLegacy('empleados',d); }
+function setPlanillas(d) { DB.setLegacy('planillas',d); }
+function setVacaciones(d) { DB.setLegacy('vacaciones',d); }
 
 function nextEmpId() {
   const lista = getEmpleados();
