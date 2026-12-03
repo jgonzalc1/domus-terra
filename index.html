@@ -6040,7 +6040,8 @@ const DB = {
 
     if (!table || !_sbConnected) return { data: record, error: null };
     try {
-      const { data, error } = await _sbClient.from(table).insert([record]).select().single();
+      const mapped = DB._mapToSupabase(k, record);
+      const { data, error } = await _sbClient.from(table).insert([mapped]).select().single();
       if (error) console.warn('[DB] insert error:', error.message);
       return { data: data || record, error };
     } catch (e) {
@@ -6062,7 +6063,8 @@ const DB = {
 
     if (!table || !_sbConnected) return { error: null };
     try {
-      const { error } = await _sbClient.from(table).update(changes).eq('id', id);
+      const mapped = DB._mapToSupabase(k, changes);
+      const { error } = await _sbClient.from(table).update(mapped).eq('id', id);
       if (error) console.warn('[DB] update error:', error.message);
       return { error };
     } catch (e) {
@@ -6089,15 +6091,44 @@ const DB = {
     }
   },
 
+  // Mapeo de campos JS → columnas Supabase por tabla
+  _mapToSupabase(k, record) {
+    if (k === 'clientes') {
+      const mapped = {
+        nombre:              record.nombre || null,
+        nit:                 record.nit || null,
+        tipo:                record.empresa || null,
+        email:               record.email || null,
+        email_alt:           record.emailAlt || null,
+        telefono:            record.tel || null,
+        direccion:           record.direccion || null,
+        departamento:        record.proyecto || null,
+        contacto:            record.observaciones || null,
+        cargo_contacto:      record.notas || null,
+        notas:               record.notas || null,
+        presupuesto:         parseFloat(record.presupuesto) || null,
+        estado:              record.estado || 'activo',
+        activo:              (record.estado || 'activo') === 'activo',
+        sharepoint_folder_id: record.spFolderUrl || null,
+        sp_folder_url:       record.spFolderUrl || null,
+        updated_at:          new Date().toISOString(),
+      };
+      if (record.id)     mapped.id = record.id;
+      if (record.creado) mapped.created_at = record.creado;
+      return mapped;
+    }
+    return record;
+  },
+
   // Sync tabla completa a Supabase (upsert masivo)
   async _syncTableToSupabase(k, records) {
     if (!_sbInitialized) return;
     const table = getTableName(k);
     if (!table || !_sbConnected || !Array.isArray(records) || records.length === 0) return;
     try {
-      // Upsert en lotes de 100
+      // Upsert en lotes de 100 (con mapeo de campos si aplica)
       for (let i = 0; i < records.length; i += 100) {
-        const batch = records.slice(i, i + 100);
+        const batch = records.slice(i, i + 100).map(r => DB._mapToSupabase(k, r));
         const { error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' });
         if (error) {
           console.warn('[DB] sync error en tabla', table, ':', error.message);
@@ -7456,7 +7487,16 @@ function eliminarProveedor(id) {
 
 // ========== CLIENTES ==========
 function renderClientes(filtro='') {
-  const clientes = getClientes().filter(c => !filtro || c.nombre.toLowerCase().includes(filtro.toLowerCase()) || (c.proyecto||'').toLowerCase().includes(filtro.toLowerCase()));
+  const clientes = getClientes().filter(c => {
+    if (!filtro) return true;
+    const f = filtro.toLowerCase();
+    return (c.nombre||'').toLowerCase().includes(f) ||
+           (c.proyecto||'').toLowerCase().includes(f) ||
+           (c.nit||'').toLowerCase().includes(f) ||
+           (c.email||'').toLowerCase().includes(f) ||
+           (c.empresa||'').toLowerCase().includes(f) ||
+           (c.tel||'').toLowerCase().includes(f);
+  });
   const grid = document.getElementById('clientes-grid');
   const empty = document.getElementById('clientes-empty');
   if (!clientes.length) { grid.innerHTML=''; empty.style.display='block'; return; }
@@ -7584,12 +7624,47 @@ function agendarCitaCliente() {
 }
 
 function eliminarCliente(id) {
-  if (!confirm('¿Eliminar este cliente y todos sus datos?')) return;
-  const cl = getClientes().filter(c=>c.id!==id);
+  // Verificar dependencias antes de eliminar
+  const cliente = getClientes().find(c => c.id === id);
+  if (!cliente) return;
+
+  const proyDep = getProyectos().filter(p => p.clienteId === id);
+  const ingDep  = getIngresos().filter(i => i.clienteId === id);
+  const cotKey  = 'dt_cotizaciones_' + id;
+  const cotDep  = JSON.parse(localStorage.getItem(cotKey) || '[]');
+
+  const alertas = [];
+  if (proyDep.length)  alertas.push(`${proyDep.length} proyecto(s)`);
+  if (ingDep.length)   alertas.push(`${ingDep.length} factura(s)/ingreso(s)`);
+  if (cotDep.length)   alertas.push(`${cotDep.length} cotización(es)`);
+
+  let msg = `¿Eliminar al cliente "${cliente.nombre}" y todos sus datos?`;
+  if (alertas.length) {
+    msg += `\n\n⚠️ ADVERTENCIA: Este cliente tiene ${alertas.join(', ')} relacionados.\nEstos registros quedarán sin cliente asignado (no se eliminarán).`;
+  }
+  if (!confirm(msg)) return;
+
+  // Eliminar cliente
+  const cl = getClientes().filter(c => c.id !== id);
   DB.set('clientes', cl);
-  localStorage.removeItem('dt_mat_'+id);
-  localStorage.removeItem('dt_notas_'+id);
+
+  // Limpiar datos propios del cliente
+  localStorage.removeItem('dt_mat_' + id);
+  localStorage.removeItem('dt_notas_' + id);
+  localStorage.removeItem(cotKey);  // Cotizaciones guardadas bajo clave por cliente
+
+  // Desvincular ingresos (no eliminar, solo quitar clienteId)
+  if (ingDep.length) {
+    const todosIngresos = getIngresos().map(i => {
+      if (i.clienteId === id) return { ...i, clienteId: '', clienteNombre: `[Eliminado] ${cliente.nombre}` };
+      return i;
+    });
+    setIngresos(todosIngresos);
+  }
+
+  cerrarModal('modal-ficha-cliente');
   renderClientes();
+  mostrarToast(`🗑️ Cliente "${cliente.nombre}" eliminado`, 'info');
 }
 
 function abrirModalCliente() {
@@ -7600,7 +7675,7 @@ function abrirModalCliente() {
   abrirModal('modal-cliente');
 }
 
-async function guardarCliente() {
+async async function guardarCliente() {
   const nombre = document.getElementById('c-nombre').value.trim();
   const proyecto = document.getElementById('c-proyecto').value.trim();
   if (!nombre) { mostrarToast('El nombre del cliente es requerido', 'error'); return; }
@@ -7698,6 +7773,9 @@ async function guardarCliente() {
   renderClientes();
   poblarSelectClientes('select-cliente-presupuesto');
   poblarSelectClientes('select-cliente-seg');
+  poblarSelectClientes('ing-cliente');
+  poblarSelectClientes('nuevo-proy-cliente');
+  poblarSelectClientes('baja-cliente');
 }
 
 async function solicitarCarpeta(clienteId, nombreCliente) {
