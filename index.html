@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="h01-h02-fase2-f1f35e4">
+<meta name="domus-terra-build" content="h01-h02-fase3-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6222,10 +6222,11 @@ const TABLE_MAP = {
   'empleados': 'empleados',
   'planillas': 'planillas',
   'retenciones': 'retenciones',
-  'pagos_cxp': null,
+  'pagos_cxp': 'pagos_cxp',
   'seguimiento': 'seguimiento',
   'cotizaciones': 'cotizaciones',
-  'ordenes_compra': null,
+  'ordenes_compra': 'ordenes_compra',
+  'mantenimientos': 'mantenimientos',
   'inv_articulos':  'articulos_inv',
   'inv_movimientos': 'movimientos_inventario',
   'vacaciones': 'vacaciones',
@@ -6442,10 +6443,123 @@ function getTableName(k) {
   return k; // intentar como nombre de tabla directamente
 }
 
-const ERP_LEGACY_KEYS = {cuentas:'dt_conta_cuentas',diario:'dt_conta_diario',activos:'dt_activos_fijos',empleados:'dt_nomina_empleados',planillas:'dt_nomina_planillas',vacaciones:'dt_nomina_vacaciones',bancos:'dt_bancos_catalogo',movimientos:'dt_bancos_movimientos'};
-const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','gastos','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','ordenes_compra','pagos_cxp'];
+const ERP_LEGACY_KEYS = {mantenimientos:'dt_mantenimientos',cuentas:'dt_conta_cuentas',diario:'dt_conta_diario',activos:'dt_activos_fijos',empleados:'dt_nomina_empleados',planillas:'dt_nomina_planillas',vacaciones:'dt_nomina_vacaciones',bancos:'dt_bancos_catalogo',movimientos:'dt_bancos_movimientos'};
+const ERP_SYNC_ORDER = ['clientes','proveedores','proyectos','cotizaciones','cuentas','bancos','activos','empleados','inv_articulos','presupuestos','presupuesto_items','ordenes_compra','gastos','pagos_cxp','ingresos','cxc','cxp','movimientos','inv_movimientos','retenciones','seguimiento','diario','planillas','vacaciones','mantenimientos'];
 function erpFingerprint(v) { const raw=JSON.stringify(v); let a=2166136261,b=5381; for(let i=0;i<raw.length;i++){a=Math.imul(a^raw.charCodeAt(i),16777619);b=Math.imul(b,33)^raw.charCodeAt(i);} return raw.length+':'+(a>>>0)+':'+(b>>>0); }
 const ERP_SYNC_SCHEMA = {
+
+  "ordenes_compra": {
+    "columns": {
+      "id": "text",
+      "numero": "text",
+      "fecha": "date",
+      "fecha_entrega": "date",
+      "proveedor_id": "text",
+      "proveedor": "text",
+      "proyecto_id": "text",
+      "proyecto": "text",
+      "lineas": "jsonb",
+      "total": "numeric",
+      "notas": "text",
+      "ref_doc_proveedor": "text",
+      "maquinaria": "jsonb",
+      "traslado": "jsonb",
+      "estado": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "fecha_entrega": [
+        "fechaEntrega"
+      ],
+      "proveedor_id": [
+        "proveedorId"
+      ],
+      "proyecto_id": [
+        "proyectoId"
+      ],
+      "ref_doc_proveedor": [
+        "refDocProveedor"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "pagos_cxp": {
+    "columns": {
+      "id": "text",
+      "gasto_ref": "text",
+      "banco_id": "text",
+      "monto": "numeric",
+      "ret_iva": "numeric",
+      "ret_isr": "numeric",
+      "total_ret": "numeric",
+      "fecha": "date",
+      "referencia": "text",
+      "estado": "text",
+      "fecha_anulacion": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "gasto_ref": [
+        "gastoRef"
+      ],
+      "banco_id": [
+        "bancoId"
+      ],
+      "ret_iva": [
+        "retIVA"
+      ],
+      "ret_isr": [
+        "retISR"
+      ],
+      "total_ret": [
+        "totalRet"
+      ],
+      "fecha_anulacion": [
+        "fechaAnulacion"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  },
+  "mantenimientos": {
+    "columns": {
+      "id": "text",
+      "activo_id": "text",
+      "fecha": "date",
+      "tipo": "text",
+      "descripcion": "text",
+      "proveedor": "text",
+      "costo": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "datos_app": "jsonb"
+    },
+    "aliases": {
+      "activo_id": [
+        "activoId"
+      ],
+      "created_at": [
+        "creadoEn"
+      ],
+      "updated_at": [
+        "updatedAt"
+      ]
+    }
+  }
+,
   "proyectos": {
     "columns": {
       "id": "text",
@@ -7412,12 +7526,12 @@ const DB = {
     try {
       const keys=new Set(JSON.parse(localStorage.getItem('dt_sync_pending')||'[]'));
       const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
-      for(const old of ['diario_contable_local','catalogo_contable_local'])keys.delete(old);
-      for(const [k,sk] of Object.entries(ERP_LEGACY_KEYS)) {
+      for(const old of ['diario_contable_local','catalogo_contable_local','mantenimientos_local'])keys.delete(old);
+      for(const [k,sk] of Object.entries({...ERP_LEGACY_KEYS,ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})) {
         const raw=localStorage.getItem(sk);
         if(raw!==null&&erpFingerprint(DB.get(k))!==verified[k])keys.add(k);
       }
-      for(const [k,sk] of Object.entries({presupuesto_contable_local:'dt_presupuesto_contable',mantenimientos_local:'dt_mantenimientos',crm_leads_local:'dt_crm_leads',periodos_cerrados_local:'dt_periodos_cerrados',ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})){
+      for(const [k,sk] of Object.entries({presupuesto_contable_local:'dt_presupuesto_contable',crm_leads_local:'dt_crm_leads',periodos_cerrados_local:'dt_periodos_cerrados'})){
         const v=localStorage.getItem(sk);if(v&&v!=='[]'&&v!=='{}')keys.add(k);
       }
       for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
@@ -13948,7 +14062,7 @@ const MANT_KEY    = 'dt_mantenimientos';
 function getActivos()   { try { return JSON.parse(localStorage.getItem(ACTIVOS_KEY)||'[]'); } catch(e){ return []; } }
 function setActivos(a)  { DB.setLegacy('activos',a); }
 function getMants()     { try { return JSON.parse(localStorage.getItem(MANT_KEY)||'[]'); } catch(e){ return []; } }
-function setMants(a)    { localStorage.setItem(MANT_KEY, JSON.stringify(a)); }
+function setMants(a)    { DB.setLegacy('mantenimientos',a); }
 
 const CAT_ACTIVO_LABEL = {
   maquinaria: 'Maquinaria pesada', vehiculo: 'Vehículos',
