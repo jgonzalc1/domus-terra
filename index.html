@@ -1273,7 +1273,8 @@
           <button class="btn btn-primary" onclick="guardarFichaProyecto()">💾 Guardar ficha</button>
           <button class="btn btn-secondary" onclick="abrirReporteProyecto()" style="background:#1e3a5f;color:#fff;border:none;">📄 Generar Reporte</button>
           <button class="btn btn-secondary" onclick="descargarReportePDF()" style="background:#0369a1;color:#fff;border:none;">⬇️ Descargar PDF</button>
-          <button class="btn btn-secondary" onclick="confirmarEliminarProyecto()" style="color:#dc2626;">🗑 Eliminar proyecto</button>
+          <button class="btn btn-primary" onclick="cerrarProyecto()" id="btn-cerrar-proyecto" style="background:#166534;border-color:#166534;">✅ Cerrar proyecto</button>
+        <button class="btn btn-secondary" onclick="confirmarEliminarProyecto()" style="color:#dc2626;">🗑 Eliminar proyecto</button>
         </div>
       </div>
 
@@ -4375,8 +4376,14 @@
           </div>
           <div>
             <label class="form-label">Proyecto</label>
-            <select class="form-input" id="gasto-proyecto">
+            <select class="form-input" id="gasto-proyecto" onchange="poblarRenglonesGasto(this.value)">
               <option value="">— Sin proyecto asignado —</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Renglón presupuesto</label>
+            <select class="form-input" id="gasto-renglon">
+              <option value="">— Sin renglón asignado —</option>
             </select>
           </div>
         </div>
@@ -6755,6 +6762,9 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
     document.getElementById('gasto-centro-costo').value = g.centroCosto || '';
     poblarSelectProyectosOC('gasto-proyecto', g.proyectoId || '');
+    poblarRenglonesGasto(g.proyectoId || '');
+    const selRen = document.getElementById('gasto-renglon');
+    if (selRen && g.renglonId) selRen.value = g.renglonId;
     // Restaurar panel de pago según estado guardado
     actualizarPanelPago();
     if (g.estado === 'pagado' && g.bancoId) {
@@ -6857,6 +6867,14 @@ function guardarGasto() {
   if (!concepto) { mostrarToast('El concepto es obligatorio', 'error'); return; }
   if (!fecha)    { mostrarToast('La fecha es obligatoria', 'error'); return; }
 
+  // Alerta si falta proyecto en categorías que deberían tenerlo
+  const catGasto = document.getElementById('gasto-categoria').value;
+  const proyGasto = document.getElementById('gasto-proyecto')?.value || '';
+  const catsObligatorias = ['materiales','mano_obra','subcontrato','maquinaria','mano de obra','materiales construccion'];
+  if (!proyGasto && catsObligatorias.some(c => catGasto.toLowerCase().includes(c.replace('_',' ')))) {
+    if (!confirm(`⚠️ Categoría "${catGasto}" normalmente requiere un proyecto asignado.\n¿Deseas guardar el gasto sin proyecto?`)) return;
+  }
+
   const id      = document.getElementById('gasto-id').value || 'gasto-' + Date.now();
   const sub     = parseFloat(document.getElementById('gasto-subtotal').value) || 0;
   const ivaPct  = parseFloat(document.getElementById('gasto-iva-pct').value) || 0;
@@ -6901,6 +6919,7 @@ function guardarGasto() {
     notas:        document.getElementById('gasto-notas').value.trim(),
     ocId:         document.getElementById('gasto-oc')?.value||'',
     proyectoId:   document.getElementById('gasto-proyecto')?.value||'',
+    renglonId:    document.getElementById('gasto-renglon')?.value||'',
     creadoEn:     new Date().toISOString(),
   };
 
@@ -16926,11 +16945,70 @@ function confirmarEliminarProyecto() {
   if (!proyectoActualId) return;
   const p = getProyecto(proyectoActualId);
   if (!p) return;
-  if (!confirm(`¿Eliminar el proyecto "${p.nombre}"? Esta acción no se puede deshacer.`)) return;
+
+  // Verificar dependencias antes de eliminar
+  const gastosVinc = getGastos().filter(g => g.proyectoId === p.id);
+  const ocsVinc    = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o => o.proyectoId === p.id);
+  let msg = `¿Eliminar el proyecto "${p.nombre}"? Esta acción no se puede deshacer.`;
+  if (gastosVinc.length || ocsVinc.length) {
+    msg += `\n\n⚠️ Tiene ${gastosVinc.length} gasto(s) y ${ocsVinc.length} OC(s) vinculados.`;
+    msg += `\nEstos registros quedarán sin proyecto (no se eliminarán).`;
+  }
+  if (!confirm(msg)) return;
+
+  // Desvincular gastos (no eliminar)
+  if (gastosVinc.length) {
+    const todosGastos = getGastos().map(g =>
+      g.proyectoId === p.id ? { ...g, proyectoId: '', _proyectoEliminado: p.nombre } : g
+    );
+    setGastos(todosGastos);
+  }
+
   const lista = getProyectos().filter(x => x.id !== proyectoActualId);
   setProyectos(lista);
   mostrarToast('🗑 Proyecto eliminado', 'success');
   volverListaProyectos();
+}
+
+/* ── CIERRE / FINALIZACIÓN DE PROYECTO ── */
+function cerrarProyecto() {
+  if (!proyectoActualId) return;
+  const p = getProyecto(proyectoActualId);
+  if (!p) return;
+
+  // Validaciones de cierre
+  const advertencias = [];
+  const actAbiertas = (p.actividades||[]).filter(a => (parseFloat(a.avance)||0) < 100);
+  if (actAbiertas.length) advertencias.push(`${actAbiertas.length} actividad(es) con avance < 100%`);
+
+  const presupTotal = calcPresupTotal(p.id);
+  const costoReal   = calcCostoReal(p.id);
+  if (costoReal > presupTotal * 1.05)
+    advertencias.push(`Costo real supera el presupuesto en ${Math.round((costoReal/presupTotal-1)*100)}%`);
+
+  const ocsAbiertas = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]')
+    .filter(o => o.proyectoId === p.id && o.estado !== 'anulada' && o.estado !== 'recibida');
+  if (ocsAbiertas.length) advertencias.push(`${ocsAbiertas.length} OC(s) pendientes de recepción`);
+
+  let msg = `¿Marcar como FINALIZADO el proyecto "${p.nombre}"?`;
+  if (advertencias.length) {
+    msg += '\n\n⚠️ Advertencias antes de cerrar:\n• ' + advertencias.join('\n• ');
+  }
+  if (!confirm(msg)) return;
+
+  const lista = getProyectos();
+  const idx   = lista.findIndex(x => x.id === p.id);
+  if (idx < 0) return;
+  lista[idx].estado      = 'finalizado';
+  lista[idx].fechaCierre = new Date().toISOString().slice(0,10);
+  setProyectos(lista);
+
+  // Actualizar el select en la ficha
+  const sel = document.getElementById('pdet-estado');
+  if (sel) sel.value = 'finalizado';
+
+  actualizarKpisDetalle(lista[idx]);
+  mostrarToast(`✅ Proyecto "${p.nombre}" cerrado correctamente`, 'success');
 }
 
 /* ── SHAREPOINT: CREAR CARPETA PROYECTO ── */
@@ -17439,8 +17517,19 @@ function renderCostosProyecto() {
 function calcAvanceGantt(proyId) {
   const p = getProyecto(proyId);
   if (!p || !p.actividades || p.actividades.length === 0) return 0;
-  const avg = p.actividades.reduce((s,a) => s + (parseFloat(a.avance)||0), 0) / p.actividades.length;
-  return Math.round(avg);
+  // Avance ponderado por duración de la actividad (días); si no hay fechas, peso igual a 1
+  let totalPeso = 0, sumaPonderada = 0;
+  p.actividades.forEach(a => {
+    const avance = parseFloat(a.avance) || 0;
+    let peso = 1;
+    if (a.inicio && a.fin) {
+      const dias = Math.max(1, Math.round((new Date(a.fin) - new Date(a.inicio)) / 86400000));
+      peso = dias;
+    }
+    sumaPonderada += avance * peso;
+    totalPeso     += peso;
+  });
+  return Math.round(sumaPonderada / (totalPeso || 1));
 }
 
 function ganttColorAvance(avance) {
@@ -19080,6 +19169,24 @@ function poblarSelectRenglones(selectId) {
   if (!sel) return;
   sel.innerHTML = '<option value="">Sin renglón asignado</option>';
   const p = getProyecto(proyectoActualId);
+  if (!p || !p.capitulos) return;
+  p.capitulos.forEach(cap => {
+    (cap.renglones||[]).forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `[${cap.nombre}] ${r.descripcion}`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+/* Pobla renglones de un proyecto dado (para modal de gasto) */
+function poblarRenglonesGasto(proyectoId) {
+  const sel = document.getElementById('gasto-renglon');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Sin renglón asignado —</option>';
+  if (!proyectoId) return;
+  const p = getProyecto(proyectoId);
   if (!p || !p.capitulos) return;
   p.capitulos.forEach(cap => {
     (cap.renglones||[]).forEach(r => {
