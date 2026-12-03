@@ -10388,19 +10388,38 @@ function renderAntiguedadCxC() {
 }
 
 // =====================================================================
-const INGRESOS_KEY = 'dt_ingresos';
+// ── Ingresos: capa de acceso unificada con DB (localStorage + Supabase sync) ──
+function getIngresos() { return DB.get('ingresos') || []; }
+function setIngresos(arr) { DB.set('ingresos', arr); }
 
-function getIngresos() { return JSON.parse(localStorage.getItem(INGRESOS_KEY) || '[]'); }
-function setIngresos(arr) { localStorage.setItem(INGRESOS_KEY, JSON.stringify(arr)); }
-
+/* Siguiente número de documento — ignora anulados para evitar reutilizar numeración */
 function siguienteNumIngreso(tipo) {
-  const lista = getIngresos();
+  const lista = getIngresos().filter(i => !i.anulado && i.estado !== 'anulado');
   const prefijos = { factura:'FAC', recibo:'REC', nota_credito:'NC' };
   const pref = prefijos[tipo] || 'DOC';
   const nums = lista.filter(i => i.numero && i.numero.startsWith(pref + '-'))
     .map(i => parseInt(i.numero.split('-')[1]) || 0);
   const next = nums.length ? Math.max(...nums) + 1 : 1;
   return `${pref}-${String(next).padStart(4,'0')}`;
+}
+
+/* Validar que el número no exista ya en documentos activos */
+function validarNumeroIngreso(numero, idExcluir='') {
+  return !getIngresos().some(i => i.numero === numero && i.id !== idExcluir && i.estado !== 'anulado');
+}
+
+/* Auto-transicionar facturas pendientes vencidas */
+function marcarFacturasVencidas() {
+  const hoy = new Date().toISOString().slice(0,10);
+  const lista = getIngresos();
+  let cambio = false;
+  lista.forEach((i, idx) => {
+    if (i.tipo === 'factura' && i.estado === 'pendiente' && i.vencimiento && i.vencimiento < hoy) {
+      lista[idx].estado = 'vencido';
+      cambio = true;
+    }
+  });
+  if (cambio) setIngresos(lista);
 }
 
 // Cuentas fijas según tipo de documento — alineadas al catálogo Domus Terra
@@ -10723,7 +10742,9 @@ function actualizarPrefijo() {
     if (ivaCheck) { ivaCheck.checked = false; ivaCheck.disabled = true; }
     if (ivaRow)   ivaRow.style.opacity = '0.4';
   } else {
-    if (ivaCheck) { ivaCheck.checked = true; ivaCheck.disabled = false; }
+    // IVA solo aplica para Contribuyente General; Pequeño Contribuyente no cobra IVA
+    const esGeneral = getRegimen() === 'general';
+    if (ivaCheck) { ivaCheck.checked = esGeneral; ivaCheck.disabled = false; }
     if (ivaRow)   ivaRow.style.opacity = '1';
   }
   // Recibo: solo estados Pagado y Anulado
@@ -11291,10 +11312,21 @@ function guardarIngreso() {
   if (_ingresoEditandoId) {
     const idx = lista.findIndex(i => i.id === _ingresoEditandoId);
     if (idx !== -1) {
+      // Preservar activoVentaId: solo actualizar si el modo venta-activo está activo en el form
+      const _esVAEdit = document.getElementById('ing-es-venta-activo')?.checked || false;
+      const _rawActEdit = document.getElementById('ing-activo-baja-select')?.value || '';
+      const activoVentaIdEdit = (_esVAEdit && _rawActEdit && _rawActEdit !== 'undefined') ? _rawActEdit : lista[idx].activoVentaId || null;
+
       lista[idx] = { ...lista[idx], tipo, numero, fecha, vencimiento, clienteId, clienteNombre,
         proyectoId: document.getElementById('ing-proyecto')?.value || null,
         aplicaIva, subtotal, iva, total, estado, notas, cuentaIngreso, cuentaCobro, lineas,
+        activoVentaId: activoVentaIdEdit,
         modificado: new Date().toISOString() };
+
+      // Si es factura y cambió estado a 'pagado', actualizar CxC
+      if (tipo === 'factura') {
+        _actualizarCxCDesdeIngreso(lista[idx]);
+      }
     }
     setIngresos(lista);
     mostrarToast('✅ Documento actualizado', 'success');
@@ -11310,6 +11342,12 @@ function guardarIngreso() {
     const activoVentaId = (esVentaActivo && _rawActivoId && _rawActivoId !== 'undefined')
       ? _rawActivoId : null;
 
+    // Validar unicidad de número (no anulados)
+    if (!validarNumeroIngreso(numero)) {
+      mostrarToast(`⚠️ Ya existe un documento activo con el número ${numero}`, 'error');
+      return;
+    }
+
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre,
       proyectoId: document.getElementById('ing-proyecto')?.value || null,
@@ -11319,6 +11357,11 @@ function guardarIngreso() {
       activoVentaId: activoVentaId || null,
       creado: new Date().toISOString() };
     lista.push(nuevo);
+
+    // Crear/actualizar CxC automáticamente al emitir una Factura
+    if (tipo === 'factura') {
+      _actualizarCxCDesdeIngreso(nuevo);
+    }
 
     // Si tiene boleta de depósito, registrar automáticamente en Bancos
     if (tipo === 'recibo' && boletaDeposito && estado !== 'anulado') {
@@ -11468,7 +11511,7 @@ function guardarIngreso() {
 
         if (aplicaIva && iva > 0 && tipo === 'factura') {
           // ── Factura con IVA: separar base e IVA ──────────────────────────
-          // Partida 1: Débito CxC (total) / Crédito Ingresos (subtotal)
+          // Partida 1: Débito CxC (subtotal) / Crédito Ingresos (subtotal)
           asientos.push({
             id: 'asto_' + Date.now(),
             numero: asientos.length + 1,
@@ -11480,6 +11523,7 @@ function guardarIngreso() {
             creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
             monto: subtotal,
             referencia: numero,
+            ingresoId: nuevo.id,
             creadoEn: new Date().toISOString(),
             origen: 'ingreso'
           });
@@ -11495,6 +11539,7 @@ function guardarIngreso() {
             creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2301 IVA por Pagar',
             monto: iva,
             referencia: numero,
+            ingresoId: nuevo.id,
             creadoEn: new Date().toISOString(),
             origen: 'ingreso',
             esIva: true
@@ -11512,6 +11557,7 @@ function guardarIngreso() {
             creditoNombre:`${partida.credito.cod} ${partida.credito.nom}`,
             monto: total,
             referencia: numero,
+            ingresoId: nuevo.id,
             creadoEn: new Date().toISOString(),
             origen: 'ingreso'
           });
@@ -11529,6 +11575,9 @@ function guardarIngreso() {
 }
 
 function renderIngresos() {
+  // Auto-transicionar facturas vencidas antes de renderizar
+  marcarFacturasVencidas();
+
   const cfg    = getConfig();
   const sym    = cfg.simboloMoneda || 'Q';
   const buscar = (document.getElementById('ing-buscar')?.value || '').toLowerCase();
@@ -11695,7 +11744,7 @@ function marcarIngresoComoPagado() {
   lista[idx].estado = 'pagado';
   setIngresos(lista);
 
-  // Segunda partida solo para Facturas pagadas: Débito 1101 Caja / Crédito 1110 CxC Clientes
+  // Segunda partida solo para Facturas pagadas: Débito 1102 Bancos / Crédito 1110 CxC Clientes
   if (ing.tipo === 'factura') {
     const cuentas = getCuentas();
     const cD = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.debito.cod);
@@ -11712,15 +11761,44 @@ function marcarIngresoComoPagado() {
       creditoNombre:`${CUENTA_COBRO_PAGO.credito.cod} ${CUENTA_COBRO_PAGO.credito.nom}`,
       monto: ing.total,
       referencia: ing.numero,
+      ingresoId: ing.id,
       creadoEn: new Date().toISOString(),
       origen: 'cobro'
     });
     setAsientos(asientos);
+    // Actualizar CxC vinculada a cobrado
+    _actualizarCxCDesdeIngreso({ ...ing, estado: 'pagado' });
   }
 
   mostrarToast('✅ Documento marcado como pagado y asiento de cobro generado', 'success');
   cerrarModal('modal-ver-ingreso');
   renderIngresos();
+}
+
+/* ── Helper: crear o actualizar registro CxC cuando se emite/edita una Factura ── */
+function _actualizarCxCDesdeIngreso(ing) {
+  if (ing.tipo !== 'factura') return;
+  const cxcList = DB.get('cxc') || [];
+  const idx = cxcList.findIndex(c => c.ingresoId === ing.id);
+  const estadoCxC = (ing.estado === 'anulado') ? 'anulado'
+    : (ing.estado === 'pagado')  ? 'cobrado'
+    : 'pendiente';
+  const reg = {
+    id:            idx >= 0 ? cxcList[idx].id : 'cxc_' + Date.now(),
+    ingresoId:     ing.id,
+    numero:        ing.numero,
+    clienteId:     ing.clienteId,
+    clienteNombre: ing.clienteNombre,
+    proyectoId:    ing.proyectoId || null,
+    monto:         ing.total,
+    fecha:         ing.fecha,
+    vencimiento:   ing.vencimiento || null,
+    estado:        estadoCxC,
+    creadoEn:      idx >= 0 ? cxcList[idx].creadoEn : new Date().toISOString(),
+    actualizadoEn: new Date().toISOString()
+  };
+  if (idx >= 0) cxcList[idx] = reg; else cxcList.push(reg);
+  DB.set('cxc', cxcList);
 }
 
 function anularIngreso(id) {
@@ -11732,23 +11810,27 @@ function anularIngreso(id) {
 
   // Contar asientos vinculados para informar al usuario
   const asientos = getAsientos();
-  const asientosDoc = asientos.filter(a => a.referencia === ing.numero && a.origen === 'ingreso');
+  const asientosDoc = asientos.filter(a =>
+    (a.referencia === ing.numero && a.origen === 'ingreso') || a.ingresoId === id
+  );
 
   const msgAsientos = asientosDoc.length
-    ? `\n\nSe eliminarán también ${asientosDoc.length} partida(s) contable(s) generada(s) por este documento.`
+    ? `\n\nSe anularán también ${asientosDoc.length} partida(s) contable(s) generada(s) por este documento.`
     : '';
 
   if (ing.anulado) { mostrarToast('Este documento ya está anulado', 'info'); return; }
-  if (!confirm(`¿Anular ${tipo} ${ing.numero}?\n\nEl documento quedará como ANULADO y se conservará en el historial.${msgAsientos ? '\n\nLos asientos contables vinculados también serán anulados.' : ''}`)) return;
+  if (!confirm(`¿Anular ${tipo} ${ing.numero}?\n\nEl documento quedará como ANULADO y se conservará en el historial.${msgAsientos}`)) return;
 
   // Marcar el ingreso como anulado (no se borra)
   const ingresos = getIngresos();
   const idx = ingresos.findIndex(i => i.id === id);
   if (idx !== -1) {
-    ingresos[idx].anulado = true;
-    ingresos[idx].estado  = 'anulado';
-    ingresos[idx].fechaAnulacion = new Date().toISOString();
+    ingresos[idx].anulado         = true;   // flag booleano (retrocompat.)
+    ingresos[idx].estado          = 'anulado'; // fuente única de verdad
+    ingresos[idx].fechaAnulacion  = new Date().toISOString();
     setIngresos(ingresos);
+    // Actualizar CxC vinculada
+    _actualizarCxCDesdeIngreso(ingresos[idx]);
   }
 
   // Anular sus asientos contables vinculados (no se borran)
@@ -11758,6 +11840,18 @@ function anularIngreso(id) {
       idsAnular.has(a.id) ? { ...a, anulado: true, fechaAnulacion: new Date().toISOString() } : a
     );
     setAsientos(actualizados);
+  }
+
+  // Si era Recibo con boleta de depósito, anular el movimiento bancario vinculado
+  if (ing.tipo === 'recibo' && ing.boletaDeposito) {
+    const movBancos = getMovBancos();
+    const mvIdx = movBancos.findIndex(m => m.reciboId === id);
+    if (mvIdx >= 0) {
+      movBancos[mvIdx].anulado = true;
+      movBancos[mvIdx].fechaAnulacion = new Date().toISOString();
+      setMovBancos(movBancos);
+      mostrarToast('🏦 Movimiento bancario vinculado también anulado', 'info');
+    }
   }
 
   mostrarToast(`⊘ ${tipo} ${ing.numero} anulado y conservado en historial`, 'info');
