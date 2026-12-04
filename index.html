@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-clientes-tarjetas-compactas-20261204">
+<meta name="domus-terra-build" content="beta-clientes-botones-legibles-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -255,8 +255,8 @@
   .cliente-card .client-row { min-width:0; }
   .cliente-card .client-row > div:last-child { min-width:0;overflow-wrap:anywhere; }
   .cliente-card .client-row .avatar,.cliente-card .badge { flex-shrink:0; }
-  .cliente-card-actions { padding:12px 16px;border-top:1px solid var(--borde);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
-  .cliente-card-actions .btn { width:100%;min-width:0;justify-content:center;white-space:normal !important;text-align:center;margin-left:0 !important; }
+  .cliente-card-actions { padding:12px 16px;border-top:1px solid var(--borde);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:8px; }
+  .cliente-card-actions .btn { width:100%;min-width:0;min-height:36px;box-sizing:border-box;padding:7px 8px;line-height:1.4;justify-content:center;white-space:normal !important;overflow-wrap:normal;text-align:center;margin-left:0 !important; }
   @media(max-width:380px){ .cliente-card-actions { grid-template-columns:1fr; } }
   .cliente-estado-filtro { border:1px solid var(--borde); border-radius:6px; background:var(--blanco,#fff); color:inherit; padding:9px 12px; font:inherit; max-width:100%; }
   .badge-low { background: rgba(160,65,42,0.1); color: var(--rojo); }
