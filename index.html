@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-vinculacion-guardado-auto-20261204">
+<meta name="domus-terra-build" content="beta-clientes-tipo-empresa-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -9308,7 +9308,7 @@ const DB = {
   _mapFromSupabase(k, row) {
     if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapFromCloud(k,row);
     const mapped = {...row};
-    const fields = k === 'clientes' ? {created_at:'creado',tipo:'empresa',email_alt:'emailAlt',telefono:'tel',departamento:'proyecto',contacto:'observaciones',sp_folder_url:'spFolderUrl'}
+    const fields = k === 'clientes' ? {created_at:'creado',email_alt:'emailAlt',telefono:'tel',departamento:'proyecto',contacto:'observaciones',sp_folder_url:'spFolderUrl'}
       : k === 'gastos' ? {banco_id:'bancoId'}
       : k === 'proveedores' ? {activo:'estado'}
       : {};
@@ -9435,10 +9435,13 @@ const DB = {
   _mapToSupabase(k, record) {
     if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapToCloud(k,record);
     if (k === 'clientes') {
+      const nombreEmpresa=typeof record.empresa==='string'&&record.empresa.trim()?record.empresa:null;
+      const tipoValido=['empresa','persona','gobierno','otro'].includes(record.tipo)?record.tipo:null;
       const mapped = {
         nombre:              record.nombre || null,
         nit:                 record.nit || null,
-        tipo:                record.empresa || null,
+        empresa:             nombreEmpresa,
+        tipo:                tipoValido||(nombreEmpresa?'empresa':null),
         email:               record.email || null,
         email_alt:           record.emailAlt || null,
         telefono:            record.tel || null,
@@ -9456,8 +9459,9 @@ const DB = {
       };
       if (record.id)     mapped.id = record.id;
       if (record.creado) mapped.created_at = record.creado;
-      const source = {nombre:'nombre',nit:'nit',tipo:'empresa',email:'email',email_alt:'emailAlt',telefono:'tel',direccion:'direccion',departamento:'proyecto',contacto:'observaciones',cargo_contacto:'notas',notas:'notas',presupuesto:'presupuesto',estado:'estado',activo:'estado',sharepoint_folder_id:'spFolderUrl',sp_folder_url:'spFolderUrl'};
+      const source = {nombre:'nombre',nit:'nit',empresa:'empresa',email:'email',email_alt:'emailAlt',telefono:'tel',direccion:'direccion',departamento:'proyecto',contacto:'observaciones',cargo_contacto:'notas',notas:'notas',presupuesto:'presupuesto',estado:'estado',activo:'estado',sharepoint_folder_id:'spFolderUrl',sp_folder_url:'spFolderUrl'};
       Object.entries(source).forEach(([dest,src]) => { if (!Object.hasOwn(record,src)) delete mapped[dest]; });
+      if(!Object.hasOwn(record,'empresa')&&!Object.hasOwn(record,'tipo'))delete mapped.tipo;
       if (Object.hasOwn(record,'presupuesto')) mapped.presupuesto = Number.isFinite(Number(record.presupuesto)) ? Number(record.presupuesto) : null;
       return mapped;
     }
