@@ -15423,28 +15423,43 @@ const ESTADO_ACTIVO_BADGE = {
   baja:          '<span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">Dado de baja</span>'
 };
 
+// Fecha civil YYYY-MM o YYYY-MM-DD: no depender del huso horario del navegador.
+function activoMesIndice(fecha) {
+  const m=/^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(String(fecha||''));
+  return m ? Number(m[1])*12+Number(m[2])-1 : null;
+}
 function calcDepreciacion(activo, hastaFecha) {
-  const compra   = parseFloat(activo.valorCompra)   || 0;
-  const residual = parseFloat(activo.valorResidual) || 0;
-  const vidaUtil = parseInt(activo.vidaUtil)        || 1;
-  const depMensual = (compra - residual) / (vidaUtil * 12);
-  if (!activo.fechaAdq) return { depMensual, depAcum: 0, valorLibros: compra };
-  // fechaAdq puede venir como 'YYYY-MM-DD' o 'YYYY-MM' — normalizamos a primer día del mes
-  const fechaAdqNorm = activo.fechaAdq.length === 7
-    ? activo.fechaAdq + '-01'
-    : activo.fechaAdq.slice(0, 7) + '-01';
-  const inicio = new Date(fechaAdqNorm);
-  const hasta  = hastaFecha ? new Date(hastaFecha) : new Date();
-  const meses  = Math.max(0, (hasta.getFullYear() - inicio.getFullYear()) * 12 + (hasta.getMonth() - inicio.getMonth()));
-  const depAcum = Math.min(meses * depMensual, compra - residual);
-  return { depMensual, depAcum, valorLibros: compra - depAcum };
+  const compra=Number(activo.valorCompra), residual=Number(activo.valorResidual??0), vida=Number(activo.vidaUtil);
+  const invalido=!Number.isFinite(compra)||compra<=0||!Number.isFinite(residual)||residual<0||residual>compra||!Number.isInteger(vida)||vida<=0;
+  if(invalido)return {depMensual:0,depAcum:0,valorLibros:Number.isFinite(compra)?Math.max(0,compra):0};
+  const base=compra-residual, depMensual=base/(vida*12);
+  const hoy=new Date(), inicio=activoMesIndice(activo.fechaAdq);
+  const hasta=hastaFecha instanceof Date ? hastaFecha.getFullYear()*12+hastaFecha.getMonth() : hastaFecha ? activoMesIndice(hastaFecha) : hoy.getFullYear()*12+hoy.getMonth();
+  const meses=inicio===null||hasta===null?0:Math.max(0,hasta-inicio);
+  const depAcum=Math.min(meses*depMensual,base);
+  return {depMensual,depAcum,valorLibros:compra-depAcum};
+}
+// Conserva el criterio existente: empieza el mes siguiente a la adquisición.
+function montoDepreciacionMes(activo,mes,contabilizado) {
+  const inicio=activoMesIndice(activo.fechaAdq), periodo=activoMesIndice(mes);
+  if(inicio===null||periodo===null||periodo<=inicio)return 0;
+  const dep=calcDepreciacion(activo,mes);
+  const toCents=n=>Math.round(n*100);
+  const base=toCents(Number(activo.valorCompra)-Number(activo.valorResidual??0));
+  const aplicado=toCents(Number(contabilizado)||0);
+  if(!Number.isFinite(base)||base<=0||aplicado<0||dep.depMensual<=0)return 0;
+  const tope=Math.min(base,toCents(dep.depAcum));
+  const final=periodo-inicio>=Number(activo.vidaUtil)*12;
+  const cuota=toCents(dep.depMensual);
+  const ajuste=final?Math.max(0,base-cuota*Number(activo.vidaUtil)*12):0;
+  return Math.max(0,Math.min(tope-aplicado,cuota+ajuste))/100;
 }
 
 // Suma la depreciación acumulada CONTABILIZADA (asientos reales) para un activo
 function depAcumContable(activoId) {
   const asientos = getAsientosActivos();
   return asientos
-    .filter(a => a.tipo === 'depreciacion' && a.activoId === activoId)
+    .filter(a => (a.tipo==='depreciacion'&&a.activoId===activoId)||(!a.tipo&&typeof a.id==='string'&&a.id.slice(0,-8)==='dep-'+activoId&&/-\d{4}-(0[1-9]|1[0-2])$/.test(a.id)))
     .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
 }
 
@@ -15856,11 +15871,14 @@ function guardarActivo() {
   const nombre   = document.getElementById('activo-nombre').value.trim();
   const fechaAdq = document.getElementById('activo-fecha-adq').value;
   const compra   = parseFloat(document.getElementById('activo-valor-compra').value);
-  const vida     = parseInt(document.getElementById('activo-vida-util').value);
+  const vida     = Number(document.getElementById('activo-vida-util').value);
+  const residualRaw=document.getElementById('activo-valor-residual').value;
+  const residual=residualRaw===''?0:Number(residualRaw);
   if (!nombre)   { mostrarToast('El nombre es obligatorio','error'); return; }
   if (!fechaAdq) { mostrarToast('La fecha de adquisición es obligatoria','error'); return; }
-  if (!compra || compra <= 0) { mostrarToast('Ingrese el valor de compra','error'); return; }
-  if (!vida  || vida  <= 0)  { mostrarToast('Ingrese la vida útil en años','error'); return; }
+  if (!Number.isFinite(compra)||compra<=0) { mostrarToast('Ingrese el valor de compra','error'); return; }
+  if (!Number.isInteger(vida)||vida<=0) { mostrarToast('Ingrese la vida útil en años enteros positivos','error'); return; }
+  if(!Number.isFinite(residual)||residual<0||residual>compra){mostrarToast('El valor residual debe estar entre 0 y el costo de compra','error');return;}
 
   const activos = getActivos();
   const id      = document.getElementById('activo-id').value || 'af-' + Date.now();
@@ -15874,7 +15892,7 @@ function guardarActivo() {
     serie:          document.getElementById('activo-serie').value.trim(),
     fechaAdq,
     valorCompra:    compra,
-    valorResidual:  parseFloat(document.getElementById('activo-valor-residual').value)||0,
+    valorResidual:  residual,
     vidaUtil:       vida,
     cuentaContable: document.getElementById('activo-cuenta').value,
     notas:          document.getElementById('activo-notas').value.trim(),
@@ -15882,6 +15900,9 @@ function guardarActivo() {
   };
 
   const idx = activos.findIndex(a => a.id === id);
+  if(activo.estado==='baja'&&activos[idx]?.estado!=='baja'){mostrarToast('Utilice el procedimiento de baja del activo para conservar sus registros contables','error');return;}
+  if(activos[idx]?.estado==='baja'&&activo.estado!=='baja'){mostrarToast('Utilice la opción de reversión de baja','error');return;}
+  if(idx!==-1&&depAcumContable(id)>compra-residual+0.005){mostrarToast('El costo y residual no pueden dejar una base inferior a la depreciación contabilizada','error');return;}
   if (idx !== -1) {
     // Si el activo viene de un gasto, preservar siempre la cuenta contable original
     const original = activos[idx];
@@ -15913,6 +15934,10 @@ function guardarMantenimiento() {
   const desc     = document.getElementById('mant-descripcion').value.trim();
   if (!fecha) { mostrarToast('Ingrese la fecha','error'); return; }
   if (!desc)  { mostrarToast('Ingrese una descripción','error'); return; }
+  if(!getActivos().some(a=>a.id===activoId&&a.estado!=='baja')){mostrarToast('Seleccione un activo existente que no esté dado de baja','error');return;}
+  const costoRaw=document.getElementById('mant-costo').value;
+  const costo=costoRaw===''?0:Number(costoRaw);
+  if(!Number.isFinite(costo)||costo<0){mostrarToast('El costo debe ser un importe no negativo','error');return;}
   const mants = getMants();
   mants.push({
     id:        'mant-' + Date.now(),
@@ -15921,7 +15946,7 @@ function guardarMantenimiento() {
     tipo:      document.getElementById('mant-tipo').value,
     descripcion: desc,
     proveedor: document.getElementById('mant-proveedor').value.trim(),
-    costo:     parseFloat(document.getElementById('mant-costo').value)||0,
+    costo,
     creadoEn:  new Date().toISOString()
   });
   setMants(mants);
@@ -16235,8 +16260,9 @@ function actualizarEstadoDepreciacion() {
 
   // Contar cuántos activos tienen asiento de depreciación para este mes
   const asientos  = getAsientos();
-  const conDep    = activos.filter(a => asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes));
-  const sinDep    = activos.filter(a => !asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes) && calcDepreciacion(a).depMensual > 0);
+  const conDep    = activos.filter(a => asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes && !asi.anulado));
+  const anuladas  = activos.filter(a => asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes && asi.anulado));
+  const sinDep    = activos.filter(a => !asientos.some(asi => asi.id === 'dep-' + a.id + '-' + mes) && montoDepreciacionMes(a,mes,depAcumContable(a.id))>0);
   const sinCuenta = activos.filter(a => !a.cuentaContable);
 
   if (conDep.length > 0 && sinDep.length === 0) {
@@ -16253,6 +16279,11 @@ function actualizarEstadoDepreciacion() {
     detalle.textContent = `Faltan ${sinDep.length} activo(s) por depreciar.`;
     btnGen.style.display  = 'inline-flex';
     btnAnul.style.display = 'inline-flex';
+  } else if(anuladas.length>0&&sinDep.length===0){
+    badge.textContent='Depreciación anulada';
+    badge.style.cssText='font-size:12px;padding:4px 12px;border-radius:20px;background:#f1f5f9;color:#475569;';
+    detalle.textContent='Los asientos anulados se conservan. Una nueva contabilización requiere revisión.';
+    btnGen.style.display='none';btnAnul.style.display='none';
   } else {
     // Pendiente
     const advertCuenta = sinCuenta.length > 0 ? ` (${sinCuenta.length} sin cuenta contable asignada)` : '';
@@ -16268,7 +16299,8 @@ function generarDepreciacionMensual() {
   const sel = document.getElementById('dep-mes-selector');
   let mes = sel ? sel.value : '';
   if (!mes) { const h=new Date(); mes = h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0'); }
-  if (!mes) { mostrarToast('Seleccione el mes a procesar','error'); return; }
+  if (activoMesIndice(mes)===null) { mostrarToast('Seleccione el mes a procesar','error'); return; }
+  if(getPeriodosCerrados().includes(mes)){mostrarToast('El período está cerrado','error');return;}
 
   const todosActivos = getActivos().filter(a => a.estado === 'operativo');
   if (todosActivos.length === 0) { mostrarToast('No hay activos fijos operativos registrados','info'); return; }
@@ -16297,10 +16329,11 @@ function generarDepreciacionMensual() {
   let yaExistian = 0;
 
   const cuentas = getCuentas ? getCuentas() : [];
+  if(!_cuentaOperativa('6111')||!_cuentaOperativa('1210')){mostrarToast('Revise las cuentas contables de depreciación','error');return;}
 
   activosConCuenta.forEach(a => {
-    const dep = calcDepreciacion(a);
-    if (dep.depMensual <= 0) return;
+    const monto=montoDepreciacionMes(a,mes,depAcumContable(a.id));
+    if(monto<=0)return;
     const idAsiento = 'dep-' + a.id + '-' + mes;
     const asientos  = getAsientos();
     if (asientos.some(asi => asi.id === idAsiento)) { yaExistian++; return; }
@@ -16334,7 +16367,7 @@ function generarDepreciacionMensual() {
       debitoNombre: cD ? (cD.codigo + ' ' + cD.nombre) : '6111 Depreciación del Período',
       creditoId:    cC ? cC.id : ctaDepAcumCod,
       creditoNombre:cC ? (cC.codigo + ' ' + cC.nombre) : '1210 Depreciación Acumulada',
-      monto:        Math.round(dep.depMensual * 100) / 100,
+      monto,
       creadoEn:     new Date().toISOString()
     });
     setAsientos(asientos);
@@ -16344,7 +16377,7 @@ function generarDepreciacionMensual() {
   if (generados > 0) {
     mostrarToast(`✔ ${generados} asiento(s) de depreciación generados para ${mes}`, 'success');
   } else if (yaExistian > 0) {
-    mostrarToast(`La depreciación de ${mes} ya estaba generada para todos los activos`, 'info');
+    mostrarToast(`Ya existen registros de depreciación de ${mes}; se conservan los asientos activos y anulados`, 'info');
   } else {
     mostrarToast('No se generaron asientos (revise valores de los activos)', 'info');
   }
@@ -16356,13 +16389,14 @@ function anularDepreciacionMensual() {
   const sel = document.getElementById('dep-mes-selector');
   const mes = sel ? sel.value : '';
   if (!mes) { mostrarToast('Seleccione el mes a anular','error'); return; }
+  if(getPeriodosCerrados().includes(mes)){mostrarToast('El período contable está cerrado','error');return;}
 
   const asientos = getAsientos();
-  const aEliminar = asientos.filter(asi => asi.mesDep === mes && asi.tipo === 'depreciacion');
+  const aEliminar = asientos.filter(asi => !asi.anulado&&asi.mesDep === mes && asi.tipo === 'depreciacion');
 
   // Fallback: detectar por ID aunque no tengan el campo tipo/mesDep (asientos viejos)
   const aEliminarLegacy = asientos.filter(asi =>
-    !asi.tipo && asi.id && asi.id.startsWith('dep-') && asi.id.endsWith('-' + mes)
+    !asi.anulado && !asi.tipo && asi.id && asi.id.startsWith('dep-') && asi.id.endsWith('-' + mes)
   );
   const totalEliminar = [...new Set([...aEliminar, ...aEliminarLegacy])];
 
@@ -16374,7 +16408,8 @@ function anularDepreciacionMensual() {
   if (!confirm(`¿Anular ${totalEliminar.length} asiento(s) de depreciación de ${mes}?\n\nEsta acción revertirá los registros contables del mes seleccionado.`)) return;
 
   const idsEliminar = new Set(totalEliminar.map(a => a.id));
-  const nuevos = asientos.filter(asi => !idsEliminar.has(asi.id));
+  const ahora=new Date().toISOString();
+  const nuevos=asientos.map(asi=>idsEliminar.has(asi.id)?{...asi,anulado:true,fechaAnulacion:ahora,motivoAnulacion:'Anulación de depreciación mensual'}:asi);
   setAsientos(nuevos);
   mostrarToast(`✔ ${totalEliminar.length} asiento(s) de depreciación de ${mes} anulados`, 'success');
   actualizarEstadoDepreciacion();
@@ -25022,7 +25057,7 @@ function abrirModalEmpleado(id = null) {
   document.getElementById('emp-tipo').value         = emp ? emp.tipo||'indefinido' : 'indefinido';
   document.getElementById('emp-ingreso').value      = emp ? emp.ingreso||''  : '';
   document.getElementById('emp-salario').value      = emp ? emp.salario||''  : '';
-  document.getElementById('emp-bonificacion').value = emp ? emp.bonificacion||'250' : '250';
+  document.getElementById('emp-bonificacion').value = emp ? (emp.bonificacion??'250') : '250';
   document.getElementById('emp-igss').value         = emp ? emp.igss||'si'   : 'si';
   // Régimen tributario — solo visible para honorarios
   const regimenRow = document.getElementById('emp-regimen-row');
@@ -25083,6 +25118,9 @@ function guardarEmpleado() {
   if (!nombre || !salario || !ingreso) {
     mostrarToast('⚠️ Nombre, salario y fecha de ingreso son requeridos', 'error'); return;
   }
+  const bonRaw=document.getElementById('emp-bonificacion').value;
+  const bonificacion=bonRaw===''?250:Number(bonRaw);
+  if(!Number.isFinite(Number(salario))||Number(salario)<=0||!Number.isFinite(bonificacion)||bonificacion<0){mostrarToast('Salario y bonificación deben ser importes válidos','error');return;}
   const lista = getEmpleados();
   if (_empEditId) {
     const idx = lista.findIndex(e => e.id === _empEditId);
@@ -25094,7 +25132,7 @@ function guardarEmpleado() {
         departamento: document.getElementById('emp-departamento').value,
         tipo: document.getElementById('emp-tipo').value,
         ingreso, salario: parseFloat(salario),
-        bonificacion: parseFloat(document.getElementById('emp-bonificacion').value)||250,
+        bonificacion,
         igss: document.getElementById('emp-igss').value,
         regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
         tel: document.getElementById('emp-tel').value.trim(),
@@ -25114,7 +25152,7 @@ function guardarEmpleado() {
       departamento: document.getElementById('emp-departamento').value,
       tipo: document.getElementById('emp-tipo').value,
       ingreso, salario: parseFloat(salario),
-      bonificacion: parseFloat(document.getElementById('emp-bonificacion').value)||250,
+      bonificacion,
       igss: document.getElementById('emp-igss').value,
       regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
       tel: document.getElementById('emp-tel').value.trim(),
@@ -25132,6 +25170,7 @@ function guardarEmpleado() {
 }
 
 function eliminarEmpleado(id) {
+  if(getPlanillas().some(p=>(p.lineas||[]).some(l=>l.empId===id))||getVacaciones().some(v=>v.empId===id)){mostrarToast('El empleado tiene historial. Cambie su estado en lugar de eliminarlo.','error');return;}
   if (!confirm('¿Eliminar este empleado? Esta acción es irreversible.')) return;
   setEmpleados(getEmpleados().filter(e => e.id !== id));
   renderTablaEmpleados();
@@ -25388,7 +25427,7 @@ function abrirPlanillaIndividual(empId) {
 
 function calcularTotalesPlanilla() {
   const filas = document.querySelectorAll('#plan-tabla-detalle tr');
-  let totSal = 0, totBon = 0, totIgss = 0, totIsr = 0, totOtrasD = 0, totLiq = 0, totPatronal = 0;
+  let totSal = 0, totBon = 0, totIgss = 0, totIsr = 0, totOtrasD = 0, totLiq = 0, totPatronal = 0, totDevengado=0;
   const factor = (document.getElementById('plan-tipo')?.value||'mensual') === 'mensual' ? 1 : 0.5;
   const empleados = getEmpleados();
 
@@ -25423,6 +25462,7 @@ function calcularTotalesPlanilla() {
     if (isrCel)  isrCel.textContent  = 'Q ' + fmtMoney(isrF);
     if (liqCel)  liqCel.textContent  = 'Q ' + fmtMoney(liquidoF);
 
+    totDevengado += totalDev;
     totSal   += salF;
     totBon   += bonF;
     totIgss  += igssF;
@@ -25449,7 +25489,7 @@ function calcularTotalesPlanilla() {
   const resEl = document.getElementById('plan-resumen');
   if (resEl) {
     resEl.innerHTML = `
-      <div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">💰 Total devengado</div><div class="kpi-mini-valor">Q ${fmtMoney(totSal+totBon)}</div></div>
+      <div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">💰 Total devengado</div><div class="kpi-mini-valor">Q ${fmtMoney(totDevengado)}</div></div>
       <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏛️ IGSS laboral</div><div class="kpi-mini-valor">Q ${fmtMoney(totIgss)}</div></div>
       <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">📋 ISR retenido</div><div class="kpi-mini-valor">Q ${fmtMoney(totIsr)}</div></div>
       <div class="kpi-mini" style="background:#e8f5e9;"><div class="kpi-mini-label">✅ Líquido total</div><div class="kpi-mini-valor">Q ${fmtMoney(totLiq)}</div></div>
@@ -25464,11 +25504,11 @@ function procesarPlanilla() {
   const tipo = document.getElementById('plan-tipo')?.value || 'mensual';
   if (!mes) { mostrarToast('⚠️ Seleccione el período', 'error'); return; }
 
-  // Verificar si ya existe planilla para ese período+tipo
-  const existing = getPlanillas().find(p => p.periodo === mes && p.tipo === tipo);
-  if (existing) {
-    if (!confirm(`Ya existe una planilla ${tipo} para ${mes}. ¿Desea reemplazarla?`)) return;
-  }
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)||!['mensual','quincenal1','quincenal2'].includes(tipo)){mostrarToast('Período o tipo inválido','error');return;}
+  if(getPeriodosCerrados().includes(mes)){mostrarToast('El período contable está cerrado','error');return;}
+  // Las planillas contabilizadas se conservan; no sustituirlas ni duplicar sus asientos.
+  const existing=getPlanillas().find(p=>p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));
+  if(existing){mostrarToast('Ya existe una planilla contabilizada que cubre ese período. No se reemplazó.','error');return;}
 
   const factor = tipo === 'mensual' ? 1 : 0.5;
   const empleados = getEmpleados();
@@ -25511,6 +25551,8 @@ function procesarPlanilla() {
   });
 
   if (!lineas.length) { mostrarToast('⚠️ No hay empleados seleccionados', 'error'); return; }
+  if(lineas.some(l=>['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal'].some(k=>!Number.isFinite(l[k])||l[k]<0)||l.totalDevengado<=0)){mostrarToast('Revise los importes de la planilla; existen valores negativos o inválidos','error');return;}
+  if(totOtrasD>0){mostrarToast('Antes de contabilizar otras deducciones, defina su cuenta y concepto contable. No se generó la planilla.','error');return;}
 
   // ─ Generar asiento contable ────────────────────────────────────────────────
   const fechaAsiento = mes + '-01';
@@ -25563,7 +25605,8 @@ function procesarPlanilla() {
   };
 
   const idAsiento1 = 'NOM-' + Date.now();
-  const asientosExistentes = getAsientos();
+  const asientosExistentes = getAsientos().slice();
+  const inicial=asientosExistentes.length;
 
   // Generar asientos simples (1 débito + 1 crédito) por cada partida de débito
   // Asiento 1: Nómina — 1 asiento por cada cuenta de débito (por depto)
@@ -25658,13 +25701,14 @@ function procesarPlanilla() {
     });
   }
 
+  try{_validarPartidaDoble(asientosExistentes.slice(inicial),'Nómina',fechaAsiento);}catch(e){mostrarToast(e.message,'error');return;}
   setAsientos(asientosExistentes);
 
   // Guardar planilla
   const planillas = getPlanillas().filter(p => !(p.periodo === mes && p.tipo === tipo));
   planillas.push({
     id: idAsiento1, periodo: mes, tipo, lineas,
-    totales: { totalDevengado: totSal+totBon, igssLaboral: totIgss, isr: totIsr,
+    totales: { totalDevengado: lineas.reduce((s,l)=>s+l.totalDevengado,0), igssLaboral: totIgss, isr: totIsr,
                otrasDeducc: totOtrasD, liquidoPagar: totLiq, igssPatronal: totPatronal },
     asientoId: idAsiento1, estado: 'contabilizada',
     createdAt: new Date().toISOString()
@@ -25765,8 +25809,10 @@ function verPlanillaDetalle(id) {
 }
 
 function eliminarPlanilla(id) {
-  if (!confirm('¿Eliminar esta planilla? Se eliminarán también sus asientos contables.')) return;
   const p = getPlanillas().find(x => x.id === id);
+  if(!p)return;
+  if(p.asientoId||p.estado==='contabilizada'||getPeriodosCerrados().includes(p.periodo)){mostrarToast('La planilla contabilizada debe conservarse. Se requiere un procedimiento de reversión contable validado.','error');return;}
+  if (!confirm('¿Eliminar esta planilla no contabilizada?')) return;
   if (p) {
     // Eliminar todos los asientos contables vinculados a esta planilla
     const todosAsientos = getAsientos();
@@ -25863,10 +25909,12 @@ function guardarVacaciones() {
   const empId  = document.getElementById('vac-empleado')?.value;
   const inicio = document.getElementById('vac-inicio')?.value;
   const fin    = document.getElementById('vac-fin')?.value;
-  const dias   = parseInt(document.getElementById('vac-dias')?.value) || calcDiasHabiles(inicio, fin);
-  if (!empId || !inicio || !fin) { mostrarToast('⚠️ Empleado y fechas son requeridos', 'error'); return; }
-
-  const vacs = getVacaciones();
+  const diasRaw=document.getElementById('vac-dias')?.value||'';
+  const dias=diasRaw===''?calcDiasHabiles(inicio,fin):Number(diasRaw);
+  if(!empId||!inicio||!fin||inicio>fin||!Number.isInteger(dias)||dias<=0){mostrarToast('Seleccione un empleado, un período válido y días positivos','error');return;}
+  if(!getEmpleados().some(e=>e.id===empId&&e.estado==='activo')){mostrarToast('Seleccione un empleado activo','error');return;}
+  const vacs=getVacaciones();
+  if(vacs.some(v=>v.empId===empId&&v.inicio<=fin&&v.fin>=inicio)){mostrarToast('Ya existen vacaciones registradas que se superponen con esas fechas','error');return;}
   vacs.push({ id: 'VAC-'+Date.now(), empId, inicio, fin, dias,
     obs: document.getElementById('vac-obs').value.trim(),
     createdAt: new Date().toISOString() });
@@ -25879,12 +25927,13 @@ function guardarVacaciones() {
 function calcDiasHabiles(inicio, fin) {
   if (!inicio || !fin) return 0;
   let dias = 0;
-  const d = new Date(inicio);
-  const fFin = new Date(fin);
-  while (d <= fFin) {
-    const dow = d.getDay();
-    if (dow !== 0 && dow !== 6) dias++;
-    d.setDate(d.getDate()+1);
+  const d = new Date(inicio+'T00:00:00Z');
+  const fFin = new Date(fin+'T00:00:00Z');
+  if(!Number.isFinite(+d)||!Number.isFinite(+fFin)||d>fFin||fFin-d>3660*86400000)return 0;
+  while(d<=fFin){
+    const dow=d.getUTCDay();
+    if(dow!==0&&dow!==6)dias++;
+    d.setUTCDate(d.getUTCDate()+1);
   }
   return dias;
 }
