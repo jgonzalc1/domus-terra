@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-cotizaciones-conciliacion-nube-confirmada-v4-20261204">
+<meta name="domus-terra-build" content="beta-cotizaciones-envio-correo-resend-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6575,8 +6575,36 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cotizacion')">Cerrar</button>
       <button class="btn btn-primary" onclick="guardarCotizacion()" style="background:#166534;border-color:#166534;">💾 Guardar</button>
-      <button class="btn btn-secondary" onclick="enviarCotizacionOutlook()" style="background:#0078D4;color:#fff;border-color:#0078D4;">✉ Enviar por Outlook</button>
+      <button class="btn btn-secondary" onclick="enviarCotizacionCorreo()" style="background:#0078D4;color:#fff;border-color:#0078D4;">✉ Enviar por correo</button>
       <button class="btn btn-primary" id="btn-imprimir-cot" onclick="imprimirCotizacion()">🖨 Imprimir / PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CORREO DE COTIZACIÓN -->
+<div class="modal-overlay" id="modal-cot-correo" style="z-index:220;">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cot-correo-titulo" style="width:640px;">
+    <div class="modal-header">
+      <span class="modal-title" id="cot-correo-titulo">✉ Enviar cotización por correo</span>
+      <button class="modal-close" onclick="cerrarModal('modal-cot-correo')" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-body" style="display:grid;gap:14px;">
+      <div style="padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;font-size:13px;" role="status">
+        <strong>Resend — Pendiente de activación</strong><br>
+        Esta es una vista previa. El envío real y el archivo PDF adjunto se habilitarán al conectar y verificar el servicio. No se enviará ningún mensaje ahora.
+      </div>
+      <div style="display:grid;gap:5px;font-size:13px;overflow-wrap:anywhere;">
+        <div><strong>Remitente:</strong> <span id="cot-correo-remitente"></span></div>
+        <div><strong>Responder a:</strong> <span id="cot-correo-reply"></span></div>
+        <div><strong>Para:</strong> <span id="cot-correo-para"></span></div>
+        <div><strong>Asunto:</strong> <span id="cot-correo-asunto"></span></div>
+      </div>
+      <div id="cot-correo-cuerpo" style="white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--borde);border-radius:8px;padding:14px;font-size:13px;line-height:1.6;"></div>
+      <div style="font-size:12px;color:var(--gris);">📎 <span id="cot-correo-adjunto"></span> (adjunto previsto)</div>
+    </div>
+    <div class="modal-footer" style="flex-wrap:wrap;">
+      <button class="btn btn-secondary" onclick="cerrarModal('modal-cot-correo')">Cerrar</button>
+      <button class="btn btn-primary" disabled title="Pendiente de conexión y verificación de Resend">Enviar correo</button>
     </div>
   </div>
 </div>
@@ -20496,7 +20524,7 @@ function verCotizaciones(clienteId) {
                           ? `<button class="btn btn-sm" disabled style="background:#e2e8f0;color:#94a3b8;border-color:#e2e8f0;cursor:not-allowed;" title="Cotización aprobada — no editable">✏ Editar</button>`
                           : `<button class="btn btn-secondary btn-sm" onclick="editarCotizacion('${clienteId}','${cot.id}')">✏ Editar</button>`}
                         <button class="btn btn-primary btn-sm" onclick="reimprimirCotizacion('${clienteId}','${cot.id}')">🖨 Reimprimir</button>
-                        <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar</button>
+                        <button class="btn btn-sm" style="background:#0078D4;color:#fff;border-color:#0078D4;" onclick="enviarCotizacionHistorial('${clienteId}','${cot.id}')">✉ Enviar por correo</button>
                         ${cot.aprobada
                           ? `<span style="font-size:11px;font-weight:700;color:#22c55e;white-space:nowrap;">✅ Aprobada</span>
                              ${cot.proyectoRef
@@ -20720,69 +20748,29 @@ function editarCotizacion(clienteId, cotId) {
   abrirModal('modal-cotizacion');
 }
 
-// Enviar cotización actual (modal abierto) por Outlook
-function enviarCotizacionOutlook() {
-  const nombre   = document.getElementById('cot-nombre').textContent;
-  const proyecto = document.getElementById('cot-proyecto').textContent;
-  const email    = document.getElementById('cot-email').textContent;
-  const numEl    = document.getElementById('cot-numero');
-  const numero   = numEl.dataset.numero || numEl.textContent;
-  const fechaDisp = numEl.dataset.fechaDisplay || numEl.dataset.fecha || '';
-  const totalEl  = document.getElementById('cot-total-total').textContent;
-
-  const destinatario = (email && email !== '—') ? email : '';
-  const asunto = encodeURIComponent(`Cotización ${numero} — ${proyecto !== '—' ? proyecto : nombre} | DOMUS TERRA`);
-  const cuerpo = encodeURIComponent(
-`Estimado/a ${nombre},
-
-Adjunto encontrará la cotización ${numero} con fecha ${fechaDisp}, correspondiente al proyecto: ${proyecto}.
-
-Total de la cotización: ${totalEl}
-
-Quedamos a su disposición para cualquier consulta o aclaración. Agradecemos su confianza en Domus Terra.
-
-Atentamente,
-DOMUS TERRA
-Diseño · Arquitectura · Construcción
-info@domusterragt.com
-www.domusterra.net`
-  );
-
-  const mailtoUrl = `mailto:${destinatario}?subject=${asunto}&body=${cuerpo}`;
-  // Intentar abrir Outlook Web (si tiene Microsoft 365)
-  const outlookUrl = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(destinatario)}&subject=${asunto}&body=${cuerpo}`;
-
-  // Abrir Outlook web en nueva pestaña
-  window.open(outlookUrl, '_blank');
+// Cotizaciones: vista previa de correo independiente del proveedor de buzón.
+function erpCotizacionCorreoPreview(cot){
+  if(!erpIdentityRow||erpIdentityAal!=='aal2'){mostrarToast('No se pudo verificar la configuración de la empresa. Recarga la identidad.','error');return;}
+  const cfg=erpIdentityRow.datos,mail=cfg.correoNotificaciones;
+  const empresa=cfg.nombreEmpresa||cfg.razonSocial||'Empresa';
+  const settings=mail&&erpMailValid(mail)?mail:{remitente:empresa,replyTo:cfg.email||'',firma:''};
+  const destinatario=String(cot.email||'').trim(),nombre=String(cot.clienteNombre||'cliente'),proyecto=String(cot.proyecto||'');
+  const numero=String(cot.numero||''),fecha=String(cot.fechaDisplay||cot.fecha||'');
+  const asunto='Cotización '+numero+(proyecto&&proyecto!=='—'?' — '+proyecto:'')+' | '+empresa;
+  const firma=settings.firma||['Atentamente,',empresa,cfg.email,cfg.telefono,cfg.sitioWeb].filter(Boolean).join('\n');
+  const cuerpo='Estimado/a '+nombre+',\n\nAdjuntamos la cotización '+numero+(fecha?' con fecha '+fecha:'')+(proyecto&&proyecto!=='—'?', correspondiente al proyecto: '+proyecto:'')+'.\n\nTotal de la cotización: Q'+fmt(Number(cot.totalTotal)||0)+'\n\nQuedamos atentos a sus comentarios. Agradecemos su confianza en '+empresa+'.\n\n'+firma;
+  const fields={'cot-correo-remitente':settings.remitente,'cot-correo-reply':settings.replyTo||'Por configurar','cot-correo-para':destinatario&&destinatario!=='—'?destinatario:'Sin correo registrado','cot-correo-asunto':asunto,'cot-correo-cuerpo':cuerpo,'cot-correo-adjunto':(numero||'Cotización')+'.pdf'};
+  for(const [id,val] of Object.entries(fields)){const el=document.getElementById(id);if(el)el.textContent=val;}
+  abrirModal('modal-cot-correo');
 }
-
-// Enviar cotización del historial por Outlook
-function enviarCotizacionHistorial(clienteId, cotId) {
-  const historial = getCotizaciones(clienteId);
-  const cot = historial.find(c => c.id === cotId);
-  if (!cot) return;
-
-  const destinatario = (cot.email && cot.email !== '—') ? cot.email : '';
-  const asunto = encodeURIComponent(`Cotización ${cot.numero} — ${cot.proyecto || cot.clienteNombre} | DOMUS TERRA`);
-  const fechaDisp = cot.fechaDisplay || cot.fecha || '';
-  const cuerpo = encodeURIComponent(
-`Estimado/a ${cot.clienteNombre},
-
-Adjunto encontrará la cotización ${cot.numero} con fecha ${fechaDisp}, correspondiente al proyecto: ${cot.proyecto || '—'}.
-
-Total de la cotización: Q${fmt(parseFloat(cot.totalTotal)||0)}
-
-Quedamos a su disposición para cualquier consulta o aclaración. Agradecemos su confianza en Domus Terra.
-
-Atentamente,
-DOMUS TERRA
-Diseño · Arquitectura · Construcción
-info@domusterragt.com
-www.domusterra.net`
-  );
-
-  const outlookUrl = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(destinatario)}&subject=${asunto}&body=${cuerpo}`;
-  window.open(outlookUrl, '_blank');
+function enviarCotizacionCorreo(){
+  const d=_leerDatosCotizacion();
+  erpCotizacionCorreoPreview({clienteNombre:d.nombre,proyecto:d.proyecto,email:d.email,numero:d.numeroCot,fechaDisplay:d.fechaCot,totalTotal:d.totalTotal});
+}
+function enviarCotizacionHistorial(clienteId,cotId){
+  const cot=getCotizaciones(clienteId).find(c=>c.id===cotId);
+  if(!cot){mostrarToast('Cotización no encontrada','error');return;}
+  erpCotizacionCorreoPreview(cot);
 }
 
 // ========== CRM ==========
