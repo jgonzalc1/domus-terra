@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="dashboard-contable-20261203">
+<meta name="domus-terra-build" content="beta-conciliacion-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2985,6 +2985,7 @@
         </div>
         <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
         <section id="cfg-repair-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
+        <button class="btn btn-secondary" id="cfg-catalog-check" onclick="erpConciliarCatalogoSeguro()">Verificar catálogo contable</button><p id="cfg-catalog-result" role="status" style="font-size:12px;white-space:normal;"></p>
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
@@ -6714,6 +6715,33 @@ function repararLegadosDesdeConfiguracion() {
     };
   }catch(e){add('p','No se pudo revisar: '+e.message);}
 }
+
+async function erpConciliarCatalogoSeguro(){
+ const out=document.getElementById('cfg-catalog-result'),btn=document.getElementById('cfg-catalog-check');if(!out||!btn||btn.disabled)return;
+ btn.disabled=true;out.textContent='Comprobando catálogo sin escribir en Supabase…';
+ try{
+  if(!navigator.locks)throw Error('Navegador sin bloqueo entre pestañas.');
+  await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+   if(!lock||erpAutoBusy)throw Error('Hay otra sincronización en curso.');
+   const actor=await erpCloudActor(),owner=erpAutoOwner();
+   if(owner&&owner!==actor)throw Error('La caché pertenece a otra cuenta.');
+   const local=erpReadLocalStrict('cuentas'),hash=erpFingerprint(local),remote=await erpReadRemoteAll('cuentas');
+   const diff=erpCompareRows('cuentas',local,remote);
+   const map=new Map(remote.map(r=>[String(r.id),r]));
+   const normalized=(r)=>{const m=DB._mapToSupabase('cuentas',r);return {id:m.id,codigo:m.codigo,nombre:m.nombre,tipo:m.tipo,naturaleza:m.naturaleza,activa:m.activa,grupo:m.grupo===true,centroCosto:m.datos_app?.centroCosto??null};};
+   const real=local.filter(c=>{const rr=map.get(String(c.id));return !rr||erpCanonical(normalized(c))!==erpCanonical(normalized(DB._mapFromSupabase('cuentas',rr)));});
+   out.textContent='Local: '+local.length+' · Nube: '+remote.length+' · Iguales: '+diff.equal+' · Distintas: '+diff.different+' · Diferencias de identidad/clasificación: '+real.length+'.';
+   if(diff.onlyLocal||diff.onlyRemote||real.length){out.textContent+=' No se aplican cambios automáticos. Códigos para revisar: '+real.map(c=>c.codigo).join(', ');return;}
+   if(diff.different){out.textContent+=' Campos distintos: '+Object.entries(diff.fields||{}).map(([k,v])=>k+' ('+v+')').join(', ')+'. No se sobrescriben descripciones ni metadatos.';return;}
+   if(await erpCloudActor()!==actor||erpFingerprint(erpReadLocalStrict('cuentas'))!==hash)throw Error('Sesión o datos cambiaron.');
+   // Confirm only the actual equality; do not establish a new global owner or enable automatic sync.
+   DB._setPending('cuentas',false);
+   out.textContent+=' Catálogo confirmado; pendiente local de cuentas retirado. Para activar guardado automático compare todas las tablas.';
+  });
+ }catch(e){out.textContent='No se pudo confirmar: '+e.message;}
+ finally{btn.disabled=false;}
+}
+
 async function conciliarDesdeConfiguracion() {
   const btn=document.getElementById('cfg-reconcile-cloud'),sync=document.getElementById('cfg-sync-cloud'),out=document.getElementById('cfg-reconcile-result');
   if(!btn||!out||btn.disabled||sync?.disabled)return;
@@ -6739,6 +6767,7 @@ async function conciliarDesdeConfiguracion() {
       body.appendChild(tr);
     }
     table.appendChild(body);out.appendChild(table);
+    const cuenta=r.rows.find(x=>x.key==='cuentas');if(cuenta?.different)out.appendChild(label('p','Campos distintos en catálogo: '+Object.entries(cuenta.fields||{}).map(([k,v])=>k+': '+v).join(' · ')));
     out.appendChild(label('p','“Coincidente” compara únicamente los campos mapeados; no es una certificación de recuperación ni de consistencia contable. No se modificó ningún registro.'));
   }catch(e){out.textContent='No fue posible completar la conciliación: '+e.message;}
   finally{btn.disabled=false;if(sync)sync.disabled=false;}
@@ -6760,10 +6789,10 @@ function actualizarIndicadorConexion() {
   const el = document.getElementById('sb-status');
   if (!el) return;
   if (_sbConnected) {
-    el.innerHTML = '<span style="color:#64748b">●</span> Cloud conectado';
+    el.innerHTML = '<span style="color:#4ade80">●</span> Cloud conectado';
     const pendientes = DB._pendingKeys();
     el.title = pendientes.length ? 'Conectado a Supabase — cambios pendientes o fallidos: ' + pendientes.join(', ') : 'Conectado a Supabase — sincronización completa aún no verificada';
-    if (pendientes.length) el.innerHTML = '<span style="color:#f59e0b">●</span> Pendiente';
+    if (pendientes.length) el.innerHTML = '<span style="color:#4ade80">●</span> Conectado <span style="color:#fbbf24">· '+pendientes.length+' pendiente(s)</span>';
   } else {
     el.innerHTML = '<span style="color:#f59e0b">●</span> Local';
     el.title = 'Sin conexión a Supabase — datos en dispositivo';
@@ -8435,10 +8464,12 @@ function erpCanonical(v) {
   return JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 }
 function erpCompareMapped(remote,mapped) {
+  const account=typeof remote.codigo==='string'&&['1','2','3','4','5','6'].includes(String(remote.tipo))&&['deudora','acreedora'].includes(remote.naturaleza)&&Object.hasOwn(remote,'grupo')&&Object.hasOwn(remote,'datos_app');
+  if(account&&Object.hasOwn(mapped,'grupo')&&[null,false].includes(remote.grupo)&&[null,false].includes(mapped.grupo)){mapped={...mapped};delete mapped.grupo;}
   return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
 }
 function erpCompareRows(k,local,remote) {
-  const result={key:k,table:TABLE_MAP[k],local:local.length,remote:remote.length,onlyLocal:0,onlyRemote:0,equal:0,different:0,error:null};
+  const result={key:k,table:TABLE_MAP[k],local:local.length,remote:remote.length,onlyLocal:0,onlyRemote:0,equal:0,different:0,error:null,fields:{}};
   const l=new Map(),r=new Map();
   for(const [rows,target] of [[local,l],[remote,r]])for(const row of rows){
     if(!row||typeof row!=='object'||!['string','number'].includes(typeof row.id)||String(row.id).trim()==='')throw new Error('ID ausente o inválido');
@@ -8450,7 +8481,7 @@ function erpCompareRows(k,local,remote) {
   for(const [id,row] of r){
     if(!l.has(id))result.onlyRemote++;
     else if(erpCompareMapped(row,mapped.get(id)))result.equal++;
-    else result.different++;
+    else {result.different++;if(k==='cuentas'){for(const [field,value] of Object.entries(mapped.get(id)))if(!erpCompareMapped(row,{[field]:value}))result.fields[field]=(result.fields[field]||0)+1;}}
   }
   for(const id of l.keys())if(!r.has(id))result.onlyLocal++;
   return result;
