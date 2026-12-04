@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-clientes-whatsapp-20261204">
+<meta name="domus-terra-build" content="beta-clientes-correo-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -11702,7 +11702,7 @@ function renderClientes(filtro=document.getElementById('search-cliente')?.value|
       <div style="padding:12px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;flex-wrap:wrap;">
         ${!archivado?`<button class="btn btn-primary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();abrirCotizacion(this.dataset.clienteId)">Cotizar</button>`:''}
         <button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
-        ${c.email&&!archivado?`<button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();correoBienvenidaCliente(this.dataset.clienteId)" title="Enviar correo de bienvenida">✉️</button>`:''}
+        ${c.email&&!archivado?`<button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();correoBienvenidaCliente(this.dataset.clienteId)" title="Enviar correo de bienvenida" aria-label="Enviar Correo" style="white-space:nowrap;">✉️ Enviar Correo</button>`:''}
         <button class="btn btn-secondary btn-sm" style="margin-left:auto;white-space:nowrap;" data-cliente-id="${cid}" title="${archivado?'Restaurar cliente al listado activo':'Archivar cliente sin eliminar historial'}" onclick="event.stopPropagation();cambiarArchivoCliente(this.dataset.clienteId)">${archivado?'↩ Reactivar':'📁 Archivar'}</button>
       </div>
     </div>`;
