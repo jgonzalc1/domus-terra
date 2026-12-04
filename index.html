@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-respaldo-45-tablas-20261203">
+<meta name="domus-terra-build" content="beta-respaldo-alerta-contrasena-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2942,12 +2942,13 @@
         </div>
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Copia de seguridad cifrada</div>
         <p style="font-size:12px;">Incluye las 45 tablas públicas visibles (incluidas preferencias e identidad) y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
-        <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password"></label>
+        <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password" minlength="12" aria-required="true" aria-describedby="cfg-cloud-backup-password-warning" oninput="erpBackupPasswordChanged()"></label>
+        <div id="cfg-cloud-backup-password-warning" role="alert" hidden style="margin-top:8px;padding:10px 12px;background:#fffbeb;color:#92400e;border:1px solid #f59e0b;border-radius:6px;font-size:12px;font-weight:600;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
           <button class="btn btn-primary" onclick="erpDownloadBackup()">Descargar copia cifrada</button>
           <button class="btn btn-secondary" onclick="erpChooseBackupFolder()">Configurar copia diaria en carpeta</button>
           <button class="btn btn-secondary" onclick="erpStopBackup();erpBackupStatus('Respaldo automático pausado.')">Pausar copia diaria</button>
-          <button class="btn btn-secondary" onclick="document.getElementById('cfg-cloud-backup-file').click()">Verificar archivo cifrado</button>
+          <button class="btn btn-secondary" onclick="erpOpenBackupVerification()">Verificar archivo cifrado</button>
           <input type="file" id="cfg-cloud-backup-file" accept=".json" hidden onchange="erpVerifyBackupFile(this)">
         </div>
         <p id="cfg-cloud-backup-result" aria-live="polite" style="font-size:12px;"></p>
@@ -9376,12 +9377,42 @@ async function erpCreateBackup(password,folder=null){
     erpBackupStatus('Respaldo cifrado '+(folder?'guardado y leído de nuevo':'generado y verificado en memoria')+': '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas.');
   }finally{erpBackupBusy=false;}
 }
-function erpTakeBackupPassword(){const el=document.getElementById('cfg-cloud-backup-password'),p=el.value;el.value='';if(p.length<12)throw new Error('Ingrese una contraseña de al menos 12 caracteres y consérvela fuera del ERP.');return p;}
-async function erpDownloadBackup(){try{await erpCreateBackup(erpTakeBackupPassword());}catch(e){erpBackupStatus('Error: '+e.message);}}
+function erpBackupPasswordError(value){
+  return !value.trim()?'Debe ingresar la contraseña de respaldo para continuar.':value.length<12?'La contraseña de respaldo debe tener al menos 12 caracteres.':'';
+}
+function erpBackupPasswordWarning(message){
+  const el=document.getElementById('cfg-cloud-backup-password'),warning=document.getElementById('cfg-cloud-backup-password-warning');
+  warning.textContent=message?'⚠️ '+message:'';warning.hidden=!message;
+  el.setAttribute('aria-invalid',message?'true':'false');
+  el.style.borderColor=message?'#d97706':'';
+}
+function erpBackupPasswordChanged(){
+  const warning=document.getElementById('cfg-cloud-backup-password-warning');
+  if(!warning.hidden)erpBackupPasswordWarning(erpBackupPasswordError(document.getElementById('cfg-cloud-backup-password').value));
+}
+function erpValidateBackupPassword(){
+  const el=document.getElementById('cfg-cloud-backup-password'),message=erpBackupPasswordError(el.value);
+  erpBackupPasswordWarning(message);
+  if(message){erpBackupStatus('');el.focus();return false;}
+  return true;
+}
+function erpTakeBackupPassword(){
+  if(!erpValidateBackupPassword())return null;
+  const el=document.getElementById('cfg-cloud-backup-password'),p=el.value;el.value='';return p;
+}
+function erpOpenBackupVerification(){
+  if(erpValidateBackupPassword())document.getElementById('cfg-cloud-backup-file').click();
+}
+async function erpDownloadBackup(){
+  const password=erpTakeBackupPassword();if(password===null)return;
+  try{await erpCreateBackup(password);}catch(e){erpBackupStatus('Error: '+e.message);}
+}
 async function erpChooseBackupFolder(){
   try{
+    if(!erpValidateBackupPassword())return;
     if(!window.showDirectoryPicker)throw new Error('Este navegador no permite seleccionar una carpeta. Use la descarga manual.');
-    const password=erpTakeBackupPassword(),folder=await window.showDirectoryPicker({mode:'readwrite'});
+    const password=erpTakeBackupPassword();if(password===null)return;
+    const folder=await window.showDirectoryPicker({mode:'readwrite'});
     const actor=await erpCloudActor();
     await erpCreateBackup(password,folder);
     erpBackupFolder=folder;erpBackupPassword=password;erpBackupActor=actor;
@@ -9398,7 +9429,8 @@ async function erpBackupTick(){
   }catch(e){erpStopBackup();erpBackupStatus('Respaldo automático pausado: '+e.message);}
 }
 async function erpVerifyBackupFile(input){
-  try{const file=input.files?.[0];if(!file)return;const {summary}=await erpDecryptBackup(await file.text(),erpTakeBackupPassword());
+  try{const file=input.files?.[0];if(!file)return;const password=erpTakeBackupPassword();if(password===null)return;
+    const {summary}=await erpDecryptBackup(await file.text(),password);
     erpBackupStatus('Archivo descifrado y verificado: '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas. No se restauró ni modificó información.');
   }catch(e){erpBackupStatus('No se pudo verificar el archivo. Revise la contraseña y su integridad.');}finally{input.value='';}
 }
