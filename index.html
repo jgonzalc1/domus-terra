@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-proyecto-desde-cotizacion-20261204">
+<meta name="domus-terra-build" content="beta-nomina-permisos-reportes-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -5657,6 +5657,8 @@
         <input type="month" id="nom-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderNomina()">
         <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Nuevo Empleado</button>
         <button id="btn-generar-planilla" class="btn btn-secondary btn-sm" onclick="abrirPlanillaConSeleccion()" title="Genera planilla para todos los activos o solo los seleccionados">📋 Generar Planilla</button>
+        <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('dependencia')">📄 Reporte IGSS</button>
+        <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('honorarios')">📄 Reporte Honorarios</button>
       </div>
     </div>
 
@@ -5664,10 +5666,11 @@
     <div id="nom-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;"></div>
 
     <!-- Tabs -->
-    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;">
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;overflow-x:auto;">
       <button id="nom-tab-empleados" class="nom-tab nom-tab-active" onclick="showNomTab('empleados')">👤 Empleados</button>
       <button id="nom-tab-planillas" class="nom-tab" onclick="showNomTab('planillas')">📊 Planillas</button>
       <button id="nom-tab-vacaciones" class="nom-tab" onclick="showNomTab('vacaciones')">🌴 Vacaciones</button>
+      <button id="nom-tab-permisos" class="nom-tab" onclick="showNomTab('permisos')">📅 Permisos</button>
     </div>
 
     <!-- Panel: Empleados -->
@@ -5779,7 +5782,62 @@
         </table>
       </div>
     </div>
+
+    <!-- Panel: Permisos y registro de disponibilidad -->
+    <div id="nom-panel-permisos" style="display:none;">
+      <div style="font-size:13px;color:var(--gris);margin-bottom:12px;">Registro independiente de vacaciones: permisos de trabajadores y disponibilidad coordinada de prestadores de servicios. No modifica automáticamente nómina ni saldos de vacaciones.</div>
+      <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+        <input type="search" id="nom-perm-search" class="form-control" style="flex:1;min-width:160px;" placeholder="Buscar colaborador…" oninput="renderTablaPermisos()">
+        <input type="month" id="nom-perm-mes" class="form-control" style="width:auto;" onchange="renderTablaPermisos()" aria-label="Mes de permiso">
+        <select id="nom-perm-filtro" class="form-control" style="width:auto;" onchange="renderTablaPermisos()"><option value="">Todos los estados</option><option value="solicitado">Solicitado</option><option value="aprobado">Aprobado</option><option value="rechazado">Rechazado</option></select>
+        <button class="btn btn-primary" onclick="nomPermisoAbrir()">+ Registrar permiso</button>
+        <button class="btn btn-secondary" onclick="nomPermisosCSV()">⬇️ CSV</button>
+      </div>
+      <div id="nom-perm-resumen" style="font-size:12px;color:var(--gris);margin-bottom:10px;"></div>
+      <div class="table-container"><table class="tabla-datos"><thead><tr><th>Colaborador</th><th>Vínculo</th><th>Tipo</th><th>Inicio</th><th>Fin</th><th>Días</th><th>Estado</th><th>Observaciones</th><th>Acciones</th></tr></thead><tbody id="nom-tabla-permisos"></tbody></table></div>
+    </div>
   </div><!-- /view-nomina -->
+
+  <div id="modal-nom-permiso" class="modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nom-perm-title" style="max-width:570px;width:95%;">
+      <div class="modal-header"><h3 id="nom-perm-title">Registrar permiso</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-nom-permiso')" aria-label="Cerrar">✕</button></div>
+      <div class="modal-body" style="display:grid;gap:12px;">
+        <div><label for="perm-emp">Colaborador *</label><select id="perm-emp" class="form-control" onchange="nomPermisoTipos()"></select></div>
+        <div><label for="perm-tipo">Tipo *</label><select id="perm-tipo" class="form-control"></select></div>
+        <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><label for="perm-inicio">Inicio *</label><input type="date" id="perm-inicio" class="form-control" onchange="nomPermisoDias()"></div>
+          <div><label for="perm-fin">Fin *</label><input type="date" id="perm-fin" class="form-control" onchange="nomPermisoDias()"></div>
+          <div><label for="perm-dias">Días hábiles *</label><input type="number" min="1" step="1" id="perm-dias" class="form-control" placeholder="Lunes a viernes, editable"></div>
+          <div><label for="perm-estado">Estado</label><select id="perm-estado" class="form-control"><option value="solicitado">Solicitado</option><option value="aprobado">Aprobado</option><option value="rechazado">Rechazado</option></select></div>
+        </div>
+        <div><label for="perm-obs">Motivo / observaciones</label><textarea id="perm-obs" class="form-control" rows="3" maxlength="1000"></textarea></div>
+        <p id="perm-ayuda" style="font-size:12px;color:var(--gris);"></p>
+        <div id="perm-error" role="alert" style="font-size:12px;color:#b91c1c;"></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-permiso')">Cancelar</button><button id="perm-guardar" class="btn btn-primary" onclick="nomPermisoGuardar()">💾 Guardar</button></div>
+    </div>
+  </div>
+  <div id="modal-nom-reporte" class="modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nom-rpt-titulo" style="max-width:1000px;width:97%;">
+      <div class="modal-header"><h3 id="nom-rpt-titulo">Reporte de personal</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-nom-reporte')" aria-label="Cerrar">✕</button></div>
+      <div class="modal-body" style="display:grid;gap:12px;">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><label for="nom-rpt-mes">Período</label><input id="nom-rpt-mes" type="month" class="form-control" style="width:auto;" onchange="nomReporteRender()"></div>
+        <div id="nom-rpt-igss-config" style="display:grid;gap:10px;padding:12px;border:1px solid var(--borde);border-radius:8px;">
+          <strong>Datos patronales para el reporte (complete según su registro IGSS)</strong>
+          <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label for="nom-rpt-patrono">Número patronal</label><input id="nom-rpt-patrono" class="form-control" inputmode="numeric" oninput="nomReporteRender()"></div>
+            <div><label for="nom-rpt-actividad">Código de actividad económica</label><input id="nom-rpt-actividad" class="form-control" oninput="nomReporteRender()"></div>
+            <div><label for="nom-rpt-centro">Descripción del centro de trabajo</label><input id="nom-rpt-centro" class="form-control" oninput="nomReporteRender()"></div>
+            <div><label for="nom-rpt-depto">Departamento / municipio (códigos IGSS)</label><input id="nom-rpt-depto" class="form-control" oninput="nomReporteRender()"></div>
+            <div><label for="nom-rpt-planilla">Código(s) de tipo de planilla IGSS</label><input id="nom-rpt-planilla" class="form-control" oninput="nomReporteRender()"></div>
+          </div>
+          <p style="font-size:11px;color:var(--gris);">Datos de esta exportación. Para varios centros o tipos de planilla, coteje con el catálogo oficial de su patrono. <a href="https://servicios.igssgt.org/Descargas/Planilla/GenerarArchivoPlanilla_2.2.0.pdf" target="_blank" rel="noopener noreferrer">Manual IGSS</a>.</p>
+        </div>
+        <div id="nom-rpt-preview"></div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-reporte')">Cerrar</button><button class="btn btn-secondary" onclick="nomReporteExportar('csv')">⬇️ CSV</button><button class="btn btn-primary" onclick="nomReporteExportar('pdf')">🖨 Imprimir / PDF</button></div>
+    </div>
+  </div>
 
   <!-- Modal: Empleado -->
   <div id="modal-empleado" class="modal-overlay">
@@ -5795,9 +5853,10 @@
             <input type="text" id="emp-codigo" placeholder="EMP-001" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
           </div>
           <div>
-            <label>DPI / NIT</label>
+            <label>DPI / identificación (registro anterior)</label>
             <input type="text" id="emp-dpi" placeholder="1234567890101" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
           </div>
+          <div><label for="emp-nit">NIT</label><input id="emp-nit" class="form-control" maxlength="20"></div>
           <div style="grid-column:1/-1;">
             <label>Nombre Completo *</label>
             <input type="text" id="emp-nombre" placeholder="Nombre y apellidos" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
@@ -5876,6 +5935,23 @@
               <option value="inactivo">Inactivo (permiso/suspensión)</option>
               <option value="baja">Baja</option>
             </select>
+          </div>
+        </div>
+        <div id="emp-igss-datos" style="border:1px solid var(--borde);border-radius:8px;padding:12px;margin-top:14px;">
+          <strong style="font-size:13px;">Datos de afiliación / reporte IGSS</strong><p style="font-size:11px;color:var(--gris);margin:6px 0;">Complete de acuerdo a la ficha oficial, sin inferir nombres ni códigos.</p>
+          <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label for="emp-igss-afiliacion">Número de afiliado</label><input id="emp-igss-afiliacion" class="form-control" maxlength="12"></div>
+            
+            <div><label for="emp-igss-nombre1">Primer nombre</label><input id="emp-igss-nombre1" class="form-control" maxlength="60"></div>
+            <div><label for="emp-igss-nombre2">Segundo y otros nombres</label><input id="emp-igss-nombre2" class="form-control" maxlength="100"></div>
+            <div><label for="emp-igss-apellido1">Primer apellido</label><input id="emp-igss-apellido1" class="form-control" maxlength="60"></div>
+            <div><label for="emp-igss-apellido2">Segundo apellido</label><input id="emp-igss-apellido2" class="form-control" maxlength="60"></div>
+            <div><label for="emp-igss-casada">Apellido de casada (si corresponde)</label><input id="emp-igss-casada" class="form-control" maxlength="60"></div>
+            <div><label for="emp-igss-centro">Código centro de trabajo</label><input id="emp-igss-centro" class="form-control" inputmode="numeric" maxlength="5"></div>
+            <div><label for="emp-igss-ocupacion">Código ocupación IGSS</label><input id="emp-igss-ocupacion" class="form-control" inputmode="numeric" maxlength="4"></div>
+            <div><label for="emp-igss-jornada">Tiempo de contrato</label><select id="emp-igss-jornada" class="form-control"><option value="">Por definir</option><option value="TC">Tiempo completo</option><option value="TP">Tiempo parcial</option></select></div>
+            <div><label for="emp-igss-tipoSalario">Código tipo de salario IGSS</label><input id="emp-igss-tipoSalario" class="form-control" maxlength="2"></div>
+            <div><label for="emp-igss-ivs">Tipo afiliación IVS</label><select id="emp-igss-ivs" class="form-control"><option value="">Por definir</option><option value="C">Con IVS</option><option value="S">Sin IVS</option></select></div>
           </div>
         </div>
         <!-- Previsualización deducciones -->
@@ -7376,6 +7452,9 @@ function erpClearCloudViews() {
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   erpCloudViewVersion++;
   erpAuditView=null;
+  for(const id of ['nom-rpt-preview','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
+  for(const id of ['modal-nom-reporte','modal-nom-permiso']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
+  for(const id of ['nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
   for(const id of ['cfg-audit-result','cfg-recovery-result']){
     const el=document.getElementById(id);if(el)el.textContent='';
   }
@@ -26472,12 +26551,14 @@ function renderNomina() {
 function onEmpIgssChange() {
   const igss = document.getElementById('emp-igss')?.value;
   const regimenRow = document.getElementById('emp-regimen-row');
+  if(document.getElementById('emp-tipo')?.value==='honorarios'&&igss==='si')document.getElementById('emp-igss').value='no';
   if (regimenRow) regimenRow.style.display = document.getElementById('emp-tipo')?.value==='honorarios' ? 'block' : 'none';
+  const igssBox=document.getElementById('emp-igss-datos');if(igssBox)igssBox.style.display=document.getElementById('emp-tipo')?.value==='honorarios'?'none':'block';
   calcularPrevisualizacion();
 }
 
 function showNomTab(tab) {
-  ['empleados','planillas','vacaciones'].forEach(t => {
+  ['empleados','planillas','vacaciones','permisos'].forEach(t => {
     const btn = document.getElementById('nom-tab-'+t);
     const panel = document.getElementById('nom-panel-'+t);
     if (btn) btn.className = 'nom-tab' + (t === tab ? ' nom-tab-active' : '');
@@ -26486,6 +26567,7 @@ function showNomTab(tab) {
   if (tab === 'empleados') renderTablaEmpleados();
   if (tab === 'planillas') renderTablaPlanillas();
   if (tab === 'vacaciones') renderTablaVacaciones();
+  if (tab === 'permisos') renderTablaPermisos();
 }
 
 // ── Tabla empleados ─────────────────────────────────────────────────────────
@@ -26614,7 +26696,9 @@ function abrirModalEmpleado(id = null) {
   document.getElementById('emp-cuenta').value       = emp ? emp.cuenta||''   : '';
   document.getElementById('emp-banco').value        = emp ? emp.banco||''    : '';
   document.getElementById('emp-estado').value       = emp ? emp.estado||'activo' : 'activo';
-  calcularPrevisualizacion();
+  const igssDatos=emp?.igssDatos||{};for(const k of nomIgssCampos)document.getElementById('emp-igss-'+k).value=igssDatos[k]||'';
+  document.getElementById('emp-nit').value=emp?.nit||'';
+  onEmpIgssChange();
   abrirModal('modal-empleado');
 }
 
@@ -26670,13 +26754,16 @@ function guardarEmpleado() {
   const tipoContrato=document.getElementById('emp-tipo').value,afiliacion=document.getElementById('emp-igss').value;
   if(lista.some(e=>e.id!==_empEditId&&((codigo&&String(e.codigo).toLowerCase()===codigo.toLowerCase())||(dpi&&String(e.dpi).replace(/\s/g,'')===dpi.replace(/\s/g,''))))){mostrarToast('Código o identificación de empleado duplicado','error');return;}
   if(tipoContrato==='honorarios'&&afiliacion==='si'){mostrarToast('Revise contrato y afiliación; honorarios no son nómina laboral','error');return;}
+  const igssDatos=Object.fromEntries(nomIgssCampos.map(k=>[k,document.getElementById('emp-igss-'+k).value.trim()]));
+  const nit=document.getElementById('emp-nit').value.trim();
+  if(tipoContrato!=='honorarios'&&((igssDatos.centro&&!/^\d{1,5}$/.test(igssDatos.centro))||(igssDatos.ocupacion&&!/^\d{1,4}$/.test(igssDatos.ocupacion)))){mostrarToast('Los códigos IGSS de centro y ocupación deben ser numéricos','error');return;}
   if (_empEditId) {
     const idx = lista.findIndex(e => e.id === _empEditId);
     if (idx >= 0) {
       lista[idx] = { ...lista[idx],
         codigo: document.getElementById('emp-codigo').value.trim(),
         dpi: document.getElementById('emp-dpi').value.trim(),
-        nombre, puesto: document.getElementById('emp-puesto').value.trim(),
+        nombre, nit, igssDatos:tipoContrato==='honorarios'?(lista[idx].igssDatos||{}):igssDatos, puesto: document.getElementById('emp-puesto').value.trim(),
         departamento: document.getElementById('emp-departamento').value,
         tipo: document.getElementById('emp-tipo').value,
         ingreso, salario: parseFloat(salario),
@@ -26696,7 +26783,7 @@ function guardarEmpleado() {
       id: 'EMP-' + Date.now(),
       codigo: document.getElementById('emp-codigo').value.trim() || nextEmpId(),
       dpi: document.getElementById('emp-dpi').value.trim(),
-      nombre, puesto: document.getElementById('emp-puesto').value.trim(),
+      nombre, nit, igssDatos:tipoContrato==='honorarios'?{}:igssDatos, puesto: document.getElementById('emp-puesto').value.trim(),
       departamento: document.getElementById('emp-departamento').value,
       tipo: document.getElementById('emp-tipo').value,
       ingreso, salario: parseFloat(salario),
@@ -26897,7 +26984,7 @@ function nominaAsistenteFila(btn){
       if(!['no','si','irtra','intecap'].includes(ap))throw new Error('Seleccione aplicabilidad de IRTRA/INTECAP primero');
       const bases={igss:emp.igss==='si'?read('Base IGSS del período validada con planilla electrónica (incluya remuneraciones afectas y ajustes mínimos)'):0,irtra:['si','irtra'].includes(ap)?read('Base IRTRA de este período, revisada'):0,intecap:['si','intecap'].includes(ap)?read('Base INTECAP de este período, revisada'):0};
       const q=nominaCuotasAprobadas(bases,ap,emp.igss==='si');
-      if(confirm('Importes calculados: IGSS laboral Q '+q.igssLaboral+'; patronal Q '+q.igssPatronal+'; IRTRA Q '+q.irtra+'; INTECAP Q '+q.intecap+'. ¿Coinciden con la revisión del período?'))for(const [k,n] of Object.entries(q))put(k,n);
+      if(confirm('Importes calculados: IGSS laboral Q '+q.igssLaboral+'; patronal Q '+q.igssPatronal+'; IRTRA Q '+q.irtra+'; INTECAP Q '+q.intecap+'. ¿Coinciden con la revisión del período?')){for(const [k,n] of Object.entries(q))put(k,n);put('baseIgss',bases.igss);}
     }else if(opcion==='2'){
       const year=Number(document.getElementById('plan-mes').value.slice(0,4)),ded=year>=2027?read('Deducción anual única publicada por SAT para '+year+' (no usar la de otro año)'):0;
       const renta=read('Renta neta anual proyectada: incluya toda renta afecta; excluya las exentas conforme a ley'),prev=read('Cuotas anuales deducibles de previsión social, revisadas');
@@ -26945,7 +27032,10 @@ function nominaLinea(emp,tipo,mes,v) {
   if((!irtraAct&&irtra)||(!intecapAct&&intecap))throw new Error('Aportes no coinciden con aplicabilidad confirmada');
   const bruto=salario+bonificacion+extra+otros,neto=bruto-igss-isr-otras;
   if(bruto<=0||neto<0)throw new Error('Devengado o líquido inválido');
-  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
+  const baseIgss=v.baseIgss==null||String(v.baseIgss).trim()===''?null:nominaCentavos(v.baseIgss,'Base IGSS revisada')/100;
+  const optional=(raw,label,max,integer=false)=>{if(raw==null||String(raw).trim()==='')return null;const n=Number(raw);if(!Number.isFinite(n)||n<0||n>max||(integer&&!Number.isInteger(n)))throw Error(label+' inválido');return n;};
+  const diasLaboradosIgss=optional(v.diasLaboradosIgss,'Días IGSS',31,true),horasLaboradasIgss=optional(v.horasLaboradasIgss,'Horas IGSS',744);
+  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,baseIgss,diasLaboradosIgss,horasLaboradasIgss,igssFicha:{...(emp.igssDatos||{}),nit:emp.nit||'',dpi:emp.dpi||'',ingreso:emp.ingreso||'',fechaBaja:emp.fechaBaja||'',tipo:emp.tipo,igss:emp.igss,puesto:emp.puesto||''},diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
 }
 function nominaLeerFilas(mes,tipo) {
   const empleados=getEmpleados(),lineas=[];
@@ -26953,7 +27043,7 @@ function nominaLeerFilas(mes,tipo) {
     if(!tr.querySelector('.plan-chk')?.checked)continue;
     const emp=empleados.find(e=>e.id===tr.dataset.empid);
     if(!emp||lineas.some(l=>l.empId===emp.id))throw new Error('Empleado inexistente o repetido');
-    const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
+    const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap','baseIgss','diasLaboradosIgss','horasLaboradasIgss'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
     v.aportes=document.getElementById('plan-aportes')?.value||'no';lineas.push(nominaLinea(emp,tipo,mes,v));
   }
   return lineas;
@@ -26994,10 +27084,10 @@ function cargarEmpleadosPlanilla() {
       <td style="font-size:11px;">${e.departamento}</td>
       <td style="text-align:right;" data-cell="salario-${e.id}">Q ${fmtMoney(salF)}</td>
       <td style="text-align:right;" data-cell="bonificacion-${e.id}">Q ${fmtMoney(bonF)}</td>
-      <td><input type="number" class="plan-row-input" data-field="diasTrabajados" data-empid="${e.id}" value="${tipo==='mensual'?30:15}" min="0" max="${tipo==='mensual'?30:15}" onchange="recalcPlanRow(this)"></td>
+      <td><input type="number" class="plan-row-input" data-field="diasTrabajados" data-empid="${e.id}" value="${tipo==='mensual'?30:15}" min="0" max="${tipo==='mensual'?30:15}" onchange="recalcPlanRow(this)"><input type="number" data-field="diasLaboradosIgss" min="0" max="31" step="1" placeholder="Días reales IGSS" title="Días laborados confirmados para el reporte IGSS"><input type="number" data-field="horasLaboradasIgss" min="0" max="744" step="0.01" placeholder="Horas reales IGSS" title="Horas laboradas confirmadas para el reporte IGSS"></td>
       <td><input type="number" class="plan-row-input" data-field="horasExtra" data-empid="${e.id}" value="0" min="0" step="0.01" onchange="recalcPlanRow(this)"><input type="number" data-field="tarifaExtra" min="0" step="0.01" placeholder="Q/h aprobada" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrosIngresos" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
-      <td><input type="number" data-field="igssLaboral" min="0" step="0.01" placeholder="Laboral Q" onchange="recalcPlanRow(this)"><input type="number" data-field="igssPatronal" min="0" step="0.01" placeholder="Patronal Q" onchange="recalcPlanRow(this)"><input type="number" data-field="irtra" min="0" step="0.01" placeholder="IRTRA Q" onchange="recalcPlanRow(this)"><input type="number" data-field="intecap" min="0" step="0.01" placeholder="INTECAP Q" onchange="recalcPlanRow(this)"><button type="button" class="btn btn-secondary btn-sm" onclick="nominaAsistenteFila(this)">Calcular con bases revisadas</button></td>
+      <td><input type="number" data-field="baseIgss" min="0" step="0.01" placeholder="Base IGSS revisada" title="Sueldo afecto IGSS validado, no modifica la contabilidad"><input type="number" data-field="igssLaboral" min="0" step="0.01" placeholder="Laboral Q" onchange="recalcPlanRow(this)"><input type="number" data-field="igssPatronal" min="0" step="0.01" placeholder="Patronal Q" onchange="recalcPlanRow(this)"><input type="number" data-field="irtra" min="0" step="0.01" placeholder="IRTRA Q" onchange="recalcPlanRow(this)"><input type="number" data-field="intecap" min="0" step="0.01" placeholder="INTECAP Q" onchange="recalcPlanRow(this)"><button type="button" class="btn btn-secondary btn-sm" onclick="nominaAsistenteFila(this)">Calcular con bases revisadas</button></td>
       <td><input type="number" data-field="isr" min="0" step="0.01" placeholder="ISR Q" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrasDeducc" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
       <td style="text-align:right;font-weight:700;color:#1b5e20;" data-cell="liquido-${e.id}">Q ${fmtMoney(liquidoF)}</td>
@@ -27481,20 +27571,197 @@ function exportarPlanillaCSV() {
 
 function imprimirPlanilla() { window.print(); }
 
+
+const nomIgssCampos=['afiliacion','nombre1','nombre2','apellido1','apellido2','casada','centro','ocupacion','jornada','tipoSalario','ivs'];
+function nomDependencia(e){return ['indefinido','temporal'].includes(e?.tipo);}
+function nomEsVacacion(v){return !v.tipo||v.tipo==='vacacion';}
+function nomRRHHAcceso(){if(!_sbConnected||!erpNominaPermitida)throw Error('Abra Recursos Humanos con autenticación y permiso vigente.');}
+const nomPermLabels={con_goce:'Permiso con goce',sin_goce:'Licencia sin goce',suspension:'Suspensión IGSS',indisponibilidad:'Disponibilidad / permiso coordinado',otro:'Otro permiso'};
+const nomEstadoLabels={solicitado:'Solicitado',aprobado:'Aprobado',rechazado:'Rechazado'};
+function nomPermTipo(v){return v.tipoPermiso||(v.tipo==='incapacidad'?'suspension':'otro');}
+function nomPeriodo(mes){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw Error('Seleccione un mes válido.');
+  return {inicio:mes+'-01',fin:mes+'-'+new Date(Date.UTC(Number(mes.slice(0,4)),Number(mes.slice(5)),0)).getUTCDate()};
+}
+function nomFechaValida(v){return /^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;}
+function nomPermRows(mes='',query='',estado=''){
+  const emps=new Map(getEmpleados().map(e=>[e.id,e])),period=mes?nomPeriodo(mes):null,q=String(query).toLowerCase().trim();
+  return getVacaciones().filter(v=>!nomEsVacacion(v)&&(!period||v.inicio<=period.fin&&v.fin>=period.inicio)&&(!estado||(v.estado||'aprobado')===estado)).map(v=>({v,e:emps.get(v.empId)})).filter(({v,e})=>!q||[e?.nombre,e?.codigo,v.obs,nomPermLabels[nomPermTipo(v)]].some(x=>String(x||'').toLowerCase().includes(q))).sort((a,b)=>String(b.v.inicio).localeCompare(String(a.v.inicio)));
+}
+function nomPermFiltros(){return [document.getElementById('nom-perm-mes')?.value||'',document.getElementById('nom-perm-search')?.value||'',document.getElementById('nom-perm-filtro')?.value||''];}
+function renderTablaPermisos(){
+  const tbody=document.getElementById('nom-tabla-permisos');if(!tbody)return;
+  const rows=nomPermRows(...nomPermFiltros()),esc=erpIdentityHtml;
+  const summary=document.getElementById('nom-perm-resumen');if(summary)summary.textContent=rows.length+' registro(s) · '+rows.filter(x=>(x.v.estado||'aprobado')==='aprobado').length+' aprobado(s) · '+rows.filter(x=>x.v.estado==='solicitado').length+' solicitado(s). Los días corresponden al intervalo completo del registro.';
+  tbody.innerHTML=rows.length?rows.map(({v,e})=>'<tr><td>'+esc(e?.nombre||v.empId)+'</td><td>'+esc((v.vinculoContrato||e?.tipo)==='honorarios'?'Honorarios':'Dependencia')+'</td><td>'+esc(nomPermLabels[nomPermTipo(v)]||'Otro permiso')+'</td><td>'+esc(v.inicio)+'</td><td>'+esc(v.fin)+'</td><td>'+esc(v.dias)+'</td><td>'+esc(nomEstadoLabels[v.estado||'aprobado']||v.estado)+'</td><td style="max-width:240px;white-space:normal;overflow-wrap:anywhere;">'+esc(v.obs||'—')+'</td><td><button class="btn btn-secondary btn-sm" data-perm-id="'+esc(v.id)+'" onclick="nomPermisoAbrir(this.dataset.permId)">Revisar / editar</button></td></tr>').join(''):'<tr><td colspan="9" style="padding:24px;text-align:center;color:var(--gris);">No hay permisos para estos filtros.</td></tr>';
+}
+let nomPermEditId=null;
+function nomPermisoTipos(preferido=''){
+  const emp=getEmpleados().find(e=>e.id===document.getElementById('perm-emp').value),sel=document.getElementById('perm-tipo'),old=preferido||sel.value;
+  const permisoOriginal=nomPermEditId?getVacaciones().find(v=>v.id===nomPermEditId):null;
+  const hon=(permisoOriginal?.vinculoContrato||emp?.tipo)==='honorarios',tipos=hon?['indisponibilidad']:['con_goce','sin_goce','suspension','otro'];
+  if(permisoOriginal&&!tipos.includes(nomPermTipo(permisoOriginal)))tipos.push(nomPermTipo(permisoOriginal));
+  sel.replaceChildren();for(const t of tipos){const opt=document.createElement('option');opt.value=t;opt.textContent=nomPermLabels[t]||t;sel.appendChild(opt);}
+  if(tipos.includes(old))sel.value=old;
+  document.getElementById('perm-ayuda').textContent=hon?'Registro administrativo de disponibilidad; no genera vacaciones, descuentos ni prestaciones.':'Los permisos sin goce y suspensiones aprobados se muestran en el reporte IGSS. Confirme el efecto en la planilla por separado.';
+}
+function nomPermisoDias(){const a=document.getElementById('perm-inicio').value,b=document.getElementById('perm-fin').value;document.getElementById('perm-dias').value=nomFechaValida(a)&&nomFechaValida(b)&&b>=a?calcDiasHabiles(a,b):'';}
+function nomPermisoAbrir(id=null){
+  try{
+    nomRRHHAcceso();const row=id?getVacaciones().find(v=>v.id===id&&!nomEsVacacion(v)):null;
+    if(id&&!row)throw Error('Registro de permiso no encontrado.');
+    const emps=getEmpleados().filter(e=>(e.estado==='activo'&&(nomDependencia(e)||e.tipo==='honorarios'))||e.id===row?.empId);if(!emps.length)throw Error('No hay colaboradores activos.');
+    nomPermEditId=id;const sel=document.getElementById('perm-emp');sel.replaceChildren();
+    for(const e of emps){const opt=document.createElement('option');opt.value=e.id;opt.textContent=(e.nombre||e.id)+' — '+(e.tipo==='honorarios'?'Honorarios':'Dependencia');sel.appendChild(opt);}
+    if(row)sel.value=row.empId;sel.disabled=!!row;
+    document.getElementById('nom-perm-title').textContent=row?'Revisar permiso':'Registrar permiso';
+    nomPermisoTipos(row?nomPermTipo(row):'');
+    for(const [id,val] of Object.entries({inicio:row?.inicio||'',fin:row?.fin||'',dias:row?.dias??'',estado:row?.estado||'solicitado',obs:row?.obs||''}))document.getElementById('perm-'+id).value=val;
+    document.getElementById('perm-error').textContent='';abrirModal('modal-nom-permiso');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function nomPermisoValidar({emp,prev,tipo,inicio,fin,dias,estado},rows){
+  if(!emp||(!prev&&(emp.estado!=='activo'||(!nomDependencia(emp)&&emp.tipo!=='honorarios')))||(prev&&prev.empId!==emp.id))throw Error('Seleccione un colaborador activo o un registro existente.');
+  const hon=(prev?.vinculoContrato||emp.tipo)==='honorarios';
+  const allowed=hon?['indisponibilidad']:['con_goce','sin_goce','suspension','otro'];
+  if(prev&&!allowed.includes(nomPermTipo(prev)))allowed.push(nomPermTipo(prev));
+  if(!allowed.includes(tipo)||!Object.hasOwn(nomEstadoLabels,estado))throw Error('Tipo o estado de permiso inválido.');
+  if(!nomFechaValida(inicio)||!nomFechaValida(fin)||inicio>fin||!Number.isInteger(dias)||dias<1||dias>(Date.parse(fin)-Date.parse(inicio))/86400000+1)throw Error('Verifique período y días de permiso.');
+  if(estado!=='rechazado'&&rows.some(v=>v.id!==prev?.id&&v.empId===emp.id&&v.estado!=='rechazado'&&v.inicio<=fin&&v.fin>=inicio))throw Error('El período se superpone con vacaciones u otro permiso registrado.');
+  return {tipo:tipo==='suspension'?'incapacidad':'permiso',tipoPermiso:tipo,vinculoContrato:prev?.vinculoContrato||emp.tipo};
+}
+function nomPermisoGuardar(){
+  const btn=document.getElementById('perm-guardar'),error=document.getElementById('perm-error');if(btn.disabled)return;btn.disabled=true;error.textContent='';
+  try{
+    nomRRHHAcceso();const get=k=>document.getElementById('perm-'+k).value,rows=getVacaciones(),prev=nomPermEditId?rows.find(v=>v.id===nomPermEditId&&!nomEsVacacion(v)):null;
+    if(nomPermEditId&&!prev)throw Error('El registro cambió. Vuelva a abrirlo.');
+    const emp=getEmpleados().find(e=>e.id===get('emp')),inicio=get('inicio'),fin=get('fin'),dias=Number(get('dias')),estado=get('estado'),tipo=get('tipo');
+    const meta=nomPermisoValidar({emp,prev,tipo,inicio,fin,dias,estado},rows),now=new Date().toISOString();
+    const row={...(prev||{id:'PER-'+crypto.randomUUID(),createdAt:now,empId:emp.id}),...meta,inicio,fin,dias,estado,obs:get('obs').trim(),modificadoEn:now};
+    setVacaciones(prev?rows.map(v=>v.id===row.id?row:v):[...rows,row]);nomPermEditId=null;cerrarModal('modal-nom-permiso');renderTablaPermisos();mostrarToast('Permiso registrado; sincronización según configuración.','success');
+  }catch(e){error.textContent=e.message;}finally{btn.disabled=false;}
+}
+function nomCsvCell(v){const txt=String(v??'');return '"'+(/^\s*[=+@-]/.test(txt)?"'"+txt:txt).replace(/"/g,'""')+'"';}
+function nomDescargarCSV(name,rows){
+  const data='\uFEFF'+rows.map(row=>row.map(nomCsvCell).join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function nomPermisosCSV(){
+  try{nomRRHHAcceso();const rows=nomPermRows(...nomPermFiltros());if(!rows.length)throw Error('No hay permisos para exportar.');
+    nomDescargarCSV('Permisos_'+(nomPermFiltros()[0]||'historico'),[['Código','Colaborador','Contrato','Tipo','Inicio','Fin','Días registrados','Estado','Observaciones'],...rows.map(({v,e})=>[e?.codigo,e?.nombre||v.empId,v.vinculoContrato||e?.tipo,nomPermLabels[nomPermTipo(v)],v.inicio,v.fin,v.dias,nomEstadoLabels[v.estado||'aprobado'],v.obs])]);
+  }catch(e){mostrarToast(e.message,'warning');}
+}
+
+let nomReporteTipo='dependencia';
+function nomReporteAbrir(tipo){
+  try{nomRRHHAcceso();if(!['dependencia','honorarios'].includes(tipo))throw Error('Tipo de reporte inválido.');
+    nomReporteTipo=tipo;document.getElementById('nom-rpt-titulo').textContent=tipo==='dependencia'?'Reporte de relación de dependencia — revisión IGSS':'Reporte general de honorarios';
+    document.getElementById('nom-rpt-mes').value=document.getElementById('nom-mes').value||new Date().toISOString().slice(0,7);
+    document.getElementById('nom-rpt-igss-config').style.display=tipo==='dependencia'?'grid':'none';
+    nomReporteRender();abrirModal('modal-nom-reporte');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function nomReporteEmpresa(){
+  const cfg=erpIdentityRow?.datos||getConfig(),val=k=>document.getElementById('nom-rpt-'+k)?.value.trim()||'';
+  return {empresa:cfg.nombreEmpresa||cfg.razonSocial||'Empresa',razonSocial:cfg.razonSocial||'',nit:cfg.nit||'',email:cfg.email||'',direccion:cfg.direccion||'',telefono:cfg.telefono||'',patrono:val('patrono'),actividad:val('actividad'),centro:val('centro'),depto:val('depto'),planilla:val('planilla')};
+}
+function nomReporteVigente(e,p){return (!e.ingreso||e.ingreso<=p.fin)&&(!e.fechaBaja||e.fechaBaja>=p.inicio)&&(e.estado!=='baja'||!!e.fechaBaja);}
+function nomReporteModelo(tipo,mes,empresa,emps,planillas,vacs){
+  const p=nomPeriodo(mes),warnings=[],sections=[],dep=tipo==='dependencia';
+  const add=(titulo,headers,rows)=>sections.push({titulo,headers,rows});
+  const byId=new Map(emps.map(e=>[e.id,e]));
+  const permisoRows=vacs.filter(v=>!nomEsVacacion(v)&&v.inicio<=p.fin&&v.fin>=p.inicio);
+  if(!dep){
+    const personas=emps.filter(e=>e.tipo==='honorarios'&&nomReporteVigente(e,p));
+    add('Prestadores de servicios',['Código','Nombre','NIT','Identificación','Servicio / cargo','Departamento','Inicio','Baja','Estado','Régimen SAT','Honorario pactado (GTQ)'],personas.map(e=>[e.codigo,e.nombre,e.nit,e.dpi,e.puesto,e.departamento,e.ingreso,e.fechaBaja,e.estado,({pequeno_contribuyente:'Pequeño contribuyente',rsu:'RSU',rosig:'ROSIG',rosig_resolucion:'ROSIG con resolución'})[e.regimen]||e.regimen,e.salario??'']));
+    add('Resumen de honorarios pactados (referencia)',['Prestadores incluidos','Suma pactada GTQ (no pagos)'],[[personas.length,personas.reduce((n,e)=>n+Math.round((Number(e.salario)||0)*100),0)/100]]);
+    add('Disponibilidad coordinada (no vacaciones)',['Prestador','Tipo','Inicio','Fin','Días del registro','Estado','Observaciones'],permisoRows.filter(v=>(v.vinculoContrato||byId.get(v.empId)?.tipo)==='honorarios').map(v=>[byId.get(v.empId)?.nombre||v.empId,nomPermLabels[nomPermTipo(v)]||'Otro',v.inicio,v.fin,v.dias,nomEstadoLabels[v.estado||'aprobado'],v.obs]));
+    warnings.push('Reporte administrativo: los importes pactados no son pagos ni facturas del mes. Compruebe los documentos en el circuito de proveedores. No incluye prestaciones laborales ni IGSS.');
+    if(personas.some(e=>!e.nit))warnings.push('Hay prestadores sin NIT separado; complete la ficha si corresponde.');
+  }else{
+    const fields={patrono:'Número patronal',nit:'NIT de empresa',email:'Correo patronal',direccion:'Dirección',actividad:'Actividad económica',centro:'Centro de trabajo',depto:'Códigos departamento / municipio',planilla:'Código de tipo de planilla'};
+    const faltantes=Object.entries(fields).filter(([k])=>!String(empresa[k]||'').trim()).map(([,v])=>v);
+    if(empresa.patrono&&!/^\d{1,10}$/.test(empresa.patrono))faltantes.push('Número patronal válido');
+    if(empresa.actividad&&!/^\d{6}$/.test(empresa.actividad))faltantes.push('Código de actividad económica de 6 dígitos');
+    if(faltantes.length)warnings.push('Datos patronales por completar: '+faltantes.join(', ')+'.');
+    const ps=planillas.filter(x=>x.periodo===mes&&!x.anulada&&['contabilizada','pagada'].includes(x.estado));
+    const items=[],included=new Set(),fichas=new Map();
+    function person(e,f,source){
+      return {codigo:e?.codigo||'',nombre:e?.nombre||'',...f,fuente:source};
+    }
+    function actual(e){return {...(e.igssDatos||{}),nit:e.nit,dpi:e.dpi,ingreso:e.ingreso,fechaBaja:e.fechaBaja,tipo:e.tipo,igss:e.igss,puesto:e.puesto};}
+    for(const pl of ps){
+      const inicio=pl.tipo==='quincenal2'?mes+'-16':p.inicio,fin=pl.tipo==='quincenal1'?mes+'-15':p.fin;
+      for(const l of pl.lineas||[]){
+        const e=byId.get(l.empId),current=e&&actual(e);let f=l.igssFicha||current;
+        let supplemented=false;if(l.igssFicha&&current){f={...l.igssFicha};for(const k of [...nomIgssCampos,'nit','dpi'])if(!f[k]&&current[k]){f[k]=current[k];supplemented=true;}}
+        if(!f||!nomDependencia(f)){warnings.push('Hay una línea de planilla sin clasificación laboral verificable ('+(l.nombre||l.empId)+'). Revise su ficha.');continue;}
+        included.add(l.empId);const ficha=person({...e,nombre:l.nombre||e?.nombre},f,l.igssFicha?(supplemented?'Ficha al contabilizar + datos actuales por revisar':'Ficha al contabilizar'):'Ficha actual; revisar históricamente');
+        const key=l.empId+'|'+JSON.stringify(f);fichas.set(key,ficha);
+        items.push({id:l.empId,nombre:l.nombre||e?.nombre||l.empId,ficha,pl,inicio,fin,l});
+      }
+    }
+    for(const e of emps.filter(x=>nomDependencia(x)&&nomReporteVigente(x,p))){
+      if(!included.has(e.id)){const f=person(e,actual(e),'Sin planilla confirmada');fichas.set(e.id,f);items.push({id:e.id,nombre:e.nombre,ficha:f,pl:null,inicio:p.inicio,fin:p.fin,l:null});}
+    }
+    const frows=[...fichas.values()];
+    const required=['afiliacion','nombre1','apellido1','centro','ocupacion','jornada','tipoSalario','ivs','ingreso'];
+    for(const f of frows){
+      const miss=required.filter(k=>!String(f[k]||'').trim());
+      if(f.igss!=='si')miss.push('afiliación no confirmada');
+      if(miss.length)warnings.push((f.nombre||f.codigo||'Trabajador')+': completar/revisar '+miss.join(', ')+'.');
+    }
+    if(!ps.length)warnings.push('No existe planilla contabilizada o pagada del mes. No se estimaron salarios ni cuotas.');
+    if(items.some(x=>!x.l))warnings.push('Hay trabajadores sin liquidación confirmada en el período. Revise la cobertura de todas las personas y tipos de planilla.');
+    if(ps.some(x=>x.tipo==='quincenal1')&&!ps.some(x=>x.tipo==='quincenal2')||ps.some(x=>x.tipo==='quincenal2')&&!ps.some(x=>x.tipo==='quincenal1'))warnings.push('Solo se encontró una quincena contabilizada; verifique la liquidación restante.');
+    const missingBase=items.filter(x=>x.l&&(x.l.baseIgss==null||x.l.diasLaboradosIgss==null||(x.ficha.jornada==='TP'&&x.l.horasLaboradasIgss==null)));
+    if(missingBase.length)warnings.push('Faltan bases IGSS o días/horas reales en '+missingBase.length+' línea(s). Coteje con soporte original; no se dedujeron de cuotas ni salario estimado.');
+    add('Identificación de trabajadores',['Código','Nombre completo','Afiliación IGSS','NIT','DPI','Primer nombre','Otros nombres','Primer apellido','Segundo apellido','Apellido de casada','Alta','Baja','Centro código','Ocupación código','Condición','Tiempo contrato','Tipo salario','IVS','Fuente'],frows.map(f=>[f.codigo,f.nombre,f.afiliacion,f.nit,f.dpi,f.nombre1,f.nombre2,f.apellido1,f.apellido2,f.casada,f.ingreso,f.fechaBaja,f.centro,f.ocupacion,f.tipo==='indefinido'?'P':f.tipo==='temporal'?'T':'',f.jornada,f.tipoSalario,f.ivs,f.fuente]));
+    add('Liquidaciones del período — importes registrados GTQ',['Planilla / estado','Tipo de período','Inicio','Fin','Trabajador','Días de nómina','Días reales IGSS','Horas reales IGSS','Sueldo afecto IGSS (base revisada)','Total devengado','Bonificación','Extraordinarias','IGSS laboral','IGSS patronal','IRTRA','INTECAP','ISR','Otras deducciones','Líquido'],items.map(({pl,l,nombre,inicio,fin})=>[pl?pl.id+' / '+pl.estado:'Pendiente',pl?.tipo||'',inicio,fin,nombre,l?.diasTrabajados,l?.diasLaboradosIgss,l?.horasLaboradasIgss,l?.baseIgss,l?.totalDevengado,l?.bonificacion,l?.horasExtra,l?.igssLaboral,l?.igssPatronal,l?.irtra,l?.intecap,l?.isr,l?.otrasDeducc,l?.liquidoPagar]));
+    const valid=items.filter(x=>x.l);const sum=k=>valid.length&&valid.every(x=>x.l[k]!=null&&Number.isFinite(Number(x.l[k])))?valid.reduce((n,x)=>n+Math.round(Number(x.l[k])*100),0)/100:'';
+    add('Totales de liquidaciones registradas (GTQ)',['Líneas confirmadas','Base IGSS','Devengado','IGSS laboral','IGSS patronal','IRTRA','INTECAP','ISR','Líquido'],[[valid.length,sum('baseIgss'),sum('totalDevengado'),sum('igssLaboral'),sum('igssPatronal'),sum('irtra'),sum('intecap'),sum('isr'),sum('liquidoPagar')]]);
+    const incidencias=permisoRows.filter(v=>(v.estado||'aprobado')==='aprobado'&&['sin_goce','suspension'].includes(nomPermTipo(v))&&(nomDependencia({tipo:v.vinculoContrato||byId.get(v.empId)?.tipo})));
+    add('Licencias sin goce y suspensiones aprobadas',['Nombre','Afiliación IGSS','Tipo de incidencia','Inicio real','Fin real','Inicio en mes','Fin en mes'],incidencias.map(v=>{const e=byId.get(v.empId),f=items.find(x=>x.id===v.empId)?.ficha||e?.igssDatos||{};return [e?.nombre||v.empId,f.afiliacion,nomPermLabels[nomPermTipo(v)],v.inicio,v.fin,v.inicio<p.inicio?p.inicio:v.inicio,v.fin>p.fin?p.fin:v.fin];}));
+    if(incidencias.some(v=>!byId.get(v.empId)?.igssDatos?.afiliacion&&!items.find(x=>x.id===v.empId)?.ficha?.afiliacion))warnings.push('Hay incidencias sin número de afiliación.');
+    warnings.push('Reporte de soporte para revisión, no archivo de carga oficial. El patrono debe cotejar centros, tipos de planilla autorizados, liquidaciones, altas/bajas e incidencias con el sistema oficial y validar la declaración antes de presentarla. No se incluye juramento ni se envía al IGSS.');
+  }
+  return {tipo,mes,empresa,sections,warnings:[...new Set(warnings)]};
+}
+function nomReporteActual(){return nomReporteModelo(nomReporteTipo,document.getElementById('nom-rpt-mes').value,nomReporteEmpresa(),getEmpleados(),getPlanillas(),getVacaciones());}
+function nomReporteHTML(model){
+  const esc=erpIdentityHtml,box=(k,v)=>'<span><strong>'+esc(k)+': </strong>'+esc(v||'Por completar')+'</span>';
+  const meta=[['Empresa',model.empresa.empresa],['Razón social',model.empresa.razonSocial],['NIT',model.empresa.nit],['Período',model.mes],['Correo',model.empresa.email],['Dirección',model.empresa.direccion],['Teléfono',model.empresa.telefono]];
+  if(model.tipo==='dependencia')meta.push(['Número patronal',model.empresa.patrono],['Actividad económica',model.empresa.actividad],['Centro',model.empresa.centro],['Departamento / municipio',model.empresa.depto],['Tipo(s) de planilla IGSS',model.empresa.planilla]);
+  return '<div class="nom-report-meta" style="display:flex;flex-wrap:wrap;gap:8px 20px;font-size:12px;margin-bottom:12px;">'+meta.map(([k,v])=>box(k,v)).join('')+'</div>'+
+    '<div class="nom-report-warnings" style="padding:12px;border:1px solid #fbbf24;border-radius:8px;background:#fffbeb;color:#78350f;font-size:12px;margin-bottom:12px;"><strong>'+ (model.tipo==='dependencia'?'Revisión antes de presentar al IGSS':'Información administrativa')+'</strong><ul style="margin:6px 0 0 16px;">'+model.warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>'+
+    model.sections.map(sec=>'<section style="margin-bottom:16px;"><h4 style="font-size:14px;margin:12px 0 8px;">'+esc(sec.titulo)+'</h4><div style="overflow:auto;max-width:100%;"><table class="tabla-datos" style="font-size:11px;width:100%;border-collapse:collapse;"><thead><tr>'+sec.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(sec.rows.length?sec.rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+sec.headers.length+'">Sin registros</td></tr>')+'</tbody></table></div></section>').join('');
+}
+function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}}
+function nomReporteExportar(formato){
+  try{nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':'Honorarios_')+m.mes;
+    if(formato==='csv'){
+      const rows=[[title],['Período',m.mes],...Object.entries(m.empresa).filter(([k])=>m.tipo==='dependencia'||!['patrono','actividad','centro','depto','planilla'].includes(k)),[],['Revisión'],...m.warnings.map(w=>[w])];
+      for(const sec of m.sections)rows.push([], [sec.titulo],sec.headers,...sec.rows);
+      nomDescargarCSV(filename,rows);return;
+    }
+    const w=window.open('','_blank');if(!w)throw Error('Permita ventanas emergentes para imprimir.');
+    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+erpIdentityHtml(title)+'</title><style>@page{size:A3 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#142238;margin:0}h1{font-size:21px}table{border-collapse:collapse;table-layout:auto}th,td{border:1px solid #b7c5d4;padding:5px;overflow-wrap:anywhere;vertical-align:top}th{background:#e0e8f0;color:#142238;font-size:10px}td{font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}h4{break-after:avoid}.nom-report-warnings{break-inside:avoid}@media print{section>div{overflow:visible!important}button{display:none}}</style></head><body><h1>'+erpIdentityHtml(title)+'</h1>'+nomReporteHTML(m)+'<p>Documento interno confidencial · '+erpIdentityHtml(new Date().toLocaleDateString('es-GT'))+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');w.document.close();w.focus();
+  }catch(e){mostrarToast(e.message,'error');}
+}
+
 // ── Vacaciones ───────────────────────────────────────────────────────────────
 function renderTablaVacaciones() {
   const tbody = document.getElementById('nom-tabla-vacaciones');
   if (!tbody) return;
   const q = (document.getElementById('nom-vac-search')?.value||'').toLowerCase();
-  const empleados = getEmpleados().filter(e => e.estado === 'activo' &&
-    (!q || e.nombre.toLowerCase().includes(q)));
+  const empleados = getEmpleados().filter(e => e.estado === 'activo' && nomDependencia(e) &&
+    (!q || String(e.nombre||'').toLowerCase().includes(q)));
 
   if (!empleados.length) {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--gris);padding:24px;">No hay empleados activos</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--gris);padding:24px;">No hay trabajadores activos en relación de dependencia.</td></tr>';
     return;
   }
 
-  const vacs = getVacaciones();
+  const vacs = getVacaciones().filter(v=>nomEsVacacion(v)&&(!v.estado||v.estado==='aprobado'));
   const hoy = new Date();
 
   tbody.innerHTML = empleados.map(e => {
@@ -27513,8 +27780,8 @@ function renderTablaVacaciones() {
     const proxStr = proxAniv.toLocaleDateString('es-GT');
 
     return `<tr>
-      <td>${e.nombre}</td>
-      <td>${e.ingreso||'—'}</td>
+      <td>${erpIdentityHtml(e.nombre)}</td>
+      <td>${erpIdentityHtml(e.ingreso||'—')}</td>
       <td style="text-align:center;">${antiguedadAnios} año(s)</td>
       <td style="text-align:center;">${diasGenerados}</td>
       <td style="text-align:center;">${diasTomados}</td>
@@ -27530,8 +27797,9 @@ function renderTablaVacaciones() {
 function abrirModalVacaciones(empId = null) {
   const sel = document.getElementById('vac-empleado');
   if (sel) {
-    const empleados = getEmpleados().filter(e => e.estado === 'activo');
-    sel.innerHTML = empleados.map(e => `<option value="${e.id}" ${e.id===empId?'selected':''}>${e.nombre}</option>`).join('');
+    const empleados = getEmpleados().filter(e => e.estado === 'activo'&&nomDependencia(e));
+    if(!empleados.length||empId&&!empleados.some(e=>e.id===empId)){mostrarToast('Las vacaciones corresponden a trabajadores en relación de dependencia.','warning');return;}
+    sel.innerHTML = empleados.map(e => `<option value="${erpIdentityHtml(e.id)}" ${e.id===empId?'selected':''}>${erpIdentityHtml(e.nombre)}</option>`).join('');
   }
   document.getElementById('vac-inicio').value = '';
   document.getElementById('vac-fin').value    = '';
@@ -27546,11 +27814,11 @@ function guardarVacaciones() {
   const fin    = document.getElementById('vac-fin')?.value;
   const diasRaw=document.getElementById('vac-dias')?.value||'';
   const dias=diasRaw===''?calcDiasHabiles(inicio,fin):Number(diasRaw);
-  if(!empId||!inicio||!fin||inicio>fin||!Number.isInteger(dias)||dias<=0){mostrarToast('Seleccione un empleado, un período válido y días positivos','error');return;}
-  if(!getEmpleados().some(e=>e.id===empId&&e.estado==='activo')){mostrarToast('Seleccione un empleado activo','error');return;}
+  if(!empId||!nomFechaValida(inicio)||!nomFechaValida(fin)||inicio>fin||!Number.isInteger(dias)||dias<=0||dias>(Date.parse(fin)-Date.parse(inicio))/86400000+1){mostrarToast('Seleccione un empleado, un período válido y días positivos','error');return;}
+  if(!getEmpleados().some(e=>e.id===empId&&e.estado==='activo'&&nomDependencia(e))){mostrarToast('Seleccione un trabajador activo en relación de dependencia','error');return;}
   const vacs=getVacaciones();
-  if(vacs.some(v=>v.empId===empId&&v.inicio<=fin&&v.fin>=inicio)){mostrarToast('Ya existen vacaciones registradas que se superponen con esas fechas','error');return;}
-  vacs.push({ id: 'VAC-'+Date.now(), empId, inicio, fin, dias,
+  if(vacs.some(v=>v.empId===empId&&v.estado!=='rechazado'&&v.inicio<=fin&&v.fin>=inicio)){mostrarToast('Ya existen vacaciones o permisos registrados que se superponen con esas fechas','error');return;}
+  vacs.push({ id: 'VAC-'+crypto.randomUUID(), empId, inicio, fin, dias, tipo:'vacacion', estado:'aprobado',
     obs: document.getElementById('vac-obs').value.trim(),
     createdAt: new Date().toISOString() });
   setVacaciones(vacs);
