@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-identidad-diseno-20261204">
+<meta name="domus-terra-build" content="beta-copyright-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -38,6 +38,16 @@
   }
 
   /* SIDEBAR */
+  .sidebar-copyright {
+    padding: 12px 8px 14px;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.4;
+    color: rgba(255,255,255,0.65);
+    white-space: nowrap;
+    cursor: default;
+  }
+
   .sidebar {
     position: fixed;
     top: 0; left: 0;
@@ -804,6 +814,7 @@
       <div class="nav-item" onclick="showView('configuracion')" id="nav-configuracion">
         <span class="nav-icon">⚙️</span> Configuración
       </div>
+      <div class="sidebar-copyright" aria-label="Información de copyright">Copyright © DomusTerra <span id="sidebar-copyright-year">2026</span></div>
     </div>
   </div>
 </nav>
@@ -20368,6 +20379,8 @@ function actualizarRegimenFiscal() {
 
 
 function actualizarSidebar(){
+  const copyrightYear=document.getElementById('sidebar-copyright-year');
+  if(copyrightYear)copyrightYear.textContent=String(new Date().getFullYear());
   const cfg=getConfig(),logo=erpSafeLogo(localStorage.getItem('dt_logo'));
   for(const id of ['sidebar-logo-img','dashboard-logo-img']){
     const img=document.getElementById(id);if(!img)continue;
