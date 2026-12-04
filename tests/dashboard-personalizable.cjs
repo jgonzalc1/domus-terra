@@ -1,0 +1,26 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const code=html.slice(html.indexOf('const DASH_CATALOG='),html.indexOf('function renderDashboard() {'));
+const elements=new Map(),storage=new Map();
+const element=id=>{if(!elements.has(id))elements.set(id,{hidden:false,disabled:false,value:'',textContent:'',innerHTML:'',focus(){}});return elements.get(id);};
+let remote=null,saved=null,fail=false;
+const ctx=vm.createContext({document:{getElementById:element},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},mostrarToast(){},_sbClient:{from(table){assert.equal(table,'dashboard_preferencias');return {select(){return {eq(k,v){assert.equal(k,'user_id');return {maybeSingle:async()=>({data:remote,error:fail?Error('offline'):null})}}}},upsert:async v=>{saved=v;return {error:fail?Error('offline'):null}}}}}});
+vm.runInContext(code+'\ndashRenderPanels=()=>{};',ctx);
+const run=x=>vm.runInContext(x,ctx),plain=x=>JSON.parse(JSON.stringify(x));
+(async()=>{
+ assert.equal(run('dashDefault().length'),5);
+ assert.deepEqual(plain(run("dashNormalize([{id:'cobrar',size:'bad',type:'line'},{id:'cobrar'},{id:'__proto__'},{id:'documentos',type:'line',size:'half'}])")),[{id:'cobrar',size:'half',type:'doughnut'},{id:'documentos',size:'half',type:'line'}]);
+ assert.deepEqual(plain(run('dashNormalize([])')),[]);
+ let m=plain(run("dashMonthly([{tipo:'factura',fecha:'2026-01-01',total:100},{tipo:'recibo',fecha:'2026-01-01',total:100},{tipo:'factura',estado:'anulado',fecha:'2026-01-01',total:900},{tipo:'factura',fecha:'2026-02-31',total:900}],[{tipo:'gasto',fecha:'2026-01-01',total:50},{tipo:'nc_proveedor',fecha:'2026-01-01',total:30}],new Date('2026-01-01T00:00:00'),new Date('2026-01-31T23:59:59'))"));
+ assert.deepEqual(m.series,[[100],[50]]);
+ assert.deepEqual(plain(run("dashBalances([{id:1,tipo:'factura',vencimiento:'2026-01-01'},{id:2,tipo:'factura'},{id:3,tipo:'factura',estado:'anulado'}],dashInvoice,()=>25,'2026-02-01').series")),[[25,25]]);
+ assert.deepEqual(plain(run("dashCounts([{estado:'activo'},{estado:'activo'},{estado:'pendiente'}]).series")),[[2,1]]);
+ await run("dashLoadForUser('a','aal2')");run("dashOpen();dashToggle('documentos');dashMove('documentos',-1);dashSet('documentos','type','line');dashSet('documentos','size','half')");
+ await run('dashSave()');assert.equal(saved.user_id,'a');assert.equal(saved.layout[4].id,'documentos');assert.equal(saved.layout[4].type,'line');assert.equal(plain(JSON.parse(storage.get('domus.dashboard.v1.a'))).pending,false);
+ remote={layout:saved.layout};run('dashResetSession()');await run("dashLoadForUser('a','aal2')");assert.equal(run('dashLayout[4].id'),'documentos');
+ remote=null;await run("dashLoadForUser('b','aal2')");assert.equal(run('dashLayout.length'),5);
+ fail=true;run("dashOpen();dashToggle('compras')");await run('dashSave()');assert.equal(JSON.parse(storage.get('domus.dashboard.v1.b')).pending,true);run('dashResetSession()');fail=false;await run("dashLoadForUser('b','aal2')");assert.equal(run("dashLayout.some(p=>p.id==='compras')"),true);
+ run('dashOpen();dashRestore();dashClose()');assert.equal(run("dashLayout.some(p=>p.id==='compras')"),true);
+ assert.equal((html.match(/data-dash-legacy="/g)||[]).length>=5,true);
+ console.log('Dashboard: configuración, filtros, saldos, persistencia, cancelación y aislamiento local OK');
+})().catch(e=>{console.error(e);process.exitCode=1;});

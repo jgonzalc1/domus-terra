@@ -531,6 +531,22 @@
   .kpi-mini { padding:10px 14px; border-radius:8px; min-width:120px; }
   .kpi-mini-label { font-size:11px; color:#666; margin-bottom:4px; }
   .kpi-mini-valor { font-size:16px; font-weight:700; }
+ 
+.dash-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}
+.dash-meta{font-size:12px;color:var(--gris);line-height:1.5}
+.dash-custom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.dash-custom-grid>*{min-width:0;margin:0!important}.dash-full{grid-column:1/-1}.dash-half{grid-column:auto}
+.dash-custom-grid>.panel{overflow:hidden}.dash-custom-grid [data-dash-legacy="clientes"]{overflow-x:auto}
+.dash-custom-grid .cards-row{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.dash-editor{margin-bottom:16px}.dash-editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.dash-editor h3{font-size:14px;margin:10px 0}.dash-editor input,.dash-editor select{border:1px solid #d5d9d5;border-radius:6px;padding:7px;color:var(--oscuro);background:#fff;max-width:100%}
+.dash-editor input{width:100%;margin-bottom:8px}.dash-options{display:grid;gap:6px;max-height:460px;overflow-y:auto}
+.dash-option{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #e4e7e4;border-radius:8px;padding:10px;font-size:12px}.dash-option strong{font-size:13px}
+.dash-controls{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.dash-option button:disabled{opacity:.35;cursor:default}
+.dash-no-data{padding:26px;text-align:center;color:var(--gris);font-size:13px}
+.dash-custom-grid details{font-size:12px;margin-top:12px}.dash-custom-grid details summary{cursor:pointer;color:var(--azul)}
+#dash-editor[hidden],#dash-panel-park[hidden],#dash-empty-layout[hidden]{display:none!important}
+@media(max-width:850px){.dash-custom-grid,.dash-editor-grid{grid-template-columns:minmax(0,1fr)}.dash-full,.dash-half{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -776,6 +792,13 @@
     <!-- Banner semáforo régimen fiscal -->
     <div id="dash-regimen-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
 
+    <div class="dash-toolbar"><div><strong>Mi dashboard</strong><div id="dash-pref-status" class="dash-meta" role="status">Vista predeterminada</div></div><button id="dash-edit" class="btn btn-primary" onclick="dashOpen()" disabled>＋ Personalizar dashboard</button></div>
+    <section class="panel dash-editor" id="dash-editor" hidden aria-label="Personalizar dashboard">
+      <div class="panel-header"><span class="panel-title">Configura tu dashboard</span><button class="btn btn-secondary btn-sm" onclick="dashClose()">Cancelar</button></div>
+      <div class="panel-body"><p class="dash-meta">Agrega o quita paneles, cambia el orden y selecciona el tamaño. Solo afecta tu vista.</p>
+      <div class="dash-editor-grid"><div><h3>Catálogo de paneles</h3><input id="dash-search" type="search" placeholder="Buscar paneles…" aria-label="Buscar paneles" oninput="dashEditor()"><div id="dash-catalog" class="dash-options"></div></div><div><h3>Mi selección <span id="dash-count" class="dash-meta"></span></h3><div id="dash-selected" class="dash-options"></div></div></div>
+      <div class="dash-toolbar"><button class="btn btn-secondary" onclick="dashRestore()">Restaurar diseño original</button><button class="btn btn-primary" onclick="dashSave()">Guardar dashboard</button></div></div>
+    </section>
     <!-- Filtro de fechas -->
     <div class="panel" style="margin-bottom:16px;">
       <div class="panel-body" style="padding:14px 20px;">
@@ -791,12 +814,13 @@
           </div>
           <button class="btn btn-primary btn-sm" onclick="aplicarFiltroDashboard()" style="padding:5px 16px;">Aplicar</button>
           <button class="btn btn-secondary btn-sm" onclick="limpiarFiltroDashboard()" style="padding:5px 16px;">Ver todo</button>
-          <span id="filtro-label" style="font-size:11px;color:var(--azul);font-style:italic;"></span>
+          <span class="dash-meta">Aplica a cotizaciones y facturación/gastos. Los demás paneles muestran el estado actual.</span><span id="filtro-label" style="font-size:11px;color:var(--azul);font-style:italic;"></span>
         </div>
       </div>
     </div>
 
-    <div class="cards-row">
+    <div id="dash-custom-grid" class="dash-custom-grid">
+    <div class="cards-row dash-full" data-dash-legacy="resumen">
       <div class="stat-card">
         <div class="stat-label">Clientes Activos</div>
         <div class="stat-value" id="stat-clientes">0</div>
@@ -819,8 +843,7 @@
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="panel">
+      <div class="panel dash-half" data-dash-legacy="ejecucion">
         <div class="panel-header">
           <span class="panel-title">Ejecución por Proyecto</span>
         </div>
@@ -830,9 +853,9 @@
           </div>
         </div>
       </div>
-      <div class="panel">
+      <div class="panel dash-half" data-dash-legacy="distribucion">
         <div class="panel-header">
-          <span class="panel-title">Distribución de Gastos</span>
+          <span class="panel-title">Gastos de materiales por categoría</span>
         </div>
         <div class="panel-body">
           <div class="chart-container">
@@ -840,9 +863,8 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="panel">
+    <div class="panel dash-full" data-dash-legacy="clientes">
       <div class="panel-header">
         <span class="panel-title">Clientes Recientes</span>
         <button class="btn btn-secondary btn-sm" onclick="showView('clientes')">Ver todos</button>
@@ -862,7 +884,7 @@
     </div>
 
     <!-- Panel cotizaciones -->
-    <div class="panel" style="margin-top:16px;">
+    <div class="panel dash-full" data-dash-legacy="cotizaciones">
       <div class="panel-header">
         <span class="panel-title">Cotizaciones Emitidas</span>
         <span id="dash-cot-resumen" style="font-size:12px;color:var(--gris);"></span>
@@ -888,6 +910,9 @@
         </div>
       </div>
     </div>
+    </div>
+    <div id="dash-panel-park" hidden></div>
+    <div id="dash-empty-layout" class="panel dash-no-data" hidden>Tu dashboard está vacío. Agrega paneles en Personalizar dashboard.</div>
   </div>
 
   <!-- CLIENTES -->
@@ -6346,6 +6371,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout() {
+  if(typeof dashResetSession==='function')dashResetSession();
   ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
   if (!_sbClient) return;
   erpClearCloudViews();
@@ -6386,6 +6412,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
       if(event==='SIGNED_OUT'){
+        if(typeof dashResetSession==='function')dashResetSession();
         ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
         authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
       }else if(session&&['SIGNED_IN','TOKEN_REFRESHED','MFA_CHALLENGE_VERIFIED'].includes(event)){
@@ -6466,7 +6493,7 @@ async function erpAcceptSession(session){
   const version=++erpAuthGeneration;
   if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
-  if(!session){erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
+  if(!session){if(typeof dashResetSession==='function')dashResetSession();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
   try{
     const user=await _sbClient.auth.getUser();
     if(user.error||!user.data?.user?.id||user.data.user.id!==session.user.id)throw new Error('No se pudo verificar la sesión.');
@@ -6485,6 +6512,7 @@ async function erpAcceptSession(session){
     }
     erpMfaPrompt('');authMostrarError('');authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     _sbConnected=true;
+    if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
     erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);
     actualizarIndicadorConexion();return true;
   }catch(e){
@@ -9597,6 +9625,97 @@ function filtrarPorFecha(lista) {
   });
 }
 
+const DASH_CATALOG={
+ resumen:['Indicadores generales','General','Clientes y presupuesto de materiales','full'],
+ ejecucion:['Ejecución por proyecto','Proyectos','Presupuesto y uso de materiales','half'],
+ distribucion:['Gastos de materiales por categoría','Proyectos','Materiales utilizados','half'],
+ clientes:['Clientes recientes','Comercial','Clientes y avance de presupuesto','full'],
+ cotizaciones:['Cotizaciones emitidas','Comercial','Detalle por período','full'],
+ documentos:['Facturación y gastos registrados','Finanzas','Importes brutos por mes; no es flujo de caja ni utilidad','full',['bar','line'],'ingresos'],
+ cobrar:['Cuentas por cobrar','Finanzas','Saldo pendiente actual por vencimiento','half',['doughnut','bar'],'cxc'],
+ pagar:['Cuentas por pagar','Finanzas','Saldo pendiente actual por vencimiento','half',['doughnut','bar'],'cxp'],
+ proyectos:['Proyectos por estado','Proyectos','Cantidad por estado actual','half',['doughnut','bar'],'proyectos'],
+ compras:['Órdenes de compra por estado','Compras','Cantidad por estado actual','half',['doughnut','bar'],'ordenes-compra']
+};
+function dashDefault(){return ['resumen','ejecucion','distribucion','clientes','cotizaciones'].map(id=>({id,size:DASH_CATALOG[id][3]}));}
+function dashNormalize(value){
+ if(!Array.isArray(value))return dashDefault();
+ const seen=new Set(),out=[];
+ for(const p of value){if(!p||!Object.hasOwn(DASH_CATALOG,p.id)||seen.has(p.id))continue;seen.add(p.id);const c=DASH_CATALOG[p.id],item={id:p.id,size:['half','full'].includes(p.size)?p.size:c[3]};if(c[4])item.type=c[4].includes(p.type)?p.type:c[4][0];out.push(item);}return out;
+}
+let dashLayout=dashDefault(),dashDraft=null,dashActor='',dashAal='',dashGeneration=0,dashBusy=false;
+const dashCharts=new Map();
+function dashEl(id){return document.getElementById(id);}
+function dashStatus(s){dashEl('dash-pref-status').textContent=s;}
+function dashKey(actor){return 'domus.dashboard.v1.'+actor;}
+function dashCacheRead(actor){try{const x=JSON.parse(localStorage.getItem(dashKey(actor)));return x&&Array.isArray(x.layout)?{layout:dashNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
+function dashCacheWrite(actor,layout,pending){try{localStorage.setItem(dashKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
+function dashUpdateButton(){dashEl('dash-edit').disabled=dashBusy||!dashActor;}
+function dashClose(){dashDraft=null;dashEl('dash-editor').hidden=true;dashUpdateButton();}
+function dashResetSession(){++dashGeneration;dashActor='';dashAal='';dashBusy=false;dashLayout=dashDefault();dashClose();dashStatus('Vista predeterminada');dashRenderPanels();}
+async function dashLoadForUser(actor,aal){
+ if(dashActor===actor&&dashAal===aal)return;
+ const gen=++dashGeneration;dashActor=actor;dashAal=aal;dashBusy=true;dashClose();
+ const cached=dashCacheRead(actor);dashLayout=cached?.layout||dashDefault();dashRenderPanels();dashStatus('Cargando preferencias…');
+ try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await _sbClient.from('dashboard_preferencias').select('layout').eq('user_id',actor).maybeSingle();
+ if(gen!==dashGeneration)return;if(error)throw error;
+ if(cached?.pending){dashStatus('Cambios locales pendientes · abra Personalizar para guardar');return;}
+ dashLayout=data?dashNormalize(data.layout):dashDefault();dashCacheWrite(actor,dashLayout,false);dashRenderPanels();dashStatus(data?'Preferencias sincronizadas':'Vista predeterminada');
+ }catch{if(gen===dashGeneration)dashStatus(cached?'Preferencias locales · nube no disponible':'Vista predeterminada · nube no disponible');}
+ finally{if(gen===dashGeneration){dashBusy=false;dashUpdateButton();}}
+}
+function dashOpen(){if(!dashActor||dashBusy)return;dashDraft=dashNormalize(dashLayout);dashEl('dash-editor').hidden=false;dashEl('dash-search').value='';dashEditor();dashEl('dash-search').focus();}
+function dashRestore(){if(dashDraft){dashDraft=dashDefault();dashEditor();}}
+function dashToggle(id){if(!dashDraft||!Object.hasOwn(DASH_CATALOG,id))return;const i=dashDraft.findIndex(p=>p.id===id);if(i>=0)dashDraft.splice(i,1);else dashDraft.push(dashNormalize([{id}])[0]);dashEditor();}
+function dashMove(id,n){if(!dashDraft)return;const i=dashDraft.findIndex(p=>p.id===id),j=i+n;if(i<0||j<0||j>=dashDraft.length)return;[dashDraft[i],dashDraft[j]]=[dashDraft[j],dashDraft[i]];dashEditor();}
+function dashSet(id,k,v){const p=dashDraft?.find(x=>x.id===id);if(p&&(k==='size'&&['half','full'].includes(v)||k==='type'&&DASH_CATALOG[id][4]?.includes(v)))p[k]=v;}
+function dashEditor(){
+ if(!dashDraft)return;const q=dashEl('dash-search').value.toLowerCase();
+ dashEl('dash-catalog').innerHTML=Object.entries(DASH_CATALOG).filter(([id,c])=>c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
+ const a=dashDraft.some(p=>p.id===id);return `<div class="dash-option"><div><strong>${c[0]}</strong><div class="dash-meta">${c[1]} · ${c[2]}</div></div><button class="btn btn-sm ${a?'btn-secondary':'btn-primary'}" aria-pressed="${a}" onclick="dashToggle('${id}')">${a?'Quitar':'+ Agregar'}</button></div>`;
+ }).join('')||'<p class="dash-meta">Sin coincidencias</p>';
+ dashEl('dash-selected').innerHTML=dashDraft.map((p,i)=>{const c=DASH_CATALOG[p.id],labels={bar:'Barras',line:'Líneas',doughnut:'Anillo'};return `<div class="dash-option"><div><strong>${i+1}. ${c[0]}</strong><div class="dash-controls"><select aria-label="Tamaño de ${c[0]}" onchange="dashSet('${p.id}','size',this.value)"><option value="half" ${p.size==='half'?'selected':''}>Medio ancho</option><option value="full" ${p.size==='full'?'selected':''}>Ancho completo</option></select>${c[4]?`<select aria-label="Gráfica de ${c[0]}" onchange="dashSet('${p.id}','type',this.value)">${c[4].map(t=>`<option value="${t}" ${p.type===t?'selected':''}>${labels[t]}</option>`).join('')}</select>`:''}</div></div><div class="dash-controls"><button class="btn btn-secondary btn-sm" aria-label="Subir ${c[0]}" ${i===0?'disabled':''} onclick="dashMove('${p.id}',-1)">↑</button><button class="btn btn-secondary btn-sm" aria-label="Bajar ${c[0]}" ${i===dashDraft.length-1?'disabled':''} onclick="dashMove('${p.id}',1)">↓</button><button class="btn btn-secondary btn-sm" aria-label="Quitar ${c[0]}" onclick="dashToggle('${p.id}')">×</button></div></div>`;}).join('')||'<p class="dash-meta">Agrega paneles desde el catálogo.</p>';
+ dashEl('dash-count').textContent=dashDraft.length+' paneles';
+}
+async function dashSave(){
+ if(!dashDraft||!dashActor||dashBusy)return;const actor=dashActor,gen=dashGeneration,layout=dashNormalize(dashDraft);dashBusy=true;dashLayout=layout;dashClose();dashRenderPanels();
+ const cached=dashCacheWrite(actor,layout,true);dashStatus('Guardando preferencias…');
+ try{if(dashAal!=='aal2')throw Error('MFA');const {error}=await _sbClient.from('dashboard_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==dashGeneration)return;if(error)throw error;dashCacheWrite(actor,layout,false);dashStatus('Preferencias sincronizadas');mostrarToast('Dashboard guardado','success');}
+ catch{if(gen===dashGeneration){dashStatus(cached?'Guardado en este navegador · abra Personalizar para reintentar':'Solo en esta sesión · no se pudo guardar');mostrarToast('No se pudo sincronizar el dashboard','error');}}
+ finally{if(gen===dashGeneration){dashBusy=false;dashUpdateButton();}}
+}
+function dashActive(x){return x&&!x.anulado&&!['anulado','anulada'].includes(x.estado);}
+function dashInvoice(x){return dashActive(x)&&x.tipo==='factura';}
+function dashExpense(x){return dashActive(x)&&(!x.tipo||['factura','gasto'].includes(x.tipo));}
+function dashMonthly(ingresos,gastos,from,to){
+ const months=new Map();function add(x,i){if(!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha||''))return;const f=new Date(x.fecha+'T00:00:00');if(!Number.isFinite(+f)||f.getFullYear()!==+x.fecha.slice(0,4)||f.getMonth()+1!==+x.fecha.slice(5,7)||f.getDate()!==+x.fecha.slice(8,10)||(from&&f<from)||(to&&f>to))return;const k=x.fecha.slice(0,7),n=Number(x.total);if(!Number.isFinite(n))return;if(!months.has(k))months.set(k,[0,0]);months.get(k)[i]+=n;}
+ ingresos.filter(dashInvoice).forEach(x=>add(x,0));gastos.filter(dashExpense).forEach(x=>add(x,1));const labels=[...months.keys()].sort();return {labels,series:[labels.map(k=>months.get(k)[0]),labels.map(k=>months.get(k)[1])],names:['Facturas emitidas','Gastos registrados'],money:true};
+}
+function dashBalances(list,eligible,balance,today){let open=0,due=0;for(const x of list){if(!eligible(x))continue;const n=Number(balance(x.id,list));if(!Number.isFinite(n)||n<=0.005)continue;if(x.vencimiento&&x.vencimiento<today)due+=n;else open+=n;}return {labels:['No vencido / sin vencimiento','Vencido'],series:[[open,due]],names:['Saldo'],money:true};}
+function dashCounts(list){const counts=new Map();for(const x of list){const k=String(x.estado||'Sin estado').replace(/_/g,' ');counts.set(k,(counts.get(k)||0)+1);}const labels=[...counts.keys()].sort();return {labels,series:[labels.map(k=>counts.get(k))],names:['Cantidad']};}
+function dashData(id){const today=new Date().toLocaleDateString('sv-SE');if(id==='documentos')return dashMonthly(getIngresos(),getGastos(),dashFiltroDesde,dashFiltroHasta);if(id==='cobrar')return dashBalances(getIngresos(),dashInvoice,_calcularSaldoFactura,today);if(id==='pagar')return dashBalances(getGastos(),x=>dashExpense(x)&&x.estado!=='pagado',_calcularSaldoGasto,today);if(id==='proyectos')return dashCounts(getProyectos());if(id==='compras')return dashCounts(getOCs());}
+function dashRenderPanels(){
+ const grid=dashEl('dash-custom-grid'),park=dashEl('dash-panel-park');if(!grid||!park)return;
+ for(const c of dashCharts.values())c.destroy();dashCharts.clear();
+ for(const el of [...grid.children]){if(el.dataset.dashLegacy)park.append(el);else el.remove();}
+ for(const p of dashLayout){
+ const c=DASH_CATALOG[p.id];let node=document.querySelector('[data-dash-legacy="'+p.id+'"]');
+ if(node){node.classList.remove('dash-full','dash-half');node.classList.add('dash-'+p.size);grid.append(node);continue;}
+ node=document.createElement('section');node.className='panel dash-'+p.size;node.dataset.dashId=p.id;
+ node.innerHTML=`<div class="panel-header"><span class="panel-title">${c[0]}</span><button class="btn btn-secondary btn-sm" onclick="showView('${c[5]}')">Ver módulo</button></div><div class="panel-body"><p class="dash-meta">${c[2]}</p><div class="chart-container" style="height:255px"><canvas role="img" aria-label="${c[0]}"></canvas></div></div>`;grid.append(node);
+ const wrap=node.querySelector('.chart-container');
+ try{const d=dashData(p.id);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==0))){wrap.textContent='Sin datos para mostrar';wrap.classList.add('dash-no-data');continue;}
+ const colors=['#4A6741','#C9A97A','#2C4A6E','#A85D54','#7A9E72','#8A8178'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:d.series.length===1?d.labels.map((_,j)=>colors[j%colors.length]):colors[i],borderColor:colors[i],borderWidth:1.5,borderRadius:p.type==='bar'?4:0,tension:.25,fill:false}));
+ const options={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:ctx=>(p.type==='doughnut'?ctx.label:ctx.dataset.label)+': '+(d.money?'Q '+fmt(ctx.raw):ctx.raw)}}}};
+ if(p.type!=='doughnut')options.scales={y:{beginAtZero:true,ticks:d.money?{callback:v=>'Q '+fmt(v)}:{precision:0}}};
+ dashCharts.set(p.id,new Chart(wrap.querySelector('canvas'),{type:p.type,data:{labels:d.labels,datasets},options}));
+ const detail=document.createElement('details');detail.innerHTML='<summary>Ver valores</summary>';for(let i=0;i<d.labels.length;i++){const row=document.createElement('div');row.className='dash-meta';row.textContent=d.labels[i]+': '+d.series.map((s,j)=>(d.series.length>1?d.names[j]+' ':'')+(d.money?'Q '+fmt(s[i]):s[i])).join(' · ');detail.append(row);}node.querySelector('.panel-body').append(detail);
+ }catch{wrap.textContent='No se pudo mostrar esta gráfica. Consulta el módulo.';wrap.classList.add('dash-no-data');}
+ }
+ dashEl('dash-empty-layout').hidden=dashLayout.length>0;dashUpdateButton();
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{for(const c of [chartEjecucion,chartDistribucion,chartCotizaciones])if(c?.canvas?.isConnected&&c.canvas.closest('#dash-custom-grid'))c.resize?.();});
+}
+
 function renderDashboard() {
   const clientes = getClientes();
   const mats = allMateriales();
@@ -9750,6 +9869,7 @@ function renderDashboard() {
         <td style="text-align:right;font-weight:600;">Q${fmt(parseFloat(c.totalTotal)||0)}</td>
       </tr>`).join('');
   }
+  if(typeof dashRenderPanels==='function')dashRenderPanels();
 }
 
 // ========== GASTOS ==========
