@@ -3484,6 +3484,11 @@
             <label class="form-label">Costo (Q)</label>
             <input type="number" class="form-input" id="mant-costo" min="0" step="0.01" placeholder="0.00">
           </div>
+          <div class="form-group"><label class="form-label">Horas de trabajo</label><input type="number" class="form-input" id="mant-horas" min="0" step="0.01" placeholder="0"></div>
+          <div class="form-group"><label class="form-label">Orden de compra (si aplica)</label><select class="form-input" id="mant-oc"><option value="">— Sin orden —</option></select></div>
+          <div class="form-group" style="grid-column:span 2;"><label class="form-label">Trabajos realizados</label><textarea id="mant-trabajos" class="form-input" rows="2"></textarea></div>
+          <div class="form-group" style="grid-column:span 2;"><label class="form-label">Repuestos y materiales</label><textarea id="mant-repuestos" class="form-input" rows="2"></textarea></div>
+          <div class="form-group" style="grid-column:span 2;"><label class="form-label">Tratamiento del trabajo</label><select id="mant-clasificacion" class="form-input" onchange="document.getElementById('mant-mejora-nota').hidden=this.value!=='mejora'"><option value="mantenimiento">Mantenimiento / reparación (conservar funcionamiento)</option><option value="mejora">Mejora permanente — pendiente de revisión contable</option></select><p id="mant-mejora-nota" hidden style="font-size:12px;color:#92400e;">Documente el aumento de capacidad, vida útil o modificación permanente. Registrar este trabajo no capitaliza el costo ni genera asiento automáticamente; revise el gasto y el valor del activo antes de contabilizar.</p></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -4528,6 +4533,12 @@
         <div class="form-group">
           <label class="form-label">Observaciones</label>
           <textarea id="baja-obs" class="form-input" rows="2" placeholder="Detalle adicional..."></textarea>
+        </div>
+        <div id="baja-respaldo-panel" hidden>
+          <div class="form-group"><label class="form-label">Tipo de respaldo *</label><select id="baja-respaldo-tipo" class="form-input" onchange="afActualizarRespaldo()"></select></div>
+          <p id="baja-respaldo-guia" style="font-size:12px;color:#475569;"></p>
+          <div class="form-group"><label class="form-label">Referencia del documento / expediente *</label><input id="baja-respaldo-ref" class="form-input" maxlength="250" placeholder="Número, fecha y ubicación del respaldo"></div>
+          <label style="font-size:12px;display:flex;gap:8px;"><input type="checkbox" id="baja-respaldo-verificado"> Confirmo que el soporte y el tratamiento contable/tributario fueron revisados según el caso. Conservo los documentos fuera del ERP.</label>
         </div>
       </div>
       <div class="modal-footer">
@@ -14519,7 +14530,7 @@ function onIngVentaActivoChange() {
     // Cargar activos dados de baja
     const sel = document.getElementById('ing-activo-baja-select');
     if (!sel) return;
-    const activos = getActivos().filter(a => a.estado === 'baja');
+    const activos = getActivos().filter(a=>a.estado==='baja'&&a.razonBaja==='venta'&&!afFacturasVenta(a.id).some(i=>i.id!==_ingresoEditandoId));
     sel.innerHTML = '<option value="">— Seleccionar activo —</option>' +
       activos.map(a => `<option value="${a.id}">${a.nombre}${a.codigo ? ' ('+a.codigo+')' : ''}</option>`).join('');
     document.getElementById('ing-activo-info-box').style.display = 'none';
@@ -14573,7 +14584,7 @@ function onIngActivoBajaChange() {
     const inputs = primeraFila.querySelectorAll('input');
     if (inputs[0] && !inputs[0].value) inputs[0].value = `Venta activo fijo — ${activo.nombre}`;
     if (inputs[1] && (!inputs[1].value || inputs[1].value === '1')) inputs[1].value = 1;
-    if (inputs[2]) inputs[2].value = valorLibros > 0 ? valorLibros.toFixed(2) : '0.00';
+    if (inputs[2]) inputs[2].value = Number(activo.precioVenta)>0?Number(activo.precioVenta).toFixed(2):(valorLibros>0?valorLibros.toFixed(2):'0.00');
     calcularTotalesIngreso();
   }
 }
@@ -14599,6 +14610,8 @@ function guardarIngreso() {
     const _activoVentaId = document.getElementById('ing-activo-baja-select')?.value || '';
     if (!_activoVentaId) { mostrarToast('Selecciona el activo fijo que se está vendiendo', 'error'); return; }
     const _activoVenta   = getActivos().find(a => a.id === _activoVentaId);
+    const problema=afValidarVenta(_activoVenta,clienteId,fecha,tipo,estado,_ingresoEditandoId);
+    if(problema){mostrarToast(problema,'error');return;}
     if (_activoVenta) {
       const _valLib = (parseFloat(_activoVenta.valorCompra)||0) - depAcumContable(_activoVentaId);
       // Leer total de líneas para comparar con valor en libros
@@ -14607,6 +14620,7 @@ function guardarIngreso() {
         const inps = tr.querySelectorAll('input');
         _totalLineas += (parseFloat(inps[1]?.value)||0) * (parseFloat(inps[2]?.value)||0);
       });
+      if(Number(_activoVenta.precioVenta)>0&&Math.abs(_totalLineas-Number(_activoVenta.precioVenta))>0.005){mostrarToast('El subtotal de la factura debe coincidir con el precio de venta registrado en la baja.','error');return;}
       if (_valLib > 0 && _totalLineas < _valLib) {
         mostrarToast(`El precio de venta (${_totalLineas.toFixed(2)}) no puede ser menor al valor en libros (${_valLib.toFixed(2)})`, 'error');
         return;
@@ -14651,6 +14665,8 @@ function guardarIngreso() {
     const idx = lista.findIndex(i => i.id === _ingresoEditandoId);
     if (idx !== -1) {
       const anterior = lista[idx];
+      const solicitado=_esVentaActivo?document.getElementById('ing-activo-baja-select')?.value||null:anterior.activoVentaId||null;
+      if((anterior.activoVentaId||null)!==solicitado){mostrarToast('No se puede cambiar el activo de un documento existente. Use la conciliación de la baja.','error');return;}
       if (getAsientos().some(a=>a.ingresoId===anterior.id&&!a.anulado) &&
           (['tipo','numero','fecha','clienteId','estado'].some(k=>String(anterior[k]??'')!==String(({tipo,numero,fecha,clienteId,estado})[k]??'')) || Math.abs(Number(anterior.total)-total)>0.005 || Math.abs(Number(anterior.iva||0)-iva)>0.005)) {
         mostrarToast('Documento contabilizado: utilice cobro o anulación antes de modificarlo.', 'error'); return;
@@ -14733,9 +14749,9 @@ function guardarIngreso() {
         const refVenta  = `Factura: ${numero}`;
 
         // Dedup: si ya existe asiento de venta para este ingreso, no duplicar
-        const yaHayAsientoVentaAF = asientos.some(a => a.ingresoId === nuevo.id && a.tipo === 'baja_activo' && !a.anulado);
+        const yaHayAsientoVentaAF = afAsientosBaja(activoVentaId,asientos).length>0;
         if (yaHayAsientoVentaAF) {
-          mostrarToast('El asiento de venta de activo fijo ya fue generado.', 'info');
+          mostrarToast('El activo ya tiene asientos de baja o venta. No se generó otro documento.','error');return;
         } else {
         // Asiento 1: Dar de baja la depreciación acumulada del activo
         const asientosNuevosVAF = [];
@@ -14747,7 +14763,7 @@ function guardarIngreso() {
             descripcion: `Baja dep. acumulada — ${activoVenta?.nombre || ''}`,
             referencia: refVenta,
             tipo: 'baja_activo',
-            activoId: activoVentaId,
+            activoId: activoVentaId,ingresoId:nuevo.id,bajaId:activoVenta.bajaId||null,
             debitoId:     ctaDepAcum ? ctaDepAcum.id : '1210',
             debitoNombre: ctaDepAcum ? `${ctaDepAcum.codigo} ${ctaDepAcum.nombre}` : '1210 Depreciación Acumulada',
             creditoId:    ctaActivo  ? ctaActivo.id  : (ctaActivoId || '1501'),
@@ -14768,7 +14784,7 @@ function guardarIngreso() {
             referencia: refVenta,
             tipo: 'venta_activo',
             activoId: activoVentaId,
-            ingresoId: nuevo.id,
+            ingresoId: nuevo.id,bajaId:activoVenta.bajaId||null,
             debitoId:     ctaCxC    ? ctaCxC.id    : '1102',
             debitoNombre: ctaCxC    ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
             creditoId:    ctaActivo ? ctaActivo.id  : (ctaActivoId || '1501'),
@@ -14789,7 +14805,7 @@ function guardarIngreso() {
             referencia: refVenta,
             tipo: 'venta_activo',
             activoId: activoVentaId,
-            ingresoId: nuevo.id,
+            ingresoId: nuevo.id,bajaId:activoVenta.bajaId||null,
             debitoId:     ctaCxC      ? ctaCxC.id      : '1102',
             debitoNombre: ctaCxC      ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
             creditoId:    ctaGanancia ? ctaGanancia.id : '4201',
@@ -14800,10 +14816,16 @@ function guardarIngreso() {
           });
         }
 
-        // Persistir atómicamente con validación partida doble
+        if(iva>0){
+          const cIva=_cuentaOperativa('2301');
+          if(!cIva){mostrarToast('Cuenta IVA por pagar no configurada','error');return;}
+          asientosNuevosVAF.push({id:'asi-vaf-iva-'+nuevo.id,numero:asientos.length+asientosNuevosVAF.length+1,fecha,descripcion:'IVA — '+descVenta,referencia:refVenta,tipo:'venta_activo',activoId:activoVentaId,ingresoId:nuevo.id,bajaId:activoVenta.bajaId||null,debitoId:ctaCxC?.id||'1102',creditoId:cIva.id,debitoNombre:'1102 Cuentas x Cobrar',creditoNombre:cIva.codigo+' '+cIva.nombre,monto:iva,esIva:true,origen:'ingreso',creadoEn:new Date().toISOString()});
+        }
+        // Validar partida doble antes de guardar asientos.
         if (asientosNuevosVAF.length > 0) {
           if (!_contabilizarAsientos(asientosNuevosVAF, 'Ingresos/VentaActivoFijo', fecha)) return;
         }
+        nuevo.bajaId=activoVenta.bajaId||null;nuevo.asientosVentaIds=asientosNuevosVAF.map(a=>a.id);
         mostrarToast('✅ Factura guardada. Asiento de venta de activo fijo generado en el Diario.', 'success');
         } // end if !yaHayAsientoVentaAF
 
@@ -14926,6 +14948,7 @@ function guardarIngreso() {
     }
 
     setIngresos(lista);
+    if(activoVentaId&&nuevo.asientosVentaIds?.length){setActivos(getActivos().map(a=>a.id===activoVentaId?{...a,facturaVentaId:nuevo.id,asientosBajaIds:nuevo.asientosVentaIds,estadoBaja:'contabilizada'}:a));}
     if (tipo==='factura') _actualizarCxCDesdeIngreso(nuevo);
     if (tipo==='recibo' && facturaRef) { const factura=lista.find(i=>i.id===facturaRef); if(factura) _actualizarCxCDesdeIngreso(factura); }
 
@@ -15217,7 +15240,7 @@ function anularIngreso(id) {
   // Contar asientos vinculados para informar al usuario
   const asientos = getAsientos();
   const asientosDoc = asientos.filter(a =>
-    (a.referencia === ing.numero && a.origen === 'ingreso') || a.ingresoId === id
+    (a.referencia === ing.numero && a.origen === 'ingreso') || a.ingresoId === id || (ing.activoVentaId&&a.activoId===ing.activoVentaId&&a.referencia==='Factura: '+ing.numero&&['baja_activo','venta_activo'].includes(a.tipo))
   );
 
   const msgAsientos = asientosDoc.length
@@ -15225,6 +15248,7 @@ function anularIngreso(id) {
     : '';
 
   if (ing.anulado || ing.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
+  if(ing.activoVentaId&&(getPeriodosCerrados().includes(String(ing.fecha||'').slice(0,7))||asientosDoc.some(a=>getPeriodosCerrados().includes(String(a.fecha||'').slice(0,7))))){mostrarToast('La venta de activo está en período cerrado; requiere reversión contable, no anulación directa.','error');return;}
 
   // Bloquear anulación de factura con recibos/NC activos — deben revertirse primero
   if (ing.tipo === 'factura') {
@@ -15273,6 +15297,7 @@ function anularIngreso(id) {
     }
   }
 
+  if(ing.activoVentaId){setActivos(getActivos().map(a=>a.id===ing.activoVentaId&&a.estado==='baja'?{...a,estadoBaja:'factura_pendiente',facturasVentaAnuladas:[...new Set([...(a.facturasVentaAnuladas||[]),ing.id])],facturaVentaId:null,asientosBajaIds:[]}:a));}
   mostrarToast(`⊘ ${tipo} ${ing.numero} anulado y conservado en historial`, 'info');
   renderIngresos();
 }
@@ -15442,7 +15467,7 @@ function calcDepreciacion(activo, hastaFecha) {
 // Conserva el criterio existente: empieza el mes siguiente a la adquisición.
 function montoDepreciacionMes(activo,mes,contabilizado) {
   const inicio=activoMesIndice(activo.fechaAdq), periodo=activoMesIndice(mes);
-  if(inicio===null||periodo===null||periodo<=inicio)return 0;
+  if(activo.estado==='baja'||inicio===null||periodo===null||periodo<=inicio||activo.fechaBaja&&periodo>=activoMesIndice(activo.fechaBaja))return 0;
   const dep=calcDepreciacion(activo,mes);
   const toCents=n=>Math.round(n*100);
   const base=toCents(Number(activo.valorCompra)-Number(activo.valorResidual??0));
@@ -15511,12 +15536,14 @@ function renderActivosBaja() {
       // No aplica factura y no tiene ninguna vinculada
       facturaCell = `<td style="text-align:center;"><span style="color:#9ca3af;font-size:11px;">N/A</span></td>`;
     } else if (factura) {
+      const asientoVinculado=afAsientosBaja(a.id).some(s=>s.ingresoId===factura.id);
       const estadoBadge = factura.estado === 'pagado'
         ? `<span style="background:#dcfce7;color:#166534;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;">Cobrada</span>`
         : `<span style="background:#fef9c3;color:#854d0e;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;">Pendiente</span>`;
       facturaCell = `<td style="text-align:center;">
         <div style="font-size:11px;font-weight:600;color:#1e40af;">${factura.numero}</div>
         <div style="font-size:10px;color:#64748b;">${factura.fecha}${estadoBadge}</div>
+        <div style="font-size:10px;color:${asientoVinculado?'#166534':'#b91c1c'};">${asientoVinculado?'Asiento vinculado':'⚠ Revisar asiento'}</div>
       </td>`;
     } else {
       facturaCell = `<td style="text-align:center;padding:6px;">
@@ -15555,7 +15582,7 @@ let _vincularActivoId = null;
 function abrirModalVincularFactura(activoId) {
   _vincularActivoId = activoId;
   const activo   = getActivos().find(a => a.id === activoId);
-  if (!activo) return;
+  if (!activo||activo.estado!=='baja'||activo.razonBaja!=='venta'){mostrarToast('Seleccione una baja por venta','error');return;}
 
   // Info del activo
   const infoEl = document.getElementById('vincular-activo-info');
@@ -15564,7 +15591,7 @@ function abrirModalVincularFactura(activoId) {
 
   // Cargar facturas disponibles (tipo factura, no anuladas, sin activoVentaId ya asignado)
   const ingresos = getIngresos().filter(i =>
-    i.tipo === 'factura' && i.estado !== 'anulado' && !i.activoVentaId
+    i.tipo==='factura'&&i.estado!=='anulado'&&!i.activoVentaId&&i.clienteId===activo.clienteVentaId&&i.fecha>=activo.fechaBaja&&afAsientosBaja(activoId).some(a=>a.ingresoId===i.id)
   );
   const sel = document.getElementById('vincular-factura-select');
   if (!sel) return;
@@ -15598,8 +15625,12 @@ function confirmarVincularFactura() {
   const lista = getIngresos();
   const idx   = lista.findIndex(i => i.id === facturaId);
   if (idx === -1) { mostrarToast('Factura no encontrada', 'error'); return; }
-  lista[idx].activoVentaId = _vincularActivoId;
-  setIngresos(lista);
+  const a=getActivos().find(a=>a.id===_vincularActivoId),f=lista[idx];
+  const asientos=afAsientosBaja(_vincularActivoId);
+  if(!a||a.estado!=='baja'||a.razonBaja!=='venta'||f.tipo!=='factura'||f.estado==='anulado'||f.activoVentaId||f.clienteId!==a.clienteVentaId||f.fecha<a.fechaBaja||afFacturasVenta(a.id).length||!asientos.length||asientos.some(x=>x.ingresoId!==f.id)||getPeriodosCerrados().includes(f.fecha.slice(0,7))){mostrarToast('No se puede vincular una factura sin coincidencia de baja, comprador y asientos. Emita la factura desde Ingresos o concilie el documento existente.','error');return;}
+  const ids=asientos.map(x=>x.id);
+  lista[idx]={...f,activoVentaId:a.id,bajaId:a.bajaId||null,asientosVentaIds:ids};
+  setIngresos(lista);setActivos(getActivos().map(x=>x.id===a.id?{...x,facturaVentaId:f.id,asientosBajaIds:ids,estadoBaja:'contabilizada'}:x));
 
   cerrarModal('modal-vincular-factura-activo');
   mostrarToast('✅ Factura vinculada al activo correctamente', 'success');
@@ -15654,9 +15685,9 @@ function onRevertirPeriodoChange() {
       acciones.push('✅ El activo regresa a estado <strong>Operativo</strong>');
       if (factura) {
         if (factura.estado === 'pagado') {
-          acciones.push('⚠️ La factura <strong>'+factura.numero+'</strong> ya fue cobrada — se anulará igualmente. Deberá gestionar la devolución del dinero manualmente.');
+          acciones.push('⚠️ Primero debe revertir el cobro y anular la factura desde Ingresos. El activo no se reactivará mientras exista la factura activa.');
         } else {
-          acciones.push('🗑️ La factura <strong>'+factura.numero+'</strong> quedará <strong>Anulada</strong>');
+          acciones.push('Primero debe anular la factura desde Ingresos; no se anulará automáticamente.');
         }
       }
       acciones.push('↩ Los asientos contables de baja en el Diario quedarán <strong>anulados</strong>');
@@ -15665,8 +15696,8 @@ function onRevertirPeriodoChange() {
     } else {
       advEl.style.background = '#fef2f2'; advEl.style.borderColor = '#fecaca'; advEl.style.color = '#991b1b';
       advEl.innerHTML = `<strong>⚠️ Período cerrado:</strong><br>
-        • El activo regresa a estado <strong>Operativo</strong><br>
-        • Los asientos del Diario <strong>NO se revierten</strong> (período cerrado)<br>
+        • El activo NO se reactivará hasta realizar la reversión contable correspondiente.<br>
+        • Los asientos del Diario <strong>NO se modifican</strong> (período cerrado)<br>
         • ${factura ? 'Deberá emitir una <strong>Nota de Crédito</strong> en Ingresos vinculada a '+factura.numero : 'No hay factura vinculada que revertir'}<br>
         • Deberá crear un <strong>asiento de reversión manual</strong> en el Diario en el período actual`;
     }
@@ -15675,39 +15706,18 @@ function onRevertirPeriodoChange() {
 }
 
 function confirmarRevertirBaja() {
-  const val    = document.querySelector('input[name="revertir-periodo"]:checked')?.value;
-  if (!val) return;
-
-  const activos  = getActivos();
-  const idx      = activos.findIndex(a => a.id === _revertirActivoId);
-  if (idx === -1) return;
-  const activo   = activos[idx];
-
-  // Reactivar el activo
-  activos[idx] = { ...activo, estado: 'operativo', fechaBaja: null, razonBaja: null, obsBaja: null, precioVenta: null, clienteVentaId: null };
-  localStorage.setItem('dt_activos_fijos', JSON.stringify(activos));
-
-  if (val === 'mismo') {
-    // Anular asientos de baja en el Diario
-    const diario = JSON.parse(localStorage.getItem('dt_conta_diario') || '[]');
-    diario.forEach(a => { if (a.activoId === _revertirActivoId && (a.tipo === 'baja_activo' || a.tipo === 'venta_activo')) a.anulado = true; });
-    localStorage.setItem('dt_conta_diario', JSON.stringify(diario));
-
-    // Anular factura vinculada
-    const ingresos = getIngresos();
-    const idxFac   = ingresos.findIndex(i => i.activoVentaId === _revertirActivoId && i.tipo === 'factura' && i.estado !== 'anulado');
-    if (idxFac !== -1) {
-      ingresos[idxFac].estado        = 'anulado';
-      ingresos[idxFac].activoVentaId = null;
-      setIngresos(ingresos);
-    }
-    mostrarToast('✅ Baja revertida. Activo operativo, factura anulada y asientos revertidos.', 'success');
-  } else {
-    mostrarToast('✅ Activo reactivado a operativo. Recuerde emitir la Nota de Crédito en Ingresos y el asiento de reversión en el Diario.', 'success');
-  }
-
-  cerrarModal('modal-revertir-baja');
-  switchTabActivos('baja');
+  const val=document.querySelector('input[name="revertir-periodo"]:checked')?.value;
+  const activos=getActivos(),a=activos.find(x=>x.id===_revertirActivoId);
+  if(!a||a.estado!=='baja'||!val)return;
+  const asientos=afAsientosBaja(a.id),cerrados=getPeriodosCerrados();
+  if(val!=='mismo'||cerrados.includes(String(a.fechaBaja||'').slice(0,7))||asientos.some(x=>cerrados.includes(String(x.fecha||'').slice(0,7)))){mostrarToast('La baja está en un período cerrado. Requiere una reversión contable en período abierto; no se reactivó el activo.','error');return;}
+  if(afFacturasVenta(a.id).length){mostrarToast('Primero revierta cobros y anule la factura por el procedimiento de Ingresos. No se reactivó el activo.','error');return;}
+  const ids=new Set(asientos.map(x=>x.id)),ahora=new Date().toISOString();
+  if(ids.size)setAsientos(getAsientos().map(x=>ids.has(x.id)?{...x,anulado:true,fechaAnulacion:ahora,motivoAnulacion:'Reversión de baja de activo'}:x));
+  const historial=[...(a.bajasHistorial||[]),{bajaId:a.bajaId||null,fechaBaja:a.fechaBaja,razon:a.razonBaja,observaciones:a.obsBaja,respaldo:a.respaldoBaja||null,precioVenta:a.precioVenta||null,facturaId:a.facturaVentaId||null,asientos:a.asientosBajaIds||[...ids],revertidaEn:ahora}];
+  setActivos(activos.map(x=>x.id===a.id?{...x,estado:'operativo',fechaBaja:null,razonBaja:null,obsBaja:null,precioVenta:null,clienteVentaId:null,bajaId:null,respaldoBaja:null,facturaVentaId:null,asientosBajaIds:[],estadoBaja:null,bajasHistorial:historial}:x));
+  mostrarToast('Baja revertida; se conservó el historial y los asientos anulados.','success');
+  cerrarModal('modal-revertir-baja');switchTabActivos('baja');
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -15925,6 +15935,9 @@ function abrirModalMantenimiento(activoId) {
   document.getElementById('mant-descripcion').value = '';
   document.getElementById('mant-proveedor').value   = '';
   document.getElementById('mant-costo').value       = '';
+  for(const id of ['mant-horas','mant-trabajos','mant-repuestos'])document.getElementById(id).value='';
+  document.getElementById('mant-clasificacion').value='mantenimiento';document.getElementById('mant-mejora-nota').hidden=true;
+  document.getElementById('mant-oc').innerHTML='<option value="">— Sin orden —</option>'+getOCs().filter(o=>!['anulada','cancelada','borrador'].includes(o.estado)).map(o=>`<option value="${afTexto(o.id)}">${afTexto(o.numero||o.id)}</option>`).join('');
   abrirModal('modal-mantenimiento');
 }
 
@@ -15938,6 +15951,13 @@ function guardarMantenimiento() {
   const costoRaw=document.getElementById('mant-costo').value;
   const costo=costoRaw===''?0:Number(costoRaw);
   if(!Number.isFinite(costo)||costo<0){mostrarToast('El costo debe ser un importe no negativo','error');return;}
+  const horasRaw=document.getElementById('mant-horas').value,horas=horasRaw===''?0:Number(horasRaw);
+  const ocId=document.getElementById('mant-oc').value||null;
+  const clasificacion=document.getElementById('mant-clasificacion').value;
+  const trabajos=document.getElementById('mant-trabajos').value.trim(),repuestos=document.getElementById('mant-repuestos').value.trim();
+  if(!Number.isFinite(horas)||horas<0||!['mantenimiento','mejora'].includes(clasificacion)){mostrarToast('Revise horas y tratamiento del trabajo','error');return;}
+  if(ocId&&!getOCs().some(o=>o.id===ocId&&!['anulada','cancelada','borrador'].includes(o.estado))){mostrarToast('Orden de compra no disponible','error');return;}
+  if(clasificacion==='mejora'&&!trabajos){mostrarToast('Describa la modificación permanente y su justificación','error');return;}
   const mants = getMants();
   mants.push({
     id:        'mant-' + Date.now(),
@@ -15946,7 +15966,7 @@ function guardarMantenimiento() {
     tipo:      document.getElementById('mant-tipo').value,
     descripcion: desc,
     proveedor: document.getElementById('mant-proveedor').value.trim(),
-    costo,
+    costo,horas,trabajos,repuestos,ocId,clasificacion,estadoCapitalizacion:clasificacion==='mejora'?'pendiente_revision':null,
     creadoEn:  new Date().toISOString()
   });
   setMants(mants);
@@ -16013,14 +16033,14 @@ function verDetalleActivo(id) {
         <tbody>${mants.map(m=>`<tr>
           <td style="padding:4px 8px;">${m.fecha}</td>
           <td style="padding:4px 8px;text-transform:capitalize;">${m.tipo}</td>
-          <td style="padding:4px 8px;">${m.descripcion}</td>
+          <td style="padding:4px 8px;">${afTexto(m.descripcion)}<div style="font-size:10px;color:#64748b;">${m.clasificacion==='mejora'?'Mejora — revisión contable pendiente':'Mantenimiento'} · Horas: ${afTexto(m.horas??0)}${m.ocId?' · OC: '+afTexto(getOCs().find(o=>o.id===m.ocId)?.numero||m.ocId):''}</div>${m.trabajos?'<div>Trabajos: '+afTexto(m.trabajos)+'</div>':''}${m.repuestos?'<div>Repuestos: '+afTexto(m.repuestos)+'</div>':''}</td>
           <td style="padding:4px 8px;color:#64748b;">${m.proveedor||'—'}</td>
           <td style="padding:4px 8px;text-align:right;font-family:monospace;">${moneda} ${fmt(m.costo)}</td>
         </tr>`).join('')}</tbody>
         <tfoot><tr style="background:#f1f5f9;font-weight:700;">
-          <td colspan="4" style="padding:5px 8px;">Total mantenimientos</td>
-          <td style="padding:5px 8px;text-align:right;font-family:monospace;">${moneda} ${fmt(mants.reduce((s,m)=>s+(m.costo||0),0))}</td>
-        </tr></tfoot>
+          <td colspan="4" style="padding:5px 8px;">Total mantenimiento / reparaciones</td>
+          <td style="padding:5px 8px;text-align:right;font-family:monospace;">${moneda} ${fmt(mants.filter(m=>m.clasificacion!=='mejora').reduce((s,m)=>s+Number(m.costo||0),0))}</td>
+        </tr><tr><td colspan="4" style="padding:5px 8px;color:#92400e;">Mejoras pendientes de revisión</td><td style="text-align:right;">${moneda} ${fmt(mants.filter(m=>m.clasificacion==='mejora').reduce((s,m)=>s+Number(m.costo||0),0))}</td></tr></tfoot>
       </table>`}`;
   document.getElementById('modal-gasto-ver-footer').innerHTML =
     `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalActivo('${id}')">✏️ Editar</button>
@@ -16031,6 +16051,36 @@ function verDetalleActivo(id) {
 
 // ── DAR DE BAJA ACTIVO FIJO ───────────────────────────────────────────────
 let _bajaActivoId = null;
+const AF_RESPALDO_OPCIONES={
+ obsolescencia:[['informe_tecnico','Informe técnico y acta de baja']],
+ siniestro:[['extravío','Extravío — acta notarial'],['daño_rotura','Daño o rotura — dictamen y acta notarial'],['destruccion','Destrucción — procedimiento y acta correspondientes'],['fuerza_mayor','Fuerza mayor / fortuito — dictamen cuando proceda, acta y pruebas'],['delito','Delito patrimonial — certificación denuncia/querella']],
+ donacion:[['donacion','Documento de donación / entrega y revisión tributaria']],
+ otro:[['otro','Documento justificativo según el motivo y revisión tributaria']]
+};
+function afTexto(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function afAsientosBaja(id,asientos=getAsientos()){
+ return asientos.filter(a=>a.activoId===id&&!a.anulado&&['baja_activo','venta_activo'].includes(a.tipo));
+}
+function afFacturasVenta(id,ingresos=getIngresos()){
+ return ingresos.filter(i=>i.activoVentaId===id&&i.tipo==='factura'&&i.estado!=='anulado'&&!i.anulado);
+}
+function afValidarVenta(activo,clienteId,fecha,tipo,estado,editId){
+ if(!activo||activo.estado!=='baja'||activo.razonBaja!=='venta')return 'Seleccione una baja por venta válida.';
+ if(tipo!=='factura'||estado==='anulado')return 'La venta requiere una factura activa.';
+ if(!clienteId||clienteId!==activo.clienteVentaId)return 'El comprador debe coincidir con la baja.';
+ if(!fecha||fecha<activo.fechaBaja)return 'La factura no puede ser anterior a la baja.';
+ if(afFacturasVenta(activo.id).some(i=>i.id!==editId))return 'Ya existe una factura activa vinculada al activo.';
+ if(afAsientosBaja(activo.id).some(a=>a.ingresoId!==editId||!editId))return 'Ya existen asientos de baja o venta. Revise el historial antes de facturar.';
+ return '';
+}
+function afActualizarRespaldo(){
+ const razon=document.getElementById('baja-razon').value;
+ const selected=document.getElementById('baja-respaldo-tipo').value;
+ const opcion=(AF_RESPALDO_OPCIONES[razon]||[]).find(x=>x[0]===selected);
+ document.getElementById('baja-respaldo-guia').textContent=opcion?'Respaldo orientativo: '+opcion[1]+'. Para pérdidas, revise el art. 14 del Reglamento ISR (AG 213-2013) y los requisitos aplicables; esto no certifica deducibilidad.':'Seleccione el respaldo aplicable.';
+ document.getElementById('baja-respaldo-verificado').checked=false;
+}
+
 
 function abrirModalBajaActivo(id) {
   _bajaActivoId = id;
@@ -16054,6 +16104,7 @@ function abrirModalBajaActivo(id) {
   document.getElementById('baja-precio').value = '';
   document.getElementById('baja-precio-nota').textContent = '';
   document.getElementById('baja-venta-panel').style.display = 'none';
+  document.getElementById('baja-respaldo-panel').hidden=true;document.getElementById('baja-respaldo-tipo').innerHTML='';document.getElementById('baja-respaldo-ref').value='';document.getElementById('baja-respaldo-verificado').checked=false;
 
   // Cargar clientes en el select
   const selCli = document.getElementById('baja-cliente');
@@ -16066,6 +16117,9 @@ function abrirModalBajaActivo(id) {
 function onBajaRazonChange() {
   const razon = document.getElementById('baja-razon').value;
   document.getElementById('baja-venta-panel').style.display = razon === 'venta' ? '' : 'none';
+  document.getElementById('baja-respaldo-panel').hidden=!AF_RESPALDO_OPCIONES[razon];
+  document.getElementById('baja-respaldo-tipo').innerHTML='<option value="">— Seleccionar respaldo —</option>'+(AF_RESPALDO_OPCIONES[razon]||[]).map(x=>`<option value="${afTexto(x[0])}">${afTexto(x[1])}</option>`).join('');
+  document.getElementById('baja-respaldo-ref').value='';afActualizarRespaldo();
   if (razon !== 'venta') {
     document.getElementById('baja-precio').value = '';
     document.getElementById('baja-precio-nota').textContent = '';
@@ -16106,11 +16160,16 @@ function confirmarBajaActivo() {
   const precio   = parseFloat(document.getElementById('baja-precio').value) || 0;
   const moneda   = getMoneda();
 
-  if (!razon)  { mostrarToast('Seleccione la razón de la baja', 'error'); return; }
-  if (!fecha)  { mostrarToast('Ingrese la fecha de baja', 'error'); return; }
+  if(activo.estado==='baja'||afAsientosBaja(activo.id).length||afFacturasVenta(activo.id).length){mostrarToast('El activo ya tiene una baja o venta registrada; revise el historial','error');return;}
+  if(!['venta',...Object.keys(AF_RESPALDO_OPCIONES)].includes(razon)){mostrarToast('Seleccione la razón de la baja','error');return;}
+  if(!fecha||fecha<activo.fechaAdq||getPeriodosCerrados().includes(fecha.slice(0,7))){mostrarToast('Fecha inválida, anterior a adquisición o período cerrado','error');return;}
+  if(getAsientosActivos().some(a=>a.activoId===activo.id&&a.tipo==='depreciacion'&&a.fecha>fecha)){mostrarToast('Existen depreciaciones posteriores a la baja. Revise y anule correctamente antes de continuar.','error');return;}
+  const respaldoTipo=document.getElementById('baja-respaldo-tipo').value,respaldoRef=document.getElementById('baja-respaldo-ref').value.trim();
+  if(razon!=='venta'&&(!AF_RESPALDO_OPCIONES[razon]?.some(x=>x[0]===respaldoTipo)||!respaldoRef||!obs||!document.getElementById('baja-respaldo-verificado').checked)){mostrarToast('Indique el motivo, el respaldo y la revisión correspondiente','error');return;}
+  const bajaId=crypto.randomUUID();
   if (razon === 'venta') {
-    if (!clienteId) { mostrarToast('Seleccione el cliente comprador', 'error'); return; }
-    if (precio <= 0) { mostrarToast('Ingrese el precio de venta', 'error'); return; }
+    if (!clienteId||!getClientes().some(c=>c.id===clienteId)) { mostrarToast('Seleccione el cliente comprador', 'error'); return; }
+    if (!Number.isFinite(precio)||precio<=0) { mostrarToast('Ingrese el precio de venta', 'error'); return; }
     const depAcum     = depAcumContable(_bajaActivoId);
     const valorLibros = Math.max(0, (parseFloat(activo.valorCompra) || 0) - depAcum);
     if (valorLibros > 0 && precio < valorLibros) {
@@ -16135,10 +16194,10 @@ function confirmarBajaActivo() {
   const ctaDepAcum  = cuentas.find(c => c.codigo === '1210');
   const ctaCaja     = cuentas.find(c => c.codigo === '1101');
   const ctaGanancia = cuentas.find(c => c.codigo === '4201') || cuentas.find(c => c.tipo === '4' && !c.grupo);
-  const ctaPerdida  = cuentas.find(c => c.codigo === '6210') || cuentas.find(c => c.tipo === '6' && !c.grupo);
+  const ctaPerdida  = cuentas.find(c => c.codigo === '6210');
+  if(!ctaActivo||!_cuentaOperativa(ctaActivo.id)||!_cuentaOperativa('1210')||(razon!=='venta'&&valorLibros>0&&!_cuentaOperativa('6210'))||!Number.isFinite(valorCompra)||valorCompra<=0||depAcum<0||depAcum>valorCompra+0.005){mostrarToast('Revise las cuentas y los valores contables del activo antes de la baja','error');return;}
 
-  const asientos = getAsientosActivos ? [...JSON.parse(localStorage.getItem('dt_conta_diario') || '[]')] : [];
-  const setA = arr => localStorage.setItem('dt_conta_diario', JSON.stringify(arr));
+  const asientos=getAsientos().slice(),inicial=asientos.length;
 
   const fechaStr  = fecha;
   const refActivo = activo.codigo || activo.id;
@@ -16153,7 +16212,8 @@ function confirmarBajaActivo() {
     // Baja sin venta: si tiene valor en libros es una pérdida
     if (depAcum > 0) {
       asientos.push({
-        id: 'baja-dep-' + activo.id,
+        id: 'baja-dep-' + bajaId,
+        bajaId,
         numero: asientos.length + 1,
         fecha: fechaStr,
         descripcion: `${razonLabel} activo — ${activo.nombre} (dep. acumulada)`,
@@ -16170,7 +16230,8 @@ function confirmarBajaActivo() {
     }
     if (valorLibros > 0) {
       asientos.push({
-        id: 'baja-perd-' + activo.id,
+        id: 'baja-perd-' + bajaId,
+        bajaId,
         numero: asientos.length + 1,
         fecha: fechaStr,
         descripcion: `${razonLabel} activo — ${activo.nombre} (pérdida)`,
@@ -16187,7 +16248,8 @@ function confirmarBajaActivo() {
     }
   }
 
-  setA(asientos);
+  const nuevosAsientos=asientos.slice(inicial);
+  if(nuevosAsientos.length){try{_validarPartidaDoble(nuevosAsientos,'Baja de activo',fecha);}catch(e){mostrarToast(e.message,'error');return;}setAsientos(asientos);}
 
   // ── Marcar activo como dado de baja ─────────────────────────────────────
   const activos = getActivos();
@@ -16197,11 +16259,14 @@ function confirmarBajaActivo() {
     activos[idx].fechaBaja = fecha;
     activos[idx].razonBaja = razon;
     activos[idx].obsBaja   = obs;
+    activos[idx].bajaId=bajaId;activos[idx].asientosBajaIds=nuevosAsientos.map(a=>a.id);activos[idx].facturaVentaId=null;
+    activos[idx].estadoBaja=razon==='venta'?'factura_pendiente':'contabilizada';
+    activos[idx].respaldoBaja=razon==='venta'?null:{tipo:respaldoTipo,referencia:respaldoRef,revisionConfirmada:true,registradoEn:new Date().toISOString()};
     if (razon === 'venta') {
       activos[idx].precioVenta = precio;
       activos[idx].clienteVentaId = clienteId;
     }
-    localStorage.setItem('dt_activos_fijos', JSON.stringify(activos));
+    setActivos(activos);
   }
 
   cerrarModal('modal-baja-activo');
