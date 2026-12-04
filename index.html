@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-cotizaciones-historial-ampliado-20261204">
+<meta name="domus-terra-build" content="beta-erp-responsive-ipad-movil-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -663,6 +663,128 @@
 #dash-editor[hidden],#dash-panel-park[hidden],#dash-empty-layout[hidden]{display:none!important}
 @media(max-width:850px){.dash-custom-grid,.dash-editor-grid{grid-template-columns:minmax(0,1fr)}.dash-full,.dash-half{grid-column:1/-1}}
 </style>
+<style id="erp-responsive-style">
+/* Adaptación general ERP — sin alterar la distribución de escritorio. */
+.erp-mobile-bar,.erp-mobile-close,.erp-mobile-backdrop{display:none}
+.erp-mobile-bar[hidden],.erp-mobile-backdrop[hidden]{display:none!important}
+@media screen and (max-width:1180px), screen and (max-width:1400px) and (pointer:coarse){
+  html{scroll-padding-top:76px}
+  body{min-width:0}
+  .main{margin-left:0;padding:22px max(20px,env(safe-area-inset-right)) 32px max(20px,env(safe-area-inset-left));max-width:100%;min-width:0}
+  .erp-mobile-bar{display:flex;position:sticky;top:0;z-index:110;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));padding-top:max(10px,env(safe-area-inset-top));background:#0F1623;color:#fff;box-shadow:0 2px 10px rgba(15,22,35,.15)}
+  .erp-mobile-menu,.erp-mobile-status,.erp-mobile-close{font:inherit;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;border-radius:8px;min-height:44px;cursor:pointer;padding:9px 12px}
+  .erp-mobile-menu{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;font-weight:600}
+  .erp-mobile-menu span{font-size:20px;line-height:1}
+  .erp-mobile-heading{min-width:0;flex:1}
+  .erp-mobile-heading strong{display:block;font-size:12px;font-weight:600;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .erp-mobile-heading span{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .erp-mobile-status{display:flex;align-items:center;gap:6px;max-width:36%;min-width:44px;font-size:11px;text-align:left;flex:0 1 auto}
+  #erp-mobile-sync-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .erp-mobile-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:130;border:0;background:rgba(15,22,35,.55);touch-action:none}
+  .sidebar{width:min(310px,88vw);height:100vh;height:100dvh;max-height:100dvh;z-index:140;transform:translateX(-105%);visibility:hidden;transition:transform .22s ease,visibility .22s;overflow:hidden;padding-bottom:max(12px,env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left)}
+  body.erp-nav-open{overflow:hidden}
+  body.erp-nav-open .sidebar{transform:translateX(0);visibility:visible}
+  .erp-mobile-close{display:block;align-self:flex-end;margin:10px 14px 0;min-width:44px;flex-shrink:0}
+  .sidebar .sidebar-logo{padding:14px 20px 12px;flex-shrink:0}
+  .sidebar .nav-section{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .sidebar .nav-item{min-height:44px;white-space:normal}
+  .sidebar .nav-subitem{padding-left:36px}
+  .sidebar #auth-logout-btn{min-height:38px}
+  .main .view,.main .panel,.main .panel-body,.main .card,.main .form-group,.modal .form-group,.modal .modal-body{min-width:0;max-width:100%}
+  .main .topbar,.main .panel-header,.modal .modal-header,.modal .modal-footer{flex-wrap:wrap;gap:10px}
+  .main .topbar>*,.main .panel-header>*,.modal .modal-header>*{min-width:0;max-width:100%}
+  .main .topbar [style*="display:flex"],.main .panel-header [style*="display:flex"],.modal .modal-footer [style*="display:flex"]{flex-wrap:wrap}
+  .main .topbar{margin-bottom:20px}
+  .main .page-title{font-size:26px;overflow-wrap:anywhere}
+  .main .page-subtitle{overflow-wrap:anywhere}
+  .main .panel-header{padding:14px 16px}
+  .main .panel-body{padding:16px}
+  .main .cards-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))!important;gap:12px;margin-bottom:20px}
+  .main .grid-2,.main .grid-3{gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main .grid-2>*,.main .grid-3>*,.main .cards-row>*,.main [style*="grid-template-columns"]>*,.modal [style*="grid-template-columns"]>*{min-width:0;max-width:100%}
+  .main .conectores-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+  .main .tabs{overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
+  .main .tab,.main .cfg-tab-btn,.main .nom-tab{white-space:nowrap;flex-shrink:0}
+  .main .search-bar,.main input:not([type=checkbox]):not([type=radio]),.main select,.main textarea,.modal input:not([type=checkbox]):not([type=radio]),.modal select,.modal textarea{max-width:100%;min-width:0}
+  .main .form-control,.main .form-input,.modal .form-control,.modal .form-input,.modal .form-group input,.modal .form-group select,.modal .form-group textarea{max-width:100%;width:100%;min-width:0}
+  .main .chart-container{max-width:100%;min-width:0}
+  .main canvas,.modal canvas{max-width:100%}
+  .main #crm-kanban{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity}
+  .main .crm-col{flex:0 0 240px;max-width:85vw;max-height:65vh;scroll-snap-align:start}
+  .erp-table-scroll,.main .table-container,.modal .table-container{max-width:100%;min-width:0;overflow-x:auto!important;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+  .erp-table-scroll>table.erp-wide-table{min-width:650px}
+  .erp-table-scroll>table{max-width:none}
+  .main .table th,.main .table td,.modal .table th,.modal .table td,.main .tabla-datos th,.main .tabla-datos td,.modal .tabla-datos th,.modal .tabla-datos td{padding:9px 10px}
+  .modal-overlay{max-width:100%;padding:10px;overscroll-behavior:contain}
+  .modal-overlay .modal{max-width:calc(100vw - 20px)!important;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
+  .modal-overlay .modal-header{padding:14px 16px}
+  .modal-overlay .modal-body{padding:16px}
+  .modal-overlay .modal-footer{padding:12px 16px}
+  .modal-overlay .modal-close,.modal-overlay .btn-cerrar-modal{min-width:40px;min-height:40px}
+  #modal-hist-cot .cot-historial-dialog{max-width:calc(100vw - 20px)!important}
+  #modal-reporte{overflow:auto!important}
+  #reporte-toolbar,#reporte-toolbar>div{flex-wrap:wrap}
+  #reporte-contenido{padding:20px!important}
+  #toast-container{max-width:calc(100vw - 24px);right:12px;bottom:max(14px,env(safe-area-inset-bottom))}
+  #toast-container .toast{max-width:min(340px,calc(100vw - 24px));overflow-wrap:anywhere}
+}
+@media screen and (max-width:980px){
+  :is(.main,.modal-overlay) :is([style*="grid-template-columns:repeat(3,1fr)"],[style*="grid-template-columns:repeat(4,1fr)"],[style*="grid-template-columns:repeat(5,1fr)"],[style*="grid-template-columns:1fr 1fr 1fr"]){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .main #proveedores-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media screen and (max-width:760px){
+  .main{padding:16px max(12px,env(safe-area-inset-right)) 24px max(12px,env(safe-area-inset-left))}
+  .erp-mobile-bar{gap:8px;padding-inline:max(10px,env(safe-area-inset-left))}
+  .erp-mobile-menu{padding:8px 10px}
+  .erp-mobile-status{max-width:32%;padding:8px;gap:4px}
+  .erp-mobile-heading strong{font-size:10px}
+  .erp-mobile-heading span{font-size:13px}
+  .main .topbar,.main .panel-header{align-items:flex-start}
+  .main .topbar>div{width:100%}
+  .main .topbar>div[style*="display:flex"]{gap:8px!important}
+  .main .topbar .search-bar,.main .topbar select{flex:1 1 140px;min-width:0;width:auto;max-width:100%}
+  .main .topbar .btn{flex:0 1 auto}
+  :is(.main,.modal-overlay) :is(input,select,textarea,div)[style*="min-width:"]:not(#gantt-visual){min-width:0!important;max-width:100%}
+  :is(.main,.modal-overlay) [style*="display:flex"][style*="gap:"]:has(>input):not(.search-bar){flex-wrap:wrap}
+  #auth-overlay input:not([type=checkbox]):not([type=hidden]){font-size:16px!important}
+  .main .page-title{font-size:24px}
+  .main .grid-2,.main .grid-3,.main #proveedores-grid,.main .dash-custom-grid,.main .dash-editor-grid{grid-template-columns:minmax(0,1fr)!important}
+  .main .cards-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .main .stat-card{padding:14px;min-width:0;overflow-wrap:anywhere}
+  .main .stat-value{font-size:26px}
+  .main .panel-body{padding:12px}
+  .main .panel-header{padding:12px}
+  :is(.main,.modal-overlay) :is(.form-row,.form-row-3,.cfg-profile-grid,.cfg-profile-catalog,.cfg-identity-narrative,[style*="grid-template-columns:1fr 1fr"],[style*="grid-template-columns: 1fr 1fr"],[style*="grid-template-columns:repeat(2,1fr)"],[style*="grid-template-columns:140px 1fr"]){grid-template-columns:minmax(0,1fr)!important}
+  .main :is([style*="grid-template-columns:repeat(3,1fr)"],[style*="grid-template-columns:repeat(4,1fr)"],[style*="grid-template-columns:repeat(5,1fr)"]){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  :is(.main,.modal-overlay) :is([style*="display:flex"][style*="margin-bottom"],[style*="display:flex"][style*="justify-content:space-between"]):not([style*="overflow-x:auto"]):not([style*="overflow-x: auto"]){flex-wrap:wrap}
+  .main .btn,.modal-overlay .btn,.main .cfg-tab-btn,.main .nom-tab,.main .tab{min-height:42px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .main .cfg-tab-btn,.main .nom-tab,.main .tab{white-space:nowrap;overflow-wrap:normal;padding-inline:12px}
+  .main input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.main select,.main textarea,.modal input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.modal select,.modal textarea{font-size:16px!important;min-height:42px}
+  .main input[type=checkbox],.modal input[type=checkbox],.main input[type=radio],.modal input[type=radio]{width:18px;height:18px}
+  .modal-overlay .modal{width:100%!important;max-width:calc(100vw - 20px)!important}
+  .modal-overlay .modal-title{font-size:18px;overflow-wrap:anywhere}
+  .modal-overlay .modal-footer .btn{flex:1 1 130px}
+  #modal-hist-cot .cot-historial-table{min-width:790px}
+  #modal-hist-cot .cot-historial-actions .btn{white-space:nowrap;overflow-wrap:normal}
+  #clientes-grid{grid-template-columns:minmax(0,1fr)}
+  #clientes-grid>.cliente-card{max-width:100%}
+  .cliente-card-actions .btn{min-height:44px}
+  #reporte-toolbar{padding:12px!important}
+  #reporte-contenido{padding:14px!important}
+}
+@media screen and (max-width:370px){
+  .main .cards-row{grid-template-columns:minmax(0,1fr)!important}
+  .erp-mobile-menu{font-size:12px}
+  .erp-mobile-status{max-width:29%}
+  .erp-mobile-heading span{font-size:12px}
+}
+@media screen and (max-width:1400px) and (pointer:coarse){
+  .main .btn,.modal-overlay .btn,.main .tab,.main .cfg-tab-btn,.main .nom-tab{min-height:44px}
+  .main input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.main select,.main textarea,.modal input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.modal select,.modal textarea{min-height:44px;font-size:16px!important}
+}
+@media (prefers-reduced-motion:reduce){.sidebar{transition:none!important}}
+
+</style>
 <style>
 /* Acceso Domus Terra: diseño corporativo, aislado del resto del ERP */
 #auth-overlay{display:none;position:fixed;inset:0;z-index:9999;align-items:flex-start;justify-content:center;padding:28px;overflow:auto;background:linear-gradient(135deg,#0f172a,#1e293b 50%,#0f172a);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#f8fafc;}
@@ -875,8 +997,16 @@
 </div>
 <script>document.getElementById('dt-login-year').textContent=String(new Date().getFullYear());</script>
 
+<!-- NAVEGACIÓN ADAPTABLE -->
+<header class="erp-mobile-bar" id="erp-mobile-bar" hidden>
+  <button type="button" id="erp-mobile-menu" class="erp-mobile-menu" aria-controls="erp-sidebar" aria-expanded="false"><span aria-hidden="true">☰</span> Menú</button>
+  <div class="erp-mobile-heading"><strong id="erp-mobile-brand">Empresa</strong><span id="erp-mobile-view">Dashboard</span></div>
+  <button type="button" class="erp-mobile-status" id="erp-mobile-status" aria-label="Consultar estado de sincronización" onclick="erpOpenSyncStatus()"><span id="erp-mobile-sync-dot" aria-hidden="true" style="color:#94a3b8">●</span><span id="erp-mobile-sync-label">Conectando…</span></button>
+</header>
+<button type="button" class="erp-mobile-backdrop" id="erp-mobile-backdrop" aria-label="Cerrar menú" hidden tabindex="-1"></button>
 <!-- SIDEBAR -->
-<nav class="sidebar">
+<nav class="sidebar" id="erp-sidebar" aria-label="Navegación principal">
+  <button type="button" class="erp-mobile-close" id="erp-mobile-close" aria-label="Cerrar menú">✕</button>
   <div class="sidebar-logo">
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
@@ -970,7 +1100,7 @@
 </nav>
 
 <!-- MAIN -->
-<main class="main">
+<main class="main" tabindex="-1">
 
   <!-- DASHBOARD -->
   <div id="view-dashboard" class="view active">
@@ -6712,6 +6842,80 @@ let _sbConnected = false;
 let _sbInitialized = false;
 
 // ══════════════════════════════════════════════════════════════
+
+// Navegación y tablas adaptables. Sólo estado visual; no modifica datos locales ni en Supabase.
+const erpMobileMQ=window.matchMedia('(max-width:1180px), (max-width:1400px) and (pointer:coarse)');
+function erpMobileNav(open,returnFocus=false){
+  const bar=document.getElementById('erp-mobile-bar'),nav=document.getElementById('erp-sidebar'),btn=document.getElementById('erp-mobile-menu'),back=document.getElementById('erp-mobile-backdrop');
+  if(!nav||!btn||!back)return;
+  const narrow=erpMobileMQ.matches,active=Boolean(open&&narrow&&!bar?.hidden);
+  const wasOpen=document.body.classList.contains('erp-nav-open');
+  document.body.classList.toggle('erp-nav-open',active);btn.setAttribute('aria-expanded',String(active));back.hidden=!active;
+  if(narrow){nav.inert=!active;nav.setAttribute('aria-hidden',String(!active));}
+  else{nav.inert=false;nav.removeAttribute('aria-hidden');}
+  if(active&&!wasOpen)document.getElementById('erp-mobile-close')?.focus({preventScroll:true});
+  if(!active&&wasOpen&&returnFocus&&!bar?.hidden&&narrow)btn.focus({preventScroll:true});
+}
+function erpMobileAuthChanged(visible){
+  const bar=document.getElementById('erp-mobile-bar');if(!bar)return;
+  const changed=bar.hidden!==visible;bar.hidden=visible;
+  if(visible)erpMobileNav(false);else if(changed)erpMobileViewChanged();
+}
+function erpMobileViewChanged(id){
+  const navWasOpen=document.body.classList.contains('erp-nav-open');
+  const view=id?document.getElementById('view-'+id):document.querySelector('.main .view.active');
+  const title=view?.querySelector('.page-title')?.textContent?.trim()||'Panel de Control';
+  const out=document.getElementById('erp-mobile-view'),brand=document.getElementById('erp-mobile-brand');
+  if(out)out.textContent=title;if(brand)brand.textContent=document.getElementById('sidebar-nombre')?.textContent?.trim()||'Empresa';
+  erpMobileNav(false);
+  if(navWasOpen&&erpMobileMQ.matches){document.querySelector('main.main')?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'auto'});}
+}
+function erpMobileStatusUpdate(state){
+  const dot=document.getElementById('erp-mobile-sync-dot'),label=document.getElementById('erp-mobile-sync-label'),button=document.getElementById('erp-mobile-status');
+  if(dot)dot.style.color=state.color;if(label)label.textContent=state.label;
+  if(button){button.title=state.description;button.setAttribute('aria-label',state.description+' Consultar estado de sincronización');}
+}
+function erpMobileMarkTables(root){
+  if(!root||root.nodeType!==1)return;
+  const tables=[...(root.matches('table')?[root]:[]),...root.querySelectorAll('table')];
+  for(const table of tables){
+    if(!table.closest('.main,.modal-overlay'))continue;
+    const parent=table.parentElement;if(!parent)continue;
+    parent.classList.add('erp-table-scroll');
+    const cells=table.tHead?.rows[0]?.cells.length||table.rows[0]?.cells.length||0;
+    if(cells>=5)table.classList.add('erp-wide-table');
+  }
+}
+function erpMobileInit(){
+  document.getElementById('erp-mobile-menu')?.addEventListener('click',()=>erpMobileNav(!document.body.classList.contains('erp-nav-open'),true));
+  document.getElementById('erp-mobile-close')?.addEventListener('click',()=>erpMobileNav(false,true));
+  document.getElementById('erp-mobile-backdrop')?.addEventListener('click',()=>erpMobileNav(false,true));
+  document.addEventListener('keydown',e=>{
+    if(!document.body.classList.contains('erp-nav-open'))return;
+    if(e.key==='Escape'){e.preventDefault();erpMobileNav(false,true);return;}
+    if(e.key==='Tab'){
+      const nav=document.getElementById('erp-sidebar'),focusable=Array.from(nav?.querySelectorAll('button:not([disabled]),a[href],[tabindex="0"]')||[]).filter(el=>el.getClientRects().length);
+      if(!focusable.length)return;const first=focusable[0],last=focusable[focusable.length-1];
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    }
+  });
+  // Los elementos de menú existentes conservan el onclick y adquieren acceso por teclado.
+  document.querySelectorAll('#erp-sidebar .nav-item').forEach(el=>{
+    el.setAttribute('role','button');el.tabIndex=0;
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}});
+  });
+  const change=()=>erpMobileNav(false);
+  if(erpMobileMQ.addEventListener)erpMobileMQ.addEventListener('change',change);else erpMobileMQ.addListener(change);
+  erpMobileNav(false);erpMobileMarkTables(document.body);
+  let scheduled=false;const roots=new Set();
+  new MutationObserver(mutations=>{
+    for(const m of mutations)for(const n of m.addedNodes)if(n.nodeType===1&&(n.tagName==='TABLE'||n.querySelector?.('table')))roots.add(n);
+    if(!roots.size||scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;for(const n of roots)if(n.isConnected)erpMobileMarkTables(n);roots.clear();});
+  }).observe(document.body,{childList:true,subtree:true});
+}
+erpMobileInit();
+
 // DOMUS TERRA AUTH — Gestión de sesión con Supabase Auth
 // SEGURIDAD: La contraseña NUNCA se guarda. Se envía por HTTPS a
 // los servidores de Supabase que la verifican con bcrypt.
@@ -6727,6 +6931,7 @@ function authMostrarOverlay(visible) {
   if (sidebar) sidebar.style.display = visible ? 'none' : '';
   const main = document.querySelector('main.main') || document.querySelector('.main-content') || document.getElementById('main-content');
   if (main) main.style.display = visible ? 'none' : '';
+  erpMobileAuthChanged(visible);
 }
 
 function authMostrarError(msg) {
@@ -7412,6 +7617,7 @@ function actualizarIndicadorConexion(){
   if(label)label.textContent=state.label;
   if(details)details.textContent=state.detail;
   el.title=state.description+' Haz clic para ver Respaldo.';
+  erpMobileStatusUpdate(state);
   el.setAttribute('aria-label',state.description+' Abrir configuración de respaldo.');
 }
 
@@ -10472,6 +10678,7 @@ function showView(id) {
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-'+id).classList.add('active');
+  erpMobileViewChanged(id);
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   globalThis.event?.target?.closest('.nav-item')?.classList.add('active');
 
@@ -21136,6 +21343,7 @@ function actualizarSidebar(){
   }
   const nombreEl=document.getElementById('sidebar-nombre'),subtituloEl=document.getElementById('sidebar-subtitulo');
   if(nombreEl)nombreEl.textContent=cfg.nombreEmpresa||'Empresa';
+  const mobileBrand=document.getElementById('erp-mobile-brand');if(mobileBrand)mobileBrand.textContent=cfg.nombreEmpresa||'Empresa';
   if(subtituloEl)subtituloEl.textContent=cfg.subtituloPanel||'Panel de Control';
 }
 
