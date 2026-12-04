@@ -38,3 +38,5 @@ Pruebas: node tests/nomina-auditoria.cjs. Incluye resultado mensual/quincenal
 igual al usar tarifa y retenciones ficticias revisadas equivalentes, centavos,
 periodos, deducciones, conciliación 2120, pago, rechazo de repetición, anulación
 y acumulados. Los valores de prueba no son una recomendación fiscal.
+
+**Actualización:** las cuentas de IRTRA/INTECAP, el asistente de cálculo, los acumulados individuales y la sincronización atómica descritos como pendientes en este documento fueron implementados posteriormente. Ver [correcciones-contables-nomina.md](correcciones-contables-nomina.md).

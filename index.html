@@ -739,7 +739,7 @@
       </div>
     </div>
     <div class="nav-label" style="margin-top:16px;">Recursos Humanos</div>
-    <div class="nav-item" onclick="showView('nomina')" id="nav-nomina">
+    <div class="nav-item" onclick="erpAbrirNomina()" id="nav-nomina">
       <span class="nav-icon">👥</span> Nómina / Planilla
     </div>
     <div class="nav-label" style="margin-top:16px;">Conectores</div>
@@ -5223,7 +5223,7 @@
     </div>
 
     <!-- Panel: Planillas -->
-    <div id="nom-panel-planillas" style="display:none;"><div id="nom-acumulados" style="padding:10px;font-size:12px"></div>
+    <div id="nom-panel-planillas" style="display:none;"><div id="nom-acumulados" style="padding:10px;font-size:12px"></div><details><summary>Acumulados anuales por empleado</summary><div id="nom-acumulados-individuales" style="white-space:pre-line;padding:10px;font-size:12px"></div></details>
       <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
         <span style="font-size:13px;color:var(--gris);">Período:</span>
         <input type="month" id="nom-planilla-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaPlanillas()">
@@ -5423,7 +5423,7 @@
                 <th>Días Trabajados</th>
                 <th>Horas extra / tarifa Q por hora aprobada</th>
                 <th>Otros Ingresos</th>
-                <th>IGSS laboral / patronal validados</th>
+                <th>IGSS laboral / patronal / IRTRA / INTECAP validados</th>
                 <th>ISR validado</th>
                 <th>Otras Deducc.</th>
                 <th style="background:#e8f5e9;"><b>Líquido</b></th>
@@ -5436,9 +5436,9 @@
         <div id="plan-resumen" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;"></div>
         <div style="margin-top:12px;padding:10px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;font-size:12px;">
           <b>📌 Cargas patronales (IGSS):</b>
-          Ingrese los importes revisados de IGSS laboral, patronal e ISR para cada período (0 solo si corresponde). La tarifa de horas extra debe venir de la jornada y remuneración aprobadas, no se presume un divisor. No se contabilizan honorarios ni otras deducciones sin su circuito contable.
+          Ingrese los importes revisados de IGSS, IRTRA, INTECAP e ISR para cada período (0 solo si corresponde), o use Calcular con bases revisadas. La tarifa de horas extra debe venir de la jornada y remuneración aprobadas, no se presume un divisor. No se contabilizan honorarios ni otras deducciones sin su circuito contable.
           <div><label>Referencia del cálculo y revisión <input id="plan-respaldo" placeholder="Documento / cálculo autorizado" style="width:250px"></label>
-          <label>IRTRA / INTECAP <select id="plan-aportes"><option value="">Seleccione</option><option value="no">No aplican (verificado)</option><option value="si">Aplican — requiere cuentas específicas</option></select></label></div>
+          <label>IRTRA / INTECAP <select id="plan-aportes"><option value="">Seleccione</option><option value="no">No aplican (verificado)</option><option value="si">Ambos aplican</option><option value="irtra">Solo IRTRA</option><option value="intecap">Solo INTECAP</option></select></label></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -6346,7 +6346,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout() {
-  ++erpAuthGeneration;_sbConnected=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
+  ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
   if (!_sbClient) return;
   erpClearCloudViews();
   await _sbClient.auth.signOut();
@@ -6386,7 +6386,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
       if(event==='SIGNED_OUT'){
-        ++erpAuthGeneration;_sbConnected=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
+        ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
         authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
       }else if(session&&['SIGNED_IN','TOKEN_REFRESHED','MFA_CHALLENGE_VERIFIED'].includes(event)){
         setTimeout(()=>erpAcceptSession(session),0);
@@ -6464,6 +6464,7 @@ function erpMfaPrompt(factor){
 }
 async function erpAcceptSession(session){
   const version=++erpAuthGeneration;
+  if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
   if(!session){erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
   try{
@@ -7987,6 +7988,8 @@ const ERP_SYNC_SCHEMA = {
       "total_descuentos": "numeric",
       "total_neto": "numeric",
       "total_igss_patronal": "numeric",
+      "total_irtra": "numeric",
+      "total_intecap": "numeric",
       "asiento_id": "text",
       "notas": "text",
       "created_at": "timestamp with time zone",
@@ -8319,10 +8322,10 @@ function erpMapToCloud(k, record, cloudAccounts=null) {
   if(k==='planillas'){
     if(!Array.isArray(record.lineas)||!record.lineas.length)throw new Error('Planilla sin detalle');
     const num=v=>{let n=Number(v||0);if(!Number.isFinite(n)||n<0)throw new Error('Monto de planilla inválido');return n;};
-    const lineas=record.lineas.map(l=>({empleado_id:l.empId,salario_base:num(l.salario),bonificacion:num(l.bonificacion),otros_ingresos:num(l.otrosIngresos)+num(l.horasExtra),salario_bruto:num(l.totalDevengado),igss_laboral:num(l.igssLaboral),isr:num(l.isr),otros_descuentos:num(l.otrasDeducc),salario_neto:num(l.liquidoPagar),igss_patronal:num(l.igssPatronal)}));
+    const lineas=record.lineas.map(l=>({empleado_id:l.empId,salario_base:num(l.salario),bonificacion:num(l.bonificacion),otros_ingresos:num(l.otrosIngresos)+num(l.horasExtra),salario_bruto:num(l.totalDevengado),igss_laboral:num(l.igssLaboral),isr:num(l.isr),otros_descuentos:num(l.otrasDeducc),salario_neto:num(l.liquidoPagar),igss_patronal:num(l.igssPatronal),irtra:num(l.irtra),intecap:num(l.intecap)}));
     if(new Set(lineas.map(l=>l.empleado_id)).size!==lineas.length||lineas.some(l=>!l.empleado_id||Math.abs(l.salario_bruto-l.igss_laboral-l.isr-l.otros_descuentos-l.salario_neto)>0.005))throw new Error('Planilla con empleado repetido o descuadre');
     mapped.lineas_sync=lineas;
-    for(const [k,v] of Object.entries({total_bruto:'salario_bruto',total_igss_laboral:'igss_laboral',total_isr:'isr',total_descuentos:'otros_descuentos',total_neto:'salario_neto',total_igss_patronal:'igss_patronal'}))mapped[k]=lineas.reduce((a,l)=>a+l[v],0);
+    for(const [k,v] of Object.entries({total_bruto:'salario_bruto',total_igss_laboral:'igss_laboral',total_isr:'isr',total_descuentos:'otros_descuentos',total_neto:'salario_neto',total_igss_patronal:'igss_patronal',total_irtra:'irtra',total_intecap:'intecap'}))mapped[k]=lineas.reduce((a,l)=>a+l[v],0);
   }
   // Las columnas declaradas son la fuente autoritativa; el JSON sólo guarda extensiones.
   if (record.datos_app && typeof record.datos_app === 'object' && !Array.isArray(record.datos_app)) {
@@ -8974,6 +8977,7 @@ const DB = {
 
   async syncAll() {
     if(localStorage.getItem('dt_sync_owner'))return erpSafeSyncAll();
+    if(erpReadLocalStrict('planillas').length||erpReadLocalStrict('diario').some(x=>x.planillaId)||erpReadLocalStrict('movimientos').some(x=>x.planillaId)){mostrarToast('Nómina requiere vincular caché y guardado seguro antes de sincronizar','error');return {ok:0,err:1};}
     if (!_sbConnected) {
       mostrarToast('Sin conexión a Supabase. Cambios pendientes.', 'error');
       return {ok:0,err:1};
@@ -9092,6 +9096,42 @@ async function erpSafeSyncTable(k,actor){
   if(erpFingerprint(erpReadLocalStrict(k))===snap)DB._setPending(k,false);
   return true;
 }
+// A single RPC commits journal, payroll and bank changes together (no partial confirmation).
+async function erpSafeSyncNomina(actor){
+  const keys=['diario','movimientos','planillas'],base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
+  for(const k of keys){
+    if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+    const local=erpReadLocalStrict(k),remote=await erpReadRemoteAll(k),snap=erpFingerprint(local),known=base[k]||{},next={},changes=[];
+    if(erpCompareRows(k,local,remote).onlyRemote)throw new Error(TABLE_MAP[k]+': registros remotos sin copia local; conciliación requerida.');
+    const byId=new Map(remote.map(r=>[String(r.id),r]));
+    for(const row of local){
+      const mapped=DB._mapToSupabase(k,row),id=String(row.id),prev=byId.get(id);
+      if(prev&&erpCompareMapped(prev,mapped)){next[id]=erpCloudHash(prev);continue;}
+      if(prev&&known[id]!==erpCloudHash(prev))throw new Error(TABLE_MAP[k]+': conflicto remoto '+id);
+      if(!prev&&Object.hasOwn(known,id))throw new Error(TABLE_MAP[k]+': registro remoto desaparecido '+id);
+      changes.push({expected:prev||null,new:mapped});
+    }
+    if(changes.length>1000)throw new Error('Más de 1000 cambios contables en lote; requiere conciliación controlada.');
+    states[k]={snap,next,changes};lotes[TABLE_MAP[k]]=changes;
+  }
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+  if(keys.some(k=>erpFingerprint(erpReadLocalStrict(k))!==states[k].snap))throw new Error('Datos locales cambiaron antes de la transacción; vuelva a intentar.');
+  if(keys.some(k=>states[k].changes.length)){
+    const r=await _sbClient.rpc('erp_sync_nomina_cas',{p_actor:actor,p_lotes:lotes});
+    if(r.error)throw new Error(r.error.message);
+    for(const k of keys){
+      const {next,changes}=states[k],rows=r.data?.[TABLE_MAP[k]];
+      if(!Array.isArray(rows)||rows.length!==changes.length)throw new Error('Respuesta contable incompleta; no se confirma localmente.');
+      const rr=new Map(rows.map(x=>[String(x.id),x]));
+      for(const c of changes){const row=rr.get(String(c.new.id));if(!row||!erpCompareMapped(row,c.new))throw new Error('Transacción contable no conciliada.');next[String(row.id)]=erpCloudHash(row);}
+    }
+  }
+  if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
+  for(const k of keys)base[k]=states[k].next;
+  localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+  for(const k of keys)if(erpFingerprint(erpReadLocalStrict(k))===states[k].snap)DB._setPending(k,false);
+  return true;
+}
 async function erpSafeSyncAll({automatic=false}={}){
   if(erpAutoBusy)throw new Error('Ya hay una sincronización en curso.');
   if(!navigator.locks)throw new Error('El navegador no admite el bloqueo de sincronización.');
@@ -9102,12 +9142,19 @@ async function erpSafeSyncAll({automatic=false}={}){
     return await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
       if(!lock)throw new Error('Otra pestaña está sincronizando.');
       let ok=0,err=0,fallos=[];
+      if(typeof migrarCatalogoCuentas==='function')migrarCatalogoCuentas();
       const pending=DB._pendingKeys();
       if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
+      let grupoContable=false;
       for(const k of ERP_SYNC_ORDER){
         if(!pending.includes(k))continue;
         if(automatic&&localStorage.getItem('dt_sync_auto')!=='true')break;
-        try{await erpSafeSyncTable(k,actor);ok++;}
+        try{
+          if(['diario','movimientos','planillas'].includes(k)){
+            if(grupoContable)continue;
+            await erpSafeSyncNomina(actor);grupoContable=true;ok+=pending.filter(x=>['diario','movimientos','planillas'].includes(x)).length;
+          }else{await erpSafeSyncTable(k,actor);ok++;}
+        }
         catch(e){err++;fallos.push(k+': '+e.message);break;} // detener dependientes
       }
       return {ok,err,fallos};
@@ -9393,12 +9440,22 @@ function allMateriales() {
 }
 
 // ========== NAVEGACIÓN ==========
+let erpNominaPermitida=false;
+async function erpAbrirNomina(){
+  erpNominaPermitida=false;
+  try{
+    const actor=await erpCloudActor(),r=await _sbClient.rpc('erp_nomina_acceso');
+    if(r.error||r.data!==true||await erpCloudActor()!==actor)throw new Error('RRHH requiere acceso del administrador y MFA verificado');
+    erpNominaPermitida=true;showView('nomina');
+  }catch(e){mostrarToast(e.message,'error');}
+}
 function showView(id) {
+  if(id==='nomina'&&(!_sbConnected||!erpNominaPermitida)){mostrarToast('Abra Recursos Humanos con autenticación y permiso vigente','error');return;}
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-'+id).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  event?.target?.closest('.nav-item')?.classList.add('active');
+  globalThis.event?.target?.closest('.nav-item')?.classList.add('active');
 
   // Submenú Finanzas: mostrar/ocultar y marcar ítem padre cuando corresponde
   const subFinanzas = document.getElementById('submenu-finanzas');
@@ -14653,7 +14710,7 @@ function guardarIngreso() {
   if (!Number.isFinite(total) || total <= 0 || lineas.some(l=>l.cant<=0 || l.precio<0) || getPeriodosCerrados().includes(fecha.slice(0,7))) {
     mostrarToast('Documento bloqueado: revise importes, cantidades y período.', 'error'); return;
   }
-  if (!_esVentaActivo && estado !== 'anulado' && (!_cuentaOperativa(cuentaIngreso) || !_cuentaOperativa(cuentaCobro) || (aplicaIva && iva>0 && tipo==='factura' && !_cuentaOperativa('2301')))) {
+  if (!_esVentaActivo && estado !== 'anulado' && (!_cuentaOperativa(cuentaIngreso) || !_cuentaOperativa(cuentaCobro) || (aplicaIva && iva>0 && tipo==='factura' && !_cuentaOperativa('2110')))) {
     mostrarToast('No se guardó el ingreso: cuentas contables no configuradas.', 'error'); return;
   }
 
@@ -14727,107 +14784,17 @@ function guardarIngreso() {
       const asientos  = getAsientos();
 
       if (activoVentaId) {
-        // ── Venta de activo fijo: partida especial ────────────────────────────
-        // Débito: 1102 Cuentas x Cobrar (el cliente nos debe)
-        // Crédito: cuenta del activo por valor en libros
-        // Crédito adicional: 4201 Ganancia si precio > valor en libros
-        const activoVenta  = getActivos().find(a => a.id === activoVentaId);
-        const valorCompraA = parseFloat(activoVenta?.valorCompra) || 0;
-        const depAcumA     = depAcumContable(activoVentaId);
-        const valorLibrosA = Math.max(0, valorCompraA - depAcumA);
-        const gananciaA    = subtotal - valorLibrosA; // subtotal sin IVA es el precio de venta del activo
-
-        // Resolver cuenta del activo
-        let ctaActivoId = activoVenta?.cuentaContable;
-        if (!ctaActivoId && activoVenta?.gastoId) {
-          const g = (getGastos ? getGastos() : []).find(x => x.id === activoVenta.gastoId);
-          if (g) ctaActivoId = g.cuentaGasto;
-        }
-        const ctaActivo   = cuentas.find(c => c.id === ctaActivoId || c.codigo === ctaActivoId);
-        const ctaCxC      = cuentas.find(c => c.codigo === '1102');
-        const ctaGanancia = cuentas.find(c => c.codigo === '4201');
-        const ctaDepAcum  = cuentas.find(c => c.codigo === '1210');
-
-        const descVenta = `Factura ${numero} — Venta activo fijo ${activoVenta?.nombre || ''} — ${clienteNombre}`;
-        const refVenta  = `Factura: ${numero}`;
-
-        // Dedup: si ya existe asiento de venta para este ingreso, no duplicar
-        const yaHayAsientoVentaAF = afAsientosBaja(activoVentaId,asientos).length>0;
-        if (yaHayAsientoVentaAF) {
-          mostrarToast('El activo ya tiene asientos de baja o venta. No se generó otro documento.','error');return;
-        } else {
-        // Asiento 1: Dar de baja la depreciación acumulada del activo
-        const asientosNuevosVAF = [];
-        if (depAcumA > 0) {
-          asientosNuevosVAF.push({
-            id: 'asi-vaf-dep-' + nuevo.id,
-            numero: asientos.length + 1,
-            fecha,
-            descripcion: `Baja dep. acumulada — ${activoVenta?.nombre || ''}`,
-            referencia: refVenta,
-            tipo: 'baja_activo',
-            activoId: activoVentaId,ingresoId:nuevo.id,bajaId:activoVenta.bajaId||null,
-            debitoId:     ctaDepAcum ? ctaDepAcum.id : '1210',
-            debitoNombre: ctaDepAcum ? `${ctaDepAcum.codigo} ${ctaDepAcum.nombre}` : '1210 Depreciación Acumulada',
-            creditoId:    ctaActivo  ? ctaActivo.id  : (ctaActivoId || '1501'),
-            creditoNombre:ctaActivo  ? `${ctaActivo.codigo} ${ctaActivo.nombre}` : 'Cuenta Activo Fijo',
-            monto: depAcumA,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso'
-          });
-        }
-
-        // Asiento 2: Cuentas x Cobrar vs cuenta del activo (valor en libros)
-        if (valorLibrosA > 0) {
-          asientosNuevosVAF.push({
-            id: 'asi-vaf-lib-' + nuevo.id,
-            numero: asientos.length + asientosNuevosVAF.length + 1,
-            fecha,
-            descripcion: descVenta,
-            referencia: refVenta,
-            tipo: 'venta_activo',
-            activoId: activoVentaId,
-            ingresoId: nuevo.id,bajaId:activoVenta.bajaId||null,
-            debitoId:     ctaCxC    ? ctaCxC.id    : '1102',
-            debitoNombre: ctaCxC    ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
-            creditoId:    ctaActivo ? ctaActivo.id  : (ctaActivoId || '1501'),
-            creditoNombre:ctaActivo ? `${ctaActivo.codigo} ${ctaActivo.nombre}` : 'Cuenta Activo Fijo',
-            monto: valorLibrosA,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso'
-          });
-        }
-
-        // Asiento 3: Ganancia si precio > valor en libros
-        if (gananciaA > 0.01) {
-          asientosNuevosVAF.push({
-            id: 'asi-vaf-gan-' + nuevo.id,
-            numero: asientos.length + asientosNuevosVAF.length + 1,
-            fecha,
-            descripcion: `Ganancia venta activo fijo — ${activoVenta?.nombre || ''} — ${clienteNombre}`,
-            referencia: refVenta,
-            tipo: 'venta_activo',
-            activoId: activoVentaId,
-            ingresoId: nuevo.id,bajaId:activoVenta.bajaId||null,
-            debitoId:     ctaCxC      ? ctaCxC.id      : '1102',
-            debitoNombre: ctaCxC      ? `${ctaCxC.codigo} ${ctaCxC.nombre}` : '1102 Cuentas x Cobrar',
-            creditoId:    ctaGanancia ? ctaGanancia.id : '4201',
-            creditoNombre:ctaGanancia ? `${ctaGanancia.codigo} ${ctaGanancia.nombre}` : '4201 Ganancia en Venta de Activo',
-            monto: gananciaA,
-            creadoEn: new Date().toISOString(),
-            origen: 'ingreso'
-          });
-        }
-
-        if(iva>0){
-          const cIva=_cuentaOperativa('2301');
-          if(!cIva){mostrarToast('Cuenta IVA por pagar no configurada','error');return;}
-          asientosNuevosVAF.push({id:'asi-vaf-iva-'+nuevo.id,numero:asientos.length+asientosNuevosVAF.length+1,fecha,descripcion:'IVA — '+descVenta,referencia:refVenta,tipo:'venta_activo',activoId:activoVentaId,ingresoId:nuevo.id,bajaId:activoVenta.bajaId||null,debitoId:ctaCxC?.id||'1102',creditoId:cIva.id,debitoNombre:'1102 Cuentas x Cobrar',creditoNombre:cIva.codigo+' '+cIva.nombre,monto:iva,esIva:true,origen:'ingreso',creadoEn:new Date().toISOString()});
-        }
-        // Validar partida doble antes de guardar asientos.
-        if (asientosNuevosVAF.length > 0) {
-          if (!_contabilizarAsientos(asientosNuevosVAF, 'Ingresos/VentaActivoFijo', fecha)) return;
-        }
+        // Venta: CxC = precio factura, no el valor en libros. Costo y resultado separados.
+        const activoVenta=getActivos().find(a=>a.id===activoVentaId);
+        if(afAsientosBaja(activoVentaId,asientos).length){mostrarToast('El activo ya tiene asientos de baja o venta. No se generó otro documento.','error');return;}
+        let ctaActivoId=activoVenta?.cuentaContable;
+        if(!ctaActivoId&&activoVenta?.gastoId)ctaActivoId=getGastos().find(g=>g.id===activoVenta.gastoId)?.cuentaGasto;
+        let asientosNuevosVAF;
+        try{
+          asientosNuevosVAF=afPartidasVenta(activoVenta,ctaActivoId,depAcumContable(activoVentaId),subtotal,iva,nuevo,asientos.length);
+        }catch(e){mostrarToast(e.message,'error');return;}
+        if(!asientosNuevosVAF.length||!_contabilizarAsientos(asientosNuevosVAF,'Ingresos/VentaActivoFijo',fecha))return;
+        {
         nuevo.bajaId=activoVenta.bajaId||null;nuevo.asientosVentaIds=asientosNuevosVAF.map(a=>a.id);
         mostrarToast('✅ Factura guardada. Asiento de venta de activo fijo generado en el Diario.', 'success');
         } // end if !yaHayAsientoVentaAF
@@ -14837,7 +14804,7 @@ function guardarIngreso() {
         const desc = `${tipoLabel[tipo]||'Doc.'} ${numero} — ${clienteNombre}`;
         const cD    = cuentas.find(c => c.codigo === partida.debito.cod);
         const cC    = cuentas.find(c => c.codigo === partida.credito.cod);
-        const cIvaP = cuentas.find(c => c.codigo === '2301'); // IVA por Pagar
+        const cIvaP = cuentas.find(c => c.codigo === '2110'); // IVA por Pagar
 
         // Dedup: evitar doble contabilización si ya existen asientos para este ingreso
         const yaHayAsientoIng = asientos.some(a => a.ingresoId === nuevo.id && !a.anulado && a.origen === 'ingreso');
@@ -14866,7 +14833,7 @@ function guardarIngreso() {
               creadoEn: new Date().toISOString(),
               origen: 'ingreso'
             });
-            // Partida 2: Débito CxC (iva) / Crédito 2301 IVA por Pagar
+            // Partida 2: Débito CxC (iva) / Crédito 2110 IVA por Pagar
             asientosNuevosIng.push({
               id: 'asi-ing-iva-' + nuevo.id,
               numero: asientos.length + 2,
@@ -14874,8 +14841,8 @@ function guardarIngreso() {
               descripcion: `IVA — ${desc}`,
               debitoId:     cD.id,
               debitoNombre: `${partida.debito.cod} ${partida.debito.nom}`,
-              creditoId:    cIvaP ? cIvaP.id : '2301',
-              creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2301 IVA por Pagar',
+              creditoId:    cIvaP ? cIvaP.id : '2110',
+              creditoNombre: cIvaP ? `${cIvaP.codigo} ${cIvaP.nombre}` : '2110 IVA por Pagar',
               monto: iva,
               referencia: numero,
               ingresoId: nuevo.id,
@@ -16061,6 +16028,28 @@ const AF_RESPALDO_OPCIONES={
  otro:[['otro','Documento justificativo según el motivo y revisión tributaria']]
 };
 function afTexto(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Formato de asientos simples del ERP, con conciliación exacta en centavos.
+function afPartidasVenta(activo,cuentaActivo,dep,precio,iva,doc,numeroInicial) {
+  const cents=(x)=>{if(x===null||x===''||!Number.isFinite(Number(x))||Number(x)<0)throw new Error('Valor de activo o venta inválido');return Math.round(Number(x)*100);};
+  if(!activo||!doc?.id)throw new Error('Activo o documento inexistente');
+  const costo=cents(activo.valorCompra),d=cents(dep),p=cents(precio),i=cents(iva);
+  if(!costo||d>costo||!p)throw new Error('Revise costo, depreciación y precio de venta');
+  const libro=costo-d,base=Math.min(p,libro),ganancia=Math.max(0,p-libro),perdida=Math.max(0,libro-p);
+  const rows=[];
+  function add(tag,debe,haber,monto,desc){
+    if(!monto)return;
+    const cd=_cuentaOperativa(debe),ch=_cuentaOperativa(haber);
+    if(!cd||!ch||cd.id===ch.id)throw new Error('Cuenta contable de venta de activo no configurada: '+debe+' / '+haber);
+    rows.push({id:'asi-vaf-'+tag+'-'+doc.id,numero:numeroInicial+rows.length+1,fecha:doc.fecha,descripcion:desc+' — Factura '+doc.numero,referencia:'Factura: '+doc.numero,tipo:tag==='dep'?'baja_activo':'venta_activo',activoId:activo.id,ingresoId:doc.id,bajaId:activo.bajaId||null,debitoId:cd.id,creditoId:ch.id,debitoNombre:cd.codigo+' '+cd.nombre,creditoNombre:ch.codigo+' '+ch.nombre,monto:monto/100,esIva:tag==='iva',origen:'ingreso',creadoEn:new Date().toISOString()});
+  }
+  add('dep','1210',cuentaActivo,d,'Baja depreciación acumulada');
+  add('lib','1110',cuentaActivo,base,'Venta activo fijo');
+  add('per','6210',cuentaActivo,perdida,'Pérdida venta activo fijo');
+  add('gan','1110','4201',ganancia,'Ganancia venta activo fijo');
+  add('iva','1110','2110',i,'IVA venta activo fijo');
+  return rows;
+}
+
 function afAsientosBaja(id,asientos=getAsientos()){
  return asientos.filter(a=>a.activoId===id&&!a.anulado&&['baja_activo','venta_activo'].includes(a.tipo));
 }
@@ -16603,6 +16592,16 @@ const CATALOGO_DEFAULT = [
   { codigo:'6210', nombre:'Pérdida en Baja de Activo',              tipo:'6', naturaleza:'deudora', descripcion:'Pérdida por baja o siniestro de activo fijo',           activa:true },
   { codigo:'6112', nombre:'Gastos Bancarios',                        tipo:'6', naturaleza:'deudora', descripcion:'Comisiones y cargos bancarios',                   activa:true },
   { codigo:'6190', nombre:'Otros Gastos de Operación',               tipo:'6', naturaleza:'deudora', descripcion:'Gastos no clasificados en rubros anteriores',     activa:true },
+  { codigo:'2114', nombre:'IRTRA por pagar', tipo:'2', naturaleza:'acreedora', descripcion:'Aporte patronal separado de IGSS', activa:true },
+  { codigo:'2115', nombre:'INTECAP por pagar', tipo:'2', naturaleza:'acreedora', descripcion:'Aporte patronal separado de IGSS', activa:true },
+  { codigo:'6151-ADM', nombre:'IRTRA patronal — Administración', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'ADM' },
+  { codigo:'6151-DIS', nombre:'IRTRA patronal — Diseño', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'DIS' },
+  { codigo:'6151-OBR', nombre:'IRTRA patronal — Obra/Proyectos', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'OBR' },
+  { codigo:'6151-VTA', nombre:'IRTRA patronal — Ventas', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'VTA' },
+  { codigo:'6152-ADM', nombre:'INTECAP patronal — Administración', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'ADM' },
+  { codigo:'6152-DIS', nombre:'INTECAP patronal — Diseño', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'DIS' },
+  { codigo:'6152-OBR', nombre:'INTECAP patronal — Obra/Proyectos', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'OBR' },
+  { codigo:'6152-VTA', nombre:'INTECAP patronal — Ventas', tipo:'6', naturaleza:'deudora', descripcion:'Aporte patronal separado de IGSS', activa:true, centroCosto:'VTA' },
 ];
 
 const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5':'Costos','6':'Gastos' };
@@ -16620,7 +16619,7 @@ function setCuentas(arr) {
 
 function initCuentasIfEmpty() {
   if (!getCuentas()) {
-    const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: 'cta_' + (1000+i) }));
+    const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: /^(211[45]|615[12]-(ADM|DIS|OBR|VTA))$/.test(c.codigo)?'cta_nom_'+c.codigo:'cta_' + (1000+i) }));
     setCuentas(defaults);
   }
   migrarCatalogoCuentas();
@@ -16637,13 +16636,13 @@ function migrarCatalogoCuentas() {
     const n = parseInt((c.id||'').replace('cta_',''))||0;
     return Math.max(mx, n);
   }, 1000);
-  const nuevas = faltantes.map((c,i) => ({ ...c, id: 'cta_' + (maxId + 1 + i) }));
+  const nuevas = faltantes.map((c,i) => ({ ...c, id: /^(211[45]|615[12]-(ADM|DIS|OBR|VTA))$/.test(c.codigo)?'cta_nom_'+c.codigo:'cta_' + (maxId + 1 + i) }));
   setCuentas([...actuales, ...nuevas]);
 }
 
 function resetCatalogoCuentas() {
   if (!confirm('¿Restaurar el catálogo de cuentas al estado predeterminado?\n\nSe conservarán los asientos existentes, pero las cuentas personalizadas se eliminarán.')) return;
-  const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: 'cta_' + (1000+i) }));
+  const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: /^(211[45]|615[12]-(ADM|DIS|OBR|VTA))$/.test(c.codigo)?'cta_nom_'+c.codigo:'cta_' + (1000+i) }));
   setCuentas(defaults);
   renderCatalogoCuentas();
   mostrarToast('✅ Catálogo restaurado al predeterminado', 'success');
@@ -21257,7 +21256,7 @@ function actualizarResumenIVA(mesFiltro) {
 
   const neto = ivaDebito - ivaCredito;
   const color = neto > 0 ? '#991b1b' : '#166534';
-  const label = neto > 0 ? '⚠️ IVA a pagar (2301)' : '✅ Crédito fiscal a favor (1130)';
+  const label = neto > 0 ? '⚠️ IVA a pagar (2110)' : '✅ Crédito fiscal a favor (1130)';
 
   div.style.display = 'block';
   div.innerHTML = `
@@ -24895,7 +24894,9 @@ const AGUINALDO_ALICUOTA = 1/12;
 // IGSS pagado es deducible
 function calcularISR_anual(salarioBrutoAnual, igssAnual) {
   const rentaNeta = salarioBrutoAnual - igssAnual;
-  const baseImponible = Math.max(0, rentaNeta - 48000);
+  const anio=new Date().getFullYear();
+  if(anio>=2027)return NaN; // sin importe SAT vigente no se presume deducción
+  const baseImponible = Math.max(0, rentaNeta - (anio===2026?51024:48000));
   if (baseImponible <= 0) return 0;
   if (baseImponible <= 300000) return baseImponible * 0.05;
   return 300000 * 0.05 + (baseImponible - 300000) * 0.07;
@@ -24925,10 +24926,10 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTri
 
   if (!esHonorarios) {
     // Relación de dependencia — tabla ISR anual (Decreto 10-2012 Art. 73)
-    const salarioBrutoAnual = salarioMensual * 12;
+    const salarioBrutoAnual = totalMensual * 12; // estimación informativa, no cálculo de retención definitivo
     const isrAnual = calcularISR_anual(salarioBrutoAnual, igssLaboralAnual);
     isrMensual = isrAnual / 12;
-    isrEtiqueta = 'ISR laboral (retención mensual)';
+    isrEtiqueta = Number.isFinite(isrMensual)?'ISR laboral estimado (verificar proyección)':'ISR laboral: requiere deducción vigente SAT';
     isrRetenido = true;
   } else {
     // Honorarios — depende del régimen SAT
@@ -25388,6 +25389,60 @@ function abrirModalPlanilla(idsPreseleccionados) {
 }
 
 // Cálculo de nómina con valores revisados, sin suponer bases, cuotas ni tarifas fiscales.
+// Art. 121 Código de Trabajo: mínimo 150% sobre hora ordinaria validada.
+function nominaTarifaExtra(horaOrdinaria,porcentaje=150){
+  const base=nominaCentavos(horaOrdinaria,'Hora ordinaria');const pc=Number(porcentaje);
+  if(!base||!Number.isFinite(pc)||pc<150)throw new Error('Recargo mínimo de hora extraordinaria: 150%');
+  return Math.ceil(base*pc/100)/100;
+}
+function nominaCuotasAprobadas(bases,aportes,afiliado){
+  if(!['no','si','irtra','intecap'].includes(aportes))throw new Error('Confirme aplicabilidad');
+  const calc=(v,t,k)=>Math.round(nominaCentavos(v,k)*t)/100;
+  return {igssLaboral:afiliado?calc(bases.igss,0.0483,'Base IGSS'):0,igssPatronal:afiliado?calc(bases.igss,0.1067,'Base IGSS'):0,irtra:['si','irtra'].includes(aportes)?calc(bases.irtra,0.01,'Base IRTRA'):0,intecap:['si','intecap'].includes(aportes)?calc(bases.intecap,0.01,'Base INTECAP'):0};
+}
+function nominaProyeccionISR(anio,rentaNetaAnual,previsionAnual,deduccionSAT,retenidoAnterior=0){
+  const year=Number(anio);
+  if(!Number.isInteger(year)||year<2026)throw new Error('Ejercicio no configurado para este asistente');
+  const renta=nominaCentavos(rentaNetaAnual,'Renta neta anual proyectada'),cuotas=nominaCentavos(previsionAnual,'Cuotas anuales deducibles');
+  const personal=year===2026?5102400:nominaCentavos(deduccionSAT,'Deducción única publicada por SAT para el año');
+  if(!personal)throw new Error('Deducción anual SAT no configurada');
+  const base=Math.max(0,renta-cuotas-personal);
+  const impuesto=Math.round(base<=30000000?base*.05:1500000+(base-30000000)*.07);
+  const anterior=nominaCentavos(retenidoAnterior,'ISR retenido previamente');
+  return {base:base/100,deduccion:personal/100,impuestoAnual:impuesto/100,estimacionMensual:Math.round(impuesto/12)/100,retenidoAnterior:anterior/100,saldoAnual:Math.max(0,impuesto-anterior)/100,exceso:Math.max(0,anterior-impuesto)/100};
+}
+function nominaAsistenteFila(btn){
+  const tr=btn.closest('tr'),emp=getEmpleados().find(e=>e.id===tr.dataset.empid);
+  if(!emp)return;
+  const read=(msg,def='')=>{const v=prompt(msg,def);if(v===null)throw new Error('Cálculo cancelado');return v;};
+  const put=(k,n)=>{const el=tr.querySelector('[data-field="'+k+'"]');if(el)el.value=String(n);};
+  try{
+    const opcion=read('1 = cuotas patronales/laborales; 2 = proyección ISR; 3 = hora extraordinaria','1');
+    if(opcion==='1'){
+      const ap=document.getElementById('plan-aportes').value;
+      if(!['no','si','irtra','intecap'].includes(ap))throw new Error('Seleccione aplicabilidad de IRTRA/INTECAP primero');
+      const bases={igss:emp.igss==='si'?read('Base IGSS del período validada con planilla electrónica (incluya remuneraciones afectas y ajustes mínimos)'):0,irtra:['si','irtra'].includes(ap)?read('Base IRTRA de este período, revisada'):0,intecap:['si','intecap'].includes(ap)?read('Base INTECAP de este período, revisada'):0};
+      const q=nominaCuotasAprobadas(bases,ap,emp.igss==='si');
+      if(confirm('Importes calculados: IGSS laboral Q '+q.igssLaboral+'; patronal Q '+q.igssPatronal+'; IRTRA Q '+q.irtra+'; INTECAP Q '+q.intecap+'. ¿Coinciden con la revisión del período?'))for(const [k,n] of Object.entries(q))put(k,n);
+    }else if(opcion==='2'){
+      const year=Number(document.getElementById('plan-mes').value.slice(0,4)),ded=year>=2027?read('Deducción anual única publicada por SAT para '+year+' (no usar la de otro año)'):0;
+      const renta=read('Renta neta anual proyectada: incluya toda renta afecta; excluya las exentas conforme a ley'),prev=read('Cuotas anuales deducibles de previsión social, revisadas');
+      const mes=document.getElementById('plan-mes').value,tipo=document.getElementById('plan-tipo').value;
+      const previo=getPlanillas().filter(p=>p.periodo<mes||(p.periodo===mes&&tipo==='quincenal2'&&p.tipo==='quincenal1'));
+      const acumulado=nominaAcumulados(previo,year,emp.id).isr;
+      const anterior=read('ISR ya retenido antes del período (incluya historial externo cuando corresponda)',String(acumulado));
+      const r=nominaProyeccionISR(year,renta,prev,ded,anterior);
+      const primerPago=nominaSumar(previo.filter(p=>p.periodo===mes&&p.tipo==='quincenal1'&&!p.anulada&&['pagada','contabilizada'].includes(p.estado)).flatMap(p=>p.lineas||[]).filter(l=>l.empId===emp.id),'isr');
+      const sugerido=tipo==='mensual'?r.estimacionMensual:tipo==='quincenal1'?Math.round(r.estimacionMensual*50)/100:Math.max(0,Math.round((r.estimacionMensual-primerPago)*100)/100);
+      const monto=read('Proyección anual Q '+r.impuestoAnual+'; estimación mensual Q '+r.estimacionMensual+'; saldo anual Q '+r.saldoAnual+'; exceso Q '+r.exceso+'. Ingrese RETENCIÓN de este período revisada según SAT, sin repetir una retención previa.',String(Math.min(sugerido,r.saldoAnual)));
+      put('isr',nominaCentavos(monto,'Retención ISR')/100);
+    }else if(opcion==='3'){
+      const base=read('Hora ordinaria Q, validada según jornada contractual y remuneración mínima aplicable'),pc=read('Porcentaje de remuneración de la hora extra (mínimo 150%)','150');put('tarifaExtra',nominaTarifaExtra(base,pc));
+    }else throw new Error('Opción inválida');
+    calcularTotalesPlanilla();
+  }catch(e){mostrarToast(e.message,'error');}
+}
+
 function nominaCentavos(v,label) {
   if(v===null||v===undefined||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<0||!Number.isSafeInteger(Math.round(Number(v)*100)))throw new Error(label+': importe no válido o no revisado');
   return Math.round((Number(v)+Number.EPSILON)*100);
@@ -25411,9 +25466,12 @@ function nominaLinea(emp,tipo,mes,v) {
   const igss=nominaCentavos(v.igssLaboral,'IGSS laboral'),isr=nominaCentavos(v.isr,'ISR'),patronal=nominaCentavos(v.igssPatronal,'IGSS patronal'),otras=nominaCentavos(v.otrasDeducc,'Otras deducciones');
   if(emp.igss==='no'&&(igss||patronal))throw new Error('Afiliación e importes IGSS incoherentes');
   if(otras)throw new Error('Antes de contabilizar otras deducciones, defina su cuenta y concepto contable');
+  const aplica=v.aportes||'no',irtraAct=['si','irtra'].includes(aplica),intecapAct=['si','intecap'].includes(aplica);
+  const irtra=nominaCentavos(irtraAct?v.irtra:(v.irtra||0),'IRTRA'),intecap=nominaCentavos(intecapAct?v.intecap:(v.intecap||0),'INTECAP');
+  if((!irtraAct&&irtra)||(!intecapAct&&intecap))throw new Error('Aportes no coinciden con aplicabilidad confirmada');
   const bruto=salario+bonificacion+extra+otros,neto=bruto-igss-isr-otras;
   if(bruto<=0||neto<0)throw new Error('Devengado o líquido inválido');
-  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100};
+  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
 }
 function nominaLeerFilas(mes,tipo) {
   const empleados=getEmpleados(),lineas=[];
@@ -25421,15 +25479,15 @@ function nominaLeerFilas(mes,tipo) {
     if(!tr.querySelector('.plan-chk')?.checked)continue;
     const emp=empleados.find(e=>e.id===tr.dataset.empid);
     if(!emp||lineas.some(l=>l.empId===emp.id))throw new Error('Empleado inexistente o repetido');
-    const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
-    lineas.push(nominaLinea(emp,tipo,mes,v));
+    const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
+    v.aportes=document.getElementById('plan-aportes')?.value||'no';lineas.push(nominaLinea(emp,tipo,mes,v));
   }
   return lineas;
 }
 function nominaSumar(lineas,k){return lineas.reduce((n,l)=>n+nominaCentavos(l[k]??0,k),0)/100;}
-function nominaAcumulados(planillas,anio) {
-  const lineas=planillas.filter(p=>!p.anulada&&['contabilizada','pagada'].includes(p.estado)&&p.periodo.startsWith(anio+'-')).flatMap(p=>p.lineas||[]);
-  return ['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal'].reduce((a,k)=>({...a,[k]:nominaSumar(lineas,k)}),{});
+function nominaAcumulados(planillas,anio,empleadoId=null) {
+  const lineas=planillas.filter(p=>!p.anulada&&['contabilizada','pagada'].includes(p.estado)&&p.periodo.startsWith(anio+'-')).flatMap(p=>p.lineas||[]).filter(l=>!empleadoId||l.empId===empleadoId);
+  return ['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal','irtra','intecap'].reduce((a,k)=>({...a,[k]:nominaSumar(lineas,k)}),{});
 }
 
 function cargarEmpleadosPlanilla() {
@@ -25465,7 +25523,7 @@ function cargarEmpleadosPlanilla() {
       <td><input type="number" class="plan-row-input" data-field="diasTrabajados" data-empid="${e.id}" value="${tipo==='mensual'?30:15}" min="0" max="${tipo==='mensual'?30:15}" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="horasExtra" data-empid="${e.id}" value="0" min="0" step="0.01" onchange="recalcPlanRow(this)"><input type="number" data-field="tarifaExtra" min="0" step="0.01" placeholder="Q/h aprobada" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrosIngresos" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
-      <td><input type="number" data-field="igssLaboral" min="0" step="0.01" placeholder="Laboral Q" onchange="recalcPlanRow(this)"><input type="number" data-field="igssPatronal" min="0" step="0.01" placeholder="Patronal Q" onchange="recalcPlanRow(this)"></td>
+      <td><input type="number" data-field="igssLaboral" min="0" step="0.01" placeholder="Laboral Q" onchange="recalcPlanRow(this)"><input type="number" data-field="igssPatronal" min="0" step="0.01" placeholder="Patronal Q" onchange="recalcPlanRow(this)"><input type="number" data-field="irtra" min="0" step="0.01" placeholder="IRTRA Q" onchange="recalcPlanRow(this)"><input type="number" data-field="intecap" min="0" step="0.01" placeholder="INTECAP Q" onchange="recalcPlanRow(this)"><button type="button" class="btn btn-secondary btn-sm" onclick="nominaAsistenteFila(this)">Calcular con bases revisadas</button></td>
       <td><input type="number" data-field="isr" min="0" step="0.01" placeholder="ISR Q" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrasDeducc" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
       <td style="text-align:right;font-weight:700;color:#1b5e20;" data-cell="liquido-${e.id}">Q ${fmtMoney(liquidoF)}</td>
@@ -25552,7 +25610,7 @@ function calcularTotalesPlanilla() {
   try{
     const ls=nominaLeerFilas(mes,tipo);
     for(const l of ls)for(const [cell,k] of [['salario','salario'],['bonificacion','bonificacion'],['liquido','liquidoPagar']]){const el=document.querySelector('[data-cell="'+cell+'-'+l.empId+'"]');if(el)el.textContent='Q '+fmtMoney(l[k]);}
-    if(res)res.textContent=['totalDevengado','igssLaboral','isr','liquidoPagar','igssPatronal'].map((k,i)=>['Devengado','IGSS laboral','ISR','Líquido','IGSS patronal'][i]+': Q '+fmtMoney(nominaSumar(ls,k))).join(' | ');
+    if(res)res.textContent=['totalDevengado','igssLaboral','isr','liquidoPagar','igssPatronal','irtra','intecap'].map((k,i)=>['Devengado','IGSS laboral','ISR','Líquido','IGSS patronal','IRTRA','INTECAP'][i]+': Q '+fmtMoney(nominaSumar(ls,k))).join(' | ');
   }catch(e){if(res)res.textContent='Pendiente de revisión: '+e.message;}
 }
 
@@ -25570,7 +25628,7 @@ function procesarPlanilla() {
 
   let lineas;
   const respaldo=(document.getElementById('plan-respaldo')?.value||'').trim(),aportes=document.getElementById('plan-aportes')?.value;
-  if(!respaldo||aportes!=='no'){mostrarToast('Confirme respaldo de los importes y aplicabilidad de IRTRA/INTECAP. Si aplican, faltan cuentas separadas.','error');return;}
+  if(!respaldo||!['no','si','irtra','intecap'].includes(aportes)){mostrarToast('Confirme respaldo y aplicabilidad de IRTRA/INTECAP.','error');return;}
   try{lineas=nominaLeerFilas(mes,tipo);if(!lineas.length)throw new Error('No hay empleados seleccionados');}catch(e){mostrarToast(e.message,'error');return;}
   const totSal=nominaSumar(lineas,'salario'),totBon=nominaSumar(lineas,'bonificacion'),totIgss=nominaSumar(lineas,'igssLaboral'),totIsr=nominaSumar(lineas,'isr'),totOtrasD=0,totLiq=nominaSumar(lineas,'liquidoPagar'),totPatronal=nominaSumar(lineas,'igssPatronal');
 
@@ -25721,6 +25779,12 @@ function procesarPlanilla() {
     });
   }
 
+  for(const [k,base,pasivo] of [['irtra','6151','2114'],['intecap','6152','2115']]){
+    for(const depto of ['ADM','DIS','OBR','VTA']){
+      const monto=nominaSumar(lineas.filter(l=>l.departamento===depto),k);
+      if(monto>0)asientosExistentes.push({id:idAsiento1+'-'+k+'-'+depto,numero:asientosExistentes.length+1,fecha:fechaAsiento,descripcion:k.toUpperCase()+' patronal — '+descripcionAsiento,debitoId:buscarCuenta(base+'-'+depto).id,creditoId:buscarCuenta(pasivo).id,debitoNombre:buscarCuenta(base+'-'+depto).nombre,creditoNombre:buscarCuenta(pasivo).nombre,monto,referencia:'Planilla '+mes,origen:'nomina',planillaId:idAsiento1,creadoEn:new Date().toISOString()});
+    }
+  }
   try{_validarPartidaDoble(asientosExistentes.slice(inicial),'Nómina',fechaAsiento);}catch(e){mostrarToast(e.message,'error');return;}
   setAsientos(asientosExistentes);
 
@@ -25730,7 +25794,7 @@ function procesarPlanilla() {
     id: idAsiento1, periodo: mes, tipo, lineas,
     respaldoCalculo:respaldo, aportesAdicionales:aportes,
     totales: { totalDevengado: nominaSumar(lineas,'totalDevengado'), igssLaboral: totIgss, isr: totIsr,
-               otrasDeducc: totOtrasD, liquidoPagar: totLiq, igssPatronal: totPatronal },
+               otrasDeducc: totOtrasD, liquidoPagar: totLiq, igssPatronal: totPatronal,irtra:nominaSumar(lineas,"irtra"),intecap:nominaSumar(lineas,"intecap") },
     asientoId: idAsiento1, estado: 'contabilizada',
     createdAt: new Date().toISOString()
   });
@@ -25749,6 +25813,8 @@ function renderTablaPlanillas() {
   let lista = getPlanillas();
   const acumulados=document.getElementById('nom-acumulados'),anio=(mesFiltro||new Date().toISOString().slice(0,7)).slice(0,4);
   if(acumulados){try{const a=nominaAcumulados(lista,anio);acumulados.textContent='Acumulado '+anio+' (sin anuladas): devengado Q '+fmtMoney(a.totalDevengado)+' | IGSS laboral Q '+fmtMoney(a.igssLaboral)+' | ISR Q '+fmtMoney(a.isr)+' | líquido Q '+fmtMoney(a.liquidoPagar)+' | patronal Q '+fmtMoney(a.igssPatronal);}catch(e){acumulados.textContent='Revise planillas históricas: '+e.message;}}
+  const individuales=document.getElementById('nom-acumulados-individuales');
+  if(individuales){try{const ids=new Map(lista.filter(p=>!p.anulada&&['contabilizada','pagada'].includes(p.estado)&&p.periodo.startsWith(anio+'-')).flatMap(p=>p.lineas||[]).map(l=>[l.empId,l.nombre]));individuales.textContent=[...ids].map(([id,n])=>{const a=nominaAcumulados(lista,anio,id);return n+' · Devengado Q '+fmtMoney(a.totalDevengado)+' · IGSS Q '+fmtMoney(a.igssLaboral)+' · ISR Q '+fmtMoney(a.isr)+' · Neto Q '+fmtMoney(a.liquidoPagar)+' · IRTRA Q '+fmtMoney(a.irtra)+' · INTECAP Q '+fmtMoney(a.intecap);}).join('\n')||'Sin planillas vigentes en el año';}catch(e){individuales.textContent='Revise detalle histórico: '+e.message;}}
   if (mesFiltro) lista = lista.filter(p => p.periodo === mesFiltro);
   lista.sort((a,b) => (b.periodo+b.tipo).localeCompare(a.periodo+a.tipo));
 
@@ -25827,7 +25893,7 @@ function verPlanillaDetalle(id) {
         </tr></tfoot>
       </table>
     </div>
-    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | Asiento: ${p.asientoId||'—'}</div>
+    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${p.asientoId||'—'}</div>
   `;
   abrirModal('modal-ver-planilla');
 }
@@ -25843,10 +25909,14 @@ function nominaVinculos(p,diario) {
   if(!a.length||a.some(x=>x.origen!=='nomina'||x.fecha?.slice(0,7)!==p.periodo)||neto(sueldos)!==nominaCentavos(nominaSumar(p.lineas,'liquidoPagar'),'Neto')||neto(isr)!==nominaCentavos(nominaSumar(p.lineas,'isr'),'ISR')||neto(patronal)!==nominaCentavos(nominaSumar(p.lineas,'igssPatronal'),'Patronal')||neto(laboral)!==nominaCentavos(nominaSumar(p.lineas,'igssLaboral'),'Laboral'))throw new Error('Asientos de la planilla no concilian con su detalle; revise antes de continuar');
   for(const depto of ['ADM','DIS','OBR','VTA']){
     const ls=p.lineas.filter(l=>l.departamento===depto);
-    for(const [codigo,k] of [['6101-'+depto,'totalDevengado'],['6150-'+depto,'igssPatronal']]){
+    for(const [codigo,k] of [['6101-'+depto,'totalDevengado'],['6150-'+depto,'igssPatronal'],['6151-'+depto,'irtra'],['6152-'+depto,'intecap']]){
       const esperado=nominaCentavos(nominaSumar(ls,k),k),cuenta=_cuentaOperativa(codigo);
       if((esperado&&!cuenta)||(cuenta&&-neto(cuenta.id)!==esperado))throw new Error('Gastos de nómina no concilian por departamento');
     }
+  }
+  for(const [codigo,k] of [['2114','irtra'],['2115','intecap']]){
+    const esperado=nominaCentavos(nominaSumar(p.lineas,k),k),c=_cuentaOperativa(codigo);
+    if((esperado&&!c)||(c&&neto(c.id)!==esperado))throw new Error('Aporte patronal no conciliado: '+k);
   }
   _validarPartidaDoble(a.map(x=>({...x})),'Nómina');
   return {a,sueldos};
@@ -25921,10 +25991,10 @@ function exportarPlanillaCSV() {
   if (mes) lista = lista.filter(p => p.periodo === mes);
   if (!lista.length) { mostrarToast('⚠️ No hay planillas para exportar', 'error'); return; }
 
-  let csv = 'Período,Tipo,Estado,Empleado,Departamento,Salario,Bonificación,Horas Extra Q,Otros Ingresos,Total Devengado,IGSS Laboral,ISR,IGSS Patronal,Líquido\n';
+  let csv = 'Período,Tipo,Estado,Empleado,Departamento,Salario,Bonificación,Horas Extra Q,Otros Ingresos,Total Devengado,IGSS Laboral,ISR,IGSS Patronal,IRTRA,INTECAP,Líquido\n';
   lista.forEach(p => {
     (p.lineas||[]).forEach(l => {
-      csv += `${p.periodo},${p.tipo},${p.estado},"${String(l.nombre||"").replace(/^[=+@-]/,"’$&").replace(/"/g,'""')}",${l.departamento},${l.salario},${l.bonificacion},${l.horasExtra||0},${l.otrosIngresos||0},${l.totalDevengado},${l.igssLaboral},${l.isr},${l.igssPatronal},${l.liquidoPagar}\n`;
+      csv += `${p.periodo},${p.tipo},${p.estado},"${String(l.nombre||"").replace(/^[=+@-]/,"’$&").replace(/"/g,'""')}",${l.departamento},${l.salario},${l.bonificacion},${l.horasExtra||0},${l.otrosIngresos||0},${l.totalDevengado},${l.igssLaboral},${l.isr},${l.igssPatronal},${l.irtra||0},${l.intecap||0},${l.liquidoPagar}\n`;
     });
   });
 
@@ -26031,6 +26101,7 @@ function calcDiasHabiles(inicio, fin) {
 
 // Helpers
 function fmtMoney(n) {
+  if(typeof n==='number'&&!Number.isFinite(n))return '—';
   return (parseFloat(n)||0).toLocaleString('es-GT', {minimumFractionDigits:2, maximumFractionDigits:2});
 }
 

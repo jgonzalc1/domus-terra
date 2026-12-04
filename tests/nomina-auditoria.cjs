@@ -2,13 +2,13 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync(require('node:path').resolve(__dirname,'../index.html'),'utf8');
 const src=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
 new vm.Script(src);
-let planillas=[],diario=[],movs=[],cerrados=[],toasts=[],tipo='mensual';
+let planillas=[],diario=[],movs=[],cerrados=[],toasts=[],tipo='mensual',aportes='no';
 const emp={id:'QA-E',nombre:'Empleado QA',departamento:'ADM',tipo:'indefinido',estado:'activo',igss:'si',ingreso:'2026-01-01',salario:6000,bonificacion:250};
 const valores={diasTrabajados:'30',horasExtra:'8',tarifaExtra:'37.50',otrosIngresos:'100',igssLaboral:'289.80',isr:'85.51',igssPatronal:'640.20',otrasDeducc:'0'};
-const cuentas=['6101-ADM','6150-ADM','2111','2112','2113','2120','1102','1103'].map(c=>({id:'CTA-'+c,codigo:c,nombre:c,activa:true}));
-const ctx=vm.createContext({Date,crypto,emp,valores,cuentas,document:{getElementById:id=>({value:({'plan-mes':'2026-11','plan-tipo':tipo,'plan-respaldo':'QA cálculo ficticio','plan-aportes':'no'})[id]}),querySelectorAll:()=>[{dataset:{empid:emp.id},querySelector:q=>q==='.plan-chk'?{checked:true}:{value:valores[q.match(/"([^"]+)"/)[1]]}}]},getEmpleados:()=>[emp],getPlanillas:()=>planillas,setPlanillas:x=>planillas=x,getAsientos:()=>diario,setAsientos:x=>diario=x,getMovBancos:()=>movs,setMovBancos:x=>movs=x,getBancos:()=>[{id:'B',moneda:'GTQ',cuentaContable:'1102'}],getPeriodosCerrados:()=>cerrados,getCuentas:()=>cuentas,initCuentasIfEmpty(){},mostrarToast:m=>toasts.push(m),cerrarModal(){},renderTablaPlanillas(){},console});
+const cuentas=['6101-ADM','6150-ADM','2111','2112','2113','2120','1102','1103','2114','2115','6151-ADM','6152-ADM'].map(c=>({id:'CTA-'+c,codigo:c,nombre:c,activa:true}));
+const ctx=vm.createContext({Date,crypto,emp,valores,cuentas,document:{getElementById:id=>({value:({'plan-mes':'2026-11','plan-tipo':tipo,'plan-respaldo':'QA cálculo ficticio','plan-aportes':aportes})[id]}),querySelectorAll:()=>[{dataset:{empid:emp.id},querySelector:q=>q==='.plan-chk'?{checked:true}:{value:valores[q.match(/"([^"]+)"/)[1]]}}]},getEmpleados:()=>[emp],getPlanillas:()=>planillas,setPlanillas:x=>planillas=x,getAsientos:()=>diario,setAsientos:x=>diario=x,getMovBancos:()=>movs,setMovBancos:x=>movs=x,getBancos:()=>[{id:'B',moneda:'GTQ',cuentaContable:'1102'}],getPeriodosCerrados:()=>cerrados,getCuentas:()=>cuentas,initCuentasIfEmpty(){},mostrarToast:m=>toasts.push(m),cerrarModal(){},renderTablaPlanillas(){},console});
 function load(n){const a=src.indexOf('function '+n+'(');assert.ok(a>=0,n);const b=src.indexOf('\n}',a)+2;vm.runInContext(src.slice(a,b),ctx);}
-for(const n of ['nominaCentavos','nominaLinea','nominaLeerFilas','nominaSumar','nominaAcumulados','procesarPlanilla','_cuentaOperativa','_validarPartidaDoble','nominaVinculos','nominaRegistrarPago','nominaAnular'])load(n);
+for(const n of ['nominaTarifaExtra','nominaCuotasAprobadas','nominaProyeccionISR','nominaCentavos','nominaLinea','nominaLeerFilas','nominaSumar','nominaAcumulados','procesarPlanilla','_cuentaOperativa','_validarPartidaDoble','nominaVinculos','nominaRegistrarPago','nominaAnular'])load(n);
 const run=x=>vm.runInContext(x,ctx);
 let checked=0;function eq(a,b){assert.equal(a,b);checked++;}function throws(x,r){assert.throws(()=>run(x),r);checked++;}
 const m=run("nominaLinea(emp,'mensual','2026-11',valores)");eq(m.horasExtra,300);eq(m.totalDevengado,6650);eq(m.liquidoPagar,6274.69);
@@ -35,4 +35,24 @@ run("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274.69)");eq(saldo('2120'
 throws("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274.69)",/previo/);throws("nominaAnular(id,'QA')",/pagada/);
 eq(run("nominaAcumulados(getPlanillas(),'2026').liquidoPagar"),6274.69);
 planillas=[];diario=[];movs=[];run('procesarPlanilla()');ctx.id=planillas[0].id;run("nominaAnular(id,'QA error de captura')");eq(planillas[0].estado,'anulada');eq(diario.every(x=>x.anulado),true);eq(saldo('2120'),0);eq(run("nominaAcumulados(getPlanillas(),'2026').liquidoPagar"),0);run('procesarPlanilla()');eq(planillas.length,2);eq(planillas[0].estado,'anulada');eq(planillas[1].estado,'contabilizada');
+// 2026 reform and official rate references; all amounts below are fictional.
+eq(run("nominaTarifaExtra(25,150)"),37.5);
+throws("nominaTarifaExtra(25,149)",/150%/);
+eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).igssLaboral"),289.8);
+eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).igssPatronal"),640.2);
+eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).irtra"),60);
+eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'irtra',true).intecap"),0);
+throws("nominaCuotasAprobadas({igss:6000},'si',true)",/IRTRA/);
+eq(run("nominaProyeccionISR(2026,75000,3000,0,200).deduccion"),51024);
+eq(run("nominaProyeccionISR(2026,75000,3000,0,200).impuestoAnual"),1048.8);
+eq(run("nominaProyeccionISR(2026,75000,3000,0,200).saldoAnual"),848.8);
+eq(run("nominaProyeccionISR(2026,401024,0,0,0).impuestoAnual"),18500);
+throws("nominaProyeccionISR(2027,75000,3000,'',0)",/SAT/);
+eq(run("nominaProyeccionISR(2027,75000,3000,54000,0).deduccion"),54000); // hypothetical SAT input, not a production amount
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,aportes:'si'})",/IRTRA/);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,aportes:'no',irtra:60})",/aplicabilidad/);
+planillas=[];diario=[];movs=[];aportes='si';valores.irtra='60';valores.intecap='60';
+run('procesarPlanilla()');eq(planillas.length,1);eq(diario.length,6);eq(planillas[0].totales.irtra,60);eq(planillas[0].totales.intecap,60);eq(saldo('2114'),6000);eq(saldo('2115'),6000);eq(saldo('6151-ADM'),-6000);eq(saldo('6152-ADM'),-6000);eq(planillas[0].totales.liquidoPagar,6274.69);
+eq(run("nominaAcumulados(getPlanillas(),'2026','QA-E').irtra"),60);eq(run("nominaAcumulados(getPlanillas(),'2026','otro').irtra"),0);
+ctx.id=planillas[0].id;run("nominaRegistrarPago(id,'B','2026-11-30','QA-REF-2',6274.69)");eq(saldo('2120'),0);eq(saldo('2114'),6000);eq(saldo('2115'),6000);
 console.log('OK: '+checked+' comprobaciones de nómina, pago, acumulados y anulación; sin datos reales ni tasas inventadas.');

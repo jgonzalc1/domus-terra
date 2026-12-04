@@ -8,11 +8,11 @@ function fn(n){const lines=src.split('\n');let i=lines.findIndex(l=>new RegExp('
 let store=new Map(), elems=new Map(), toasts=[], calls=[];
 const el=id=>{if(!elems.has(id))elems.set(id,{value:'',textContent:'',innerHTML:'',style:{},dataset:{},remove(){}});return elems.get(id)};
 let ctx=vm.createContext({console:{warn(){},error(){},log(){}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},document:{getElementById:el,querySelectorAll:()=>[]},mostrarToast:(...a)=>toasts.push(a),confirm:()=>true,prompt:()=> '50',cerrarModal(){},renderOC(){},renderClientes(){},mostrarSeccion(){},setTimeout(){},getMoneda:()=> 'Q',fmt:n=>Number(n).toFixed(2),crypto:require('crypto').webcrypto});
-let setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+fn('getTableName')+'\n'+src.slice(src.indexOf('const DB = {'),src.indexOf('// Inicializar Supabase al cargar la página'));
+let setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+fn('getTableName')+'\n'+src.slice(src.indexOf('const ERP_LEGACY_KEYS = '),src.indexOf('// Inicializar Supabase al cargar la página'));
 vm.runInContext(setup,ctx);
 const run=s=>vm.runInContext(s,ctx); const add=n=>vm.runInContext(fn(n),ctx);
 let failures=0,passCount=0,known=0;
-const schemaPending = new Set(['02 proyectos conserva campo incompatible','06 ingresos mapea activoVentaId']);
+const schemaPending = new Set();
 function check(n,actual,expected){
   const pass=JSON.stringify(actual)===JSON.stringify(expected);
   if(pass)passCount++;else if(schemaPending.has(n))known++;else failures++;
@@ -21,9 +21,9 @@ function check(n,actual,expected){
 (async()=>{
 check('01 mapeo creado',run("DB._mapToSupabase('clientes',{id:'x',creado:'2026-12-01',presupuesto:100}).created_at"),'2026-12-01');
 check('01 edición parcial conserva nombre',run("DB._mapToSupabase('clientes',{spFolderUrl:'fake'}).nombre"),undefined);
-check('02 proyectos conserva campo incompatible',run("DB._mapToSupabase('proyectos',{actividades:[]}).actividades===undefined"),true);
+check('02 proyectos conserva actividades JSONB',run("Array.isArray(DB._mapToSupabase('proyectos',{actividades:[]}).actividades)"),true);
 check('04 proveedores mapea estado a activo',run("DB._mapToSupabase('proveedores',{estado:'activo'}).activo"),true);
-check('06 ingresos mapea activoVentaId',run("DB._mapToSupabase('ingresos',{activoVentaId:'x'}).activoVentaId===undefined"),true);
+check('06 ingresos mapea activoVentaId',run("DB._mapToSupabase('ingresos',{activoVentaId:'x'}).activo_venta_id==='x'"),true);
 check('07 gastos mapea banco_id',run("DB._mapToSupabase('gastos',{bancoId:'x'}).banco_id"),'x');
 run("_sbClient={from:()=>({upsert:async()=>({error:{message:'simulado'}})})}; localStorage.setItem('dt_clientes',JSON.stringify([{id:'x'}]))");
 await run("DB.syncAll()");check('sync no reporta éxito si falla',toasts.at(-1)[1],'error');
@@ -69,7 +69,7 @@ check('05 inventario contabiliza en diario principal',run("_registrarAsientoInv(
 check('05 asiento de inventario idempotente',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
 ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'}];
 check('05 inventario sin cuenta no contabiliza',run("_registrarAsientoInv({id:'mv2',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'})"),false);
-check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario_contable_local')"),true);
+check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario')"),true);
 add('limpiarAsientosHuerfanos');
 run("DB.set('gastos',[]);setAsientos([{id:'orphan',gastoId:'missing',monto:100}])");
 check('11 detectar huérfano sin eliminar',run("[limpiarAsientosHuerfanos(), getAsientos().length]"),[1,1]);

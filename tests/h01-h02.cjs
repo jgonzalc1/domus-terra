@@ -8,7 +8,7 @@ function fn(n){const lines=src.split('\n');let i=lines.findIndex(l=>new RegExp('
 let store=new Map(), elems=new Map(), toasts=[], calls=[];
 const el=id=>{if(!elems.has(id))elems.set(id,{value:'',textContent:'',innerHTML:'',style:{},dataset:{},remove(){}});return elems.get(id)};
 let ctx=vm.createContext({console:{warn(){},error(){},log(){}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},document:{getElementById:el,querySelectorAll:()=>[]},mostrarToast:(...a)=>toasts.push(a),confirm:()=>true,prompt:()=> '50',cerrarModal(){},renderOC(){},renderClientes(){},mostrarSeccion(){},setTimeout(){},getMoneda:()=> 'Q',fmt:n=>Number(n).toFixed(2),crypto:require('crypto').webcrypto});
-let setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+fn('getTableName')+'\n'+src.slice(src.indexOf('const ERP_SYNC_SCHEMA = '),src.indexOf('// Inicializar Supabase al cargar la página'));
+let setup=src.slice(src.indexOf('const TABLE_MAP'),src.indexOf('// Estado de conexión'))+'\nlet _sbConnected=true,_sbInitialized=true,_sbClient;\n'+fn('getTableName')+'\n'+src.slice(src.indexOf('const ERP_LEGACY_KEYS = '),src.indexOf('// Inicializar Supabase al cargar la página'));
 vm.runInContext(setup,ctx);
 const run=s=>vm.runInContext(s,ctx); const add=n=>vm.runInContext(fn(n),ctx);
 let failures=0,passCount=0,known=0;
@@ -69,7 +69,7 @@ check('05 inventario contabiliza en diario principal',run("_registrarAsientoInv(
 check('05 asiento de inventario idempotente',run("_registrarAsientoInv({id:'mv',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'});getAsientos().length"),1);
 ctx.getCuentas=()=>[{id:'i',codigo:'1120',nombre:'Inv'}];
 check('05 inventario sin cuenta no contabiliza',run("_registrarAsientoInv({id:'mv2',tipo:'entrada',cantidad:10,costoUnit:2,fecha:'2026-12-01'})"),false);
-check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario_contable_local')"),true);
+check('11 diario local continúa marcado como pendiente',run("DB._pendingKeys().includes('diario')"),true);
 add('limpiarAsientosHuerfanos');
 run("DB.set('gastos',[]);setAsientos([{id:'orphan',gastoId:'missing',monto:100}])");
 check('11 detectar huérfano sin eliminar',run("[limpiarAsientosHuerfanos(), getAsientos().length]"),[1,1]);
@@ -80,10 +80,10 @@ check('H01 cotización versionada ida/vuelta',run("(()=>{const v={id:'c1',client
 check('H01 datos_app no puede suplantar ID',run("DB._mapFromSupabase('ingresos',{id:'real',datos_app:{id:'falso',activoVentaId:'falso'},activo_venta_id:'valido'}).id"),'real');
 check('H01 importe inválido bloqueado',run("(()=>{try{DB._mapToSupabase('ingresos',{subtotal:'error'});return false}catch{return true}})()"),true);
 check('H01 cero se conserva',run("DB._mapToSupabase('cotizaciones',{totalTotal:0}).total_total"),0);
-run("_sbConnected=true; _sbClient={from:()=>({upsert:()=>({select:async()=>({data:[],error:null})})})};localStorage.setItem('dt_proyectos',JSON.stringify([{id:'pr1',nombre:'QA'}]))");
+run("_sbConnected=true; _sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[],error:null})})}),upsert:()=>({select:async()=>({data:[],error:null})})})};localStorage.setItem('dt_proyectos',JSON.stringify([{id:'pr1',nombre:'QA'}]))");
 check('H02 respuesta incompleta no confirma', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,false);
 check('H02 conserva pendiente',run("DB._pendingKeys().includes('proyectos')"),true);
-run("_sbClient={from:()=>({upsert:rows=>({select:async()=>({data:rows.map(r=>({id:r.id})),error:null})})})}");
+run("_sbClient={from:()=>({select:()=>({order:()=>({range:async()=>({data:[],error:null})})}),upsert:rows=>({select:async()=>({data:rows,error:null})})})}");
 check('H02 respuesta completa confirma', (await run("DB._syncTableToSupabase('proyectos', DB.get('proyectos'))")).ok,true);
 check('H02 limpia pendiente solamente tras confirmación',run("DB._pendingKeys().includes('proyectos')"),false);
 check('H01 estados proyecto bidireccionales',run("DB._mapFromSupabase('proyectos', DB._mapToSupabase('proyectos',{estado:'finalizado'})).estado"),'finalizado');
