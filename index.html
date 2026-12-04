@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-conciliacion-20261203">
+<meta name="domus-terra-build" content="beta-recuperacion-catalogo-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2985,7 +2985,7 @@
         </div>
         <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
         <section id="cfg-repair-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
-        <button class="btn btn-secondary" id="cfg-catalog-check" onclick="erpConciliarCatalogoSeguro()">Verificar catálogo contable</button><p id="cfg-catalog-result" role="status" style="font-size:12px;white-space:normal;"></p>
+        <button class="btn btn-secondary" id="cfg-catalog-check" onclick="erpConciliarCatalogoSeguro()">Verificar catálogo contable</button><button class="btn btn-secondary" id="cfg-catalog-recover" onclick="erpRecuperarCatalogoNube()">Recuperar catálogo desde Supabase</button><p id="cfg-catalog-result" role="status" style="font-size:12px;white-space:normal;"></p>
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
@@ -6714,6 +6714,65 @@ function repararLegadosDesdeConfiguracion() {
       }catch(e){add('p','Recuperación detenida: '+e.message);apply.disabled=true;}
     };
   }catch(e){add('p','No se pudo revisar: '+e.message);}
+}
+
+
+function erpCatalogComparable(row){
+ const m=DB._mapToSupabase('cuentas',row);
+ return {codigo:m.codigo,nombre:m.nombre,tipo:m.tipo,naturaleza:m.naturaleza,activa:m.activa,grupo:m.grupo===true,datos_app:m.datos_app||{}};
+}
+function erpCatalogRecoveryPlan(local,remote){
+ if(!Array.isArray(local)||!Array.isArray(remote)||!local.length||local.length!==remote.length)throw Error('Catálogos de distinto tamaño o vacíos.');
+ const index=rows=>{const codes=new Map(),ids=new Set();for(const r of rows){if(!r.id||!r.codigo||ids.has(String(r.id))||codes.has(String(r.codigo)))throw Error('Identidad duplicada o ausente.');ids.add(String(r.id));codes.set(String(r.codigo),r);}return codes;};
+ const l=index(local),r=index(remote),next=[],renumbered=[],descriptions=[];
+ for(const [code,old] of l){
+   const rr=r.get(code);if(!rr)throw Error('Código sin correspondencia: '+code);
+   const recovered=erpRecoveryRow('cuentas',rr,[]);
+   if(erpCanonical(erpCatalogComparable(old))!==erpCanonical(erpCatalogComparable(recovered)))throw Error('Clasificación o metadatos diferentes para '+code);
+   if(String(old.id)!==String(rr.id))renumbered.push(code);
+   if((old.descripcion??'')!==(rr.descripcion??''))descriptions.push(code);
+   next.push(recovered);
+ }
+ const diff=erpCompareRows('cuentas',next,remote);
+ if(diff.different||diff.onlyLocal||diff.onlyRemote||diff.equal!==remote.length)throw Error('Recuperación no coincide con la nube.');
+ return {next,renumbered,descriptions};
+}
+async function erpRecuperarCatalogoNube(){
+ const out=document.getElementById('cfg-catalog-result'),btn=document.getElementById('cfg-catalog-recover');
+ if(!out||!btn||btn.disabled)return;btn.disabled=true;out.textContent='Validando catálogo y ausencia de operaciones…';
+ try{
+  if(!navigator.locks)throw Error('Se requiere bloqueo seguro entre pestañas.');
+  await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+   if(!lock||erpAutoBusy||DB._queues.size)throw Error('Hay otra sincronización en curso.');
+   const actor=await erpCloudActor(),owner=erpAutoOwner();
+   if(owner&&owner!==actor)throw Error('Caché de otra cuenta.');
+   const aal=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();if(aal.error||aal.data?.currentLevel!=='aal2')throw Error('Se requiere MFA.');
+   if(erpUnsupportedKeys().length)throw Error('Hay datos locales sin contrato de recuperación.');
+   const local=erpReadLocalStrict('cuentas'),hash=erpFingerprint(local),remote=await erpReadRemoteAll('cuentas');
+   const plan=erpCatalogRecoveryPlan(local,remote);
+   const other=ERP_SYNC_ORDER.filter(k=>k!=='cuentas');
+   for(const k of other){if(erpReadLocalStrict(k).length||(await erpReadRemoteAll(k)).length)throw Error('Existen registros en '+k+'. Requiere migración de referencias; no se reemplazará el catálogo.');}
+   if(!confirm('Recuperar '+plan.next.length+' cuentas desde Supabase. Identificadores locales distintos: '+plan.renumbered.length+'. Descripciones distintas: '+(plan.descriptions.join(', ')||'ninguna')+'. Se guardará respaldo local anterior. No se escribirá en Supabase. ¿Continuar?')){out.textContent='Cancelado sin cambios.';return;}
+   const remoteAgain=await erpReadRemoteAll('cuentas');if(erpCanonical(remoteAgain)!==erpCanonical(remote))throw Error('El catálogo remoto cambió.');
+   for(const k of other){if(erpReadLocalStrict(k).length||(await erpReadRemoteAll(k)).length)throw Error('Se detectaron nuevas operaciones en '+k);}
+   if(await erpCloudActor()!==actor||erpFingerprint(erpReadLocalStrict('cuentas'))!==hash||erpUnsupportedKeys().length||other.some(k=>erpReadLocalStrict(k).length))throw Error('La sesión o los datos cambiaron.');
+   const keys=['dt_conta_cuentas','dt_cuentas','dt_sync_pending','dt_sync_verified','dt_sync_remote','dt_sync_auto'];
+   const prev=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+   const backup='dt_legacy_repair_backup_'+crypto.randomUUID();
+   localStorage.setItem(backup,JSON.stringify({version:1,fecha:new Date().toISOString(),datos:prev}));
+   try{
+    localStorage.setItem('dt_sync_auto','false');
+    localStorage.setItem('dt_conta_cuentas',JSON.stringify(plan.next));localStorage.setItem('dt_cuentas',JSON.stringify(plan.next));
+    const check=erpCompareRows('cuentas',erpReadLocalStrict('cuentas'),remote);
+    if(check.equal!==remote.length||check.different||check.onlyLocal||check.onlyRemote)throw Error('Validación posterior fallida.');
+    const bases=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');bases.cuentas=Object.fromEntries(remote.map(x=>[String(x.id),erpCloudHash(x)]));localStorage.setItem('dt_sync_remote',JSON.stringify(bases));
+    DB._setPending('cuentas',false);
+   }catch(e){for(const [k,v] of Object.entries(prev))v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
+   out.textContent='Catálogo recuperado: '+remote.length+' de '+remote.length+' coincidentes; 0 diferencias. Respaldo local creado. Guardado automático pausado hasta conciliación general.';
+   actualizarIndicadorConexion();
+  });
+ }catch(e){out.textContent='Recuperación detenida: '+e.message;}
+ finally{btn.disabled=false;}
 }
 
 async function erpConciliarCatalogoSeguro(){
@@ -16870,11 +16929,7 @@ function migrarCatalogoCuentas() {
 }
 
 function resetCatalogoCuentas() {
-  if (!confirm('¿Restaurar el catálogo de cuentas al estado predeterminado?\n\nSe conservarán los asientos existentes, pero las cuentas personalizadas se eliminarán.')) return;
-  const defaults = CATALOGO_DEFAULT.map((c,i) => ({ ...c, id: /^(211[45]|615[12]-(ADM|DIS|OBR|VTA))$/.test(c.codigo)?'cta_nom_'+c.codigo:'cta_' + (1000+i) }));
-  setCuentas(defaults);
-  renderCatalogoCuentas();
-  mostrarToast('✅ Catálogo restaurado al predeterminado', 'success');
+  mostrarToast('Para evitar referencias incorrectas, use Configuración → Respaldo → Recuperar catálogo desde Supabase.','warning');
 }
 
 function renderCatalogoCuentas() {
