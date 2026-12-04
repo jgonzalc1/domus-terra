@@ -6208,15 +6208,9 @@
           <input type="email" id="c-email-alt" placeholder="otro@dominio.com">
         </div>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>Nombre del Proyecto *</label>
-          <input type="text" id="c-proyecto" placeholder="Ej. Casa Residencial Zona 15">
-        </div>
-        <div class="form-group">
-          <label>Presupuesto Total (Q)</label>
-          <input type="number" id="c-presupuesto" placeholder="0.00">
-        </div>
+      <div class="form-group full">
+        <label>Nombre del Proyecto *</label>
+        <input type="text" id="c-proyecto" placeholder="Ej. Casa Residencial Zona 15">
       </div>
       <div class="form-group full">
         <label>Dirección del proyecto</label>
@@ -11667,7 +11661,6 @@ function editarCliente(id) {
   document.getElementById('c-email-alt').value = c.emailAlt||'';
   document.getElementById('c-estado').value = c.estado||'activo';
   document.getElementById('c-proyecto').value = c.proyecto||'';
-  document.getElementById('c-presupuesto').value = c.presupuesto||'';
   document.getElementById('c-direccion').value = c.direccion||'';
   document.getElementById('c-notas').value = c.notas||'';
   document.getElementById('c-observaciones').value = c.observaciones||'';
@@ -11722,7 +11715,7 @@ function eliminarCliente(id) {
 }
 
 function abrirModalCliente() {
-  ['c-id','c-nombre','c-nit','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-presupuesto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
+  ['c-id','c-nombre','c-nit','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
   document.getElementById('c-estado').value='activo';
   document.getElementById('modal-cliente-titulo').textContent = 'Nuevo Cliente';
   document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cliente';
@@ -11756,7 +11749,6 @@ async function guardarCliente() {
         emailAlt: document.getElementById('c-email-alt').value.trim(),
         estado: document.getElementById('c-estado').value,
         proyecto,
-        presupuesto: parseFloat(document.getElementById('c-presupuesto').value)||0,
         direccion: document.getElementById('c-direccion').value.trim(),
         notas: document.getElementById('c-notas').value.trim(),
         observaciones: document.getElementById('c-observaciones').value.trim()
@@ -11776,7 +11768,7 @@ async function guardarCliente() {
       emailAlt: document.getElementById('c-email-alt').value.trim(),
       estado: document.getElementById('c-estado').value,
       proyecto,
-      presupuesto: parseFloat(document.getElementById('c-presupuesto').value)||0,
+      presupuesto: 0, // Campo histórico; el presupuesto se registra en su propio módulo.
       direccion: document.getElementById('c-direccion').value.trim(),
       notas: document.getElementById('c-notas').value.trim(),
       observaciones: document.getElementById('c-observaciones').value.trim(),
