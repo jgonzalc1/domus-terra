@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-identidad-perfil-20261203">
+<meta name="domus-terra-build" content="beta-identidad-diseno-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -498,6 +498,42 @@
     font-size: 14px; font-weight: 700; color: var(--azul);
     margin-bottom: 16px; padding-bottom: 8px;
     border-bottom: 1px solid var(--borde);
+  }
+
+  /* Campos narrativos de identidad: etiquetas arriba y distribución adaptable. */
+  .cfg-identity-narrative {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--borde);
+  }
+  .cfg-identity-narrative .cfg-narrative-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .cfg-identity-narrative .cfg-narrative-full { grid-column: 1 / -1; }
+  .cfg-identity-narrative label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tierra);
+  }
+  .cfg-identity-narrative textarea {
+    display: block;
+    width: 100%;
+    height: 86px;
+    min-height: 72px;
+    padding: 9px 11px;
+    font-size: 13px;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  @media (max-width: 850px) {
+    .cfg-identity-narrative { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* ── Nómina ── */
@@ -2737,18 +2773,18 @@
             <input class="form-control" id="cfg-lema" placeholder="Arquitectura & Construcción" oninput="actualizarPrevConfig()">
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr;gap:14px;margin-top:16px;padding-top:16px;border-top:1px solid var(--borde);">
-          <div>
-            <label class="form-label">Descripción de la empresa</label>
-            <textarea class="form-control" id="cfg-descripcion" rows="3" placeholder="Breve descripción de la empresa, servicios que ofrece y mercado al que atiende..." style="resize:vertical;min-height:70px;"></textarea>
+        <div class="cfg-identity-narrative">
+          <div class="cfg-narrative-field cfg-narrative-full">
+            <label class="form-label" for="cfg-descripcion">Descripción de la empresa</label>
+            <textarea class="form-control" id="cfg-descripcion" rows="3" placeholder="Breve descripción de la empresa, servicios que ofrece y mercado al que atiende..."></textarea>
           </div>
-          <div>
-            <label class="form-label">🎯 Misión</label>
-            <textarea class="form-control" id="cfg-mision" rows="3" placeholder="Propósito fundamental de la empresa — ¿por qué existe y a quién sirve?" style="resize:vertical;min-height:70px;"></textarea>
+          <div class="cfg-narrative-field">
+            <label class="form-label" for="cfg-mision">🎯 Misión</label>
+            <textarea class="form-control" id="cfg-mision" rows="3" placeholder="Propósito fundamental de la empresa — ¿por qué existe y a quién sirve?"></textarea>
           </div>
-          <div>
-            <label class="form-label">🔭 Visión</label>
-            <textarea class="form-control" id="cfg-vision" rows="3" placeholder="Proyección a futuro — ¿qué quiere llegar a ser la empresa?" style="resize:vertical;min-height:70px;"></textarea>
+          <div class="cfg-narrative-field">
+            <label class="form-label" for="cfg-vision">🔭 Visión</label>
+            <textarea class="form-control" id="cfg-vision" rows="3" placeholder="Proyección a futuro — ¿qué quiere llegar a ser la empresa?"></textarea>
           </div>
         </div>
       </div>
