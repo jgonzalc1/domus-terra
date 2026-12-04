@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-login-corporativo-20261204">
+<meta name="domus-terra-build" content="beta-recuperacion-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -686,6 +686,19 @@
  .dt-login-wordmark{font-size:19px;}
 }
 </style>
+<style>
+#auth-overlay .dt-auth-link{display:block;margin:15px auto 0;border:0;background:transparent;color:#93c5fd;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;text-underline-offset:3px;padding:5px 0;}
+#auth-overlay .dt-auth-link:hover{color:#dbeafe;}
+#auth-overlay #auth-password-recovery[hidden],#auth-overlay #auth-password-recovery form[hidden],#auth-overlay #auth-recovery-status[hidden]{display:none!important;}
+#auth-overlay .dt-recovery-title{font-size:21px;font-weight:650;color:#fff;margin-bottom:8px;}
+#auth-overlay .dt-recovery-help{font-size:13px;line-height:1.5;color:#a8b6c8;margin-bottom:18px;}
+#auth-overlay #auth-password-recovery label{display:block;font-size:12px;color:#cbd5e1;margin:12px 0 6px;}
+#auth-overlay #auth-password-recovery input{width:100%;min-height:44px;padding:10px 13px;background:#0f172a;border:1px solid #475569;border-radius:8px;color:#fff;font-size:14px;}
+#auth-overlay #auth-password-recovery input:focus{outline:2px solid #60a5fa;outline-offset:1px;}
+#auth-overlay .dt-recovery-primary{display:block;width:100%;padding:12px 8px;min-height:46px;background:#2563eb;color:#fff;border:0;border-radius:8px;font-size:14px;font-weight:600;margin-top:18px;cursor:pointer;}
+#auth-overlay .dt-recovery-primary:disabled,#auth-overlay .dt-auth-link:disabled{opacity:.55;cursor:default;}
+#auth-overlay .dt-recovery-status{font-size:13px;line-height:1.5;color:#dbeafe;background:#18334f;border:1px solid #355c86;border-radius:8px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere;}
+</style>
 </head>
 <body>
 
@@ -798,6 +811,7 @@
         onmouseover="this.style.background='#1d4ed8'"
         onmouseout="this.style.background='#2563eb'"
       >Iniciar Sesión</button>
+      <button type="button" class="dt-auth-link" onclick="erpRecoveryOpen()">¿Olvidaste tu contraseña?</button>
     </form>
 
     <form id="auth-mfa-form" style="display:none;text-align:left;" onsubmit="erpSubmitMfa(event)">
@@ -806,6 +820,30 @@
       <button id="auth-mfa-btn" type="submit" class="btn btn-primary" style="margin:12px 0;">Verificar código</button>
       <button type="button" class="btn btn-secondary" onclick="authLogout()">Cerrar sesión</button>
     </form>
+      <section id="auth-password-recovery" hidden aria-label="Recuperación de contraseña">
+        <h3 id="auth-recovery-title" class="dt-recovery-title">Recuperar contraseña</h3>
+        <p id="auth-recovery-help" class="dt-recovery-help"></p>
+        <div id="auth-recovery-status" class="dt-recovery-status" role="status" aria-live="polite" hidden></div>
+        <form id="auth-recovery-request" onsubmit="erpRecoveryRequest(event)" hidden>
+          <label for="auth-recovery-email">Correo electrónico</label>
+          <input id="auth-recovery-email" type="email" autocomplete="email" required placeholder="usuario@empresa.com">
+          <div id="auth-recovery-captcha"></div>
+          <button type="submit" id="auth-recovery-send" class="dt-recovery-primary">Enviar enlace de recuperación</button>
+        </form>
+        <form id="auth-recovery-mfa" onsubmit="erpRecoveryVerifyMfa(event)" hidden>
+          <label for="auth-recovery-code">Código de autenticación (6 dígitos)</label>
+          <input id="auth-recovery-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          <button type="submit" class="dt-recovery-primary">Verificar código</button>
+        </form>
+        <form id="auth-recovery-change" onsubmit="erpRecoverySave(event)" hidden>
+          <label for="auth-recovery-password">Nueva contraseña</label>
+          <input id="auth-recovery-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required placeholder="Mínimo 12 caracteres">
+          <label for="auth-recovery-confirm">Confirmar contraseña</label>
+          <input id="auth-recovery-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="72" required>
+          <button type="submit" class="dt-recovery-primary">Guardar nueva contraseña</button>
+        </form>
+        <button id="auth-recovery-back" type="button" class="dt-auth-link" onclick="erpRecoveryBack()">Volver al inicio de sesión</button>
+      </section>
       <p class="dt-login-security">🔒 Conexión segura HTTPS · La contraseña no se almacena localmente</p>
     </section>
   </div>
@@ -6599,6 +6637,139 @@ async function authLogout() {
   console.log('[Auth] Sesión cerrada');
 }
 
+// Recuperación de contraseña: cliente PKCE separado de la sesión operativa.
+// El verificador PKCE se conserva en este navegador; los tokens de recuperación sólo en memoria.
+const ERP_RECOVERY_STORAGE='dt-auth-password-recovery';
+let erpRecoveryClient=null,erpRecoveryMode='',erpRecoveryBusy=false,erpRecoveryFactor='',erpRecoveryReady=false;
+const erpRecoveryMemory=new Map();
+function erpRecoveryAuth(){
+  if(erpRecoveryClient)return erpRecoveryClient.auth;
+  const verifierKey=ERP_RECOVERY_STORAGE+'-code-verifier';
+  const storage={
+    getItem:key=>key===verifierKey?localStorage.getItem(key):(erpRecoveryMemory.get(key)||null),
+    setItem:(key,value)=>{if(key===verifierKey)localStorage.setItem(key,value);else erpRecoveryMemory.set(key,value);},
+    removeItem:key=>{if(key===verifierKey)localStorage.removeItem(key);else erpRecoveryMemory.delete(key);}
+  };
+  erpRecoveryClient=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:ERP_RECOVERY_STORAGE,storage,persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:'pkce'}});
+  return erpRecoveryClient.auth;
+}
+function erpRecoveryStatus(message){
+  const el=document.getElementById('auth-recovery-status');el.hidden=!message;el.textContent=message;
+}
+function erpRecoveryBusySet(busy){
+  erpRecoveryBusy=busy;
+  for(const btn of document.querySelectorAll('#auth-password-recovery button'))btn.disabled=busy;
+}
+function erpRecoveryView(step,help){
+  document.getElementById('auth-form').style.display='none';
+  document.getElementById('auth-mfa-form').style.display='none';
+  document.getElementById('auth-password-recovery').hidden=false;
+  for(const id of ['request','mfa','change'])document.getElementById('auth-recovery-'+id).hidden=id!==step;
+  document.getElementById('auth-recovery-title').textContent=step==='change'?'Nueva contraseña':step==='mfa'?'Verificación de seguridad':'Recuperar contraseña';
+  document.getElementById('auth-recovery-help').textContent=help||'';
+  authMostrarError('');erpRecoveryStatus('');
+}
+function erpRecoveryOpen(){
+  if(erpRecoveryBusy||_sbConnected)return;
+  erpRecoveryMode='request';
+  document.getElementById('auth-recovery-email').value=document.getElementById('auth-email').value.trim();
+  document.getElementById('auth-password').value='';
+  erpRecoveryView('request','Escribe el correo de tu cuenta. Abre el enlace recibido en este mismo navegador.');
+  const host=document.getElementById('auth-captcha');
+  document.getElementById('auth-recovery-captcha').appendChild(host);
+  erpResetCaptcha();
+  document.getElementById('auth-recovery-email').focus();
+}
+async function erpRecoveryBack(){
+  if(erpRecoveryBusy)return;
+  if(erpRecoveryMode==='request'){
+    document.getElementById('auth-form').insertBefore(document.getElementById('auth-captcha'),document.getElementById('auth-btn'));
+    erpResetCaptcha();erpRecoveryMode='';document.getElementById('auth-password-recovery').hidden=true;
+    document.getElementById('auth-form').style.display='';authMostrarError('');return;
+  }
+  erpRecoveryBusySet(true);
+  try{if(erpRecoveryClient)await erpRecoveryClient.auth.signOut({scope:'local'});}catch(_){}
+  erpRecoveryMemory.clear();location.replace(location.origin+location.pathname);
+}
+async function erpRecoveryRequest(event){
+  event.preventDefault();if(erpRecoveryBusy||erpRecoveryMode!=='request')return;
+  const field=document.getElementById('auth-recovery-email'),email=field.value.trim();
+  if(!email||!field.checkValidity()){erpRecoveryStatus('Ingresa un correo electrónico válido.');return;}
+  if(!_sbClient||typeof supabase==='undefined'){erpRecoveryStatus('El servicio no está disponible. Recarga la página e inténtalo nuevamente.');return;}
+  if(ERP_TURNSTILE_SITE_KEY&&!erpCaptchaToken){erpRecoveryStatus('Completa la verificación CAPTCHA.');return;}
+  erpRecoveryBusySet(true);erpRecoveryStatus('Procesando solicitud…');
+  const redirectTo=location.origin+location.pathname+'?recuperar=1';
+  try{
+    const options={redirectTo};if(ERP_TURNSTILE_SITE_KEY)options.captchaToken=erpCaptchaToken;
+    await erpRecoveryAuth().resetPasswordForEmail(email,options);
+  }catch(_){/* No revelar si el correo pertenece a una cuenta. */}
+  finally{
+    erpResetCaptcha();erpRecoveryBusySet(false);
+    erpRecoveryStatus('Si el correo corresponde a una cuenta y el servicio de correo está disponible, recibirás un enlace de recuperación. Revisa también la carpeta de correo no deseado. Abre el enlace en este mismo navegador; si no llega, espera un minuto o contacta al administrador.');
+  }
+}
+async function erpRecoveryStartIfNeeded(){
+  const url=new URL(location.href),params=url.searchParams,hash=new URLSearchParams(url.hash.slice(1));
+  let pending=false;try{pending=!!localStorage.getItem(ERP_RECOVERY_STORAGE+'-code-verifier');}catch(_){}
+  const code=params.get('code'),isRecovery=params.get('recuperar')==='1'||(pending&&!!(code||params.get('error')||hash.get('error')));
+  // Aceptar exclusivamente códigos PKCE, nunca tokens de acceso recibidos por URL.
+  if(!isRecovery)return false;
+  erpRecoveryMode='callback';_sbConnected=false;authMostrarOverlay(true);authMostrarLogout(null);
+  for(const key of ['code','recuperar','error','error_code','error_description'])url.searchParams.delete(key);
+  url.hash='';history.replaceState(null,'',url.pathname+url.search);
+  erpRecoveryView('','Comprobando la validez del enlace…');erpRecoveryBusySet(true);
+  try{
+    if(!code||!pending)throw Error('Enlace inválido o abierto en otro navegador.');
+    const auth=erpRecoveryAuth(),result=await auth.exchangeCodeForSession(code);
+    if(result.error||!result.data?.session)throw Error('No se pudo validar el enlace.');
+    const user=await auth.getUser();if(user.error||!user.data?.user)throw Error('No se pudo verificar la cuenta.');
+    const level=await auth.mfa.getAuthenticatorAssuranceLevel();if(level.error||!level.data)throw Error('No se pudo comprobar el segundo factor.');
+    if(level.data.nextLevel==='aal2'&&level.data.currentLevel!=='aal2'){
+      const factors=await auth.mfa.listFactors();const factor=factors.data?.totp?.find(f=>f.status==='verified');
+      if(factors.error||!factor)throw Error('No se pudo verificar el segundo factor.');
+      erpRecoveryFactor=factor.id;erpRecoveryView('mfa','Para proteger tu cuenta, confirma el código de tu aplicación de autenticación.');
+    }else{
+      erpRecoveryReady=true;erpRecoveryView('change','Elige una contraseña nueva de al menos 12 caracteres. No utilices una contraseña anterior.');
+    }
+  }catch(_){
+    erpRecoveryReady=false;erpRecoveryView('','El enlace no es válido, expiró o se abrió en un navegador diferente.');
+    erpRecoveryStatus('Vuelve al inicio de sesión y solicita un nuevo enlace desde este navegador.');
+  }finally{erpRecoveryBusySet(false);}
+  return true;
+}
+async function erpRecoveryVerifyMfa(event){
+  event.preventDefault();if(erpRecoveryBusy||erpRecoveryMode!=='callback'||!erpRecoveryFactor)return;
+  const field=document.getElementById('auth-recovery-code');if(!/^\d{6}$/.test(field.value)){erpRecoveryStatus('Ingresa el código de seis dígitos.');return;}
+  erpRecoveryBusySet(true);erpRecoveryStatus('');
+  try{
+    const auth=erpRecoveryAuth(),r=await auth.mfa.challengeAndVerify({factorId:erpRecoveryFactor,code:field.value});
+    if(r.error)throw Error('Código inválido.');
+    const level=await auth.mfa.getAuthenticatorAssuranceLevel();if(level.error||level.data?.currentLevel!=='aal2')throw Error('Segundo factor no comprobado.');
+    erpRecoveryFactor='';erpRecoveryReady=true;erpRecoveryView('change','Elige una contraseña nueva de al menos 12 caracteres. No utilices una contraseña anterior.');
+  }catch(_){erpRecoveryStatus('Código inválido o vencido. Inténtalo nuevamente.');}
+  finally{field.value='';erpRecoveryBusySet(false);}
+}
+async function erpRecoverySave(event){
+  event.preventDefault();if(erpRecoveryBusy||erpRecoveryMode!=='callback'||!erpRecoveryReady)return;
+  const first=document.getElementById('auth-recovery-password'),second=document.getElementById('auth-recovery-confirm'),password=first.value;
+  if(password.length<12||new TextEncoder().encode(password).length>72){erpRecoveryStatus('Usa al menos 12 caracteres y un máximo de 72 bytes.');return;}
+  if(password!==second.value){erpRecoveryStatus('Las contraseñas no coinciden.');return;}
+  erpRecoveryBusySet(true);erpRecoveryStatus('');
+  try{
+    const auth=erpRecoveryAuth(),user=await auth.getUser(),level=await auth.mfa.getAuthenticatorAssuranceLevel();
+    if(user.error||!user.data?.user||level.error||!level.data||(level.data.nextLevel==='aal2'&&level.data.currentLevel!=='aal2'))throw Error('Sesión no válida.');
+    const result=await auth.updateUser({password});if(result.error)throw Error('No fue posible actualizar la contraseña.');
+    erpRecoveryReady=false;
+    let signedOut=true;
+    try{const r=await auth.signOut({scope:'global'});if(r.error)signedOut=false;}catch(_){signedOut=false;}
+    try{if(_sbClient)await _sbClient.auth.signOut({scope:'local'});}catch(_){}
+    erpRecoveryMemory.clear();
+    erpRecoveryView('','Contraseña actualizada correctamente.');
+    erpRecoveryStatus(signedOut?'Ya puedes iniciar sesión con tu nueva contraseña y tu segundo factor.':'Tu contraseña se actualizó. Por seguridad, cierra cualquier sesión anterior que siga abierta.');
+  }catch(_){erpRecoveryStatus('No se pudo guardar. Verifica los requisitos de la contraseña o solicita un nuevo enlace.');}
+  finally{first.value='';second.value='';erpRecoveryBusySet(false);}
+}
+
 // Inicializa Supabase Y verifica/gestiona autenticación
 async function initSupabase() {
   if (_sbInitialized) return _sbConnected;
@@ -6620,6 +6791,8 @@ async function initSupabase() {
         detectSessionInUrl: false,
       }
     });
+
+    if(await erpRecoveryStartIfNeeded())return false;
 
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
@@ -6696,6 +6869,10 @@ document.addEventListener('DOMContentLoaded', () => {
 // MFA: no mostrar datos ni permitir escrituras hasta validar sesión y nivel de autenticación.
 let erpAuthGeneration=0,erpMfaFactor='',erpEnrollmentFactor='';
 function erpMfaPrompt(factor){
+  if(erpRecoveryMode==='request'){
+    document.getElementById('auth-form').insertBefore(document.getElementById('auth-captcha'),document.getElementById('auth-btn'));
+    document.getElementById('auth-password-recovery').hidden=true;erpRecoveryMode='';erpResetCaptcha();
+  }
   erpMfaFactor=factor||'';
   document.getElementById('auth-form').style.display=factor?'none':'';
   document.getElementById('auth-mfa-form').style.display=factor?'block':'none';
