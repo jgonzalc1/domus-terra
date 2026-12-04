@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-erp-responsive-ipad-movil-20261204">
+<meta name="domus-terra-build" content="beta-proyecto-desde-cotizacion-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -1621,6 +1621,8 @@
             <div><label class="form-label">Fecha de inicio</label><input class="form-control" type="date" id="pdet-fechaInicio"></div>
             <div><label class="form-label">Fecha estimada de fin</label><input class="form-control" type="date" id="pdet-fechaFin"></div>
             <div><label class="form-label">Número de contrato</label><input class="form-control" id="pdet-contrato" placeholder="Contrato No."></div>
+            <div><label class="form-label">Cotización vinculada</label><input class="form-control" id="pdet-cotizacion" readonly style="background:#f8fafc;" placeholder="Sin cotización ligada"></div>
+            <div><label class="form-label">Monto contratado</label><input class="form-control" id="pdet-monto-cot" readonly style="background:#f8fafc;" placeholder="Sin monto registrado"></div>
           </div>
           <div style="margin-top:14px;">
             <label class="form-label">Descripción / Alcance del proyecto</label>
@@ -6681,6 +6683,7 @@
           <div><span style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:0.8px;">Teléfono</span><div style="font-size:13px;" id="cot-tel">—</div></div>
         </div>
       </div>
+      <div style="background:#f8fafc;border:1px solid var(--borde);border-radius:8px;padding:12px;margin-bottom:16px;"><div style="font-weight:600;font-size:12px;margin-bottom:8px;">Planificación del proyecto (opcional, uso interno)</div><div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div style="grid-column:1/-1;"><label for="cot-ubicacion">Ubicación de la obra</label><input class="form-control" id="cot-ubicacion" placeholder="Ciudad, zona, dirección"></div><div><label for="cot-inicio-proy">Inicio estimado</label><input class="form-control" id="cot-inicio-proy" type="date"></div><div><label for="cot-fin-proy">Fin estimado</label><input class="form-control" id="cot-fin-proy" type="date"></div></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <span style="font-weight:500;font-size:13px;">Servicios / Ítems</span>
         <button class="btn btn-secondary btn-sm" onclick="agregarFilaCotizacion()">+ Agregar línea</button>
@@ -6724,6 +6727,27 @@
   </div>
 </div>
 
+<!-- MODAL CONVERSIÓN DE COTIZACIÓN A PROYECTO -->
+<div class="modal-overlay" id="modal-cot-proyecto" style="z-index:245;">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cot-proy-title" style="width:620px;max-width:95vw;">
+    <div class="modal-header"><span class="modal-title" id="cot-proy-title">Proyecto desde cotización</span><button class="modal-close" onclick="cerrarModal('modal-cot-proyecto')" aria-label="Cerrar">✕</button></div>
+    <div class="modal-body">
+      <p id="cot-proy-resumen" style="font-size:13px;margin-bottom:12px;overflow-wrap:anywhere;"></p>
+      <div class="form-group" style="margin-bottom:12px;"><label for="cot-proy-destino">Proyecto de destino</label><select class="form-control" id="cot-proy-destino" onchange="erpCotProyectoPrefill()"></select><div id="cot-proy-ayuda" style="font-size:12px;color:var(--gris);margin-top:5px;"></div></div>
+      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div><label for="cot-proy-codigo">Código automático</label><input class="form-control" id="cot-proy-codigo" readonly style="background:#f8fafc;"></div>
+        <div><label for="cot-proy-nombre">Nombre del proyecto *</label><input class="form-control" id="cot-proy-nombre"></div>
+        <div style="grid-column:1/-1;"><label for="cot-proy-cliente">Cliente</label><input class="form-control" id="cot-proy-cliente" readonly style="background:#f8fafc;"></div>
+        <div style="grid-column:1/-1;"><label for="cot-proy-ubicacion">Ubicación (confirme la dirección de la obra)</label><input class="form-control" id="cot-proy-ubicacion"></div>
+        <div><label for="cot-proy-inicio">Fecha de inicio</label><input class="form-control" id="cot-proy-inicio" type="date"></div>
+        <div><label for="cot-proy-fin">Fecha estimada de fin</label><input class="form-control" id="cot-proy-fin" type="date"></div>
+      </div>
+      <p style="font-size:12px;color:#64748b;margin-top:12px;">La fecha de fin queda pendiente si no se conoce. El importe aprobado se conserva como monto contratado; los costos se gestionan por capítulos.</p>
+      <div id="cot-proy-error" role="alert" style="font-size:12px;color:#b91c1c;margin-top:10px;"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="cerrarModal('modal-cot-proyecto')">Cancelar</button><button class="btn btn-primary" id="cot-proy-guardar" onclick="erpCotProyectoGuardar()">Guardar y abrir proyecto</button></div>
+  </div>
+</div>
 <!-- MODAL CORREO DE COTIZACIÓN -->
 <div class="modal-overlay" id="modal-cot-correo" style="z-index:220;">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cot-correo-titulo" style="width:640px;">
@@ -20121,6 +20145,9 @@ function abrirCotizacion(id) {
   document.getElementById('cot-email').textContent = c.email || '—';
   document.getElementById('cot-tel').textContent = c.tel || '—';
   document.getElementById('cot-notas').value = '';
+  document.getElementById('cot-ubicacion').value = c.direccion || '';
+  document.getElementById('cot-inicio-proy').value = '';
+  document.getElementById('cot-fin-proy').value = '';
   const tbody = document.getElementById('cot-tbody');
   tbody.innerHTML = '';
   agregarFilaCotizacion();
@@ -20222,12 +20249,14 @@ function _leerDatosCotizacion() {
     const tasaIvaItem = getIvaCot();
     itemsCot.push({ titulo, cantidad: Math.max(0,parseFloat(cantidad)||0), desc, sub: parseFloat(sub)||0, tasaIva: tasaIvaItem });
   });
-  return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot };
+  const ubicacion=document.getElementById('cot-ubicacion').value.trim(),fechaInicio=document.getElementById('cot-inicio-proy').value,fechaFin=document.getElementById('cot-fin-proy').value;
+  return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot, ubicacion, fechaInicio, fechaFin };
 }
 
 /* ── Guardar cotización sin imprimir ── */
 function guardarCotizacion() {
   const d = _leerDatosCotizacion();
+  if(d.fechaInicio&&d.fechaFin&&d.fechaFin<d.fechaInicio){mostrarToast('La fecha de fin no puede ser anterior al inicio.','error');return false;}
   if (!d.itemsCot.length || d.itemsCot.some(it => !Number.isFinite(it.cantidad) || it.cantidad <= 0 || !Number.isFinite(it.sub) || it.sub < 0)) { mostrarToast('Verifique cantidades positivas y precios válidos.', 'error'); return; }
   if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return false; }
   if(getCotizaciones().some(c=>c.numero===d.numeroCot&&c.id!==cotEditandoId)){mostrarToast('El número de cotización ya existe. Usa Reimprimir desde el historial o abre una nueva cotización.','error');return false;}
@@ -20243,7 +20272,7 @@ function guardarCotizacion() {
       versiones.push({ ...prevSnap, _versionTs: new Date().toISOString() });
       historial[idx] = { ...historial[idx],
         clienteNombre: d.nombre, proyecto: d.proyecto, email: d.email, tel: d.tel,
-        notas: d.notas, totalSub: d.totalSub, totalIva: d.totalIva,
+        notas: d.notas, ubicacion:d.ubicacion, fechaInicio:d.fechaInicio, fechaFin:d.fechaFin, totalSub: d.totalSub, totalIva: d.totalIva,
         totalTotal: d.totalTotal, items: d.itemsCot,
         versiones, _editadoEn: new Date().toISOString() };
     }
@@ -20252,7 +20281,7 @@ function guardarCotizacion() {
     const cotData = {
       id: 'cot_' + Date.now(), numero: d.numeroCot, fecha: d.fechaCotISO,
       fechaDisplay: d.fechaCot, clienteId: cotClienteId, clienteNombre: d.nombre,
-      proyecto: d.proyecto, email: d.email, tel: d.tel, notas: d.notas,
+      proyecto: d.proyecto, email: d.email, tel: d.tel, notas: d.notas, ubicacion:d.ubicacion, fechaInicio:d.fechaInicio, fechaFin:d.fechaFin,
       totalSub: d.totalSub, totalIva: d.totalIva, totalTotal: d.totalTotal, items: d.itemsCot
     };
     historial.unshift(cotData);
@@ -20748,7 +20777,7 @@ function verCotizaciones(clienteId) {
                         ${cot.aprobada
                           ? `<span style="font-size:11px;font-weight:700;color:#22c55e;white-space:nowrap;">✅ Aprobada</span>
                              ${cot.proyectoRef
-                               ? `<span style="font-size:11px;font-weight:700;color:#6366f1;white-space:nowrap;" title="Ya convertida a proyecto">📁 En Proyecto</span>`
+                               ? `<button class="btn btn-secondary btn-sm" style="color:#6366f1;font-weight:600;white-space:nowrap;" title="Revisar los datos del proyecto vinculado" onclick="cotizacionToProyecto('${clienteId}','${cot.id}')">📁 En Proyecto</button>`
                                : `<button class="btn btn-sm" style="background:#6366f1;color:#fff;border-color:#6366f1;font-weight:600;white-space:nowrap;" onclick="cotizacionToProyecto('${clienteId}','${cot.id}')">📁 → Proyecto</button>`}`
                           : cot.noAprobada
                             ? `<span style="font-size:11px;font-weight:700;color:#ef4444;white-space:nowrap;">❌ No aprobada</span>`
@@ -20835,67 +20864,71 @@ function noAprobarCotizacion(clienteId, cotId) {
   verCotizaciones(clienteId);
 }
 
-function cotizacionToProyecto(clienteId, cotId) {
-  /* Conversión idempotente: si ya existe proyectoRef no crea duplicado */
-  const cots = getCotizaciones(clienteId);
-  const cotIdx = cots.findIndex(c => c.id === cotId);
-  if (cotIdx === -1) return mostrarToast('Cotización no encontrada', 'error');
-  const cot = cots[cotIdx];
-  if (!cot.aprobada) return mostrarToast('Solo se pueden convertir cotizaciones aprobadas', 'warning');
 
-  // Idempotencia: si ya tiene proyectoRef, abrir el proyecto existente
-  if (cot.proyectoRef) {
-    mostrarToast('⚠️ Esta cotización ya fue convertida a proyecto', 'warning');
-    const proyectos = DB.get('proyectos') || [];
-    const pExist = proyectos.find(p => p.id === cot.proyectoRef);
-    if (pExist) {
-      document.getElementById('modal-hist-cot')?.remove();
-      mostrarSeccion('proyectos');
-    }
-    return;
-  }
-
-  if (!confirm(`¿Crear proyecto a partir de la cotización ${cot.numero}?\n\nSe creará un proyecto con el presupuesto aprobado.`)) return;
-
-  const clientes = getClientes();
-  const cliente = clientes.find(c => c.id === clienteId) || {};
-
-  // Construir proyecto desde cotización
-  const proyectos = DB.get('proyectos') || [];
-  const newProyecto = {
-    id: 'proy_' + Date.now(),
-    nombre: cot.proyecto || cot.clienteNombre || 'Proyecto sin nombre',
-    cliente: cot.clienteNombre || '',
-    clienteId: clienteId,
-    estado: 'activo',
-    fechaInicio: new Date().toISOString().split('T')[0],
-    presupuesto: cot.totalTotal || 0,
-    descripcion: `Generado desde cotización ${cot.numero}`,
-    notas: cot.notas || '',
-    cotizacionRef: cotId,
-    cotizacionNumero: cot.numero,
-    createdAt: new Date().toISOString(),
-    items: (cot.items || []).map(it => ({
-      descripcion: it.titulo || it.desc || '',
-      cantidad: it.cantidad || 1,
-      unidad: it.unidad || 'global',
-      precioUnitario: it.sub || 0,
-      total: (it.cantidad || 1) * (it.sub || 0)
-    }))
-  };
-
-  proyectos.push(newProyecto);
-  DB.set('proyectos', proyectos);
-
-  // Marcar cotización con referencia al proyecto (idempotencia futura)
-  cots[cotIdx].proyectoRef = newProyecto.id;
-  setCotizaciones(clienteId, cots);
-
-  mostrarToast(`✅ Proyecto "${newProyecto.nombre}" creado desde ${cot.numero}`, 'success');
-  document.getElementById('modal-hist-cot')?.remove();
-
-  // Navegar a proyectos
-  setTimeout(() => mostrarSeccion('proyectos'), 800);
+let erpCotProyectoContext=null;
+function erpCotProyectoTexto(...values){for(const value of values){const t=String(value??'').trim();if(t&&t!=='—'&&t!=='-')return t;}return '';}
+function erpCotProyectoRef(p){return erpCotProyectoTexto(p.cotizacionId,p.cotizacionRef,p.cotizacion_id);}
+function erpCotProyectoFechaHoy(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Guatemala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function erpCotProyectoEstado(clienteId,cotId){
+  const cots=getCotizaciones(clienteId),cot=cots.find(c=>c.id===cotId),cliente=getClientes().find(c=>c.id===clienteId);
+  if(!cot||!cot.aprobada||!cliente)throw Error('Se requiere una cotización aprobada y un cliente registrado.');
+  const lista=getProyectos(),all=getCotizaciones();
+  const direct=lista.filter(p=>p.id===cot.proyectoRef||erpCotProyectoRef(p)===cotId);
+  if(direct.length>1)throw Error('Hay más de un proyecto vinculado a esta cotización. Conserve los registros y revise antes de continuar.');
+  if(cot.proyectoRef&&!direct.some(p=>p.id===cot.proyectoRef))throw Error('La cotización referencia un proyecto que no está disponible. Revise la sincronización antes de crear otro.');
+  const linked=direct[0]||null;
+  const belongsOther=p=>all.some(q=>q.id!==cotId&&q.proyectoRef===p.id);
+  if(linked&&(belongsOther(linked)||(erpCotProyectoRef(linked)&&erpCotProyectoRef(linked)!==cotId)||(linked.clienteId&&linked.clienteId!==clienteId)))throw Error('El proyecto tiene referencias incompatibles. No se modificó ningún dato.');
+  const candidates=lista.filter(p=>!erpCotProyectoRef(p)&&!belongsOther(p)&&p.clienteId===clienteId&&['planificacion','activo'].includes(p.estado));
+  return {cots,cot,cliente,lista,linked,candidates};
+}
+function cotizacionToProyecto(clienteId,cotId){
+  try{
+    const data=erpCotProyectoEstado(clienteId,cotId);erpCotProyectoContext={clienteId,cotId};
+    const sel=document.getElementById('cot-proy-destino');sel.replaceChildren();
+    const option=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;sel.appendChild(o);};
+    const label=p=>(p.codigo||'Sin código')+' — '+(p.nombre||'Sin nombre');
+    if(data.linked){option(data.linked.id,label(data.linked)+' (vinculado)');sel.disabled=true;}
+    else{if(data.candidates.length)option('','Seleccione si desea vincular o crear');for(const p of data.candidates)option(p.id,label(p));option('__nuevo__','Crear un proyecto nuevo');sel.disabled=false;}
+    document.getElementById('cot-proy-title').textContent=data.linked?'Revisar proyecto vinculado':'Proyecto desde cotización';
+    document.getElementById('cot-proy-resumen').textContent=data.cot.numero+' · '+data.cliente.nombre;
+    document.getElementById('cot-proy-ayuda').textContent=data.linked?'Se conservará el mismo registro, sus costos y demás datos.':data.candidates.length?'Ya hay proyectos de este cliente. Elija el proyecto correspondiente para evitar duplicados.':'Se creará un proyecto con estado Activo al guardar.';
+    erpCotProyectoPrefill();abrirModal('modal-cot-proyecto');
+  }catch(e){mostrarToast(e.message,'warning');}
+}
+function erpCotProyectoPrefill(){
+  const ctx=erpCotProyectoContext;if(!ctx)return;
+  const error=document.getElementById('cot-proy-error');error.textContent='';
+  try{
+    const {cot,cliente,lista,linked,candidates}=erpCotProyectoEstado(ctx.clienteId,ctx.cotId);
+    const val=document.getElementById('cot-proy-destino').value,p=linked||candidates.find(p=>p.id===val);
+    const data={codigo:erpCotProyectoTexto(p?.codigo)||generarCodigoProy(lista),nombre:erpCotProyectoTexto(p?.nombre,cot.proyecto,cliente.proyecto,cliente.nombre),cliente:erpCotProyectoTexto(cliente.nombre,cot.clienteNombre),ubicacion:erpCotProyectoTexto(p?.ubicacion,cot.ubicacion,cliente.direccion),inicio:erpCotProyectoTexto(p?.fechaInicio,p?.fecha_inicio,cot.fechaInicio,erpCotProyectoFechaHoy()),fin:erpCotProyectoTexto(p?.fechaFin,p?.fecha_fin_estimada,cot.fechaFin)};
+    for(const [key,value] of Object.entries(data))document.getElementById('cot-proy-'+key).value=value;
+    document.getElementById('cot-proy-guardar').disabled=!val;
+  }catch(e){error.textContent=e.message;document.getElementById('cot-proy-guardar').disabled=true;}
+}
+function erpCotProyectoGuardar(){
+  const ctx=erpCotProyectoContext;if(!ctx)return;
+  const btn=document.getElementById('cot-proy-guardar'),error=document.getElementById('cot-proy-error');if(btn.disabled)return;btn.disabled=true;error.textContent='';
+  try{
+    const {cots,cot,cliente,lista,linked,candidates}=erpCotProyectoEstado(ctx.clienteId,ctx.cotId);
+    const get=k=>document.getElementById('cot-proy-'+k).value.trim();
+    const dest=get('destino'),nombre=get('nombre'),fechaInicio=get('inicio'),fechaFin=get('fin');
+    if(!dest||!nombre)throw Error('Seleccione el proyecto de destino e indique su nombre.');
+    if(fechaInicio&&fechaFin&&fechaFin<fechaInicio)throw Error('La fecha de fin no puede ser anterior al inicio.');
+    if(linked&&dest!==linked.id)throw Error('La cotización ya tiene otro proyecto vinculado. Vuelva a abrir la ventana.');
+    const prev=linked||candidates.find(p=>p.id===dest);
+    if(dest!=='__nuevo__'&&!prev)throw Error('El proyecto seleccionado ya no está disponible. Vuelva a abrir la ventana.');
+    const now=new Date().toISOString(),id=prev?.id||('proy_'+Date.now()+'_'+Math.random().toString(36).slice(2,10)),codigo=erpCotProyectoTexto(prev?.codigo)||generarCodigoProy(lista),clienteNombre=erpCotProyectoTexto(cliente.nombre,cot.clienteNombre),monto=Number(cot.totalTotal)||0;
+    const p={...(prev||{id,capitulos:[],actividades:[],responsable:'',contrato:'',sharePointFolderId:null,creadoEn:now}),codigo,nombre,clienteId:ctx.clienteId,clienteNombre,cliente:clienteNombre,estado:linked?(prev.estado||'activo'):'activo',ubicacion:get('ubicacion'),fechaInicio,fechaFin,cotizacionId:cot.id,cotizacionRef:cot.id,cotizacionNumero:cot.numero,montoContratado:monto,descripcion:prev?.descripcion||('Generado desde cotización '+cot.numero),notas:prev?.notas??cot.notas??'',capitulos:Array.isArray(prev?.capitulos)?prev.capitulos:[],actividades:Array.isArray(prev?.actividades)?prev.actividades:[],items:prev?.items?.length?prev.items:(cot.items||[]).map(it=>({descripcion:[it.titulo,it.desc].filter(Boolean).join(' — '),cantidad:Number(it.cantidad)||1,unidad:it.unidad||'global',precioUnitario:Number(it.sub)||0,total:(Number(it.cantidad)||1)*(Number(it.sub)||0)}))};
+    // Primero persistir el proyecto; un reintento detecta el vínculo inverso aunque falle el guardado de la cotización.
+    setProyectos(prev?lista.map(x=>x.id===id?p:x):[...lista,p]);
+    setCotizaciones(ctx.clienteId,cots.map(q=>q.id===cot.id?{...q,proyectoRef:id}:q));
+    erpCotProyectoContext=null;cerrarModal('modal-cot-proyecto');document.getElementById('modal-hist-cot')?.remove();
+    mostrarToast(prev?'Proyecto vinculado y actualizado':'Proyecto creado desde '+cot.numero,'success');
+    showView('proyectos');document.getElementById('nav-proyectos')?.classList.add('active');abrirDetalleProy(id);
+  }catch(e){error.textContent=e.message;mostrarToast('No se completó la vinculación. '+e.message,'error');}
+  finally{btn.disabled=false;}
 }
 
 function eliminarCotizacion(clienteId, cotId) {
@@ -20941,6 +20974,9 @@ function editarCotizacion(clienteId, cotId) {
   document.getElementById('cot-email').textContent = cot.email;
   document.getElementById('cot-tel').textContent = cot.tel;
   document.getElementById('cot-notas').value = cot.notas || '';
+  document.getElementById('cot-ubicacion').value = cot.ubicacion ?? getClientes().find(c=>c.id===clienteId)?.direccion ?? '';
+  document.getElementById('cot-inicio-proy').value = cot.fechaInicio || '';
+  document.getElementById('cot-fin-proy').value = cot.fechaFin || '';
 
   // Reconstruir filas editables
   const tbody = document.getElementById('cot-tbody');
@@ -21010,6 +21046,7 @@ function _normCot(r) {
   if (r.total_iva    !== undefined && r.totalIva    === undefined) r.totalIva    = r.total_iva;
   if (r.total_total  !== undefined && r.totalTotal  === undefined) r.totalTotal  = r.total_total;
   if (r.fecha_display !== undefined && r.fechaDisplay === undefined) r.fechaDisplay = r.fecha_display;
+  if (!r.proyectoRef && r.proyecto_ref) r.proyectoRef = r.proyecto_ref;
   return r;
 }
 function getCotizaciones(clienteId) {
@@ -23009,10 +23046,9 @@ async function erpProjectDocsVerify(input){
 }
 
 /* ── Generador de código ── */
-function generarCodigoProy() {
-  const lista = getProyectos();
-  const num   = (lista.length + 1).toString().padStart(3, '0');
-  return 'PROY-' + num;
+function generarCodigoProy(lista=getProyectos()) {
+  const nums=lista.map(p=>/^PROY-(\d+)$/i.exec(String(p.codigo||'').trim())).filter(Boolean).map(m=>Number(m[1])).filter(Number.isSafeInteger);
+  return 'PROY-'+String(Math.max(0,...nums)+1).padStart(3,'0');
 }
 
 /* ── Estado de módulo ── */
@@ -23062,7 +23098,7 @@ function renderProyectos() {
     return `<tr style="cursor:pointer;" onclick="abrirDetalleProy('${p.id}')">
       <td><span style="font-family:monospace;font-size:12px;color:#64748b;">${p.codigo||'—'}</span></td>
       <td><strong>${p.nombre||'Sin nombre'}</strong><br><small style="color:#94a3b8;">${p.ubicacion||''}</small></td>
-      <td>${p.clienteNombre||'—'}</td>
+      <td>${erpIdentityHtml(erpCotProyectoTexto(getClientes().find(c=>c.id===p.clienteId)?.nombre,p.clienteNombre,p.cliente)||'—')}</td>
       <td>${estadoBadge}</td>
       <td style="text-align:right;font-family:monospace;">${moneda} ${fmt(presupTotal)}</td>
       <td style="text-align:right;font-family:monospace;">${alertaCosto}<span style="${costoReal > presupTotal ? 'color:#dc2626;font-weight:700;' : ''}">${moneda} ${fmt(costoReal)}</span></td>
@@ -23151,10 +23187,14 @@ function abrirDetalleProy(id) {
   const selCli = document.getElementById('pdet-cliente');
   if (selCli) selCli.value = p.clienteId || '';
 
-  /* Select cotizaciones */
-  poblarSelectCotizaciones('pdet-cotizacion');
-  const selCot = document.getElementById('pdet-cotizacion');
-  if (selCot) selCot.value = p.cotizacionId || '';
+  /* Referencia comercial: mostrarla sin permitir que se pierda al guardar la ficha. */
+  const ref=erpCotProyectoRef(p);
+  const cot=getCotizaciones().find(q=>q.id===ref||q.proyectoRef===p.id);
+  const selCot=document.getElementById('pdet-cotizacion');
+  if(selCot)selCot.value=cot?.numero||p.cotizacionNumero||ref||'';
+  if(selCli){selCli.disabled=Boolean(cot);if(cot?.clienteId)selCli.value=cot.clienteId;}
+  const monto=document.getElementById('pdet-monto-cot');
+  if(monto)monto.value=cot?getMoneda()+' '+fmt(cot.totalTotal):p.montoContratado!=null?getMoneda()+' '+fmt(p.montoContratado):'';
 
   /* KPIs detalle + avance */
   actualizarKpisDetalle(p);
@@ -23214,6 +23254,9 @@ function abrirModalProyecto() {
   if (fi) fi.value = new Date().toISOString().split('T')[0];
   document.getElementById('nuevo-proy-nombre').value = '';
   document.getElementById('nuevo-proy-ubicacion').value = '';
+  document.getElementById('nuevo-proy-fechaFin').value = '';
+  document.getElementById('nuevo-proy-cliente').value = '';
+  document.getElementById('nuevo-proy-estado').value = 'planificacion';
   document.getElementById('modal-proyecto').style.display = 'flex';
 }
 
@@ -23231,11 +23274,17 @@ function crearNuevoProyecto() {
 
   const clienteEl = document.getElementById('nuevo-proy-cliente');
   const clienteId = clienteEl?.value || '';
-  const clienteNombre = clienteId ? (clienteEl.options[clienteEl.selectedIndex]?.text || '') : '';
+  const codigo=document.getElementById('nuevo-proy-codigo').value.trim()||generarCodigoProy();
+  const inicio=document.getElementById('nuevo-proy-fechaInicio').value,fin=document.getElementById('nuevo-proy-fechaFin').value;
+  if(getProyectos().some(p=>String(p.codigo||'').trim().toUpperCase()===codigo.toUpperCase())||(inicio&&fin&&fin<inicio)){
+    if(btnCrear){btnCrear.disabled=false;btnCrear.textContent='🏗️ Crear proyecto';}
+    mostrarToast('Verifique que el código sea único y las fechas sean correctas.','error');return;
+  }
+  const clienteNombre = clienteId ? (getClientes().find(c=>c.id===clienteId)?.nombre || clienteEl.options[clienteEl.selectedIndex]?.text || '') : '';
 
   const p = {
     id:            'proy_' + Date.now(),
-    codigo:        document.getElementById('nuevo-proy-codigo').value.trim() || generarCodigoProy(),
+    codigo,
     nombre,
     clienteId,
     clienteNombre,
@@ -23272,12 +23321,17 @@ function guardarFichaProyecto() {
   if (idx < 0) return;
 
   const clienteEl = document.getElementById('pdet-cliente');
-  const clienteId = clienteEl?.value || '';
-  const clienteNombre = clienteId ? (clienteEl.options[clienteEl.selectedIndex]?.text || '') : '';
+  const cotLigada=getCotizaciones().find(c=>c.id===erpCotProyectoRef(lista[idx])||c.proyectoRef===lista[idx].id);
+  const clienteId = cotLigada?.clienteId || clienteEl?.value || '';
+  const inicio=document.getElementById('pdet-fechaInicio').value,fin=document.getElementById('pdet-fechaFin').value;
+  if(inicio&&fin&&fin<inicio){mostrarToast('La fecha de fin no puede ser anterior al inicio.','error');return;}
+  const codigo=document.getElementById('pdet-codigo').value.trim()||generarCodigoProy(lista);
+  if(lista.some(p=>p.id!==proyectoActualId&&String(p.codigo||'').trim().toUpperCase()===codigo.toUpperCase())){mostrarToast('El código del proyecto ya está en uso.','error');return;}
+  const clienteNombre = clienteId ? (getClientes().find(c=>c.id===clienteId)?.nombre || clienteEl.options[clienteEl.selectedIndex]?.text || '') : '';
 
   lista[idx] = {
     ...lista[idx],
-    codigo:       document.getElementById('pdet-codigo').value.trim(),
+    codigo,
     nombre:       document.getElementById('pdet-nombre').value.trim(),
     clienteId,
     clienteNombre,
@@ -23285,7 +23339,7 @@ function guardarFichaProyecto() {
     fechaInicio:  document.getElementById('pdet-fechaInicio').value,
     fechaFin:     document.getElementById('pdet-fechaFin').value,
     contrato:     document.getElementById('pdet-contrato').value.trim(),
-    cotizacionId: document.getElementById('pdet-cotizacion')?.value || '',
+    cotizacionId: erpCotProyectoRef(lista[idx]) || getCotizaciones().find(c=>c.proyectoRef===lista[idx].id)?.id || '',
     descripcion:  document.getElementById('pdet-descripcion').value.trim(),
     responsable:  document.getElementById('pdet-responsable').value.trim(),
     ubicacion:    document.getElementById('pdet-ubicacion').value.trim(),
@@ -23302,6 +23356,8 @@ function confirmarEliminarProyecto() {
   const p = getProyecto(proyectoActualId);
   if (!p) return;
 
+  // No dejar una cotización aprobada apuntando a un proyecto eliminado.
+  if(erpCotProyectoRef(p)||getCotizaciones().some(c=>c.proyectoRef===p.id)){mostrarToast('El proyecto está vinculado a una cotización. Conserve el registro o revise su vinculación antes de eliminar.','warning');return;}
   // Verificar dependencias antes de eliminar
   const gastosVinc = getGastos().filter(g => g.proyectoId === p.id);
   const ocsVinc    = getOCs().filter(o => o.proyectoId === p.id);
