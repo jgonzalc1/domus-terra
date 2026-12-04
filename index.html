@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-clientes-sin-presupuesto-20261204">
+<meta name="domus-terra-build" content="beta-clientes-tarjetas-compactas-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -249,7 +249,15 @@
   .badge-done { background: rgba(44,74,110,0.1); color: var(--azul); }
   .badge-archived { background:#e5e7eb; color:#4b5563; }
   .badge-inactive { background:#fef3c7; color:#854d0e; }
-  #clientes-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)) !important; }
+  #clientes-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start;justify-items:start; }
+  #clientes-grid > .cliente-card { width:100%;max-width:460px;min-width:0;box-sizing:border-box;cursor:pointer;overflow:hidden; }
+  .cliente-card-body { padding:16px; }
+  .cliente-card .client-row { min-width:0; }
+  .cliente-card .client-row > div:last-child { min-width:0;overflow-wrap:anywhere; }
+  .cliente-card .client-row .avatar,.cliente-card .badge { flex-shrink:0; }
+  .cliente-card-actions { padding:12px 16px;border-top:1px solid var(--borde);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  .cliente-card-actions .btn { width:100%;min-width:0;justify-content:center;white-space:normal !important;text-align:center;margin-left:0 !important; }
+  @media(max-width:380px){ .cliente-card-actions { grid-template-columns:1fr; } }
   .cliente-estado-filtro { border:1px solid var(--borde); border-radius:6px; background:var(--blanco,#fff); color:inherit; padding:9px 12px; font:inherit; max-width:100%; }
   .badge-low { background: rgba(160,65,42,0.1); color: var(--rojo); }
 
@@ -1107,7 +1115,7 @@
     </div>
 
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:14px;font-size:12px;color:var(--gris);"><span id="clientes-conteo" aria-live="polite"></span><span>WhatsApp usa la cuenta vinculada en tu dispositivo. <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="color:#15803d;font-weight:600;">Abrir o vincular WhatsApp Web</a></span></div>
-    <div id="clientes-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;"></div>
+    <div id="clientes-grid"></div>
     <div id="clientes-empty" class="empty" style="display:none;">
       <div class="empty-icon">◉</div>
       <div class="empty-text" id="clientes-empty-text">No hay clientes registrados.</div>
@@ -11782,8 +11790,8 @@ function renderClientes(filtro=document.getElementById('search-cliente')?.value|
   empty.style.display='none';
   grid.innerHTML=clientes.map(c=>{
     const [label,st]=clienteEstadoInfo(c),archivado=clienteEstado(c)==='archivado',cid=erpIdentityHtml(c.id),nombre=erpIdentityHtml(c.nombre||'Sin nombre');
-    return `<div class="panel" style="cursor:pointer;" data-cliente-id="${cid}" onclick="abrirCliente(this.dataset.clienteId)">
-      <div style="padding:20px;">
+    return `<div class="panel cliente-card" data-cliente-id="${cid}" onclick="abrirCliente(this.dataset.clienteId)">
+      <div class="cliente-card-body">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
           <div class="client-row">
             <div class="avatar" style="width:44px;height:44px;font-size:16px;">${erpIdentityHtml(String(c.nombre||'?').charAt(0))}</div>
@@ -11795,11 +11803,11 @@ function renderClientes(filtro=document.getElementById('search-cliente')?.value|
         ${c.nit?`<div style="font-size:12px;color:#1e40af;margin-bottom:4px;">🪪 NIT: <strong>${erpIdentityHtml(c.nit)}</strong></div>`:''}
         ${c.tel&&!archivado?`<button class="btn btn-sm" title="Abre el chat con tu cuenta de WhatsApp vinculada" style="margin-top:4px;background:#25D366;border:1px solid #25D366;color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" data-cliente-id="${cid}" onclick="event.stopPropagation();whatsappClientePorId(this.dataset.clienteId)"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>`:''}
       </div>
-      <div style="padding:12px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="cliente-card-actions">
         ${!archivado?`<button class="btn btn-primary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();abrirCotizacion(this.dataset.clienteId)">Cotizar</button>`:''}
         <button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
         ${c.email&&!archivado?`<button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();correoBienvenidaCliente(this.dataset.clienteId)" title="Enviar correo de bienvenida" aria-label="Enviar Correo" style="white-space:nowrap;">✉️ Enviar Correo</button>`:''}
-        <button class="btn btn-secondary btn-sm" style="margin-left:auto;white-space:nowrap;" data-cliente-id="${cid}" title="${archivado?'Restaurar cliente al listado activo':'Archivar cliente sin eliminar historial'}" onclick="event.stopPropagation();cambiarArchivoCliente(this.dataset.clienteId)">${archivado?'↩ Reactivar':'📁 Archivar'}</button>
+        <button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" title="${archivado?'Restaurar cliente al listado activo':'Archivar cliente sin eliminar historial'}" onclick="event.stopPropagation();cambiarArchivoCliente(this.dataset.clienteId)">${archivado?'↩ Reactivar':'📁 Archivar'}</button>
       </div>
     </div>`;
   }).join('');
