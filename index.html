@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-cotizaciones-reimpresion-segura-20261204">
+<meta name="domus-terra-build" content="beta-cotizaciones-conciliacion-activacion-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -9669,6 +9669,12 @@ async function erpEnableAutoSync(){
       const verified={},base={},additions={};
       if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
       if(DB._pendingKeys().some(k=>!TABLE_MAP[k]))throw new Error('Hay módulos locales sin contrato de sincronización.');
+      // Antes de la comparación general, conciliar las copias de reimpresión demostrables.
+      if(owner===actor&&erpMailCanEdit()){
+        progress('Comprobando duplicados de cotizaciones…');
+        const n=await erpQuoteReconcileLocked(actor,version);
+        if(n)progress(n+' copia(s) de cotización conciliada(s). Verificando guardado automático…');
+      }
       for(const [index,k] of ERP_SYNC_ORDER.entries()){
         progress('Revisando '+erpSyncModuleLabel(k)+' ('+(index+1)+' de '+ERP_SYNC_ORDER.length+')…');
         const local=erpReadLocalStrict(k),snap=erpFingerprint(local),remote=await erpReadRemoteAll(k);
@@ -20274,6 +20280,71 @@ function erpQuoteDuplicatePairs(rows){
   for(const row of rows){const n=row.numero;if(!groups.has(n))groups.set(n,[]);groups.get(n).push(row);}
   return [...groups.values()].map(erpQuoteDuplicatePair).filter(Boolean);
 }
+// Planifica desde ambos lados: una copia retirada en este navegador puede seguir en Supabase.
+function erpQuoteReconcilePlan(localRaw,remoteRaw,filter=null){
+  const local=localRaw.map(r=>_normCot({...r})),remote=remoteRaw.map(r=>_normCot(DB._mapFromSupabase('cotizaciones',r)));
+  const id=x=>String(x.id), key=x=>JSON.stringify([String(x.clienteId),String(x.numero)]);
+  const groups=new Map();
+  for(const row of [...local,...remote]){const k=key(row);if(!groups.has(k))groups.set(k,{local:[],remote:[]});}
+  for(const row of local)groups.get(key(row)).local.push(row);
+  for(const row of remote)groups.get(key(row)).remote.push(row);
+  const rawById=new Map(remoteRaw.map(r=>[id(r),r])),plans=[];
+  for(const [k,g] of groups){
+    if(filter&&k!==JSON.stringify([String(filter.clienteId),String(filter.numero)]))continue;
+    const rp=erpQuoteDuplicatePair(g.remote),lp=erpQuoteDuplicatePair(g.local),pair=rp||lp;
+    if(!pair)continue;
+    const originalId=id(pair.original),copyId=id(pair.duplicate);
+    // No sobrescribir un tercer registro, ni una versión que haya cambiado durante la beta.
+    if(new Set(g.local.map(id)).size!==g.local.length||new Set(g.remote.map(id)).size!==g.remote.length||g.local.length>2||g.remote.length>2||[...g.local,...g.remote].some(r=>![originalId,copyId].includes(id(r))))continue;
+    const canonical=rawById.get(originalId),copy=rawById.get(copyId);
+    if(!canonical)continue;
+    const localOriginal=g.local.find(r=>id(r)===originalId),localCopy=g.local.find(r=>id(r)===copyId);
+    if(localOriginal&&!erpCompareMapped(canonical,DB._mapToSupabase('cotizaciones',localOriginal)))continue;
+    if(localCopy&&copy&&!erpCompareMapped(copy,DB._mapToSupabase('cotizaciones',localCopy)))continue;
+    if(!rp&&!lp)continue;
+    if(!copy&&!localCopy)continue;
+    const canonicalLocal=localOriginal||DB._mapFromSupabase('cotizaciones',canonical);
+    plans.push({numero:pair.original.numero,clienteId:pair.original.clienteId,originalId,copyId,canonical,copy,canonicalLocal,localOriginal,localCopy});
+  }
+  return plans;
+}
+async function erpQuoteReconcileLocked(actor,version,filter=null){
+  if(!erpMailCanEdit())throw Error('Se requiere administrador con MFA para conciliar cotizaciones.');
+  const local=erpReadLocalStrict('cotizaciones'),snap=erpFingerprint(local),remote=await erpReadRemoteAll('cotizaciones');
+  const plans=erpQuoteReconcilePlan(local,remote,filter);
+  if(!plans.length)return 0;
+  const refs=[...erpReadLocalStrict('proyectos'),...await erpReadRemoteAll('proyectos')];
+  for(const p of plans)if(refs.some(r=>[r.cotizacionId,r.cotizacionRef,r.cotizacion_id].some(x=>String(x)===p.copyId)))throw Error('La copia de '+p.numero+' está vinculada a un proyecto; requiere revisión manual.');
+  if(!confirm('Se detectaron '+plans.length+' copia(s) de reimpresión comprobadas: '+plans.map(p=>p.numero).join(', ')+'. ¿Conciliar el navegador y Supabase? Se guardará respaldo y se conservará cada cotización original con sus importes e IVA.'))throw Error('Conciliación cancelada. No se modificaron registros.');
+  if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos o la sesión cambiaron; vuelve a intentar.');
+  localStorage.setItem('dt_legacy_repair_backup_cot_duplicate_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),local,remote,planes:plans.map(p=>({original:p.originalId,copia:p.copyId}))}));
+  // La revisión de fecha impide retirar una copia que otro dispositivo haya editado.
+  for(const p of plans){
+    if(!p.copy)continue;
+    const latest=await erpReadRemoteAll('cotizaciones');
+    if(erpCloudHash(latest)!==erpCloudHash(remote.filter(r=>!plans.slice(0,plans.indexOf(p)).some(prev=>prev.copy&&prev.copyId===String(r.id)))))throw Error('Las cotizaciones en Supabase cambiaron. Vuelve a intentar; el respaldo se conserva.');
+    if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('La sesión o los datos locales cambiaron.');
+    let query=_sbClient.from('cotizaciones').delete().eq('id',p.copyId).eq('numero',p.numero).eq('cliente_id',p.clienteId);
+    query=p.copy.updated_at?query.eq('updated_at',p.copy.updated_at):query.is('updated_at',null);
+    const deletion=await query.select('id');
+    if(deletion.error||deletion.data?.length!==1)throw Error('No se confirmó el retiro de la copia de '+p.numero+'. Se conserva el respaldo.');
+  }
+  if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos cambiaron. El respaldo se conserva; reintenta la conciliación.');
+  const ids=new Set(plans.map(p=>p.copyId)),next=local.filter(r=>!ids.has(String(r.id)));
+  for(const p of plans)if(!next.some(r=>String(r.id)===p.originalId))next.push(p.canonicalLocal);
+  const remaining=await erpReadRemoteAll('cotizaciones');
+  if(plans.some(p=>remaining.some(r=>String(r.id)===p.copyId)||!remaining.some(r=>String(r.id)===p.originalId)))throw Error('No se pudo verificar la conciliación. Se conserva el respaldo.');
+  if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos locales cambiaron. Vuelve a conciliar.');
+  DB.set('cotizaciones',next);
+  const diff=erpCompareRows('cotizaciones',next,remaining),base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');
+  if(!diff.onlyLocal&&!diff.onlyRemote&&!diff.different){
+    base.cotizaciones=Object.fromEntries(remaining.map(r=>[String(r.id),erpCloudHash(r)]));localStorage.setItem('dt_sync_remote',JSON.stringify(base));DB._setPending('cotizaciones',false);
+  }else{
+    for(const p of plans)if(base.cotizaciones)delete base.cotizaciones[p.copyId];
+    localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+  }
+  return plans.length;
+}
 let erpQuoteRepairBusy=false;
 async function erpRepairQuoteDuplicate(clienteId,numero){
   if(erpQuoteRepairBusy||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy){mostrarToast('Espera a que termine la sincronización.','warning');return;}
@@ -20284,38 +20355,8 @@ async function erpRepairQuoteDuplicate(clienteId,numero){
     if(erpAutoOwner()!==actor)throw Error('La caché no está vinculada a esta cuenta.');
     await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Otra pestaña está sincronizando. Cierra las otras pestañas del ERP y reintenta.');
-      const local=erpReadLocalStrict('cotizaciones'),snap=erpFingerprint(local);
-      const pair=erpQuoteDuplicatePair(local.map(_normCot).filter(c=>c.clienteId===clienteId&&c.numero===numero));
-      if(!pair)throw Error('No se encontró una copia de reimpresión comprobable.');
-      const remote=await erpReadRemoteAll('cotizaciones'),rp=remote.filter(c=>c.numero===numero&&c.cliente_id===clienteId);
-      const canonical=rp.find(r=>r.id===pair.original.id),copy=rp.find(r=>r.id===pair.duplicate.id);
-      if(!canonical||!erpCompareMapped(canonical,DB._mapToSupabase('cotizaciones',pair.original))||rp.length!==(copy?2:1))throw Error('El original local no coincide con Supabase. No se modificará nada.');
-      if(copy){
-        const verified=erpQuoteDuplicatePair(rp.map(r=>_normCot(DB._mapFromSupabase('cotizaciones',r))));
-        if(!verified||verified.original.id!==canonical.id||verified.duplicate.id!==copy.id||!erpCompareMapped(copy,DB._mapToSupabase('cotizaciones',pair.duplicate)))throw Error('La copia remota contiene diferencias. No se modificará nada.');
-      }
-      const refs=[...erpReadLocalStrict('proyectos'),...await erpReadRemoteAll('proyectos')];
-      if(refs.some(p=>[p.cotizacionId,p.cotizacionRef,p.cotizacion_id].some(id=>String(id)===String(pair.duplicate.id))))throw Error('La copia está vinculada a un proyecto; requiere revisión manual.');
-      if(!confirm('¿Conciliar '+numero+'? Se conservará el original con su IVA, importes e historial. Se guardará un respaldo local de ambas copias y se retirará únicamente la copia de reimpresión.'))return;
-      if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos o la sesión cambiaron; vuelve a intentar.');
-      localStorage.setItem('dt_legacy_repair_backup_cot_duplicate_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),local:pair,remote:rp}));
-      if(copy){
-        let query=_sbClient.from('cotizaciones').delete().eq('id',copy.id).eq('numero',numero).eq('cliente_id',clienteId);
-        query=copy.updated_at?query.eq('updated_at',copy.updated_at):query.is('updated_at',null);
-        const deletion=await query.select('id');
-        if(deletion.error||deletion.data?.length!==1)throw Error('No se confirmó el retiro de la copia remota. Se conserva el respaldo.');
-      }
-      if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos cambiaron. Conservamos el respaldo; vuelve a conciliar.');
-      const next=local.filter(c=>c.id!==pair.duplicate.id);
-      DB.set('cotizaciones',next);
-      const remaining=await erpReadRemoteAll('cotizaciones'),diff=erpCompareRows('cotizaciones',next,remaining);
-      if(remaining.some(r=>r.id===pair.duplicate.id)||!remaining.some(r=>r.id===pair.original.id))throw Error('No se pudo verificar la conciliación; revisa Respaldo.');
-      if(!diff.onlyLocal&&!diff.onlyRemote&&!diff.different){
-        const base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');
-        base.cotizaciones=Object.fromEntries(remaining.map(r=>[String(r.id),erpCloudHash(r)]));localStorage.setItem('dt_sync_remote',JSON.stringify(base));DB._setPending('cotizaciones',false);
-      }else{
-        const base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');if(base.cotizaciones)delete base.cotizaciones[pair.duplicate.id];localStorage.setItem('dt_sync_remote',JSON.stringify(base));
-      }
+      const n=await erpQuoteReconcileLocked(actor,version,{clienteId,numero});
+      if(!n)throw Error('No se encontró una copia de reimpresión comprobable.');
       document.getElementById('modal-hist-cot')?.remove();verCotizaciones(clienteId);
       mostrarToast('Cotización original conservada; copia conciliada. Revisa el guardado automático en Respaldo.','success');
     });
