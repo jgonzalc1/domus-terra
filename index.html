@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-recuperacion-catalogo-20261203">
+<meta name="domus-terra-build" content="beta-respaldo-45-tablas-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2941,7 +2941,7 @@
           </div>
         </div>
         <div class="cfg-card-title" style="color:#1e3a5f;">🔒 Copia de seguridad cifrada</div>
-        <p style="font-size:12px;">Incluye las 41 tablas públicas visibles y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
+        <p style="font-size:12px;">Incluye las 45 tablas públicas visibles (incluidas preferencias e identidad) y la configuración local, no credenciales ni documentos externos. Guarde la contraseña de cifrado aparte; no se almacena en el ERP. Seleccione una carpeta externa para repetir el respaldo cada 24 horas mientras el ERP esté abierto. La verificación del archivo no restaura la base de datos.</p>
         <label style="font-size:12px;">Contraseña de respaldo (mínimo 12 caracteres)<input id="cfg-cloud-backup-password" type="password" class="form-control" autocomplete="new-password"></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
           <button class="btn btn-primary" onclick="erpDownloadBackup()">Descargar copia cifrada</button>
@@ -9299,7 +9299,9 @@ async function erpAutoTick(){
 }
 
 // Respaldo lógico independiente: snapshot consistente en DB + datos locales, cifrado en el navegador.
-const ERP_BACKUP_TABLES=[...new Set([...Object.values(TABLE_MAP).filter(Boolean),'auditoria_operaciones','diario_partidas','planilla_empleados','contactos','materiales'])].sort();
+const ERP_BACKUP_TABLES_V1=[...new Set([...Object.values(TABLE_MAP).filter(Boolean),'auditoria_operaciones','diario_partidas','planilla_empleados','contactos','materiales'])].sort();
+const ERP_BACKUP_EXTRA_KEYS={dashboard_preferencias:'user_id',dashboard_contable_preferencias:'user_id',identidad_empresa:'empresa_id',perfil_usuario:'user_id'};
+const ERP_BACKUP_TABLES=[...ERP_BACKUP_TABLES_V1,...Object.keys(ERP_BACKUP_EXTRA_KEYS)].sort();
 let erpBackupFolder=null,erpBackupPassword='',erpBackupActor='',erpBackupBusy=false;
 function erpBackupStatus(msg){let out=document.getElementById('cfg-cloud-backup-result');if(out)out.textContent=msg;}
 function erpBackupB64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(s);}
@@ -9310,12 +9312,14 @@ async function erpBackupKey(password,salt){
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 function erpValidateBackup(payload){
-  if(!payload||payload.version!==2||payload.cloud?.format!==1||!payload.cloud.tables||!payload.local||typeof payload.local!=='object')throw new Error('Formato de respaldo no válido.');
+  if(!payload||payload.version!==2||![1,2].includes(payload.cloud?.format)||!payload.cloud.tables||!payload.local||typeof payload.local!=='object')throw new Error('Formato de respaldo no válido.');
   const keys=Object.keys(payload.cloud.tables).sort();
-  if(JSON.stringify(keys)!==JSON.stringify(ERP_BACKUP_TABLES))throw new Error('El respaldo no contiene las 41 tablas esperadas.');
+  const expected=payload.cloud.format===1?ERP_BACKUP_TABLES_V1:ERP_BACKUP_TABLES;
+  if(JSON.stringify(keys)!==JSON.stringify(expected))throw new Error('El respaldo no contiene las '+expected.length+' tablas esperadas.');
   for(const k of keys){
     const rows=payload.cloud.tables[k];
-    if(!Array.isArray(rows)||rows.some(r=>!r||r.id==null)||new Set(rows.map(r=>String(r.id))).size!==rows.length)throw new Error('Registros inválidos o duplicados: '+k);
+    const key=ERP_BACKUP_EXTRA_KEYS[k]||'id';
+    if(!Array.isArray(rows)||rows.some(r=>!r||r[key]==null)||new Set(rows.map(r=>String(r[key]))).size!==rows.length)throw new Error('Registros inválidos o duplicados: '+k);
   }
   if(Object.entries(payload.local).some(([k,v])=>!k.startsWith('dt_')||typeof v!=='string'))throw new Error('Caché del respaldo no válida.');
   return {tables:keys.length,records:keys.reduce((n,k)=>n+payload.cloud.tables[k].length,0),accounts:payload.cloud.tables.cuentas_contables.length};
@@ -9342,8 +9346,9 @@ async function erpCollectBackup(){
   if(erpAutoOwner()&&erpAutoOwner()!==actor)throw new Error('La caché pertenece a otra cuenta.');
   const readLocal=()=>{const d={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto'].includes(k))d[k]=localStorage.getItem(k);}return d;};
   const before=readLocal();
-  const r=await _sbClient.rpc('erp_backup_snapshot',{p_actor:actor});
+  const r=await _sbClient.rpc('erp_backup_snapshot_v2',{p_actor:actor});
   if(r.error)throw new Error(r.error.message);
+  if(r.data?.format!==2)throw new Error('La nube no devolvió el formato de respaldo actualizado.');
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   if(erpCanonical(before)!==erpCanonical(readLocal()))throw new Error('Datos locales cambiaron durante el respaldo; reintente.');
   const payload={version:2,fecha:new Date().toISOString(),cloud:r.data,local:before};
