@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-correo-notificaciones-20261204">
+<meta name="domus-terra-build" content="beta-clientes-whatsapp-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -247,6 +247,10 @@
   .badge-active { background: rgba(74,103,65,0.12); color: var(--verde); }
   .badge-pending { background: rgba(201,169,122,0.2); color: #8A6830; }
   .badge-done { background: rgba(44,74,110,0.1); color: var(--azul); }
+  .badge-archived { background:#e5e7eb; color:#4b5563; }
+  .badge-inactive { background:#fef3c7; color:#854d0e; }
+  #clientes-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)) !important; }
+  .cliente-estado-filtro { border:1px solid var(--borde); border-radius:6px; background:var(--blanco,#fff); color:inherit; padding:9px 12px; font:inherit; max-width:100%; }
   .badge-low { background: rgba(160,65,42,0.1); color: var(--rojo); }
 
   /* AVATAR */
@@ -1093,16 +1097,20 @@
         <div class="page-title">Clientes</div>
         <div class="page-subtitle">Gestión de clientes y proyectos</div>
       </div>
-      <div style="display:flex;gap:10px;align-items:center;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <input class="search-bar" type="text" placeholder="Buscar cliente..." oninput="filtrarClientes(this.value)" id="search-cliente">
+        <select id="filtro-estado-cliente" class="cliente-estado-filtro" aria-label="Filtrar clientes por estado" onchange="renderClientes()">
+          <option value="vigentes">No archivados</option><option value="activo">Activos</option><option value="inactivo">Inactivos y otros</option><option value="archivado">Archivados</option><option value="todos">Todos los estados</option>
+        </select>
         <button class="btn btn-primary" onclick="abrirModalCliente()">+ Nuevo Cliente</button>
       </div>
     </div>
 
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:14px;font-size:12px;color:var(--gris);"><span id="clientes-conteo" aria-live="polite"></span><span>WhatsApp usa la cuenta vinculada en tu dispositivo. <a href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" style="color:#15803d;font-weight:600;">Abrir o vincular WhatsApp Web</a></span></div>
     <div id="clientes-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;"></div>
     <div id="clientes-empty" class="empty" style="display:none;">
       <div class="empty-icon">◉</div>
-      <div class="empty-text">No hay clientes registrados.<br>Agrega tu primer cliente.</div>
+      <div class="empty-text" id="clientes-empty-text">No hay clientes registrados.</div>
     </div>
   </div>
 
@@ -2691,11 +2699,11 @@
           </div>
           <span class="conector-badge" style="background:rgba(10,102,194,0.12);color:#0A66C2;">LinkedIn</span>
         </a>
-        <a class="conector-card" href="https://wa.me" target="_blank" rel="noopener noreferrer">
+        <a class="conector-card" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer">
           <span class="conector-logo-frame"><img src="data:image/svg+xml,%3Csvg%20width%3D%22256px%22%20height%3D%22258px%22%20viewBox%3D%220%200%20256%20258%22%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20preserveAspectRatio%3D%22xMidYMid%22%3E%0A%20%20%20%20%3Ctitle%3EWhatsApp%3C%2Ftitle%3E%0A%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%20%20%3ClinearGradient%20x1%3D%2249.9999726%25%22%20y1%3D%22100.000225%25%22%20x2%3D%2249.9999726%25%22%20y2%3D%224.85578831e-05%25%22%20id%3D%22whatsappLinearGradient-1%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%231FAF38%22%20offset%3D%220%25%22%3E%3C%2Fstop%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%2360D669%22%20offset%3D%22100%25%22%3E%3C%2Fstop%3E%0A%20%20%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%20%20%3ClinearGradient%20x1%3D%2250.0000414%25%22%20y1%3D%22100.000108%25%22%20x2%3D%2250.0000414%25%22%20y2%3D%22-0.000129944756%25%22%20id%3D%22whatsappLinearGradient-2%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23F9F9F9%22%20offset%3D%220%25%22%3E%3C%2Fstop%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23FFFFFF%22%20offset%3D%22100%25%22%3E%3C%2Fstop%3E%0A%20%20%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%3Cg%3E%0A%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M5.46329987%2C127.456258%20C5.45681909%2C149.133181%2011.1210232%2C170.299417%2021.890788%2C188.954998%20L21.890788%2C188.954998%20L4.43285541%2C252.697385%20L69.6645263%2C235.593304%20C87.6357369%2C245.388359%20107.871333%2C250.558727%20128.464668%2C250.563912%20L128.464668%2C250.563912%20L128.519107%2C250.563912%20C196.334018%2C250.563912%20251.537325%2C195.380046%20251.565851%2C127.55347%20L251.565851%2C127.55347%20C251.578802%2C94.6855323%20238.790922%2C63.7799755%20215.557316%2C40.5282231%20L215.557316%2C40.5282231%20C192.327598%2C17.2777669%20161.43241%2C4.46655548%20128.513922%2C4.45229776%20L128.513922%2C4.45229776%20C60.6912344%2C4.45229776%205.49181531%2C59.6322745%205.46329987%2C127.456258%22%20fill%3D%22url(%23whatsappLinearGradient-1)%22%3E%3C%2Fpath%3E%0A%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M1.07062531%2C127.416078%20C1.06284837%2C149.873286%206.93054909%2C171.796478%2018.0839762%2C191.11958%20L18.0839762%2C191.11958%20L0%2C257.147091%20L67.5712334%2C239.429927%20C86.1892261%2C249.581425%20107.15067%2C254.933255%20128.481518%2C254.941032%20L128.481518%2C254.941032%20L128.535957%2C254.941032%20C198.783754%2C254.941032%20255.970181%2C197.772751%20256%2C127.518474%20L256%2C127.518474%20C256.011658%2C93.4697375%20242.763642%2C61.4533745%20218.700495%2C37.3681934%20L218.700495%2C37.3681934%20C194.63346%2C13.2856047%20162.632651%2C0.0142577221%20128.535957%2C0%20L128.535957%2C0%20C58.2751986%2C0%201.09914076%2C57.1592078%201.07062531%2C127.416078%20L1.07062531%2C127.416078%20Z%20M41.3098055%2C187.792346%20L38.7874848%2C183.787222%20C28.1810358%2C166.922929%2022.5829356%2C147.435216%2022.5907045%2C127.423855%20L22.5907045%2C127.423855%20C22.6140434%2C69.0294095%2070.1376234%2C21.5213834%20128.576138%2C21.5213834%20L128.576138%2C21.5213834%20C156.875124%2C21.5330488%20183.472256%2C32.5646372%20203.47584%2C52.5811829%20L203.47584%2C52.5811829%20C223.479424%2C72.5990247%20234.486386%2C99.2091187%20234.478613%2C127.510697%20L234.478613%2C127.510697%20C234.452686%2C185.906438%20186.92781%2C233.420945%20128.535957%2C233.420945%20L128.535957%2C233.420945%20L128.49448%2C233.420945%20C109.481159%2C233.410576%2090.8346512%2C228.305015%2074.571775%2C218.656426%20L74.571775%2C218.656426%20L70.7014515%2C216.360933%20L30.6035524%2C226.874058%20L41.3098055%2C187.792346%20Z%22%20fill%3D%22url(%23whatsappLinearGradient-2)%22%3E%3C%2Fpath%3E%0A%20%20%20%20%20%20%20%20%3Cpath%20d%3D%22M96.6782434%2C74.1484502%20C94.2920192%2C68.8445776%2091.781364%2C68.7382928%2089.5117939%2C68.6449695%20C87.6544015%2C68.565904%2085.5300009%2C68.5710189%2083.4081926%2C68.5710189%20C81.2837921%2C68.5710189%2077.8334233%2C69.369521%2074.9157749%2C72.5554738%20C71.9955342%2C75.7427228%2063.7675324%2C83.4470773%2063.7675324%2C99.1163139%20C63.7675324%2C114.786847%2075.181487%2C129.928547%2076.7718711%2C132.05554%20C78.3648475%2C134.178645%2098.8052363%2C167.362845%20131.176746%2C180.128691%20C158.081068%2C190.737732%20163.556033%2C188.627589%20169.395218%2C188.096165%20C175.234404%2C187.566037%20188.238742%2C180.394403%20190.891975%2C172.957057%20C193.546503%2C165.521006%20193.546503%2C159.146509%20192.750663%2C157.815356%20C191.954823%2C156.488091%20189.830423%2C155.690955%20186.645766%2C154.099275%20C183.459813%2C152.506298%20167.802242%2C144.800648%20164.883297%2C143.737799%20C161.963057%2C142.676247%20159.839952%2C142.146119%20157.715552%2C145.334664%20C155.592447%2C148.519321%20149.492734%2C155.690955%20147.634046%2C157.815356%20C145.776654%2C159.943645%20143.917965%2C160.209357%20140.733309%2C158.61638%20C137.547356%2C157.018219%20127.289573%2C153.658582%20115.121255%2C142.809751%20C105.652831%2C134.367884%2099.2614834%2C123.942897%2097.4027949%2C120.754351%20C95.5454026%2C117.569695%2097.204483%2C115.84451%2098.8013479%2C114.256719%20C100.232305%2C112.82965%20101.987301%2C110.538045%20103.580277%2C108.679357%20C105.169365%2C106.819372%20105.699493%2C105.492108%20106.761045%2C103.367707%20C107.823894%2C101.242011%20107.292469%2C99.382026%20106.496629%2C97.7890496%20C105.699493%2C96.1960732%2099.5103455%2C80.4464749%2096.6782434%2C74.1484502%22%20fill%3D%22%23FFFFFF%22%3E%3C%2Fpath%3E%0A%20%20%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A" alt="" decoding="async"></span>
           <div>
             <div class="conector-nombre">WhatsApp Business</div>
-            <div class="conector-desc">Comunicación directa con clientes y prospectos</div>
+            <div class="conector-desc">Abre o vincula tu cuenta de WhatsApp Web</div>
           </div>
           <span class="conector-badge" style="background:rgba(37,211,102,0.12);color:#25D366;">WhatsApp</span>
         </a>
@@ -6226,6 +6234,7 @@
           <label>Estado</label>
           <select id="c-estado">
             <option value="activo">Activo</option>
+            <option value="inactivo">Inactivo</option>
             <option value="pendiente">Pendiente</option>
             <option value="finalizado">Finalizado</option>
           </select>
@@ -6396,6 +6405,7 @@
         <button class="btn btn-primary btn-sm" id="ficha-btn-editar" onclick="editarCliente(this.dataset.clienteId)">✏️ Editar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-wa" onclick="whatsappCliente()" style="background:#25D366;color:#fff;border-color:#25D366;display:inline-flex;align-items:center;gap:6px;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-archivo" onclick="cambiarArchivoCliente(this.dataset.clienteId)">Archivar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cots" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
       </div>
     </div>
@@ -10490,7 +10500,7 @@ function renderDashboard() {
       const cp = cm.reduce((s,m)=>s+(parseFloat(m.presupuesto)||0),0);
       const cu = cm.reduce((s,m)=>s+(parseFloat(m.usado)||0),0);
       const pct2 = cp>0?Math.round(cu/cp*100):0;
-      const st = c.estado==='activo'?'badge-active':c.estado==='pendiente'?'badge-pending':'badge-done';
+      const [label,st]=clienteEstadoInfo(c);
       return `<tr>
         <td><div class="client-row"><div class="avatar">${c.nombre.charAt(0)}</div><span>${c.nombre}</span></div></td>
         <td>${c.proyecto||'—'}</td>
@@ -10501,7 +10511,7 @@ function renderDashboard() {
             <span style="font-size:11px;color:var(--gris);">${pct2}%</span>
           </div>
         </td>
-        <td><span class="badge ${st}">${c.estado}</span></td>
+        <td><span class="badge ${st}">${label}</span></td>
       </tr>`;
     }).join('');
   }
@@ -11653,51 +11663,62 @@ function eliminarProveedor(id) {
 }
 
 // ========== CLIENTES ==========
-function renderClientes(filtro='') {
-  const clientes = getClientes().filter(c => {
-    if (!filtro) return true;
-    const f = filtro.toLowerCase();
-    return (c.nombre||'').toLowerCase().includes(f) ||
-           (c.proyecto||'').toLowerCase().includes(f) ||
-           (c.nit||'').toLowerCase().includes(f) ||
-           (c.email||'').toLowerCase().includes(f) ||
-           (c.empresa||'').toLowerCase().includes(f) ||
-           (c.tel||'').toLowerCase().includes(f);
+function clienteEstado(c){
+  const estado=String(c?.estado||'activo').toLowerCase();
+  return ['activo','inactivo','archivado','pendiente','finalizado'].includes(estado)?estado:'inactivo';
+}
+function clienteEstadoInfo(c){
+  return {activo:['Activo','badge-active'],inactivo:['Inactivo','badge-inactive'],archivado:['Archivado','badge-archived'],pendiente:['Pendiente','badge-pending'],finalizado:['Finalizado','badge-done']}[clienteEstado(c)];
+}
+function renderClientes(filtro=document.getElementById('search-cliente')?.value||'') {
+  const todos=getClientes(),estado=document.getElementById('filtro-estado-cliente')?.value||'vigentes';
+  const f=String(filtro).trim().toLowerCase();
+  const clientes=todos.filter(c=>{
+    const st=clienteEstado(c);
+    const coincide=estado==='todos'||(estado==='vigentes'&&st!=='archivado')||(estado==='inactivo'&&['inactivo','pendiente','finalizado'].includes(st))||st===estado;
+    return coincide&&(!f||[c.nombre,c.proyecto,c.nit,c.email,c.empresa,c.tel].some(v=>String(v||'').toLowerCase().includes(f)));
   });
-  const grid = document.getElementById('clientes-grid');
-  const empty = document.getElementById('clientes-empty');
-  if (!clientes.length) { grid.innerHTML=''; empty.style.display='block'; return; }
+  const grid=document.getElementById('clientes-grid'),empty=document.getElementById('clientes-empty');
+  const conteo=document.getElementById('clientes-conteo');
+  if(conteo)conteo.textContent=clientes.length+' de '+todos.length+' clientes · '+todos.filter(c=>clienteEstado(c)==='archivado').length+' archivados';
+  if(!clientes.length){grid.innerHTML='';empty.style.display='block';document.getElementById('clientes-empty-text').textContent=todos.length?'No hay clientes que coincidan con el filtro.':'No hay clientes registrados. Agrega tu primer cliente.';return;}
   empty.style.display='none';
-  grid.innerHTML = clientes.map(c => {
-    const st = c.estado==='activo'?'badge-active':c.estado==='pendiente'?'badge-pending':'badge-done';
-    return `<div class="panel" style="cursor:pointer;" onclick="abrirCliente('${c.id}')">
+  grid.innerHTML=clientes.map(c=>{
+    const [label,st]=clienteEstadoInfo(c),archivado=clienteEstado(c)==='archivado',cid=erpIdentityHtml(c.id),nombre=erpIdentityHtml(c.nombre||'Sin nombre');
+    return `<div class="panel" style="cursor:pointer;" data-cliente-id="${cid}" onclick="abrirCliente(this.dataset.clienteId)">
       <div style="padding:20px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;">
           <div class="client-row">
-            <div class="avatar" style="width:44px;height:44px;font-size:16px;">${c.nombre.charAt(0)}</div>
-            <div>
-              <div style="font-weight:500;font-size:14px;">${c.nombre}</div>
-              <div style="font-size:11px;color:var(--gris);">${c.email||'Sin email'}</div>
-            </div>
+            <div class="avatar" style="width:44px;height:44px;font-size:16px;">${erpIdentityHtml(String(c.nombre||'?').charAt(0))}</div>
+            <div><div style="font-weight:500;font-size:14px;">${nombre}</div><div style="font-size:11px;color:var(--gris);">${erpIdentityHtml(c.email||'Sin email')}</div></div>
           </div>
-          <span class="badge ${st}">${c.estado}</span>
+          <span class="badge ${st}">${label}</span>
         </div>
-        <div style="font-size:13px;color:var(--gris);margin-bottom:4px;">📍 ${c.proyecto||'Sin proyecto'}</div>
+        <div style="font-size:13px;color:var(--gris);margin-bottom:4px;">📍 ${erpIdentityHtml(c.proyecto||'Sin proyecto')}</div>
         <div style="font-size:13px;margin-bottom:4px;">Presupuesto: <strong class="currency">Q${fmt(parseFloat(c.presupuesto)||0)}</strong></div>
-        ${c.nit ? `<div style="font-size:12px;color:#1e40af;margin-bottom:4px;">🪪 NIT: <strong>${c.nit}</strong></div>` : ''}
-        ${c.tel ? `<button class="btn btn-sm" style="margin-top:4px;background:#25D366;border:1px solid #25D366;color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" onclick="event.stopPropagation();abrirWhatsApp('${c.tel.replace(/'/g,"\\'")}','${c.nombre.replace(/'/g,"\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>` : ''}
+        ${c.nit?`<div style="font-size:12px;color:#1e40af;margin-bottom:4px;">🪪 NIT: <strong>${erpIdentityHtml(c.nit)}</strong></div>`:''}
+        ${c.tel&&!archivado?`<button class="btn btn-sm" title="Abre el chat con tu cuenta de WhatsApp vinculada" style="margin-top:4px;background:#25D366;border:1px solid #25D366;color:#fff;font-size:11px;padding:4px 10px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;" data-cliente-id="${cid}" onclick="event.stopPropagation();whatsappClientePorId(this.dataset.clienteId)"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>`:''}
       </div>
       <div style="padding:12px 20px;border-top:1px solid var(--borde);display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirCotizacion('${c.id}')">Cotizar</button>
-        <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();verCotizaciones('${c.id}')">📋 Cotizaciones</button>
-        ${c.email ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();enviarCorreoOutlook('bienvenida',{clienteNombre:'${c.nombre.replace(/'/g,"\'")}',clienteEmail:'${c.email}'})" title="Enviar correo de bienvenida">✉️</button>` : ''}
-        <button class="btn btn-sm" style="margin-left:auto;background:none;border:none;color:var(--rojo);cursor:pointer;" title="Archivar cliente sin eliminar historial" aria-label="Archivar cliente" onclick="event.stopPropagation();eliminarCliente('${c.id}')">📁</button>
+        ${!archivado?`<button class="btn btn-primary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();abrirCotizacion(this.dataset.clienteId)">Cotizar</button>`:''}
+        <button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
+        ${c.email&&!archivado?`<button class="btn btn-secondary btn-sm" data-cliente-id="${cid}" onclick="event.stopPropagation();correoBienvenidaCliente(this.dataset.clienteId)" title="Enviar correo de bienvenida">✉️</button>`:''}
+        <button class="btn btn-secondary btn-sm" style="margin-left:auto;white-space:nowrap;" data-cliente-id="${cid}" title="${archivado?'Restaurar cliente al listado activo':'Archivar cliente sin eliminar historial'}" onclick="event.stopPropagation();cambiarArchivoCliente(this.dataset.clienteId)">${archivado?'↩ Reactivar':'📁 Archivar'}</button>
       </div>
     </div>`;
   }).join('');
 }
-
-function filtrarClientes(val) { renderClientes(val); }
+function filtrarClientes(val){renderClientes(val);}
+function correoBienvenidaCliente(id){
+  const c=getClientes().find(x=>String(x.id)===String(id));
+  if(c&&c.email&&clienteEstado(c)!=='archivado')enviarCorreoOutlook('bienvenida',{clienteNombre:c.nombre,clienteEmail:c.email});
+}
+function whatsappClientePorId(id){
+  const c=getClientes().find(x=>String(x.id)===String(id));
+  if(!c||!c.tel){mostrarToast('El cliente no tiene teléfono registrado','warning');return;}
+  if(clienteEstado(c)==='archivado'){mostrarToast('Reactiva al cliente antes de contactarlo','warning');return;}
+  abrirWhatsApp(c.tel,c.nombre);
+}
 
 function abrirCliente(id) {
   const c = getClientes().find(x=>x.id===id);
@@ -11707,8 +11728,11 @@ function abrirCliente(id) {
   document.getElementById('ficha-nombre').textContent = c.nombre;
   document.getElementById('ficha-empresa').textContent = c.empresa || '';
   const badgeEl = document.getElementById('ficha-badge');
-  badgeEl.textContent = c.estado==='activo'?'Activo':c.estado==='pendiente'?'Pendiente':'Finalizado';
-  badgeEl.className = 'badge ' + (c.estado==='activo'?'badge-active':c.estado==='pendiente'?'badge-pending':'badge-done');
+  const [estadoLabel,estadoClase]=clienteEstadoInfo(c);
+  badgeEl.textContent=estadoLabel;badgeEl.className='badge '+estadoClase;
+  const archivado=clienteEstado(c)==='archivado';
+  for(const btnId of ['ficha-btn-editar','ficha-btn-cita','ficha-btn-wa'])document.getElementById(btnId).style.display=archivado?'none':'';
+  const archivoBtn=document.getElementById('ficha-btn-archivo');archivoBtn.dataset.clienteId=id;archivoBtn.textContent=archivado?'↩ Reactivar':'📁 Archivar';
   const fitchaNitEl = document.getElementById('ficha-nit');
   if (fitchaNitEl) fitchaNitEl.textContent = c.nit || 'C/F';
   document.getElementById('ficha-tel').textContent = c.tel||'—';
@@ -11733,6 +11757,7 @@ function abrirCliente(id) {
 function editarCliente(id) {
   const c = getClientes().find(x=>x.id===id);
   if (!c) return;
+  if(clienteEstado(c)==='archivado'){mostrarToast('Reactiva al cliente antes de editarlo','warning');return;}
   cerrarModal('modal-ficha-cliente');
   document.getElementById('c-id').value = c.id;
   document.getElementById('c-nombre').value = c.nombre||'';
@@ -11751,20 +11776,28 @@ function editarCliente(id) {
   abrirModal('modal-cliente');
 }
 
-function whatsappCliente() {
-  const id = document.getElementById('modal-ficha-cliente').dataset.id;
-  const c = getClientes().find(x=>x.id===id);
-  if (!c || !c.tel) { mostrarToast('⚠️ El cliente no tiene teléfono registrado', 'warning'); return; }
-  abrirWhatsApp(c.tel, c.nombre);
+function whatsappCliente(){
+  whatsappClientePorId(document.getElementById('modal-ficha-cliente').dataset.id);
 }
-
-function abrirWhatsApp(tel, nombre) {
-  // Limpiar número: solo dígitos
-  let num = tel.replace(/\D/g, '');
-  // Si es número guatemalteco de 8 dígitos, agregar prefijo 502
-  if (num.length === 8) num = '502' + num;
-  const msg = encodeURIComponent(`Hola ${nombre}, le saluda el equipo de Domus Terra. 🏗️`);
-  window.open(`https://wa.me/${num}?text=${msg}`, '_blank');
+function whatsappNumero(tel){
+  const original=String(tel??'').trim();
+  if(!/^\+?[0-9\s().-]+$/.test(original))return null;
+  let num=original.replace(/\D/g,'');
+  if(num.startsWith('00'))num=num.slice(2);
+  else if(!original.startsWith('+')&&num.length===8)num='502'+num;
+  if(!/^[1-9]\d{7,14}$/.test(num))return null;
+  if(num.startsWith('502')&&num.length!==11)return null;
+  return num;
+}
+function abrirWhatsApp(tel,nombre){
+  const num=whatsappNumero(tel);
+  if(!num){mostrarToast('Verifica el teléfono del contacto. Usa 8 dígitos de Guatemala o el formato internacional.','warning');return;}
+  const cfg=getConfig();
+  const empresa=String(erpIdentityRow?.datos?.nombreEmpresa||cfg.nombreEmpresa||'').trim();
+  const saludo=String(nombre||'').trim();
+  const remitente=empresa&&empresa!=='Empresa'?'el equipo de '+empresa:'nuestro equipo';
+  const msg=encodeURIComponent('Hola'+(saludo?' '+saludo:'')+', le saluda '+remitente+'.');
+  window.open('https://wa.me/'+num+'?text='+msg,'_blank','noopener,noreferrer');
 }
 
 function agendarCitaCliente() {
@@ -11784,17 +11817,19 @@ function agendarCitaCliente() {
   window.open(url, '_blank');
 }
 
-function eliminarCliente(id) {
-  const clientes = getClientes();
-  const cliente = clientes.find(c => c.id === id);
-  if (!cliente) return;
-  if (!confirm('¿Archivar a "' + cliente.nombre + '"? Se conservarán sus proyectos, cotizaciones, facturas e historial.')) return;
-  cliente.estado = 'finalizado';
-  DB.set('clientes', clientes);
+function cambiarArchivoCliente(id){
+  const clientes=getClientes(),cliente=clientes.find(c=>String(c.id)===String(id));
+  if(!cliente)return;
+  const reactivar=clienteEstado(cliente)==='archivado';
+  const pregunta=reactivar?'¿Reactivar a "'+cliente.nombre+'" y devolverlo al listado activo?':'¿Archivar a "'+cliente.nombre+'"? Se ocultará del listado habitual, conservando sus proyectos, cotizaciones, facturas e historial. Podrás reactivarlo.';
+  if(!confirm(pregunta))return;
+  const actualizados=clientes.map(c=>String(c.id)===String(id)?{...c,estado:reactivar?'activo':'archivado'}:c);
+  DB.set('clientes',actualizados);
   cerrarModal('modal-ficha-cliente');
   renderClientes();
-  mostrarToast('Cliente archivado; relaciones conservadas.', 'info');
+  mostrarToast(reactivar?'Cliente reactivado.':'Cliente archivado; historial conservado.','success');
 }
+function eliminarCliente(id){cambiarArchivoCliente(id);}
 
 function abrirModalCliente() {
   ['c-id','c-nombre','c-nit','c-empresa','c-tel','c-email','c-email-alt','c-proyecto','c-direccion','c-notas','c-observaciones'].forEach(id=>{document.getElementById(id).value='';});
@@ -19631,6 +19666,7 @@ function abrirCotizacion(id) {
     if (id) mostrarToast('Cliente no encontrado. Use "Nueva Cotización" para crear.', 'warning');
     return;
   }
+  if(clienteEstado(c)==='archivado'){mostrarToast('Reactiva al cliente antes de crear una nueva cotización.','warning');return;}
   cotClienteId = id;
   // Número correlativo y fecha
   const numCot = generarNumeroCotizacion();
@@ -20180,7 +20216,7 @@ function verCotizaciones(clienteId) {
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="document.getElementById('modal-hist-cot').remove()">Cerrar</button>
-        <button class="btn btn-primary" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacion('${clienteId}')">+ Nueva Cotización</button>
+        ${clienteEstado(c)==='archivado'?'<span style="font-size:12px;color:var(--gris);">Reactiva al cliente para crear nuevas cotizaciones.</span>':`<button class="btn btn-primary" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacion('${clienteId}')">+ Nueva Cotización</button>`}
         <button class="btn btn-sm" style="background:#6366f1;color:#fff;border-color:#6366f1;" onclick="document.getElementById('modal-hist-cot').remove();abrirCotizacionStandalone()" title="Crear cotización para un cliente nuevo sin registrar en el sistema">+ Cotización rápida</button>
       </div>
     </div>`;
