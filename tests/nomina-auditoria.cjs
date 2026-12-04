@@ -1,0 +1,38 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const html=fs.readFileSync(require('node:path').resolve(__dirname,'../index.html'),'utf8');
+const src=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
+new vm.Script(src);
+let planillas=[],diario=[],movs=[],cerrados=[],toasts=[],tipo='mensual';
+const emp={id:'QA-E',nombre:'Empleado QA',departamento:'ADM',tipo:'indefinido',estado:'activo',igss:'si',ingreso:'2026-01-01',salario:6000,bonificacion:250};
+const valores={diasTrabajados:'30',horasExtra:'8',tarifaExtra:'37.50',otrosIngresos:'100',igssLaboral:'289.80',isr:'85.51',igssPatronal:'640.20',otrasDeducc:'0'};
+const cuentas=['6101-ADM','6150-ADM','2111','2112','2113','2120','1102','1103'].map(c=>({id:'CTA-'+c,codigo:c,nombre:c,activa:true}));
+const ctx=vm.createContext({Date,crypto,emp,valores,cuentas,document:{getElementById:id=>({value:({'plan-mes':'2026-11','plan-tipo':tipo,'plan-respaldo':'QA cálculo ficticio','plan-aportes':'no'})[id]}),querySelectorAll:()=>[{dataset:{empid:emp.id},querySelector:q=>q==='.plan-chk'?{checked:true}:{value:valores[q.match(/"([^"]+)"/)[1]]}}]},getEmpleados:()=>[emp],getPlanillas:()=>planillas,setPlanillas:x=>planillas=x,getAsientos:()=>diario,setAsientos:x=>diario=x,getMovBancos:()=>movs,setMovBancos:x=>movs=x,getBancos:()=>[{id:'B',moneda:'GTQ',cuentaContable:'1102'}],getPeriodosCerrados:()=>cerrados,getCuentas:()=>cuentas,initCuentasIfEmpty(){},mostrarToast:m=>toasts.push(m),cerrarModal(){},renderTablaPlanillas(){},console});
+function load(n){const a=src.indexOf('function '+n+'(');assert.ok(a>=0,n);const b=src.indexOf('\n}',a)+2;vm.runInContext(src.slice(a,b),ctx);}
+for(const n of ['nominaCentavos','nominaLinea','nominaLeerFilas','nominaSumar','nominaAcumulados','procesarPlanilla','_cuentaOperativa','_validarPartidaDoble','nominaVinculos','nominaRegistrarPago','nominaAnular'])load(n);
+const run=x=>vm.runInContext(x,ctx);
+let checked=0;function eq(a,b){assert.equal(a,b);checked++;}function throws(x,r){assert.throws(()=>run(x),r);checked++;}
+const m=run("nominaLinea(emp,'mensual','2026-11',valores)");eq(m.horasExtra,300);eq(m.totalDevengado,6650);eq(m.liquidoPagar,6274.69);
+const q1=run("nominaLinea(emp,'quincenal1','2026-11',{...valores,diasTrabajados:15,horasExtra:4,otrosIngresos:50,igssLaboral:144.90,isr:42.75,igssPatronal:320.10})");
+const q2=run("nominaLinea(emp,'quincenal2','2026-11',{...valores,diasTrabajados:15,horasExtra:4,otrosIngresos:50,igssLaboral:144.90,isr:42.76,igssPatronal:320.10})");
+eq(q1.horasExtra+q2.horasExtra,300);eq(q1.totalDevengado+q2.totalDevengado,m.totalDevengado);eq(Math.round((q1.liquidoPagar+q2.liquidoPagar)*100),627469);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,diasTrabajados:31})",/Días/);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,tarifaExtra:''})",/Tarifa/);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,isr:''})",/ISR/);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,otrasDeducc:1})",/cuenta/);
+throws("nominaLinea({...emp,tipo:'honorarios'},'mensual','2026-11',valores)",/Honorarios/);
+throws("nominaLinea({...emp,ingreso:'2026-12-01'},'mensual','2026-11',valores)",/ingreso/);
+throws("nominaLinea({...emp,ingreso:'2026-11-16'},'mensual','2026-11',valores)",/Días/);
+throws("nominaLinea({...emp,igss:'no'},'mensual','2026-11',valores)",/Afiliación/);
+throws("nominaLinea(emp,'mensual','2026-11',{...valores,igssLaboral:7000})",/líquido/);
+eq(run("nominaLinea({...emp,bonificacion:0},'mensual','2026-11',valores).bonificacion"),0);
+run('procesarPlanilla()');eq(planillas.length,1);eq(diario.length,4);eq(planillas[0].totales.liquidoPagar,6274.69);
+ctx.id=planillas[0].id;const saldo=code=>Math.round(diario.filter(x=>!x.anulado).reduce((n,x)=>n+(x.creditoId==='CTA-'+code?x.monto:0)-(x.debitoId==='CTA-'+code?x.monto:0),0)*100);
+eq(saldo('2120'),627469);eq(saldo('2111'),8551);eq(saldo('2112'),64020);eq(saldo('2113'),28980);
+run('procesarPlanilla()');eq(planillas.length,1);
+throws("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274)",/importe/);
+cerrados=['2026-11'];throws("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274.69)",/cerrado/);throws("nominaAnular(id,'QA')",/cerrado/);cerrados=[];
+run("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274.69)");eq(saldo('2120'),0);eq(saldo('1102'),627469);eq(movs.length,1);eq(movs[0].asientoId,diario.at(-1).id);eq(planillas[0].estado,'pagada');
+throws("nominaRegistrarPago(id,'B','2026-11-30','QA-REF',6274.69)",/previo/);throws("nominaAnular(id,'QA')",/pagada/);
+eq(run("nominaAcumulados(getPlanillas(),'2026').liquidoPagar"),6274.69);
+planillas=[];diario=[];movs=[];run('procesarPlanilla()');ctx.id=planillas[0].id;run("nominaAnular(id,'QA error de captura')");eq(planillas[0].estado,'anulada');eq(diario.every(x=>x.anulado),true);eq(saldo('2120'),0);eq(run("nominaAcumulados(getPlanillas(),'2026').liquidoPagar"),0);run('procesarPlanilla()');eq(planillas.length,2);eq(planillas[0].estado,'anulada');eq(planillas[1].estado,'contabilizada');
+console.log('OK: '+checked+' comprobaciones de nómina, pago, acumulados y anulación; sin datos reales ni tasas inventadas.');

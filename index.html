@@ -5223,7 +5223,7 @@
     </div>
 
     <!-- Panel: Planillas -->
-    <div id="nom-panel-planillas" style="display:none;">
+    <div id="nom-panel-planillas" style="display:none;"><div id="nom-acumulados" style="padding:10px;font-size:12px"></div>
       <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
         <span style="font-size:13px;color:var(--gris);">Período:</span>
         <input type="month" id="nom-planilla-mes" style="padding:7px 10px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" onchange="renderTablaPlanillas()">
@@ -5312,7 +5312,7 @@
           </div>
           <div>
             <label>Tipo de Contrato</label>
-            <select id="emp-tipo" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
+            <select id="emp-tipo" onchange="onEmpIgssChange()" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;">
               <option value="indefinido">Indefinido</option>
               <option value="temporal">Temporal</option>
               <option value="honorarios">Honorarios</option>
@@ -5421,10 +5421,10 @@
                 <th>Salario Base</th>
                 <th>Bonificación</th>
                 <th>Días Trabajados</th>
-                <th>Horas Extra</th>
+                <th>Horas extra / tarifa Q por hora aprobada</th>
                 <th>Otros Ingresos</th>
-                <th>IGSS Laboral (4.83%)</th>
-                <th>ISR Estimado</th>
+                <th>IGSS laboral / patronal validados</th>
+                <th>ISR validado</th>
                 <th>Otras Deducc.</th>
                 <th style="background:#e8f5e9;"><b>Líquido</b></th>
               </tr>
@@ -5436,7 +5436,9 @@
         <div id="plan-resumen" style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;"></div>
         <div style="margin-top:12px;padding:10px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;font-size:12px;">
           <b>📌 Cargas patronales (IGSS):</b>
-          Cuota patronal 12.67% sobre salarios afiliados — se genera asiento por separado.
+          Ingrese los importes revisados de IGSS laboral, patronal e ISR para cada período (0 solo si corresponde). La tarifa de horas extra debe venir de la jornada y remuneración aprobadas, no se presume un divisor. No se contabilizan honorarios ni otras deducciones sin su circuito contable.
+          <div><label>Referencia del cálculo y revisión <input id="plan-respaldo" placeholder="Documento / cálculo autorizado" style="width:250px"></label>
+          <label>IRTRA / INTECAP <select id="plan-aportes"><option value="">Seleccione</option><option value="no">No aplican (verificado)</option><option value="si">Aplican — requiere cuentas específicas</option></select></label></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -12604,6 +12606,7 @@ function eliminarMovBanco(id) {
   const mov = movs.find(m => m.id === id);
   if (!mov) return;
   if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
+  if(mov.planillaId){mostrarToast('Pago de nómina vinculado: requiere reversión bancaria validada','error');return;}
 
   const tieneGasto        = !!mov.referenciaGastoId;
   const esTransferencia   = !!mov.transferenciaId;
@@ -16515,7 +16518,7 @@ const CATALOGO_DEFAULT = [
   { codigo:'2102', nombre:'Préstamos Bancarios C/P',       tipo:'2', naturaleza:'acreedora', descripcion:'Préstamos bancarios a corto plazo',        activa:true },
   { codigo:'2110', nombre:'IVA por Pagar (Débito Fiscal)', tipo:'2', naturaleza:'acreedora', descripcion:'IVA cobrado en ventas a remitir a SAT',    activa:true },
   { codigo:'2111', nombre:'ISR por Pagar',                 tipo:'2', naturaleza:'acreedora', descripcion:'Impuesto sobre la renta por pagar',        activa:true },
-  { codigo:'2112', nombre:'IGSS Patronal por Pagar',           tipo:'2', naturaleza:'acreedora', descripcion:'Cuota patronal IGSS pendiente de enterar (12.67%)', activa:true },
+  { codigo:'2112', nombre:'IGSS Patronal por Pagar',           tipo:'2', naturaleza:'acreedora', descripcion:'Cuota patronal IGSS pendiente de enterar; no incluye IRTRA/INTECAP', activa:true },
   { codigo:'2113', nombre:'IGSS Laboral por Pagar',            tipo:'2', naturaleza:'acreedora', descripcion:'Cuota laboral IGSS pendiente de enterar (4.83%)',  activa:true },
   { codigo:'2120', nombre:'Sueldos y Salarios por Pagar',  tipo:'2', naturaleza:'acreedora', descripcion:'Planilla pendiente de pago',               activa:true },
   { codigo:'2130', nombre:'Anticipo de Clientes (Pasivo)', tipo:'2', naturaleza:'acreedora', descripcion:'Anticipos recibidos aún no devengados',    activa:true },
@@ -16945,6 +16948,7 @@ function anularAsiento(id) {
   const a = asientos.find(x => x.id === id);
   if (!a) return;
   if (a.anulado) { mostrarToast('Este asiento ya está anulado', 'info'); return; }
+  if(a.planillaId){mostrarToast('Use el flujo de planilla; no anule asientos individuales de nómina','error');return;}
   // Control período cerrado en anulación
   if (a.fecha) {
     const periodo = a.fecha.substring(0, 7);
@@ -24856,7 +24860,7 @@ function eliminarActividad(actId) {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MÓDULO: NÓMINA Y PLANILLA — Domus Terra
-// Cuentas contables Guatemala (IGSS: 4.83% laboral / 12.67% patronal)
+// Cuentas contables Guatemala (IGSS: referencia 4.83% laboral / 10.67% patronal; aportes distintos no incluidos)
 // ISR: tablas progresivas Decreto 10-2012 actualizado
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -24880,7 +24884,7 @@ function nextEmpId() {
 
 // ── Tasas IGSS 2024 Guatemala ──────────────────────────────────────────────
 const IGSS_LABORAL   = 0.0483; // 4.83% sobre salario afiliado
-const IGSS_PATRONAL  = 0.1267; // 12.67% (incluye IVS + accidentes + maternidad)
+const IGSS_PATRONAL  = 0.1067; // Referencia IGSS únicamente, no IRTRA/INTECAP; estimación no autorizada
 const BONO14_ALICUOTA = 1/12;  // 1 mes de salario / 12
 const AGUINALDO_ALICUOTA = 1/12;
 
@@ -24897,9 +24901,9 @@ function calcularISR_anual(salarioBrutoAnual, igssAnual) {
   return 300000 * 0.05 + (baseImponible - 300000) * 0.07;
 }
 
-function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTributario) {
+function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTributario, tipoContrato) {
   const salarioMensual   = parseFloat(salarioBase) || 0;
-  const esHonorarios     = igssAfiliado === 'no';
+  const esHonorarios     = tipoContrato ? tipoContrato === 'honorarios' : igssAfiliado === 'no';
   const regimen          = regimenTributario || 'pequeno_contribuyente';
 
   // Bonificación: vacío = Q250 default; escrito explícitamente (incluso 0) se respeta
@@ -24911,7 +24915,7 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTri
   const totalMensual = salarioMensual + bono;
 
   // ── IGSS laboral (solo relación de dependencia) ──
-  const igssLaboralMes   = !esHonorarios ? salarioMensual * IGSS_LABORAL : 0;
+  const igssLaboralMes   = !esHonorarios && igssAfiliado==='si' ? salarioMensual * IGSS_LABORAL : 0;
   const igssLaboralAnual = igssLaboralMes * 12;
 
   // ── ISR según régimen tributario ──
@@ -24951,7 +24955,7 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTri
   }
 
   // ── Cargas patronales: solo relación de dependencia ──
-  const igssPatronalMes = !esHonorarios ? salarioMensual * IGSS_PATRONAL : 0;
+  const igssPatronalMes = !esHonorarios && igssAfiliado==='si' ? salarioMensual * IGSS_PATRONAL : 0;
   const bono14Mes       = !esHonorarios ? salarioMensual * BONO14_ALICUOTA : 0;
   const aguinaldoMes    = !esHonorarios ? salarioMensual * AGUINALDO_ALICUOTA : 0;
 
@@ -24993,7 +24997,7 @@ function renderNomina() {
 function onEmpIgssChange() {
   const igss = document.getElementById('emp-igss')?.value;
   const regimenRow = document.getElementById('emp-regimen-row');
-  if (regimenRow) regimenRow.style.display = igss === 'no' ? 'block' : 'none';
+  if (regimenRow) regimenRow.style.display = document.getElementById('emp-tipo')?.value==='honorarios' ? 'block' : 'none';
   calcularPrevisualizacion();
 }
 
@@ -25015,11 +25019,11 @@ function renderNomKpis() {
   if (!kpisEl) return;
   const todos = getEmpleados();
   const activos = todos.filter(e => e.estado === 'activo' || !e.estado);
-  const honorarios = activos.filter(e => e.igss === 'no');
-  const dependencia = activos.filter(e => e.igss !== 'no');
+  const honorarios = activos.filter(e => e.tipo === 'honorarios');
+  const dependencia = activos.filter(e => e.tipo !== 'honorarios');
   const totalSalarios = activos.reduce((s,e) => s+(parseFloat(e.salario)||0), 0);
-  const totalLiquido = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).liquidoPagar, 0);
-  const totalCosto = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen).costoTotalEmpresa, 0);
+  const totalLiquido = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen,e.tipo).liquidoPagar, 0);
+  const totalCosto = activos.reduce((s,e) => s+calcularDeducciones(e.salario,e.bonificacion,e.igss,e.regimen,e.tipo).costoTotalEmpresa, 0);
 
   const kpi = (icon, label, valor, bg, color) =>
     `<div style="background:${bg};border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;border:1px solid rgba(0,0,0,.06);">
@@ -25033,7 +25037,7 @@ function renderNomKpis() {
     kpi('📄','Honorarios', honorarios.length, '#fff8e1', '#e65100') +
     kpi('💰','Masa salarial mensual', 'Q '+fmtMoney(totalSalarios), '#e8f5e9', '#1b5e20') +
     kpi('💳','Líquido a pagar est.', 'Q '+fmtMoney(totalLiquido), '#f3e5f5', '#4a148c') +
-    kpi('🏦','Costo total empresa', 'Q '+fmtMoney(totalCosto), '#fce4ec', '#880e4f');
+    kpi('🏦','Costo estimado (no fiscal)', 'Q '+fmtMoney(totalCosto), '#fce4ec', '#880e4f');
 }
 
 function renderTablaEmpleados() {
@@ -25066,7 +25070,7 @@ function renderTablaEmpleados() {
   const deptoLabel = {ADM:'Administración', OBR:'Obra / Proyectos', DIS:'Diseño', VTA:'Ventas'};
 
   tbody.innerHTML = lista.map((e, i) => {
-    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
+    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
     const estadoBg = e.estado === 'activo' ? '#e8f5e9' : e.estado === 'baja' ? '#fce4ec' : '#f5f5f5';
     const estadoColor = e.estado === 'activo' ? '#2e7d32' : e.estado === 'baja' ? '#c62828' : '#757575';
     const estadoLabel = e.estado === 'activo' ? 'Activo' : e.estado === 'baja' ? 'Baja' : 'Inactivo';
@@ -25148,7 +25152,7 @@ function calcularPrevisualizacion() {
   const box = document.getElementById('nom-preview-box');
   const content = document.getElementById('nom-preview-content');
   if (!sal || !content || !box) { if(box) box.style.display='none'; return; }
-  const d = calcularDeducciones(sal, bon, igss, regimen);
+  const d = calcularDeducciones(sal, bon, igss, regimen, document.getElementById('emp-tipo')?.value);
   // Actualizar nota de régimen
   const notaEl = document.getElementById('emp-regimen-nota');
   if (notaEl && d.esHonorarios) {
@@ -25169,7 +25173,7 @@ function calcularPrevisualizacion() {
     ${d.isrRetenido ? `<div style="${!d.esHonorarios?'':'border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;'}color:#c62828;">(-) ${d.isrEtiqueta}</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(d.isrMensual)}</div>` : `<div style="border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;color:#888;font-size:11px;grid-column:1/-1;">ℹ️ ${d.isrEtiqueta}</div>`}
     <div style="font-weight:700;color:#1b5e20;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">✅ Líquido a recibir</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(d.liquidoPagar)}</div>
     ${!d.esHonorarios ? `
-    <div style="color:#666;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">IGSS patronal 12.67%</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.igssPatronal)}</div>
+    <div style="color:#666;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;">IGSS patronal 10.67% — estimación IGSS únicamente</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.igssPatronal)}</div>
     <div style="color:#666;font-size:11px;">Provisión Bono 14 / Aguinaldo</div><div style="text-align:right;font-size:11px;color:#666;">Q ${fmtMoney(d.bono14Mes + d.aguinaldoMes)}</div>
     <div style="font-weight:600;font-size:11px;">Costo total empresa</div><div style="text-align:right;font-weight:600;font-size:11px;">Q ${fmtMoney(d.costoTotalEmpresa)}</div>
     ` : `<div style="color:#888;font-size:11px;border-top:1px solid #c7d7f8;padding-top:4px;margin-top:4px;grid-column:1/-1;">⚠️ Honorarios: sin IGSS patronal, Bono 14 ni Aguinaldo</div>`}
@@ -25187,6 +25191,10 @@ function guardarEmpleado() {
   const bonificacion=bonRaw===''?250:Number(bonRaw);
   if(!Number.isFinite(Number(salario))||Number(salario)<=0||!Number.isFinite(bonificacion)||bonificacion<0){mostrarToast('Salario y bonificación deben ser importes válidos','error');return;}
   const lista = getEmpleados();
+  const codigo=document.getElementById('emp-codigo').value.trim(),dpi=document.getElementById('emp-dpi').value.trim();
+  const tipoContrato=document.getElementById('emp-tipo').value,afiliacion=document.getElementById('emp-igss').value;
+  if(lista.some(e=>e.id!==_empEditId&&((codigo&&String(e.codigo).toLowerCase()===codigo.toLowerCase())||(dpi&&String(e.dpi).replace(/\s/g,'')===dpi.replace(/\s/g,''))))){mostrarToast('Código o identificación de empleado duplicado','error');return;}
+  if(tipoContrato==='honorarios'&&afiliacion==='si'){mostrarToast('Revise contrato y afiliación; honorarios no son nómina laboral','error');return;}
   if (_empEditId) {
     const idx = lista.findIndex(e => e.id === _empEditId);
     if (idx >= 0) {
@@ -25248,7 +25256,7 @@ function verEmpleado(id) {
   const e = getEmpleados().find(x => x.id === id);
   if (!e) return;
   _empFichaActual = e;
-  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
+  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
   const regimenLabel = {
     pequeno_contribuyente: 'Pequeño Contribuyente',
@@ -25282,7 +25290,7 @@ function verEmpleado(id) {
         <div style="color:#c62828;">(-) ${ded.isrEtiqueta||'ISR estimado'}</div><div style="text-align:right;color:#c62828;">Q ${fmtMoney(ded.isrMensual)}</div>
         <div style="font-weight:700;">Líquido a recibir</div><div style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(ded.liquidoPagar)}</div>
         ${!ded.esHonorarios ? `
-        <div style="border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">IGSS patronal 12.67%</div><div style="text-align:right;border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">Q ${fmtMoney(ded.igssPatronal)}</div>
+        <div style="border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">IGSS patronal 10.67% — estimación IGSS únicamente</div><div style="text-align:right;border-top:1px solid #dee2e6;padding-top:4px;margin-top:4px;color:#666;">Q ${fmtMoney(ded.igssPatronal)}</div>
         <div style="color:#666;">Provisión Bono 14 / Aguinaldo</div><div style="text-align:right;color:#666;">Q ${fmtMoney(ded.bono14Mes+ded.aguinaldoMes)}</div>
         <div style="font-weight:600;color:#666;">Costo total empresa</div><div style="text-align:right;font-weight:600;color:#666;">Q ${fmtMoney(ded.costoTotalEmpresa)}</div>
         ` : ''}
@@ -25309,7 +25317,7 @@ function verEmpleado(id) {
 function enviarCorreoEmpleado() {
   const e = _empFichaActual;
   if (!e || !e.email) { mostrarToast('El empleado no tiene correo registrado', 'error'); return; }
-  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
+  const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
   const cfg = JSON.parse(localStorage.getItem('domus_config')||'{}');
   const empresa = cfg.nombre || 'Domus Terra';
@@ -25367,15 +25375,61 @@ function abrirModalPlanilla(idsPreseleccionados) {
   if (h3) {
     if (idsPreseleccionados && idsPreseleccionados.length === 1) {
       const emp = getEmpleados().find(e => e.id === idsPreseleccionados[0]);
-      h3.textContent = `💸 Pago Individual — ${emp ? emp.nombre : ''}`;
+      h3.textContent = `📋 Planilla individual — ${emp ? emp.nombre : ''}`;
     } else if (idsPreseleccionados && idsPreseleccionados.length > 1) {
       h3.textContent = `📋 Planilla — ${idsPreseleccionados.length} empleados seleccionados`;
     } else {
       h3.textContent = '📋 Generar Planilla de Sueldos';
     }
   }
+  const respaldo=document.getElementById('plan-respaldo'),aportes=document.getElementById('plan-aportes');if(respaldo)respaldo.value='';if(aportes)aportes.value='';
   cargarEmpleadosPlanilla();
   abrirModal('modal-planilla');
+}
+
+// Cálculo de nómina con valores revisados, sin suponer bases, cuotas ni tarifas fiscales.
+function nominaCentavos(v,label) {
+  if(v===null||v===undefined||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<0||!Number.isSafeInteger(Math.round(Number(v)*100)))throw new Error(label+': importe no válido o no revisado');
+  return Math.round((Number(v)+Number.EPSILON)*100);
+}
+function nominaLinea(emp,tipo,mes,v) {
+  if(!['mensual','quincenal1','quincenal2'].includes(tipo)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))throw new Error('Período inválido');
+  if(emp.tipo==='honorarios')throw new Error('Honorarios: registre el documento en el circuito de proveedores, no en nómina laboral');
+  if(!['indefinido','temporal'].includes(emp.tipo)||!['si','no'].includes(emp.igss)||!['ADM','DIS','OBR','VTA'].includes(emp.departamento)|| (emp.estado&&emp.estado!=='activo'))throw new Error('Revise contrato, afiliación y departamento del empleado');
+  const fin=tipo==='quincenal1'?mes+'-15':mes+'-'+new Date(Number(mes.slice(0,4)),Number(mes.slice(5)),0).getDate();
+  const inicio=mes+(tipo==='quincenal2'?'-16':'-01');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(emp.ingreso||'')||!Number.isFinite(Date.parse(emp.ingreso))||new Date(emp.ingreso+'T00:00:00Z').toISOString().slice(0,10)!==emp.ingreso||emp.ingreso>fin)throw new Error('Empleado sin ingreso válido en el período');
+  const max=tipo==='mensual'?30:15, dias=Number(v.diasTrabajados);
+  if(String(v.diasTrabajados).trim()===''||!Number.isInteger(dias)||dias<0||dias>max||(emp.ingreso>inicio&&dias===max))throw new Error('Días trabajados inválidos; revise ingreso parcial');
+  const sal=nominaCentavos(emp.salario,'Salario'),bon=nominaCentavos(emp.bonificacion,'Bonificación');
+  if(!sal)throw new Error('Salario debe ser positivo');
+  const horas=Number(v.horasExtra);
+  if(String(v.horasExtra).trim()===''||!Number.isFinite(horas)||horas<0||horas>744)throw new Error('Horas extraordinarias inválidas');
+  const tarifa=horas?nominaCentavos(v.tarifaExtra,'Tarifa extraordinaria aprobada'):0;
+  if(horas&&!tarifa)throw new Error('Falta tarifa extraordinaria aprobada');
+  const salario=Math.round(sal*dias/30),bonificacion=Math.round(bon*dias/30),extra=Math.round(horas*tarifa),otros=nominaCentavos(v.otrosIngresos,'Otros ingresos');
+  const igss=nominaCentavos(v.igssLaboral,'IGSS laboral'),isr=nominaCentavos(v.isr,'ISR'),patronal=nominaCentavos(v.igssPatronal,'IGSS patronal'),otras=nominaCentavos(v.otrasDeducc,'Otras deducciones');
+  if(emp.igss==='no'&&(igss||patronal))throw new Error('Afiliación e importes IGSS incoherentes');
+  if(otras)throw new Error('Antes de contabilizar otras deducciones, defina su cuenta y concepto contable');
+  const bruto=salario+bonificacion+extra+otros,neto=bruto-igss-isr-otras;
+  if(bruto<=0||neto<0)throw new Error('Devengado o líquido inválido');
+  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100};
+}
+function nominaLeerFilas(mes,tipo) {
+  const empleados=getEmpleados(),lineas=[];
+  for(const tr of document.querySelectorAll('#plan-tabla-detalle tr')){
+    if(!tr.querySelector('.plan-chk')?.checked)continue;
+    const emp=empleados.find(e=>e.id===tr.dataset.empid);
+    if(!emp||lineas.some(l=>l.empId===emp.id))throw new Error('Empleado inexistente o repetido');
+    const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
+    lineas.push(nominaLinea(emp,tipo,mes,v));
+  }
+  return lineas;
+}
+function nominaSumar(lineas,k){return lineas.reduce((n,l)=>n+nominaCentavos(l[k]??0,k),0)/100;}
+function nominaAcumulados(planillas,anio) {
+  const lineas=planillas.filter(p=>!p.anulada&&['contabilizada','pagada'].includes(p.estado)&&p.periodo.startsWith(anio+'-')).flatMap(p=>p.lineas||[]);
+  return ['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal'].reduce((a,k)=>({...a,[k]:nominaSumar(lineas,k)}),{});
 }
 
 function cargarEmpleadosPlanilla() {
@@ -25386,7 +25440,7 @@ function cargarEmpleadosPlanilla() {
   const factor = tipo === 'mensual' ? 1 : 0.5;
   const idsPresel = window._planillaIdsPresel; // null = todos activos
 
-  let empleados = getEmpleados().filter(e => e.estado === 'activo' || !e.estado);
+  let empleados = getEmpleados().filter(e => (e.estado === 'activo' || !e.estado) && e.tipo!=='honorarios' && (!mes || e.ingreso<=mes+(tipo==='quincenal1'?'-15':'-31')));
   if (idsPresel && idsPresel.length > 0) {
     empleados = empleados.filter(e => idsPresel.includes(e.id));
   }
@@ -25396,7 +25450,7 @@ function cargarEmpleadosPlanilla() {
   }
 
   tbody.innerHTML = empleados.map(e => {
-    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen);
+    const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
     const salF = ded.salarioBase * factor;
     const bonF = ded.bonificacion * factor;
     const igssF = ded.igssLaboral * factor;
@@ -25406,13 +25460,13 @@ function cargarEmpleadosPlanilla() {
       <td><input type="checkbox" class="plan-chk" data-empid="${e.id}" checked></td>
       <td style="font-size:12px;">${e.nombre}</td>
       <td style="font-size:11px;">${e.departamento}</td>
-      <td style="text-align:right;">Q ${fmtMoney(salF)}</td>
-      <td style="text-align:right;">Q ${fmtMoney(bonF)}</td>
-      <td><input type="number" class="plan-row-input" data-field="diasTrabajados" data-empid="${e.id}" value="${tipo==='mensual'?30:15}" min="0" max="${tipo==='mensual'?31:16}" onchange="recalcPlanRow(this)"></td>
-      <td><input type="number" class="plan-row-input" data-field="horasExtra" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
+      <td style="text-align:right;" data-cell="salario-${e.id}">Q ${fmtMoney(salF)}</td>
+      <td style="text-align:right;" data-cell="bonificacion-${e.id}">Q ${fmtMoney(bonF)}</td>
+      <td><input type="number" class="plan-row-input" data-field="diasTrabajados" data-empid="${e.id}" value="${tipo==='mensual'?30:15}" min="0" max="${tipo==='mensual'?30:15}" onchange="recalcPlanRow(this)"></td>
+      <td><input type="number" class="plan-row-input" data-field="horasExtra" data-empid="${e.id}" value="0" min="0" step="0.01" onchange="recalcPlanRow(this)"><input type="number" data-field="tarifaExtra" min="0" step="0.01" placeholder="Q/h aprobada" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrosIngresos" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
-      <td style="text-align:right;color:#c62828;" data-cell="igss-${e.id}">Q ${fmtMoney(igssF)}</td>
-      <td style="text-align:right;color:#c62828;" data-cell="isr-${e.id}">Q ${fmtMoney(isrF)}</td>
+      <td><input type="number" data-field="igssLaboral" min="0" step="0.01" placeholder="Laboral Q" onchange="recalcPlanRow(this)"><input type="number" data-field="igssPatronal" min="0" step="0.01" placeholder="Patronal Q" onchange="recalcPlanRow(this)"></td>
+      <td><input type="number" data-field="isr" min="0" step="0.01" placeholder="ISR Q" onchange="recalcPlanRow(this)"></td>
       <td><input type="number" class="plan-row-input" data-field="otrasDeducc" data-empid="${e.id}" value="0" min="0" onchange="recalcPlanRow(this)"></td>
       <td style="text-align:right;font-weight:700;color:#1b5e20;" data-cell="liquido-${e.id}">Q ${fmtMoney(liquidoF)}</td>
     </tr>`;
@@ -25491,76 +25545,15 @@ function abrirPlanillaIndividual(empId) {
 }
 
 function calcularTotalesPlanilla() {
-  const filas = document.querySelectorAll('#plan-tabla-detalle tr');
-  let totSal = 0, totBon = 0, totIgss = 0, totIsr = 0, totOtrasD = 0, totLiq = 0, totPatronal = 0, totDevengado=0;
-  const factor = (document.getElementById('plan-tipo')?.value||'mensual') === 'mensual' ? 1 : 0.5;
-  const empleados = getEmpleados();
-
-  filas.forEach(tr => {
-    const empId = tr.dataset.empid;
-    const chk = tr.querySelector('.plan-chk');
-    if (!chk || !chk.checked) return;
-    const emp = empleados.find(e => e.id === empId);
-    if (!emp) return;
-    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss, emp.regimen);
-    const diasTrabajados = parseInt(tr.querySelector('[data-field="diasTrabajados"]')?.value||30);
-    const totalDias = factor === 1 ? 30 : 15;
-    const proporcion = Math.min(diasTrabajados, totalDias) / totalDias;
-
-    const salF   = ded.salarioBase  * factor * proporcion;
-    const bonF   = ded.bonificacion * factor * proporcion;
-    const horasE = parseFloat(tr.querySelector('[data-field="horasExtra"]')?.value||0);
-    const valorHoraExtra = (ded.salarioBase / (factor===1?240:120)) * 1.5;
-    const otrosI = parseFloat(tr.querySelector('[data-field="otrosIngresos"]')?.value||0);
-    const totalDev = salF + bonF + (horasE * valorHoraExtra) + otrosI;
-    const igssF  = emp.igss==='si' ? salF * IGSS_LABORAL : 0;
-    const isrF   = ded.isrMensual * factor * proporcion;
-    const otrasD = parseFloat(tr.querySelector('[data-field="otrasDeducc"]')?.value||0);
-    const liquidoF = totalDev - igssF - isrF - otrasD;
-    const patronalF = emp.igss==='si' ? salF * IGSS_PATRONAL : 0;
-
-    // Actualizar celdas
-    const igssCel = document.querySelector(`[data-cell="igss-${empId}"]`);
-    const isrCel  = document.querySelector(`[data-cell="isr-${empId}"]`);
-    const liqCel  = document.querySelector(`[data-cell="liquido-${empId}"]`);
-    if (igssCel) igssCel.textContent = 'Q ' + fmtMoney(igssF);
-    if (isrCel)  isrCel.textContent  = 'Q ' + fmtMoney(isrF);
-    if (liqCel)  liqCel.textContent  = 'Q ' + fmtMoney(liquidoF);
-
-    totDevengado += totalDev;
-    totSal   += salF;
-    totBon   += bonF;
-    totIgss  += igssF;
-    totIsr   += isrF;
-    totOtrasD+= otrasD;
-    totLiq   += liquidoF;
-    totPatronal += patronalF;
-  });
-
-  const tfoot = document.getElementById('plan-tabla-totales');
-  if (tfoot) {
-    tfoot.innerHTML = `<tr style="font-weight:700;background:#f0f4ff;">
-      <td colspan="3" style="text-align:right;">TOTALES</td>
-      <td style="text-align:right;">Q ${fmtMoney(totSal)}</td>
-      <td style="text-align:right;">Q ${fmtMoney(totBon)}</td>
-      <td colspan="3"></td>
-      <td style="text-align:right;color:#c62828;">Q ${fmtMoney(totIgss)}</td>
-      <td style="text-align:right;color:#c62828;">Q ${fmtMoney(totIsr)}</td>
-      <td style="text-align:right;color:#c62828;">Q ${fmtMoney(totOtrasD)}</td>
-      <td style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(totLiq)}</td>
-    </tr>`;
-  }
-
-  const resEl = document.getElementById('plan-resumen');
-  if (resEl) {
-    resEl.innerHTML = `
-      <div class="kpi-mini" style="background:#e8f0fe;"><div class="kpi-mini-label">💰 Total devengado</div><div class="kpi-mini-valor">Q ${fmtMoney(totDevengado)}</div></div>
-      <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">🏛️ IGSS laboral</div><div class="kpi-mini-valor">Q ${fmtMoney(totIgss)}</div></div>
-      <div class="kpi-mini" style="background:#fce4ec;"><div class="kpi-mini-label">📋 ISR retenido</div><div class="kpi-mini-valor">Q ${fmtMoney(totIsr)}</div></div>
-      <div class="kpi-mini" style="background:#e8f5e9;"><div class="kpi-mini-label">✅ Líquido total</div><div class="kpi-mini-valor">Q ${fmtMoney(totLiq)}</div></div>
-      <div class="kpi-mini" style="background:#fff8e1;"><div class="kpi-mini-label">🏦 IGSS patronal</div><div class="kpi-mini-valor">Q ${fmtMoney(totPatronal)}</div></div>
-    `;
-  }
+  const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual';
+  const res=document.getElementById('plan-resumen'),foot=document.getElementById('plan-tabla-totales');
+  for(const tr of document.querySelectorAll('#plan-tabla-detalle tr'))for(const k of ['salario','bonificacion','liquido']){const cell=tr.querySelector('[data-cell="'+k+'-'+tr.dataset.empid+'"]');if(cell)cell.textContent='—';}
+  if(foot)foot.innerHTML='';
+  try{
+    const ls=nominaLeerFilas(mes,tipo);
+    for(const l of ls)for(const [cell,k] of [['salario','salario'],['bonificacion','bonificacion'],['liquido','liquidoPagar']]){const el=document.querySelector('[data-cell="'+cell+'-'+l.empId+'"]');if(el)el.textContent='Q '+fmtMoney(l[k]);}
+    if(res)res.textContent=['totalDevengado','igssLaboral','isr','liquidoPagar','igssPatronal'].map((k,i)=>['Devengado','IGSS laboral','ISR','Líquido','IGSS patronal'][i]+': Q '+fmtMoney(nominaSumar(ls,k))).join(' | ');
+  }catch(e){if(res)res.textContent='Pendiente de revisión: '+e.message;}
 }
 
 // ── Procesar y contabilizar planilla ────────────────────────────────────────
@@ -25572,55 +25565,17 @@ function procesarPlanilla() {
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)||!['mensual','quincenal1','quincenal2'].includes(tipo)){mostrarToast('Período o tipo inválido','error');return;}
   if(getPeriodosCerrados().includes(mes)){mostrarToast('El período contable está cerrado','error');return;}
   // Las planillas contabilizadas se conservan; no sustituirlas ni duplicar sus asientos.
-  const existing=getPlanillas().find(p=>p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));
+  const existing=getPlanillas().find(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));
   if(existing){mostrarToast('Ya existe una planilla contabilizada que cubre ese período. No se reemplazó.','error');return;}
 
-  const factor = tipo === 'mensual' ? 1 : 0.5;
-  const empleados = getEmpleados();
-  const filas = document.querySelectorAll('#plan-tabla-detalle tr');
-
-  const lineas = [];
-  let totSal = 0, totBon = 0, totIgss = 0, totIsr = 0, totOtrasD = 0, totLiq = 0, totPatronal = 0;
-
-  filas.forEach(tr => {
-    const empId = tr.dataset.empid;
-    const chk = tr.querySelector('.plan-chk');
-    if (!chk || !chk.checked) return;
-    const emp = empleados.find(e => e.id === empId);
-    if (!emp) return;
-    const ded = calcularDeducciones(emp.salario, emp.bonificacion, emp.igss, emp.regimen);
-    const diasTrabajados = parseInt(tr.querySelector('[data-field="diasTrabajados"]')?.value||30);
-    const totalDias = factor === 1 ? 30 : 15;
-    const proporcion = Math.min(diasTrabajados, totalDias) / totalDias;
-    const salF = ded.salarioBase * factor * proporcion;
-    const bonF = ded.bonificacion * factor * proporcion;
-    const horasE = parseFloat(tr.querySelector('[data-field="horasExtra"]')?.value||0);
-    const valorHE = (ded.salarioBase / (factor===1?240:120)) * 1.5;
-    const otrosI  = parseFloat(tr.querySelector('[data-field="otrosIngresos"]')?.value||0);
-    const totalDev = salF + bonF + (horasE*valorHE) + otrosI;
-    const igssF  = emp.igss==='si' ? salF * IGSS_LABORAL : 0;
-    const isrF   = ded.isrMensual * factor * proporcion;
-    const otrasD = parseFloat(tr.querySelector('[data-field="otrasDeducc"]')?.value||0);
-    const liquidoF = totalDev - igssF - isrF - otrasD;
-    const patronalF = emp.igss==='si' ? salF * IGSS_PATRONAL : 0;
-
-    lineas.push({ empId, nombre: emp.nombre, departamento: emp.departamento,
-      salario: salF, bonificacion: bonF, horasExtra: horasE*valorHE,
-      otrosIngresos: otrosI, totalDevengado: totalDev,
-      igssLaboral: igssF, isr: isrF, otrasDeducc: otrasD,
-      liquidoPagar: liquidoF, igssPatronal: patronalF });
-
-    totSal += salF; totBon += bonF; totIgss += igssF;
-    totIsr += isrF; totOtrasD += otrasD; totLiq += liquidoF;
-    totPatronal += patronalF;
-  });
-
-  if (!lineas.length) { mostrarToast('⚠️ No hay empleados seleccionados', 'error'); return; }
-  if(lineas.some(l=>['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal'].some(k=>!Number.isFinite(l[k])||l[k]<0)||l.totalDevengado<=0)){mostrarToast('Revise los importes de la planilla; existen valores negativos o inválidos','error');return;}
-  if(totOtrasD>0){mostrarToast('Antes de contabilizar otras deducciones, defina su cuenta y concepto contable. No se generó la planilla.','error');return;}
+  let lineas;
+  const respaldo=(document.getElementById('plan-respaldo')?.value||'').trim(),aportes=document.getElementById('plan-aportes')?.value;
+  if(!respaldo||aportes!=='no'){mostrarToast('Confirme respaldo de los importes y aplicabilidad de IRTRA/INTECAP. Si aplican, faltan cuentas separadas.','error');return;}
+  try{lineas=nominaLeerFilas(mes,tipo);if(!lineas.length)throw new Error('No hay empleados seleccionados');}catch(e){mostrarToast(e.message,'error');return;}
+  const totSal=nominaSumar(lineas,'salario'),totBon=nominaSumar(lineas,'bonificacion'),totIgss=nominaSumar(lineas,'igssLaboral'),totIsr=nominaSumar(lineas,'isr'),totOtrasD=0,totLiq=nominaSumar(lineas,'liquidoPagar'),totPatronal=nominaSumar(lineas,'igssPatronal');
 
   // ─ Generar asiento contable ────────────────────────────────────────────────
-  const fechaAsiento = mes + '-01';
+  const fechaAsiento = mes + (tipo==='quincenal1'?'-15':'-'+new Date(Number(mes.slice(0,4)),Number(mes.slice(5)),0).getDate());
   const descripcionAsiento = `Planilla ${tipo} ${mes} — ${lineas.length} empleado(s)`;
 
   // Partidas del asiento de NOMINA:
@@ -25669,7 +25624,7 @@ function procesarPlanilla() {
     return c ? { id: c.id, nombre: `${c.codigo} — ${c.nombre}` } : { id: cod, nombre: cod };
   };
 
-  const idAsiento1 = 'NOM-' + Date.now();
+  const idAsiento1 = 'NOM-' + crypto.randomUUID();
   const asientosExistentes = getAsientos().slice();
   const inicial=asientosExistentes.length;
 
@@ -25698,7 +25653,7 @@ function procesarPlanilla() {
       debitoNombre: buscarCuenta(deb.cuenta).nombre,
       creditoId:   buscarCuenta('2120').id,
       creditoNombre: buscarCuenta('2120').nombre,
-      monto: deb.monto,
+      monto: Math.round(deb.monto*100)/100,
       referencia: `Planilla ${mes}`,
       origen: 'nomina',
       planillaId: idAsiento1,
@@ -25757,7 +25712,7 @@ function procesarPlanilla() {
         debitoNombre: buscarCuenta(deb.cuenta).nombre,
         creditoId:   buscarCuenta('2112').id,
         creditoNombre: buscarCuenta('2112').nombre,
-        monto: deb.monto,
+        monto: Math.round(deb.monto*100)/100,
         referencia: `Planilla ${mes}`,
         origen: 'nomina',
         planillaId: idAsiento1,
@@ -25770,10 +25725,11 @@ function procesarPlanilla() {
   setAsientos(asientosExistentes);
 
   // Guardar planilla
-  const planillas = getPlanillas().filter(p => !(p.periodo === mes && p.tipo === tipo));
+  const planillas = getPlanillas().slice();
   planillas.push({
     id: idAsiento1, periodo: mes, tipo, lineas,
-    totales: { totalDevengado: lineas.reduce((s,l)=>s+l.totalDevengado,0), igssLaboral: totIgss, isr: totIsr,
+    respaldoCalculo:respaldo, aportesAdicionales:aportes,
+    totales: { totalDevengado: nominaSumar(lineas,'totalDevengado'), igssLaboral: totIgss, isr: totIsr,
                otrasDeducc: totOtrasD, liquidoPagar: totLiq, igssPatronal: totPatronal },
     asientoId: idAsiento1, estado: 'contabilizada',
     createdAt: new Date().toISOString()
@@ -25791,6 +25747,8 @@ function renderTablaPlanillas() {
   if (!tbody) return;
   const mesFiltro = document.getElementById('nom-planilla-mes')?.value || '';
   let lista = getPlanillas();
+  const acumulados=document.getElementById('nom-acumulados'),anio=(mesFiltro||new Date().toISOString().slice(0,7)).slice(0,4);
+  if(acumulados){try{const a=nominaAcumulados(lista,anio);acumulados.textContent='Acumulado '+anio+' (sin anuladas): devengado Q '+fmtMoney(a.totalDevengado)+' | IGSS laboral Q '+fmtMoney(a.igssLaboral)+' | ISR Q '+fmtMoney(a.isr)+' | líquido Q '+fmtMoney(a.liquidoPagar)+' | patronal Q '+fmtMoney(a.igssPatronal);}catch(e){acumulados.textContent='Revise planillas históricas: '+e.message;}}
   if (mesFiltro) lista = lista.filter(p => p.periodo === mesFiltro);
   lista.sort((a,b) => (b.periodo+b.tipo).localeCompare(a.periodo+a.tipo));
 
@@ -25802,7 +25760,7 @@ function renderTablaPlanillas() {
   tbody.innerHTML = lista.map(p => {
     const t = p.totales || {};
     return `<tr>
-      <td style="font-weight:600;">${p.periodo}</td>
+      <td style="font-weight:600;">${p.periodo} · ${p.tipo}</td>
       <td style="text-align:center;">${(p.lineas||[]).length}</td>
       <td style="text-align:right;">Q ${fmtMoney(t.totalDevengado||0)}</td>
       <td style="text-align:right;color:#c62828;">Q ${fmtMoney(t.igssLaboral||0)}</td>
@@ -25818,7 +25776,7 @@ function renderTablaPlanillas() {
       <td><span class="badge" style="background:#e8f5e9;color:#1b5e20;">${p.estado||'—'}</span></td>
       <td>
         <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verPlanillaDetalle('${p.id}')">👁️</button>
-        <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;color:var(--rojo);" onclick="eliminarPlanilla('${p.id}')">🗑️</button>
+        ${p.estado==='contabilizada'&&!p.anulada? `<button class="btn btn-primary btn-sm" onclick="abrirPagoNomina('${p.id}')">Registrar pago</button><button class="btn btn-secondary btn-sm" onclick="solicitarAnulacionNomina('${p.id}')">Anular</button>`:''}
       </td>
     </tr>`;
   }).join('');
@@ -25847,6 +25805,7 @@ function verPlanillaDetalle(id) {
     <td>${l.nombre}</td><td>${l.departamento}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.salario)}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.bonificacion)}</td>
+    <td style="text-align:right;">${l.cantidadHorasExtra??"—"} h / Q ${fmtMoney(l.horasExtra||0)}</td><td style="text-align:right;">Q ${fmtMoney(l.otrosIngresos||0)}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.totalDevengado)}</td>
     <td style="text-align:right;color:#c62828;">Q ${fmtMoney(l.igssLaboral)}</td>
     <td style="text-align:right;color:#c62828;">Q ${fmtMoney(l.isr)}</td>
@@ -25857,10 +25816,10 @@ function verPlanillaDetalle(id) {
   document.getElementById('ver-plan-contenido').innerHTML = `
     <div class="table-container">
       <table class="tabla-datos" style="font-size:12px;">
-        <thead><tr><th>Empleado</th><th>Depto.</th><th>Salario</th><th>Bonif.</th><th>Devengado</th><th>IGSS Lab.</th><th>ISR</th><th>Líquido</th></tr></thead>
+        <thead><tr><th>Empleado</th><th>Depto.</th><th>Salario</th><th>Bonif.</th><th>Horas extra</th><th>Otros ingresos</th><th>Devengado</th><th>IGSS Lab.</th><th>ISR</th><th>Líquido</th></tr></thead>
         <tbody>${filas}</tbody>
         <tfoot><tr style="font-weight:700;background:#f0f4ff;">
-          <td colspan="4" style="text-align:right;">TOTALES</td>
+          <td colspan="6" style="text-align:right;">TOTALES</td>
           <td style="text-align:right;">Q ${fmtMoney(t.totalDevengado||0)}</td>
           <td style="text-align:right;color:#c62828;">Q ${fmtMoney(t.igssLaboral||0)}</td>
           <td style="text-align:right;color:#c62828;">Q ${fmtMoney(t.isr||0)}</td>
@@ -25868,15 +25827,82 @@ function verPlanillaDetalle(id) {
         </tr></tfoot>
       </table>
     </div>
-    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS Patronal (12.67%): <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | Asiento: ${p.asientoId||'—'}</div>
+    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | Asiento: ${p.asientoId||'—'}</div>
   `;
   abrirModal('modal-ver-planilla');
+}
+
+// Registrar un pago YA efectuado. No instruye ni ejecuta transferencias.
+function nominaVinculos(p,diario) {
+  if(!p?.asientoId||p.asientoId!==p.id||!Array.isArray(p.lineas)||!p.lineas.length)throw new Error('Planilla sin referencia contable válida');
+  const cuentas=['2120','2111','2112','2113'].map(c=>_cuentaOperativa(c));
+  if(cuentas.some(c=>!c))throw new Error('Faltan cuentas operativas de nómina');
+  const [sueldos,isr,patronal,laboral]=cuentas.map(c=>c.id);
+  const a=diario.filter(x=>x.planillaId===p.id&&!x.anulado);
+  const neto=(id)=>a.reduce((n,x)=>n+(x.creditoId===id?nominaCentavos(x.monto,'Asiento'):0)-(x.debitoId===id?nominaCentavos(x.monto,'Asiento'):0),0);
+  if(!a.length||a.some(x=>x.origen!=='nomina'||x.fecha?.slice(0,7)!==p.periodo)||neto(sueldos)!==nominaCentavos(nominaSumar(p.lineas,'liquidoPagar'),'Neto')||neto(isr)!==nominaCentavos(nominaSumar(p.lineas,'isr'),'ISR')||neto(patronal)!==nominaCentavos(nominaSumar(p.lineas,'igssPatronal'),'Patronal')||neto(laboral)!==nominaCentavos(nominaSumar(p.lineas,'igssLaboral'),'Laboral'))throw new Error('Asientos de la planilla no concilian con su detalle; revise antes de continuar');
+  for(const depto of ['ADM','DIS','OBR','VTA']){
+    const ls=p.lineas.filter(l=>l.departamento===depto);
+    for(const [codigo,k] of [['6101-'+depto,'totalDevengado'],['6150-'+depto,'igssPatronal']]){
+      const esperado=nominaCentavos(nominaSumar(ls,k),k),cuenta=_cuentaOperativa(codigo);
+      if((esperado&&!cuenta)||(cuenta&&-neto(cuenta.id)!==esperado))throw new Error('Gastos de nómina no concilian por departamento');
+    }
+  }
+  _validarPartidaDoble(a.map(x=>({...x})),'Nómina');
+  return {a,sueldos};
+}
+function nominaRegistrarPago(id,bancoId,fecha,referencia,monto) {
+  const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos(),movs=getMovBancos();
+  if(!p||p.estado!=='contabilizada'||p.anulada||p.pagoNomina||diario.some(x=>x.id===id+'-PAGO')||movs.some(x=>x.id===id+'-PAGO-MOV'))throw new Error('Planilla no disponible para pago o pago previo detectado');
+  const b=getBancos().find(x=>x.id===bancoId),c=_cuentaOperativa(b?.cuentaContable||b?.cuentaContableId);
+  if(!b||b.moneda!=='GTQ'||!c||!['1102','1103'].includes(c.codigo))throw new Error('Seleccione banco en quetzales con cuenta corriente o ahorro válida');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||Number.isNaN(Date.parse(fecha))||new Date(fecha+'T00:00:00Z').toISOString().slice(0,10)!==fecha||fecha>new Date().toISOString().slice(0,10)||fecha.slice(0,7)<p.periodo||getPeriodosCerrados().includes(fecha.slice(0,7)))throw new Error('Fecha de pago inválida o período cerrado');
+  referencia=String(referencia||'').trim();
+  if(!referencia||movs.some(m=>!m.anulado&&m.bancoId===bancoId&&m.referencia===referencia))throw new Error('Referencia bancaria requerida y no repetida');
+  const neto=nominaSumar(p.lineas,'liquidoPagar');
+  if(!neto||nominaCentavos(monto,'Pago')!==nominaCentavos(neto,'Neto'))throw new Error('El importe confirmado debe coincidir con el líquido completo');
+  const {a,sueldos}=nominaVinculos(p,diario);
+  if(a.some(x=>x.fecha>fecha))throw new Error('El pago no puede preceder al devengo; anticipos requieren tratamiento separado');
+  const asiento={id:id+'-PAGO',numero:diario.length+1,fecha,descripcion:'Pago planilla '+p.periodo+' '+p.tipo,debitoId:sueldos,creditoId:c.id,monto:neto,referencia,origen:'nomina',planillaId:id,creadoEn:new Date().toISOString()};
+  _validarPartidaDoble([asiento],'Pago nómina',fecha);
+  const mov={id:id+'-PAGO-MOV',bancoId,fecha,tipo:'egreso',descripcion:asiento.descripcion,monto:neto,referencia,cuentaContable:sueldos,asientoId:asiento.id,origen:'nomina',planillaId:id,generadoAuto:true,anulado:false,conciliado:false,creadoEn:asiento.creadoEn};
+  // Deterministic IDs prevent duplicate payout if a previous attempt was interrupted.
+  setAsientos([...diario,asiento]);setMovBancos([...movs,mov]);setPlanillas(ps.map(x=>x.id===id?{...x,estado:'pagada',fechaPago:fecha,pagoNomina:{bancoId,referencia,monto:neto,asientoId:asiento.id,movimientoId:mov.id}}:x));
+  return asiento;
+}
+function abrirPagoNomina(id) {
+  const p=getPlanillas().find(x=>x.id===id);
+  if(!p)return;
+  const bs=getBancos().filter(b=>b.moneda==='GTQ'&&['1102','1103'].includes(_cuentaOperativa(b.cuentaContable||b.cuentaContableId)?.codigo));
+  if(!bs.length){mostrarToast('Registre un banco en quetzales con cuenta contable válida','error');return;}
+  const elegido=prompt('Seleccione número de banco para registrar un pago ya realizado:\n'+bs.map((b,i)=>(i+1)+'. '+b.nombre).join('\n'));
+  if(elegido===null)return;
+  const banco=bs[Number(elegido)-1];if(!banco){mostrarToast('Banco inválido','error');return;}
+  const fecha=prompt('Fecha del pago confirmado (AAAA-MM-DD)',new Date().toISOString().slice(0,10));if(!fecha)return;
+  const ref=prompt('Referencia del comprobante bancario real');if(!ref)return;
+  const monto=prompt('Importe del comprobante bancario (Q). Líquido esperado: '+fmtMoney(p.totales?.liquidoPagar||0));if(monto===null)return;
+  if(!confirm('¿Confirmar registro contable del pago YA realizado? No se transferirá dinero.'))return;
+  try{nominaRegistrarPago(id,banco.id,fecha,ref,monto);renderTablaPlanillas();mostrarToast('Pago registrado; confirme sincronización de planilla, diario y banco','success');}catch(e){mostrarToast(e.message,'error');}
+}
+function nominaAnular(id,motivo) {
+  const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos();
+  if(!p||p.estado!=='contabilizada'||p.anulada||p.pagoNomina||getMovBancos().some(m=>m.planillaId===id)||diario.some(a=>a.id===id+'-PAGO'))throw new Error('No puede anularse una planilla pagada, anulada o con pago vinculado');
+  if(getPeriodosCerrados().includes(p.periodo))throw new Error('Período cerrado; no se altera');
+  motivo=String(motivo||'').trim();if(!motivo)throw new Error('Indique motivo de anulación');
+  const {a}=nominaVinculos(p,diario),ids=new Set(a.map(x=>x.id)),ahora=new Date().toISOString();
+  setAsientos(diario.map(x=>ids.has(x.id)?{...x,anulado:true,fechaAnulacion:ahora,motivoAnulacion:motivo}:x));
+  setPlanillas(ps.map(x=>x.id===id?{...x,estado:'anulada',anulada:true,motivoAnulacion:motivo,fechaAnulacion:ahora}:x));
+}
+function solicitarAnulacionNomina(id) {
+  const motivo=prompt('Motivo documentado de la anulación de planilla no pagada');if(!motivo)return;
+  if(!confirm('¿Anular la planilla completa y sus asientos sin borrar el historial?'))return;
+  try{nominaAnular(id,motivo);renderTablaPlanillas();mostrarToast('Planilla y asientos anulados, historial conservado','success');}catch(e){mostrarToast(e.message,'error');}
 }
 
 function eliminarPlanilla(id) {
   const p = getPlanillas().find(x => x.id === id);
   if(!p)return;
-  if(p.asientoId||p.estado==='contabilizada'||getPeriodosCerrados().includes(p.periodo)){mostrarToast('La planilla contabilizada debe conservarse. Se requiere un procedimiento de reversión contable validado.','error');return;}
+  if(p.asientoId||p.estado!=='borrador'||getPeriodosCerrados().includes(p.periodo)){mostrarToast('La planilla contabilizada debe conservarse. Se requiere un procedimiento de reversión contable validado.','error');return;}
   if (!confirm('¿Eliminar esta planilla no contabilizada?')) return;
   if (p) {
     // Eliminar todos los asientos contables vinculados a esta planilla
@@ -25895,10 +25921,10 @@ function exportarPlanillaCSV() {
   if (mes) lista = lista.filter(p => p.periodo === mes);
   if (!lista.length) { mostrarToast('⚠️ No hay planillas para exportar', 'error'); return; }
 
-  let csv = 'Período,Tipo,Empleado,Departamento,Salario,Bonificación,Total Devengado,IGSS Laboral,ISR,Líquido\n';
+  let csv = 'Período,Tipo,Estado,Empleado,Departamento,Salario,Bonificación,Horas Extra Q,Otros Ingresos,Total Devengado,IGSS Laboral,ISR,IGSS Patronal,Líquido\n';
   lista.forEach(p => {
     (p.lineas||[]).forEach(l => {
-      csv += `${p.periodo},${p.tipo},"${l.nombre}",${l.departamento},${l.salario},${l.bonificacion},${l.totalDevengado},${l.igssLaboral},${l.isr},${l.liquidoPagar}\n`;
+      csv += `${p.periodo},${p.tipo},${p.estado},"${String(l.nombre||"").replace(/^[=+@-]/,"’$&").replace(/"/g,'""')}",${l.departamento},${l.salario},${l.bonificacion},${l.horasExtra||0},${l.otrosIngresos||0},${l.totalDevengado},${l.igssLaboral},${l.isr},${l.igssPatronal},${l.liquidoPagar}\n`;
     });
   });
 
