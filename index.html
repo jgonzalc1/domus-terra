@@ -2899,6 +2899,17 @@
         <div class="cfg-card-title">Estado de tus datos</div>
         <p id="cfg-simple-cloud" role="status" style="font-size:13px;color:#475569;">Comprobando conexión…</p>
         <p style="font-size:12px;color:#475569;">Los cambios locales pendientes se conservan. La sincronización se pausa si detecta conflictos; no borres los datos del navegador.</p>
+        <div style="margin:12px 0;padding:14px;background:#f1f5f9;border-radius:8px;">
+          <strong style="color:#1e3a5f;">Guardado automático de operaciones</strong>
+          <p id="cfg-auto-toggle" style="font-size:13px;">Aún no activado en este navegador.</p>
+          <p style="font-size:12px;color:#475569;">Actívalo una vez para guardar tus cambios en la nube mientras tengas el ERP abierto y conectado. Antes de activarlo se comparan los datos sin sobrescribir ni eliminar registros.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="cfg-auto-enable" onclick="erpEnableAutoSync()">Activar guardado automático</button>
+            <button class="btn btn-secondary" id="cfg-auto-save-now" onclick="erpSaveNow()" disabled>Guardar cambios ahora</button>
+            <button class="btn btn-secondary" onclick="erpDisableAutoSync()">Pausar</button>
+          </div>
+          <p id="cfg-auto-result" role="status" style="font-size:12px;overflow-wrap:anywhere;"></p>
+        </div>
         <div id="cfg-respaldo-estado" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
           <span style="font-size:24px;">📅</span>
           <div>
@@ -2952,14 +2963,6 @@
         <p style="font-size:12px;color:#475569;">Comparar es una consulta de solo lectura. No envía los registros locales ni descarga información a la caché. Revise las diferencias antes de sincronizar.</p>
         <section id="cfg-repair-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <section id="cfg-reconcile-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
-        <div style="margin:12px 0;padding:12px;background:#f1f5f9;border-radius:8px;">
-          <strong>Sincronización automática</strong>
-          <p id="cfg-auto-toggle" style="font-size:12px;">Disponible tras una conciliación completa.</p>
-          <p style="font-size:12px;">Funciona mientras el ERP esté abierto. No elimina registros; usa control de versiones y se pausa ante conflictos. Se vincula a este usuario y dispositivo.</p>
-          <button class="btn btn-secondary" id="cfg-auto-enable" onclick="erpEnableAutoSync()">Activar tras conciliación</button>
-          <button class="btn btn-secondary" onclick="erpDisableAutoSync()">Pausar</button>
-          <p id="cfg-auto-result" aria-live="polite" style="font-size:12px;"></p>
-        </div>
         <pre id="cfg-sync-result" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#475569;"></pre>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
         <div class="cfg-card-title" style="color:#1e3a5f;">🧪 Verificación de recuperación desde Supabase</div>
@@ -9029,7 +9032,8 @@ function erpDisableAutoSync(){
 }
 function erpRefreshAutoControls(){
   const active=localStorage.getItem('dt_sync_auto')==='true';
-  const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=active?'Activada en este navegador':'Desactivada';
+  const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=active?'Activado en este navegador':'Desactivado';
+  const save=document.getElementById('cfg-auto-save-now');if(save)save.disabled=!active||!_sbConnected||erpAutoBusy;
   const status=document.getElementById('cfg-simple-cloud');if(status){
     const pending=DB._pendingKeys().length;
     status.textContent=!_sbConnected?'Sin conexión a la nube.':pending?'Hay cambios pendientes de guardar en la nube.':active?'Conexión disponible; no hay cambios locales marcados como pendientes.':'Conexión disponible; guardado automático desactivado en este navegador.';
@@ -9096,6 +9100,17 @@ async function erpSafeSyncAll({automatic=false}={}){
       return {ok,err,fallos};
     });
   }finally{erpAutoBusy=false;}
+}
+async function erpSaveNow(){
+  if(!_sbConnected||localStorage.getItem('dt_sync_auto')!=='true'||erpAutoBusy)return;
+  const btn=document.getElementById('cfg-auto-save-now');if(btn)btn.disabled=true;
+  try{
+    erpAutoState('Guardando cambios pendientes…');
+    const r=await erpSafeSyncAll({automatic:true});
+    if(r.err){erpDisableAutoSync();erpAutoState('Guardado pausado: '+r.fallos.join('; ')+'. Tus datos locales se conservan.');}
+    else erpAutoState(r.ok?'Cambios confirmados en la nube ('+r.ok+' tablas).':'No hay cambios locales marcados como pendientes.');
+  }catch(e){erpDisableAutoSync();erpAutoState('Guardado pausado: '+e.message+'. Tus datos locales se conservan.');}
+  finally{erpRefreshAutoControls();actualizarIndicadorConexion();}
 }
 async function erpAutoTick(){
   erpBackupTick();

@@ -5,9 +5,9 @@ new vm.Script(src);
 const marker=html.indexOf('<details id="cfg-technical-tools">'),end=html.indexOf('</details>',marker);
 assert.ok(marker>0&&end>marker);
 for(const id of ['cfg-reconcile-cloud','cfg-test-recovery','cfg-audit-search','cfg-sync-cloud','cfg-import-file'])assert.ok(html.indexOf('id="'+id+'"')>marker&&html.indexOf('id="'+id+'"')<end,id);
-for(const id of ['cfg-respaldo-estado','cfg-cloud-backup-password','cfg-mfa-enroll','cfg-simple-cloud'])assert.ok(html.indexOf('id="'+id+'"')<marker,id);
+for(const id of ['cfg-respaldo-estado','cfg-cloud-backup-password','cfg-mfa-enroll','cfg-simple-cloud','cfg-auto-enable','cfg-auto-save-now','cfg-auto-result'])assert.ok(html.indexOf('id="'+id+'"')<marker,id);
 const store=new Map(),elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{style:{},textContent:'',innerHTML:''});return elements.get(id)};
-const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k)||null},document:{getElementById:el},_sbConnected:true,DB:{_pendingKeys:()=>[]},Date});
+const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k)||null},document:{getElementById:el},_sbConnected:true,erpAutoBusy:false,DB:{_pendingKeys:()=>[]},Date});
 for(const name of ['erpBackupEvidence','actualizarEstadoRespaldo','actualizarBannerRespaldo','erpRefreshAutoControls']){
  const start=src.indexOf('function '+name+'('),stop=src.indexOf('\n}',start)+2;vm.runInContext(src.slice(start,stop),ctx);
 }
