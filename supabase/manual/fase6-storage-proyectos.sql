@@ -9,6 +9,9 @@ BEGIN
    WHERE n.nspname='storage' AND c.relname='objects' AND c.relrowsecurity) THEN
    RAISE EXCEPTION 'Storage objects sin RLS';
  END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='storage' AND c.relname='buckets' AND c.relrowsecurity) THEN
+   RAISE EXCEPTION 'Storage buckets sin RLS';
+ END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public'
    AND tablename='proyectos' AND policyname='erp_require_aal2' AND permissive='RESTRICTIVE') THEN
    RAISE EXCEPTION 'Requiere MFA de proyectos';
@@ -36,14 +39,16 @@ CREATE POLICY erp_proyecto_docs_scope ON storage.objects AS RESTRICTIVE
  USING (bucket_id <> 'erp-proyecto-documentos' OR (
    (SELECT auth.jwt()->>'aal')='aal2'
    AND cardinality(storage.foldername(name))=2
+   AND storage.filename(storage.objects.name) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}--[A-Za-z0-9_.-]{1,120}$' 
    AND (storage.foldername(name))[1]=(SELECT auth.uid()::text)
-   AND EXISTS (SELECT 1 FROM public.proyectos p WHERE p.id::text=(storage.foldername(name))[2])
+   AND EXISTS (SELECT 1 FROM public.proyectos p WHERE p.id::text=(storage.foldername(storage.objects.name))[2])
  ))
  WITH CHECK (bucket_id <> 'erp-proyecto-documentos' OR (
    (SELECT auth.jwt()->>'aal')='aal2'
    AND cardinality(storage.foldername(name))=2
+   AND storage.filename(storage.objects.name) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}--[A-Za-z0-9_.-]{1,120}$' 
    AND (storage.foldername(name))[1]=(SELECT auth.uid()::text)
-   AND EXISTS (SELECT 1 FROM public.proyectos p WHERE p.id::text=(storage.foldername(name))[2])
+   AND EXISTS (SELECT 1 FROM public.proyectos p WHERE p.id::text=(storage.foldername(storage.objects.name))[2])
  ));
 CREATE POLICY erp_proyecto_docs_select ON storage.objects FOR SELECT TO authenticated
  USING (bucket_id='erp-proyecto-documentos');
@@ -55,4 +60,24 @@ CREATE POLICY erp_proyecto_docs_no_update ON storage.objects AS RESTRICTIVE
  WITH CHECK (bucket_id <> 'erp-proyecto-documentos');
 CREATE POLICY erp_proyecto_docs_no_delete ON storage.objects AS RESTRICTIVE
  FOR DELETE TO authenticated USING (bucket_id <> 'erp-proyecto-documentos');
+-- El cliente no puede alterar la privacidad ni borrar el bucket.
+CREATE POLICY erp_proyecto_docs_bucket_no_update ON storage.buckets AS RESTRICTIVE
+ FOR UPDATE TO anon, authenticated USING (id <> 'erp-proyecto-documentos')
+ WITH CHECK (id <> 'erp-proyecto-documentos');
+CREATE POLICY erp_proyecto_docs_bucket_no_delete ON storage.buckets AS RESTRICTIVE
+ FOR DELETE TO anon, authenticated USING (id <> 'erp-proyecto-documentos');
+-- Primera etapa: proyectos conservados/archivados; no permitir huérfanos por borrado remoto.
+CREATE POLICY erp_proyecto_docs_project_no_delete ON public.proyectos AS RESTRICTIVE
+ FOR DELETE TO authenticated USING (false);
+CREATE FUNCTION public.erp_project_id_immutable_docs() RETURNS trigger
+ LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ IF NEW.id IS DISTINCT FROM OLD.id THEN
+   RAISE EXCEPTION 'No se puede cambiar el identificador de proyecto con Storage habilitado';
+ END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.erp_project_id_immutable_docs() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER erp_project_id_immutable_docs BEFORE UPDATE OF id ON public.proyectos
+ FOR EACH ROW EXECUTE FUNCTION public.erp_project_id_immutable_docs();
 COMMIT;

@@ -11,6 +11,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="vendor/erp-qrcode.js?v=1"></script>
+  <script src="assets/project-docs.js?v=1"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -1224,6 +1225,7 @@
         <button id="proy-tab-btn-garantias"   onclick="showProyTab('garantias')"   class="cfg-tab-btn">🛡️ Garantías</button>
         <button id="proy-tab-btn-maquinaria"  onclick="showProyTab('maquinaria')"  class="cfg-tab-btn">🚜 Maquinaria</button>
         <button id="proy-tab-btn-traslados"   onclick="showProyTab('traslados')"   class="cfg-tab-btn">🚛 Traslados</button>
+        <button id="proy-tab-btn-documentos" onclick="showProyTab('documentos')" class="cfg-tab-btn" style="display:none;">📁 Documentos</button>
       </div>
 
       <!-- TAB: FICHA -->
@@ -1277,6 +1279,29 @@
           <button class="btn btn-primary" onclick="cerrarProyecto()" id="btn-cerrar-proyecto" style="background:#166534;border-color:#166534;">✅ Cerrar proyecto</button>
         <button class="btn btn-secondary" onclick="confirmarEliminarProyecto()" style="color:#dc2626;">🗑 Eliminar proyecto</button>
         </div>
+      </div>
+
+      <!-- TAB: DOCUMENTOS PRIVADOS (habilitación controlada) -->
+      <div id="proy-tab-documentos" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:900px;">
+        <div class="card">
+          <div class="cfg-card-title">Documentos del proyecto</div>
+          <p style="font-size:13px;color:#475569;">Archivos privados. PDF, JPG, PNG, WEBP, Word y Excel, máximo 6 MiB cada uno. Solo se permiten nuevas cargas; no se sobrescriben ni se eliminan desde esta pantalla.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0;">
+            <input id="proy-doc-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx" aria-label="Seleccionar documento">
+            <button id="proy-doc-upload" class="btn btn-primary" onclick="erpProjectDocsUpload()" disabled>Subir documento</button>
+            <button id="proy-doc-refresh" class="btn btn-secondary" onclick="erpProjectDocsRefresh()">Actualizar</button>
+          </div>
+          <p id="proy-doc-status" role="status" style="font-size:13px;color:#475569;"></p>
+          <div id="proy-doc-list"></div>
+        </div>
+        <details class="card" style="margin-top:16px;">
+          <summary style="cursor:pointer;font-weight:600;">Copia cifrada de documentos del proyecto</summary>
+          <p style="font-size:12px;">Copia manual, hasta 30 MiB por proyecto. No incluye otros proyectos ni reemplaza la copia de la base de datos.</p>
+          <label>Contraseña de cifrado<input id="proy-doc-password" type="password" autocomplete="new-password" class="form-control"></label>
+          <button id="proy-doc-backup" class="btn btn-primary" onclick="erpProjectDocsBackup()" disabled>Descargar copia cifrada</button>
+          <button class="btn btn-secondary" onclick="document.getElementById('proy-doc-verify-file').click()">Verificar copia</button>
+          <input id="proy-doc-verify-file" type="file" accept=".json" hidden onchange="erpProjectDocsVerify(this)">
+        </details>
       </div>
 
       <!-- TAB: PRESUPUESTO -->
@@ -6559,6 +6584,7 @@ function erpResetCaptcha(){erpCaptchaToken='';if(erpCaptchaWidget!==null)window.
 
 let erpCloudViewVersion=0,erpAuditView=null;
 function erpClearCloudViews() {
+  if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   erpCloudViewVersion++;
   erpAuditView=null;
   for(const id of ['cfg-audit-result','cfg-recovery-result']){
@@ -9340,6 +9366,7 @@ function allMateriales() {
 
 // ========== NAVEGACIÓN ==========
 function showView(id) {
+  if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-'+id).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -21358,6 +21385,93 @@ function getProyecto(id) { return getProyectos().find(p => p.id === id); }
 
 let proyectoActualId = null;
 
+// Documentos de proyecto: activar únicamente después de validar el bucket y sus políticas en Supabase.
+const ERP_PROJECT_DOCS_ACTIVE=false;
+let erpProjectDocsVersion=0,erpProjectDocsReady=false,erpProjectDocsBusy=false;
+function erpProjectDocsReset(){
+  erpProjectDocsVersion++;erpProjectDocsReady=false;erpProjectDocsBusy=false;
+  for(const id of ['proy-doc-status','proy-doc-list']){const e=document.getElementById(id);if(e)e.textContent='';}
+  for(const id of ['proy-doc-input','proy-doc-password','proy-doc-verify-file']){const e=document.getElementById(id);if(e)e.value='';}
+  erpProjectDocsControls();
+}
+function erpProjectDocsControls(){
+  for(const id of ['proy-doc-upload','proy-doc-backup']){const e=document.getElementById(id);if(e)e.disabled=!erpProjectDocsReady||erpProjectDocsBusy;}
+  const r=document.getElementById('proy-doc-refresh');if(r)r.disabled=erpProjectDocsBusy;
+}
+function erpProjectDocsStatus(msg){const el=document.getElementById('proy-doc-status');if(el)el.textContent=msg;}
+function erpProjectDocsStore(){
+  if(!ERP_PROJECT_DOCS_ACTIVE)throw Error('Documentos aún no habilitados.');
+  if(!window.DomusProjectFiles||!_sbClient)throw Error('Storage privado no disponible.');
+  return window.DomusProjectFiles.create({client:_sbClient,actor:erpCloudActor,cryptoApi:crypto});
+}
+function erpProjectDocsCurrent(version,project){return erpProjectDocsVersion===version&&proyectoActualId===project&&_sbConnected;}
+function erpProjectDocsSave(blob,name){
+  const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.rel='noopener';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+async function erpProjectDocsRefresh(){
+  if(!ERP_PROJECT_DOCS_ACTIVE||erpProjectDocsBusy||!proyectoActualId)return;
+  const v=++erpProjectDocsVersion,p=proyectoActualId,out=document.getElementById('proy-doc-list');
+  erpProjectDocsBusy=true;erpProjectDocsReady=false;erpProjectDocsControls();out.textContent='';erpProjectDocsStatus('Consultando documentos…');
+  try{
+    const rows=await erpProjectDocsStore().list(p);if(!erpProjectDocsCurrent(v,p))return;
+    erpProjectDocsStatus(rows.length?rows.length+' documento(s) disponibles.':'No hay documentos guardados.');
+    for(const row of rows){
+      const item=document.createElement('div');item.style.cssText='display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e2e8f0;';
+      const name=document.createElement('span');name.textContent=row.name+' · '+(row.size===null?'tamaño no informado':(row.size/1024).toFixed(1)+' KB');name.style.overflowWrap='anywhere';item.appendChild(name);
+      const button=document.createElement('button');button.className='btn btn-secondary btn-sm';button.textContent='Descargar';button.addEventListener('click',()=>erpProjectDocsDownload(row.key,p,v));item.appendChild(button);out.appendChild(item);
+    }
+    erpProjectDocsReady=true;
+  }catch(e){if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus(e.message);}
+  finally{if(erpProjectDocsVersion===v){erpProjectDocsBusy=false;erpProjectDocsControls();}}
+}
+async function erpProjectDocsUpload(){
+  if(!erpProjectDocsReady||erpProjectDocsBusy)return;
+  const input=document.getElementById('proy-doc-input'),file=input.files?.[0];if(!file){erpProjectDocsStatus('Seleccione un documento.');return;}
+  const p=proyectoActualId,v=erpProjectDocsVersion;erpProjectDocsBusy=true;erpProjectDocsControls();
+  try{
+    await erpProjectDocsStore().upload(p,file);
+    if(!erpProjectDocsCurrent(v,p))return;
+    input.value='';erpProjectDocsBusy=false;await erpProjectDocsRefresh();
+  }catch(e){if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus(e.message);}
+  finally{if(erpProjectDocsVersion===v){erpProjectDocsBusy=false;erpProjectDocsControls();}}
+}
+async function erpProjectDocsDownload(key,p,v){
+  if(!erpProjectDocsCurrent(v,p)||!erpProjectDocsReady||erpProjectDocsBusy)return;
+  erpProjectDocsBusy=true;erpProjectDocsControls();
+  try{
+    const blob=await erpProjectDocsStore().download(p,key);
+    if(erpProjectDocsCurrent(v,p))erpProjectDocsSave(new Blob([blob],{type:'application/octet-stream'}),window.DomusProjectFiles.readableName(key));
+  }catch(e){if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus(e.message);}
+  finally{if(erpProjectDocsVersion===v){erpProjectDocsBusy=false;erpProjectDocsControls();}}
+}
+async function erpProjectDocsBackup(){
+  if(!erpProjectDocsReady||erpProjectDocsBusy)return;
+  const field=document.getElementById('proy-doc-password'),password=field.value;field.value='';
+  if(password.length<12){erpProjectDocsStatus('Ingrese contraseña de al menos 12 caracteres y consérvela aparte.');return;}
+  const v=erpProjectDocsVersion,p=proyectoActualId;erpProjectDocsBusy=true;erpProjectDocsControls();
+  try{
+    const api=window.DomusProjectFiles,store=erpProjectDocsStore(),payload=await store.collect(p);
+    const encrypted=await api.seal(payload,password,crypto),check=await api.open(encrypted,password,crypto);
+    await store.context(p);// Revalidar acceso tras cifrado.
+    if(!erpProjectDocsCurrent(v,p))return;
+    erpProjectDocsSave(new Blob([encrypted],{type:'application/json'}),'documentos-'+p+'-'+Date.now()+'.json');
+    erpProjectDocsStatus('Copia generada y comprobada en memoria: '+check.summary.files+' documentos. Confirme que se guardó de forma segura.');
+  }catch(e){if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus(e.message);}
+  finally{if(erpProjectDocsVersion===v){erpProjectDocsBusy=false;erpProjectDocsControls();}}
+}
+async function erpProjectDocsVerify(input){
+  if(!ERP_PROJECT_DOCS_ACTIVE||erpProjectDocsBusy){input.value='';return;}
+  const file=input.files?.[0],field=document.getElementById('proy-doc-password'),password=field.value;field.value='';input.value='';
+  if(!file)return;
+  const v=erpProjectDocsVersion,p=proyectoActualId;erpProjectDocsBusy=true;erpProjectDocsControls();
+  try{
+    if(file.size>60*1024*1024)throw Error('Archivo demasiado grande.');
+    const checked=await window.DomusProjectFiles.open(await file.text(),password,crypto);
+    if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus('Copia autenticada: '+checked.summary.files+' documentos. No se restauró información.');
+  }catch(e){if(erpProjectDocsCurrent(v,p))erpProjectDocsStatus('No se pudo autenticar la copia de documentos.');}
+  finally{if(erpProjectDocsVersion===v){erpProjectDocsBusy=false;erpProjectDocsControls();}}
+}
+
 /* ── Generador de código ── */
 function generarCodigoProy() {
   const lista = getProyectos();
@@ -21367,7 +21481,10 @@ function generarCodigoProy() {
 
 /* ── Estado de módulo ── */
 function showProyTab(tab) {
-  ['ficha','presupuesto','costos','gantt','bitacora','cambios','garantias','maquinaria','traslados'].forEach(t => {
+  erpProjectDocsReset();
+  if(tab==='documentos'&&!ERP_PROJECT_DOCS_ACTIVE)tab='ficha';
+  const docsBtn=document.getElementById('proy-tab-btn-documentos');if(docsBtn)docsBtn.style.display=ERP_PROJECT_DOCS_ACTIVE?'':'none';
+  ['ficha','presupuesto','costos','gantt','bitacora','cambios','garantias','maquinaria','traslados','documentos'].forEach(t => {
     const p = document.getElementById('proy-tab-' + t);
     const b = document.getElementById('proy-tab-btn-' + t);
     if (p) p.style.display = t === tab ? 'block' : 'none';
@@ -21381,6 +21498,7 @@ function showProyTab(tab) {
   if (tab === 'garantias')   renderGarantias();
   if (tab === 'maquinaria')  renderMaquinaria();
   if (tab === 'traslados')   renderTraslados();
+  if (tab === 'documentos') erpProjectDocsRefresh();
 }
 
 /* ── RENDER LISTA ── */
@@ -21541,6 +21659,7 @@ function actualizarKpisDetalle(p) {
 }
 
 function volverListaProyectos() {
+  erpProjectDocsReset();
   proyectoActualId = null;
   document.getElementById('proy-panel-lista').style.display   = 'block';
   document.getElementById('proy-panel-detalle').style.display = 'none';
@@ -21642,6 +21761,7 @@ function guardarFichaProyecto() {
 }
 
 function confirmarEliminarProyecto() {
+  if(ERP_PROJECT_DOCS_ACTIVE){mostrarToast('Con documentos privados habilitados, conserve el proyecto y utilice su estado de cierre o cancelación.','warning');return;}
   if (!proyectoActualId) return;
   const p = getProyecto(proyectoActualId);
   if (!p) return;
