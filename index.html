@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-recuperacion-20261204">
+<meta name="domus-terra-build" content="beta-correo-notificaciones-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -2882,6 +2882,7 @@
       <button id="cfg-tab-btn-empresa"    onclick="showCfgTab('empresa')"    class="cfg-tab-btn cfg-tab-active"  >🏢 Empresa</button>
       <button id="cfg-tab-btn-contacto"   onclick="showCfgTab('contacto')"   class="cfg-tab-btn">📞 Contacto & Moneda</button>
       <button id="cfg-tab-btn-fiscal"     onclick="showCfgTab('fiscal')"     class="cfg-tab-btn">🧾 Fiscal & Contabilidad</button>
+      <button id="cfg-tab-btn-correo" onclick="showCfgTab('correo')" class="cfg-tab-btn">✉ Correo y notificaciones</button>
       <button id="cfg-tab-btn-perfil" onclick="showCfgTab('perfil')" class="cfg-tab-btn">👤 Mi perfil</button>
       <button id="cfg-tab-btn-respaldo"   onclick="showCfgTab('respaldo')"   class="cfg-tab-btn">🔒 Respaldo</button>
     </div>
@@ -3120,6 +3121,39 @@
     </div>
 
     <!-- ── TAB: MI PERFIL ── -->
+    <!-- ── TAB: CORREO Y NOTIFICACIONES ── -->
+    <div id="cfg-tab-correo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">✉ Identidad de los mensajes</div>
+        <p class="cfg-profile-note">Configura los datos que acompañarán las cotizaciones, órdenes de compra, facturas y otras comunicaciones empresariales.</p>
+        <div class="cfg-profile-grid" style="margin-top:16px;">
+          <div class="form-group"><label for="cfg-mail-name">Nombre del remitente *</label><input class="form-control" id="cfg-mail-name" maxlength="120" placeholder="Nombre comercial de la empresa" oninput="erpMailPreview()" disabled></div>
+          <div class="form-group"><label for="cfg-mail-from">Correo de envío (propuesto)</label><input class="form-control" id="cfg-mail-from" type="email" readonly value="sistema@notificaciones.domusterra.net"><p class="cfg-profile-note">Lo administra el servicio de envío; requiere un dominio verificado.</p></div>
+          <div class="form-group" style="grid-column:1/-1;"><label for="cfg-mail-reply">Correo de respuesta (Reply-To) *</label><input class="form-control" id="cfg-mail-reply" type="email" maxlength="254" placeholder="correo@empresa.com" oninput="erpMailPreview()" disabled><p class="cfg-profile-note">Cuando un cliente o proveedor presione Responder, su mensaje llegará a este buzón en tu proveedor habitual.</p></div>
+          <div class="form-group" style="grid-column:1/-1;"><label for="cfg-mail-signature">Firma comercial</label><textarea class="form-control" id="cfg-mail-signature" rows="4" maxlength="2000" placeholder="Atentamente,&#10;Nombre de la empresa&#10;Datos de contacto" style="resize:vertical;" oninput="erpMailPreview()" disabled></textarea></div>
+        </div>
+        <button id="cfg-mail-save" class="btn btn-primary" type="button" onclick="erpMailSave()" disabled>Guardar configuración de correo</button>
+        <p id="cfg-mail-status" class="cfg-profile-note" role="status" aria-live="polite">Comprobando acceso a Supabase…</p>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">Vista previa del mensaje</div>
+        <div style="padding:16px;border:1px solid var(--borde);border-radius:8px;background:#f8fafc;overflow-wrap:anywhere;">
+          <div style="font-size:15px;font-weight:700;margin-bottom:12px;">Ejemplo: Cotización solicitada</div>
+          <p style="font-size:13px;margin-bottom:5px;"><strong>De:</strong> <span id="cfg-mail-preview-name">—</span> &lt;sistema@notificaciones.domusterra.net&gt;</p>
+          <p style="font-size:13px;margin-bottom:15px;"><strong>Responder a:</strong> <span id="cfg-mail-preview-reply">—</span></p>
+          <div style="font-size:13px;line-height:1.6;border-top:1px solid var(--borde);padding-top:12px;">Estimado cliente:<br>Adjuntamos el documento solicitado. Quedamos atentos a sus comentarios.<br><br><span id="cfg-mail-preview-signature" style="white-space:pre-wrap;">—</span></div>
+          <p style="font-size:12px;color:#64748b;margin-top:12px;">📎 Documento.pdf (ejemplo)</p>
+        </div>
+        <p class="cfg-profile-note">Vista previa: no se ha enviado ningún correo.</p>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">Servicio de envío</div>
+        <div class="cfg-profile-role-row"><strong>Resend</strong><span style="background:#fff3cd;color:#92400e;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;">Pendiente de activación</span></div>
+        <p class="cfg-profile-note">Dominio propuesto: notificaciones.domusterra.net. La verificación DNS y la conexión segura de Resend con Supabase están pendientes. Las claves se configurarán únicamente en el servidor.</p>
+        <p class="cfg-profile-note">Los envíos automáticos de documentos se habilitarán después de verificar el servicio. Los mensajes de seguridad, como la recuperación de contraseña, se gestionan por separado.</p>
+      </div>
+    </div>
+
     <div id="cfg-tab-perfil" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">👤 Datos personales</div>
@@ -10043,7 +10077,7 @@ function erpProfileApplyStartup(actor){
 }
 function erpIdentityReset(){
   erpIdentityActor='';erpIdentityRow=null;erpIdentityUser=null;erpIdentityAal='';erpIdentityLoaded=false;erpIdentityDraftLogo='';erpProfileReady=false;erpProfileData=erpProfileNormalize({});erpProfileDraftPhoto='';erpProfileRole=null;erpProfileStartActor='';
-  erpProfileRender();erpIdentityStatus('Inicia sesión para consultar la identidad.');erpProfileStatus('Inicia sesión para consultar el perfil.');
+  erpProfileRender();erpMailRender();erpIdentityStatus('Inicia sesión para consultar la identidad.');erpProfileStatus('Inicia sesión para consultar el perfil.');
 }
 function erpApplyCloudIdentity(row,actor){
   if(!row||typeof row.datos!=='object'||!row.datos||Array.isArray(row.datos))throw Error('Identidad no válida.');
@@ -10087,13 +10121,61 @@ async function erpIdentityLoad(user,aal,version,force=false){
     erpProfileReady=true;erpProfileStatus(profile.value.data?'Perfil sincronizado con Supabase.':'Ingresa tu nombre y guarda el perfil.');
   }catch(e){erpProfileStatus(e.message);}
   if(role.status==='fulfilled'&&!role.value.error&&role.value.data?.rol)erpProfileRole=role.value.data;
-  erpProfileRender();erpIdentityLoaded=true;
+  erpProfileRender();erpIdentityLoaded=true;erpMailRender();
 }
 async function erpReloadIdentity(){
   if(erpIdentitySaving||erpProfileSaving||!erpIdentityUser)return;
   if(!confirm('¿Recargar la identidad y el perfil desde Supabase? Se descartarán los cambios no guardados del formulario.'))return;
   await erpIdentityLoad(erpIdentityUser,erpIdentityAal,erpAuthGeneration,true);
   cargarConfig();
+}
+// Correo corporativo: los datos se guardan exclusivamente en la identidad de la empresa.
+// El remitente técnico propuesto es de solo lectura; ninguna clave API reside en el ERP.
+let erpMailSaving=false;
+function erpMailValid(data){
+  return typeof data.remitente==='string'&&data.remitente.length>=1&&data.remitente.length<=120&&!/[\x00-\x1f\x7f]/.test(data.remitente)
+    &&typeof data.replyTo==='string'&&data.replyTo.length<=254&&/^[A-Za-z0-9.!_%+_-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(data.replyTo)
+    &&typeof data.firma==='string'&&data.firma.length<=2000;
+}
+function erpMailCanEdit(){
+  return !!erpIdentityRow&&erpIdentityAal==='aal2'&&erpProfileRole?.rol==='admin'&&erpProfileRole?.habilitado===true;
+}
+function erpMailStatus(message){const out=document.getElementById('cfg-mail-status');if(out)out.textContent=message;}
+function erpMailRead(){
+  const val=id=>document.getElementById(id)?.value||'';
+  return {remitente:val('cfg-mail-name').trim(),replyTo:val('cfg-mail-reply').trim(),firma:val('cfg-mail-signature').trim()};
+}
+function erpMailPreview(){
+  const data=erpMailRead();
+  for(const [id,val] of [['cfg-mail-preview-name',data.remitente],['cfg-mail-preview-reply',data.replyTo],['cfg-mail-preview-signature',data.firma]]){
+    const el=document.getElementById(id);if(el)el.textContent=val||'—';
+  }
+}
+function erpMailControls(){
+  const disabled=!erpMailCanEdit()||erpMailSaving;
+  for(const id of ['cfg-mail-name','cfg-mail-reply','cfg-mail-signature','cfg-mail-save']){const el=document.getElementById(id);if(el)el.disabled=disabled;}
+}
+function erpMailRender(){
+  const d=erpIdentityRow?.datos;
+  const c=d?.correoNotificaciones;
+  const data=c&&erpMailValid(c)?c:{remitente:String(d?.nombreEmpresa||''),replyTo:String(d?.email||''),firma:''};
+  for(const [id,val] of [['cfg-mail-name',data.remitente],['cfg-mail-reply',data.replyTo],['cfg-mail-signature',data.firma]]){const el=document.getElementById(id);if(el)el.value=val;}
+  erpMailControls();erpMailPreview();
+  erpMailStatus(erpMailCanEdit()?(c&&erpMailValid(c)?'Configuración sincronizada con Supabase.':'Completa la configuración y guarda.'): 'Requiere una sesión de administrador con MFA.');
+}
+async function erpMailSave(){
+  if(erpIdentitySaving||erpMailSaving||!erpMailCanEdit()){erpMailStatus('Se requiere acceso de administrador y una sesión segura.');return;}
+  const data=erpMailRead(),row=erpIdentityRow,actor=erpIdentityActor,version=erpAuthGeneration;
+  if(!erpMailValid(data)){erpMailStatus('Verifica el nombre del remitente, el correo de respuesta y la longitud de la firma.');return;}
+  erpMailSaving=true;erpIdentitySaving=true;erpMailControls();erpMailStatus('Guardando…');
+  try{
+    if(await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpMailCanEdit())throw Error('La sesión cambió.');
+    const updated=new Date().toISOString(),result=await _sbClient.from('identidad_empresa').update({datos:{...row.datos,correoNotificaciones:data},updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+    if(result.error||!result.data)throw Error('No se pudo guardar. Recarga la identidad si cambió en otro dispositivo.');
+    if(version!==erpAuthGeneration||erpIdentityActor!==actor)return;
+    erpIdentityRow=result.data;erpMailPreview();erpMailStatus('Configuración de correo guardada en Supabase.');mostrarToast('Configuración de correo guardada','success');
+  }catch(e){if(version===erpAuthGeneration)erpMailStatus(e.message);}
+  finally{erpMailSaving=false;erpIdentitySaving=false;erpMailControls();}
 }
 async function erpSaveCompany(cfg,logo){
   const row=erpIdentityRow,actor=erpIdentityActor,version=erpAuthGeneration;
@@ -16119,7 +16201,7 @@ function imprimirIngresoActual() {
 
 // ========== CONTABILIDAD ==========
 // ── Tabs de Configuración ──
-const CFG_TABS = ['empresa','contacto','fiscal','perfil','respaldo'];
+const CFG_TABS = ['empresa','contacto','fiscal','correo','perfil','respaldo'];
 function showCfgTab(tab) {
   CFG_TABS.forEach(t => {
     const panel = document.getElementById('cfg-tab-' + t);
@@ -16130,6 +16212,7 @@ function showCfgTab(tab) {
     }
   });
   if (tab === 'fiscal') renderCentrosCosto();
+  if (tab === 'correo') erpMailRender();
   if (tab === 'respaldo') { actualizarEstadoRespaldo(); erpRefreshAutoControls(); }
 }
 
