@@ -12,10 +12,10 @@ for(const name of ['erpBackupEvidence','actualizarEstadoRespaldo','actualizarBan
  const start=src.indexOf('function '+name+'('),stop=src.indexOf('\n}',start)+2;vm.runInContext(src.slice(start,stop),ctx);
 }
 const run=s=>vm.runInContext(s,ctx);const iso=d=>new Date(Date.now()-d*86400000).toISOString();
-store.set('dt_ultimo_respaldo',iso(0));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/Sin copia/);assert.equal(el('dash-respaldo-banner').style.display,'flex');
+store.set('dt_ultimo_respaldo',iso(0));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/Sin copia/);assert.equal(html.includes('id="dash-respaldo-banner"'),false);
 store.set('dt_cloud_backup_date',iso(0));run('actualizarEstadoRespaldo()');assert.match(el('cfg-respaldo-sub').textContent,/guardado no está verificado/);
-store.set('dt_cloud_backup_auto_date',iso(0));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/comprobada/);assert.equal(el('dash-respaldo-banner').style.display,'none');
-store.set('dt_cloud_backup_auto_date',iso(4));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/actualizar/);assert.equal(el('dash-respaldo-banner').style.display,'flex');
+store.set('dt_cloud_backup_auto_date',iso(0));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/comprobada/);assert.equal(html.includes('id="dash-respaldo-banner"'),false);
+store.set('dt_cloud_backup_auto_date',iso(4));run('actualizarEstadoRespaldo();actualizarBannerRespaldo()');assert.match(el('cfg-respaldo-label').textContent,/actualizar/);assert.equal(html.includes('id="dash-respaldo-banner"'),false);
 store.set('dt_cloud_backup_auto_date','fecha no válida');assert.equal(run('erpBackupEvidence().days'),null);
 run('erpRefreshAutoControls()');assert.match(el('cfg-simple-cloud').textContent,/desactivado/);store.set('dt_sync_auto','true');run('erpRefreshAutoControls()');assert.match(el('cfg-simple-cloud').textContent,/no hay cambios locales marcados/);
 ctx.DB._pendingKeys=()=>['clientes'];run('erpRefreshAutoControls()');assert.match(el('cfg-simple-cloud').textContent,/pendientes/);ctx._sbConnected=false;run('erpRefreshAutoControls()');assert.match(el('cfg-simple-cloud').textContent,/Sin conexión/);

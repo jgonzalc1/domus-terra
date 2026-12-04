@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="fase5-mfa-qr-local-20261203">
+<meta name="domus-terra-build" content="dashboard-contable-20261203">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -786,8 +786,6 @@
       </div>
     </div>
 
-    <!-- Banner de respaldo -->
-    <div id="dash-respaldo-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
 
     <!-- Banner semáforo régimen fiscal -->
     <div id="dash-regimen-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
@@ -3093,12 +3091,9 @@
     <!-- Panel: Resumen -->
     <div id="conta-panel-dashboard" style="display:block;">
       <div id="conta-resumen-content">
-        <div style="text-align:center;padding:60px;color:var(--gris);">
-          <div style="font-size:48px;margin-bottom:16px;">📊</div>
-          <div style="font-size:16px;font-weight:600;margin-bottom:8px;">Módulo de Contabilidad</div>
-          <div style="font-size:13px;">Configure el catálogo de cuentas para comenzar a registrar transacciones.</div>
-        </div>
-      </div>
+<div class="dash-toolbar"><div><strong>Mi resumen contable</strong><div id="cd-pref-status" class="dash-meta" role="status">Vista predeterminada</div></div><button id="cd-edit" class="btn btn-primary" onclick="cdOpen()" disabled>＋ Personalizar resumen</button></div>
+<section class="panel dash-editor" id="cd-editor" hidden><div class="panel-header"><span class="panel-title">Configura tu resumen contable</span><button class="btn btn-secondary btn-sm" onclick="cdClose()">Cancelar</button></div><div class="panel-body"><p class="dash-meta">Selecciona gráficos, orden y ancho. No modifica tu dashboard general.</p><div class="dash-editor-grid"><div><h3>Catálogo de paneles</h3><input id="cd-search" type="search" placeholder="Buscar paneles" oninput="cdEditor()"><div id="cd-catalog" class="dash-options"></div></div><div><h3>Mi selección <span id="cd-count" class="dash-meta"></span></h3><div id="cd-selected" class="dash-options"></div></div></div><div class="dash-toolbar"><button class="btn btn-secondary" onclick="cdRestore()">Restaurar diseño original</button><button class="btn btn-primary" onclick="cdSave()">Guardar resumen</button></div></div></section>
+<div class="panel"><div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label>Desde <input type="month" id="cd-from" onchange="cdRenderPanels()"></label><label>Hasta <input type="month" id="cd-to" onchange="cdRenderPanels()"></label><button class="btn btn-secondary btn-sm" onclick="cdPreset(1)">Mes</button><button class="btn btn-secondary btn-sm" onclick="cdPreset(3)">Trimestre</button><button class="btn btn-secondary btn-sm" onclick="cdPreset(12)">Año</button><label><input id="cd-compare" type="checkbox" onchange="cdRenderPanels()"> Comparar período anterior</label><button class="btn btn-secondary btn-sm" onclick="cdRenderPanels()">Actualizar</button></div><div class="dash-meta" style="padding:0 16px 12px">Resultados y presupuesto: período elegido. Bancos y cuentas pendientes: saldos actuales. Moneda contable Q.</div></div><div id="cd-grid" class="dash-custom-grid"></div></div>
     </div>
 
     <!-- Panel: Catálogo de Cuentas -->
@@ -6371,7 +6366,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout() {
-  if(typeof dashResetSession==='function')dashResetSession();
+  if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();
   ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
   if (!_sbClient) return;
   erpClearCloudViews();
@@ -6412,7 +6407,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
       if(event==='SIGNED_OUT'){
-        if(typeof dashResetSession==='function')dashResetSession();
+        if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();
         ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
         authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
       }else if(session&&['SIGNED_IN','TOKEN_REFRESHED','MFA_CHALLENGE_VERIFIED'].includes(event)){
@@ -6493,7 +6488,7 @@ async function erpAcceptSession(session){
   const version=++erpAuthGeneration;
   if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
-  if(!session){if(typeof dashResetSession==='function')dashResetSession();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
+  if(!session){if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
   try{
     const user=await _sbClient.auth.getUser();
     if(user.error||!user.data?.user?.id||user.data.user.id!==session.user.id)throw new Error('No se pudo verificar la sesión.');
@@ -6513,6 +6508,7 @@ async function erpAcceptSession(session){
     erpMfaPrompt('');authMostrarError('');authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     _sbConnected=true;
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
+    if(typeof cdLoadForUser==='function')void cdLoadForUser(user.data.user.id,level.data.currentLevel);
     erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);
     actualizarIndicadorConexion();return true;
   }catch(e){
@@ -9518,6 +9514,7 @@ function showView(id) {
   if (id === 'cxp')           renderCxP();
 
   if (id === 'dashboard') renderDashboard();
+  if (id === 'contabilidad') showContaTab('dashboard');
   if (id === 'clientes') renderClientes();
   if (id === 'proveedores') renderProveedores(document.getElementById('search-proveedor')?.value || '');
   if (id === 'gastos') {
@@ -15469,6 +15466,86 @@ function showCfgTab(tab) {
 
 const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre','activos'];
 
+const CD_CATALOG={
+resultado:['Ingresos, costos y gastos','Resultados','Movimientos contables del período','full',['bar','line'],'contabilidad'],
+utilidad:['Utilidad bruta y neta','Resultados','Resultados del período','half',['bar','line'],'contabilidad'],
+margen:['Margen bruto y neto','Resultados','Porcentaje sobre ingresos; sin ingresos no aplica','half',['bar','line'],'contabilidad'],
+presupuesto:['Presupuesto vs ejecución','Presupuesto','Costos y gastos; mensual asignado o anual / 12','full',['bar'],'presupuesto-contable'],
+departamento:['Presupuesto por departamento','Presupuesto','Costos y gastos por sufijo de cuenta','full',['bar'],'presupuesto-contable'],
+gastos:['Gastos por cuenta','Resultados','Saldos netos de cuentas de gasto','half',['bar'],'contabilidad'],
+bancos:['Bancos por cuenta','Tesorería','Saldo actual en libros de cuentas GTQ; no incluye otras monedas','half',['bar'],'bancos'],
+cobrar:['Cuentas por cobrar','Tesorería','Saldo pendiente actual','half',['doughnut','bar'],'cxc'],
+pagar:['Cuentas por pagar','Tesorería','Saldo pendiente actual','half',['doughnut','bar'],'cxp'],
+antiguedad:['Antigüedad de cuentas por cobrar','Tesorería','Saldo actual por días de vencimiento','half',['bar'],'cxc'],
+flujo:['Entradas y salidas bancarias','Tesorería','Movimientos externos del período en GTQ; no estado de flujo formal','full',['bar','line'],'bancos'],
+balance:['Situación financiera','Contabilidad','Saldos acumulados del diario al cierre; resultado no cerrado incluido','full',['bar'],'contabilidad']
+};
+function cdDefault(){return ['resultado','utilidad','margen','presupuesto','bancos','cobrar','pagar'].map(id=>({id,size:CD_CATALOG[id][3],type:CD_CATALOG[id][4][0]}));}
+function cdNormalize(value){
+ if(!Array.isArray(value))return cdDefault();
+ const seen=new Set(),out=[];
+ for(const p of value){if(!p||!Object.hasOwn(CD_CATALOG,p.id)||seen.has(p.id))continue;seen.add(p.id);const c=CD_CATALOG[p.id],item={id:p.id,size:['half','full'].includes(p.size)?p.size:c[3]};if(c[4])item.type=c[4].includes(p.type)?p.type:c[4][0];out.push(item);}return out;
+}
+let cdLayout=cdDefault(),cdDraft=null,cdActor='',cdAal='',cdGeneration=0,cdBusy=false;
+const cdCharts=new Map();
+function cdEl(id){return document.getElementById(id);}
+function cdStatus(s){cdEl('cd-pref-status').textContent=s;}
+function cdKey(actor){return 'domus.dashboard.contable.v1.'+actor;}
+function cdCacheRead(actor){try{const x=JSON.parse(localStorage.getItem(cdKey(actor)));return x&&Array.isArray(x.layout)?{layout:cdNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
+function cdCacheWrite(actor,layout,pending){try{localStorage.setItem(cdKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
+function cdUpdateButton(){cdEl('cd-edit').disabled=cdBusy||!cdActor;}
+function cdClose(){cdDraft=null;cdEl('cd-editor').hidden=true;cdUpdateButton();}
+function cdResetSession(){++cdGeneration;cdActor='';cdAal='';cdBusy=false;cdLayout=cdDefault();cdClose();cdStatus('Vista predeterminada');cdRenderPanels();}
+async function cdLoadForUser(actor,aal){
+ if(cdActor===actor&&cdAal===aal)return;
+ const gen=++cdGeneration;cdActor=actor;cdAal=aal;cdBusy=true;cdClose();
+ const cached=cdCacheRead(actor);cdLayout=cached?.layout||cdDefault();cdRenderPanels();cdStatus('Cargando preferencias…');
+ try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await _sbClient.from('dashboard_contable_preferencias').select('layout').eq('user_id',actor).maybeSingle();
+ if(gen!==cdGeneration)return;if(error)throw error;
+ if(cached?.pending){cdStatus('Cambios locales pendientes · abra Personalizar para guardar');return;}
+ cdLayout=data?cdNormalize(data.layout):cdDefault();cdCacheWrite(actor,cdLayout,false);cdRenderPanels();cdStatus(data?'Preferencias sincronizadas':'Vista predeterminada');
+ }catch{if(gen===cdGeneration)cdStatus(cached?'Preferencias locales · nube no disponible':'Vista predeterminada · nube no disponible');}
+ finally{if(gen===cdGeneration){cdBusy=false;cdUpdateButton();}}
+}
+function cdOpen(){if(!cdActor||cdBusy)return;cdDraft=cdNormalize(cdLayout);cdEl('cd-editor').hidden=false;cdEl('cd-search').value='';cdEditor();cdEl('cd-search').focus();}
+function cdRestore(){if(cdDraft){cdDraft=cdDefault();cdEditor();}}
+function cdToggle(id){if(!cdDraft||!Object.hasOwn(CD_CATALOG,id))return;const i=cdDraft.findIndex(p=>p.id===id);if(i>=0)cdDraft.splice(i,1);else cdDraft.push(cdNormalize([{id}])[0]);cdEditor();}
+function cdMove(id,n){if(!cdDraft)return;const i=cdDraft.findIndex(p=>p.id===id),j=i+n;if(i<0||j<0||j>=cdDraft.length)return;[cdDraft[i],cdDraft[j]]=[cdDraft[j],cdDraft[i]];cdEditor();}
+function cdSet(id,k,v){const p=cdDraft?.find(x=>x.id===id);if(p&&(k==='size'&&['half','full'].includes(v)||k==='type'&&CD_CATALOG[id][4]?.includes(v)))p[k]=v;}
+function cdEditor(){
+ if(!cdDraft)return;const q=cdEl('cd-search').value.toLowerCase();
+ cdEl('cd-catalog').innerHTML=Object.entries(CD_CATALOG).filter(([id,c])=>c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
+ const a=cdDraft.some(p=>p.id===id);return `<div class="dash-option"><div><strong>${c[0]}</strong><div class="dash-meta">${c[1]} · ${c[2]}</div></div><button class="btn btn-sm ${a?'btn-secondary':'btn-primary'}" aria-pressed="${a}" onclick="cdToggle('${id}')">${a?'Quitar':'+ Agregar'}</button></div>`;
+ }).join('')||'<p class="dash-meta">Sin coincidencias</p>';
+ cdEl('cd-selected').innerHTML=cdDraft.map((p,i)=>{const c=CD_CATALOG[p.id],labels={bar:'Barras',line:'Líneas',doughnut:'Anillo'};return `<div class="dash-option"><div><strong>${i+1}. ${c[0]}</strong><div class="dash-controls"><select aria-label="Tamaño de ${c[0]}" onchange="cdSet('${p.id}','size',this.value)"><option value="half" ${p.size==='half'?'selected':''}>Medio ancho</option><option value="full" ${p.size==='full'?'selected':''}>Ancho completo</option></select>${c[4]?`<select aria-label="Gráfica de ${c[0]}" onchange="cdSet('${p.id}','type',this.value)">${c[4].map(t=>`<option value="${t}" ${p.type===t?'selected':''}>${labels[t]}</option>`).join('')}</select>`:''}</div></div><div class="dash-controls"><button class="btn btn-secondary btn-sm" aria-label="Subir ${c[0]}" ${i===0?'disabled':''} onclick="cdMove('${p.id}',-1)">↑</button><button class="btn btn-secondary btn-sm" aria-label="Bajar ${c[0]}" ${i===cdDraft.length-1?'disabled':''} onclick="cdMove('${p.id}',1)">↓</button><button class="btn btn-secondary btn-sm" aria-label="Quitar ${c[0]}" onclick="cdToggle('${p.id}')">×</button></div></div>`;}).join('')||'<p class="dash-meta">Agrega paneles desde el catálogo.</p>';
+ cdEl('cd-count').textContent=cdDraft.length+' paneles';
+}
+async function cdSave(){
+ if(!cdDraft||!cdActor||cdBusy)return;const actor=cdActor,gen=cdGeneration,layout=cdNormalize(cdDraft);cdBusy=true;cdLayout=layout;cdClose();cdRenderPanels();
+ const cached=cdCacheWrite(actor,layout,true);cdStatus('Guardando preferencias…');
+ try{if(cdAal!=='aal2')throw Error('MFA');const {error}=await _sbClient.from('dashboard_contable_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==cdGeneration)return;if(error)throw error;cdCacheWrite(actor,layout,false);cdStatus('Preferencias sincronizadas');mostrarToast('Dashboard contable guardado','success');}
+ catch{if(gen===cdGeneration){cdStatus(cached?'Guardado en este navegador · abra Personalizar para reintentar':'Solo en esta sesión · no se pudo guardar');mostrarToast('No se pudo sincronizar el dashboard','error');}}
+ finally{if(gen===cdGeneration){cdBusy=false;cdUpdateButton();}}
+}
+
+
+function cdPreset(n){const now=new Date(),y=now.getFullYear(),m=now.getMonth();const month=(d)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');const start=new Date(y,n===12?0:n===3?Math.floor(m/3)*3:m,1);const end=new Date(y,n===12?11:n===3?Math.floor(m/3)*3+2:m,1);cdEl('cd-from').value=month(start);cdEl('cd-to').value=month(end);cdRenderPanels();}
+function cdPeriod(){const a=cdEl('cd-from'),b=cdEl('cd-to');if(!a.value&&!b.value){const d=new Date(),v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');a.value=b.value=v;}if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(a.value)||! /^\d{4}-(0[1-9]|1[0-2])$/.test(b.value)||a.value>b.value)throw Error('Seleccione un período válido');const months=[];let [y,m]=a.value.split('-').map(Number);while(months.length<120){const k=y+'-'+String(m).padStart(2,'0');months.push(k);if(k===b.value)return months;if(++m===13){m=1;y++;}}throw Error('Máximo 120 meses');}
+function cdLedger(cuentas,asientos){const map=new Map(cuentas.filter(c=>!c.grupo).map(c=>[c.id,{...c,saldo:0}]));for(const a of asientos){if(a.anulado)continue;const n=Number(a.monto);if(!Number.isFinite(n))continue;for(const [id,sign] of [[a.debitoId,1],[a.creditoId,-1]]){const c=map.get(id);if(c)c.saldo+=n*sign*(c.naturaleza==='acreedora'?-1:1);}}return [...map.values()];}
+function cdTotals(rows){const sum=t=>rows.filter(c=>String(c.tipo)===t).reduce((n,c)=>n+c.saldo,0);const i=sum('4'),c=sum('5'),g=sum('6');return {i,c,g,bruto:i-c,neto:i-c-g,mb:i>0?100*(i-c)/i:null,mn:i>0?100*(i-c-g)/i:null};}
+function cdData(id,months){const all=getAsientosActivos(),cuentas=getCuentas(),rows=cdLedger(cuentas,all.filter(a=>months.includes(String(a.fecha||'').slice(0,7)))),t=cdTotals(rows);const data=(labels,series,names,unit='Q')=>({labels,series,names,unit});const monthly=months.map(m=>cdTotals(cdLedger(cuentas,all.filter(a=>String(a.fecha||'').startsWith(m)))));if(id==='resultado')return data(months,['i','c','g'].map(k=>monthly.map(x=>x[k])),['Ingresos','Costos','Gastos']);if(id==='utilidad')return data(months,['bruto','neto'].map(k=>monthly.map(x=>x[k])),['Utilidad bruta','Resultado neto']);if(id==='margen')return data(months,['mb','mn'].map(k=>monthly.map(x=>x[k])),['Margen bruto','Margen neto'],'%');
+if(id==='presupuesto'||id==='departamento'){const budget=getPresupuestoContable(),groups=new Map();for(const c of rows.filter(c=>['5','6'].includes(String(c.tipo)))){const p=months.reduce((sum,m)=>{const item=budget[m.slice(0,4)]?.[c.id];return sum+Number(item?.mensual?.[m.slice(5)]??((Number(item?.anual)||0)/12));},0);const k=id==='presupuesto'?(String(c.tipo)==='5'?'Costos':'Gastos'):({'ADM':'Administración','DIS':'Diseño','OBR':'Obra','VTA':'Ventas'}[String(c.codigo).split('-').pop()]||'Sin departamento');const g=groups.get(k)||[0,0];g[0]+=p;g[1]+=c.saldo;groups.set(k,g);}const labels=[...groups.keys()];return data(labels,[labels.map(k=>groups.get(k)[0]),labels.map(k=>groups.get(k)[1])],['Presupuesto','Real']);}
+if(id==='gastos'){const g=rows.filter(c=>String(c.tipo)==='6'&&c.saldo!==0).sort((a,b)=>Math.abs(b.saldo)-Math.abs(a.saldo));return data(g.map(c=>c.codigo+' '+c.nombre),[g.map(c=>c.saldo)],['Gastos']);}
+const today=new Date().toLocaleDateString('sv-SE');
+if(id==='cobrar'||id==='pagar'){const d=id==='cobrar'?dashBalances(getIngresos(),dashInvoice,_calcularSaldoFactura,today):dashBalances(getGastos(),x=>dashExpense(x)&&x.estado!=='pagado',_calcularSaldoGasto,today);return {...d,unit:'Q'};}
+if(id==='antiguedad'){const list=getIngresos(),v=[0,0,0,0,0];for(const x of list.filter(dashInvoice)){const n=Number(_calcularSaldoFactura(x.id,list));if(!Number.isFinite(n)||n<=0)continue;const days=x.vencimiento?Math.floor((Date.parse(today)-Date.parse(x.vencimiento))/86400000):0;v[!Number.isFinite(days)||days<=0?0:days<=30?1:days<=60?2:days<=90?3:4]+=n;}return data(['Al día / sin fecha','1–30','31–60','61–90','Más de 90'],[v],['Saldo']);}
+if(id==='bancos'||id==='flujo'){const banks=getBancos(),movs=getMovBancos().filter(m=>!m.anulado),isQ=b=>['GTQ','Q',''].includes(String(b.moneda||''));const q=new Set(banks.filter(isQ).map(b=>b.id));if(id==='bancos'){const balances=new Map(banks.map(b=>[b.id,Number(b.saldoInicial)||0]));for(const m of movs){const n=Number(m.monto);if(!Number.isFinite(n)||!balances.has(m.bancoId))continue;const k=m.tipo;if(['deposito','abono'].includes(k))balances.set(m.bancoId,balances.get(m.bancoId)+n);if(['retiro','egreso','cargo','transferencia'].includes(k))balances.set(m.bancoId,balances.get(m.bancoId)-n);if(k==='transferencia'&&balances.has(m.bancoDestinoId))balances.set(m.bancoDestinoId,balances.get(m.bancoDestinoId)+n);}const b=banks.filter(isQ);return data(b.map(x=>x.nombre||x.banco),[b.map(x=>balances.get(x.id))],['Saldo GTQ']);}
+const totals=months.map(m=>{let a=0,b=0;for(const x of movs){if(!q.has(x.bancoId)||x.transferenciaId||x.tipo==='transferencia'||!String(x.fecha||'').startsWith(m))continue;const n=Number(x.monto);if(!Number.isFinite(n))continue;if(['deposito','abono'].includes(x.tipo))a+=n;else if(['retiro','egreso','cargo'].includes(x.tipo))b+=n;}return [a,b];});return data(months,[totals.map(x=>x[0]),totals.map(x=>x[1])],['Entradas','Salidas']);}
+if(id==='balance'){const end=months.at(-1),r=cdLedger(cuentas,all.filter(a=>a.fecha&&a.fecha.slice(0,7)<=end)),tt=cdTotals(r);const sum=(type,normal)=>r.filter(c=>String(c.tipo)===type).reduce((s,c)=>s+c.saldo*(c.naturaleza===normal?1:-1),0);return data(['Activos','Pasivos','Patrimonio + resultado'],[[sum('1','deudora'),sum('2','acreedora'),sum('3','acreedora')+tt.neto]],['Saldo']);}
+throw Error('Panel desconocido');}
+function cdPreviousMonths(months){const [y,m]=months[0].split('-').map(Number);return months.map((_,i)=>{const d=new Date(y,m-1-months.length+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});}
+function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
+
 function showContaTab(tab) {
   CONTA_TABS.forEach(t => {
     const panel = document.getElementById('conta-panel-' + t);
@@ -15480,6 +15557,7 @@ function showContaTab(tab) {
       btn.style.fontWeight = (t === tab) ? '600'     : '500';
     }
   });
+  if (tab === 'dashboard') cdRenderPanels();
   if (tab === 'cuentas') renderCatalogoCuentas();
   if (tab === 'diario') {
     const mesInput = document.getElementById('diario-mes');
@@ -18352,8 +18430,8 @@ function renderEstadoResultados(saldos, periodo) {
 
   // Agrupar por tipo
   const ingresos = Object.values(saldos).filter(c => c.tipo === '4' && c.saldo !== 0);
-  const costos   = Object.values(saldos).filter(c => c.tipo === '6' && c.saldo !== 0);
-  const gastos   = Object.values(saldos).filter(c => c.tipo === '5' && c.saldo !== 0);
+  const costos   = Object.values(saldos).filter(c => c.tipo === '5' && c.saldo !== 0);
+  const gastos   = Object.values(saldos).filter(c => c.tipo === '6' && c.saldo !== 0);
 
   const totalIngresos = ingresos.reduce((s,c) => s + c.saldo, 0);
   const totalCostos   = costos.reduce((s,c)   => s + c.saldo, 0);
@@ -18422,8 +18500,8 @@ function renderBalanceGeneral(saldos, periodo) {
   const asientos    = filtrarAsientosPeriodo();
   const saldosTodos = calcSaldosCuentas(asientos);
   const ingresos    = Object.values(saldosTodos).filter(c => c.tipo === '4');
-  const costos      = Object.values(saldosTodos).filter(c => c.tipo === '6');
-  const gastos      = Object.values(saldosTodos).filter(c => c.tipo === '5');
+  const costos      = Object.values(saldosTodos).filter(c => c.tipo === '5');
+  const gastos      = Object.values(saldosTodos).filter(c => c.tipo === '6');
   const utilNeta    = ingresos.reduce((s,c) => s+c.saldo,0)
                     - costos.reduce((s,c)   => s+c.saldo,0)
                     - gastos.reduce((s,c)   => s+c.saldo,0);
@@ -20150,10 +20228,7 @@ function actualizarEstadoRespaldo() {
   if(wrap){wrap.style.background=recent?'#f0fdf4':'#fffbeb';wrap.style.borderColor=recent?'#bbf7d0':'#fcd34d';}
 }
 function actualizarBannerRespaldo() {
-  const banner=document.getElementById('dash-respaldo-banner');if(!banner)return;
-  const e=erpBackupEvidence();if(e.days!==null&&e.days<3){banner.style.display='none';return;}
-  banner.innerHTML=`<span style="font-size:18px;">⚠️</span><div><strong>${e.external?'Actualice su copia de seguridad':'Configure una copia de seguridad'}</strong> — <a href="#" onclick="navegarA('configuracion');showCfgTab('respaldo');return false;" style="font-weight:700;">Ir a Respaldo →</a></div>`;
-  banner.style.display='flex';banner.style.background='#fffbeb';banner.style.borderColor='#fcd34d';banner.style.color='#92400e';
+  // Estado en Configuración > Respaldo.
 }
 
 // ========== ÓRDENES DE COMPRA ==========
