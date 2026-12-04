@@ -1,0 +1,168 @@
+From a4d4e6bab9de815a7e5c2298e3b9dba11ed2efca Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 3 Dec 2026 20:15:10 -0600
+Subject: [PATCH] =?UTF-8?q?Corregir=20ajuste=20m=C3=ADnimo=20IGSS=20y=20re?=
+ =?UTF-8?q?ferencia=20de=20retenci=C3=B3n=20ISR?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ docs/correcciones-contables-nomina.md | 26 +++++++++++++++++++++++
+ index.html                            | 30 ++++++++++++++++++++-------
+ tests/nomina-auditoria.cjs            | 12 ++++++++++-
+ 3 files changed, 59 insertions(+), 9 deletions(-)
+
+diff --git a/docs/correcciones-contables-nomina.md b/docs/correcciones-contables-nomina.md
+index e022b92..609bb5f 100644
+--- a/docs/correcciones-contables-nomina.md
++++ b/docs/correcciones-contables-nomina.md
+@@ -58,3 +58,29 @@ Las pruebas antiguas H01/H02 y módulos se actualizaron al contrato vigente
+ revertida, con devengo, pago, partidas, aportes normalizados, rechazo de
+ asiento huérfano, solapamiento y acceso ajeno/AAL1. No se dejó ningún
+ registro ficticio. Se conserva el plan Free.
++
++## Segunda revisión fiscal (3 de diciembre de 2026)
++
++- El ajuste de contribución mínima IGSS del Acuerdo 1520 es exclusivamente
++  patronal; el asistente separa la remuneración real afecta del ajuste revisado
++  en el recibo IGSS (incluida la parte laboral faltante). Revisar el mes completo
++  y no duplicar el ajuste cuando se pagan quincenas.
++- El ISR anual de 2026 conserva Q51,024 de deducción personal total. La
++  referencia de regularización divide el saldo por los meses restantes, con
++  conciliación de la primera quincena; el usuario debe introducir la retención
++  fiscal revisada, sin valor prellenado. Las planillas históricas anteriores a
++  junio de 2026 requieren revisión de vigencia y no muestran esa referencia.
++  El cierre anual, crédito IVA, constancias externas y devoluciones siguen
++  requiriendo cotejo con SAT. Desde 2027 se exige la deducción publicada por SAT.
++- El umbral ROSIG se corrige a Q2,500 inclusive (art. 48 del Decreto 10-2012,
++  reformado por Decreto 19-2013). Es una referencia de honorarios, no un
++  cálculo automático de retención de facturas o de planilla.
++- Fuera de nómina, se identificó riesgo pendiente en el módulo de retenciones
++  recibidas y en pagos CxP: tasas genéricas y cuentas por cobrar usadas para
++  retenciones de proveedores. No validar esos flujos para producción hasta
++  revisar régimen, condición de agente, constancia y asiento de cada caso.
++
++Fuentes:
++- https://www.igssgt.org/noticias/2022/10/03/el-igss-fija-cuota-minima-de-contribuciones-a-la-seguridad-social/
++- https://www.congreso.gob.gt/noticias_congreso/16092/2026/
++- https://www.congreso.gob.gt/assets/uploads/info_legislativo/decretos/2013/19-2013.pdf
+diff --git a/index.html b/index.html
+index 2aacf14..f2fcfd8 100644
+--- a/index.html
++++ b/index.html
+@@ -25024,7 +25024,7 @@ function calcularISR_anual(salarioBrutoAnual, igssAnual) {
+ 
+ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTributario, tipoContrato) {
+   const salarioMensual   = parseFloat(salarioBase) || 0;
+-  const esHonorarios     = tipoContrato ? tipoContrato === 'honorarios' : igssAfiliado === 'no';
++  const esHonorarios     = tipoContrato === 'honorarios';
+   const regimen          = regimenTributario || 'pequeno_contribuyente';
+ 
+   // Bonificación: vacío = Q250 default; escrito explícitamente (incluso 0) se respeta
+@@ -25053,8 +25053,8 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTri
+     isrRetenido = true;
+   } else {
+     // Honorarios — depende del régimen SAT
+-    // Umbral mínimo de retención: Q2,500 sin IVA (Art. 47 LAT)
+-    const sujetoARetencion = salarioMensual > 2500;
++    // Umbral mínimo de retención: Q2,500 sin IVA (Art. 48 LAT, reformado por Decreto 19-2013)
++    const sujetoARetencion = salarioMensual >= 2500;
+     if (regimen === 'rosig' && sujetoARetencion) {
+       // ROSIG: 5% hasta Q30,000 / 7% sobre el excedente (Art. 44 LAT)
+       if (salarioMensual <= 30000) {
+@@ -25071,7 +25071,7 @@ function calcularDeducciones(salarioBase, bonificacion, igssAfiliado, regimenTri
+       if (regimen === 'pequeno_contribuyente') isrEtiqueta = 'ISR: Pequeño Contribuyente — sin retención';
+       else if (regimen === 'rsu') isrEtiqueta = 'ISR: RSU — paga trimestralmente (sin retención)';
+       else if (regimen === 'rosig_resolucion') isrEtiqueta = 'ISR: ROSIG c/resolución SAT — sin retención';
+-      else if (regimen === 'rosig' && !sujetoARetencion) isrEtiqueta = 'ISR: ROSIG — pago ≤ Q2,500, sin retención';
++      else if (regimen === 'rosig' && !sujetoARetencion) isrEtiqueta = 'ISR: ROSIG — base < Q2,500, sin retención';
+     }
+   }
+ 
+@@ -25515,10 +25515,13 @@ function nominaTarifaExtra(horaOrdinaria,porcentaje=150){
+   if(!base||!Number.isFinite(pc)||pc<150)throw new Error('Recargo mínimo de hora extraordinaria: 150%');
+   return Math.ceil(base*pc/100)/100;
+ }
++// Acuerdo IGSS 1520: el ajuste mínimo completo corresponde al patrono.
+ function nominaCuotasAprobadas(bases,aportes,afiliado){
+   if(!['no','si','irtra','intecap'].includes(aportes))throw new Error('Confirme aplicabilidad');
+   const calc=(v,t,k)=>Math.round(nominaCentavos(v,k)*t)/100;
+-  return {igssLaboral:afiliado?calc(bases.igss,0.0483,'Base IGSS'):0,igssPatronal:afiliado?calc(bases.igss,0.1067,'Base IGSS'):0,irtra:['si','irtra'].includes(aportes)?calc(bases.irtra,0.01,'Base IRTRA'):0,intecap:['si','intecap'].includes(aportes)?calc(bases.intecap,0.01,'Base INTECAP'):0};
++  const ajuste=afiliado?nominaCentavos(bases.ajusteMinimoIGSS??0,'Ajuste mínimo IGSS a cargo del patrono'):0;
++  const patronal=afiliado?Math.round(nominaCentavos(bases.igss,'Base IGSS')*.1067)+ajuste:0;
++  return {igssLaboral:afiliado?calc(bases.igss,0.0483,'Base IGSS'):0,igssPatronal:patronal/100,irtra:['si','irtra'].includes(aportes)?calc(bases.irtra,0.01,'Base IRTRA'):0,intecap:['si','intecap'].includes(aportes)?calc(bases.intecap,0.01,'Base INTECAP'):0};
+ }
+ function nominaProyeccionISR(anio,rentaNetaAnual,previsionAnual,deduccionSAT,retenidoAnterior=0){
+   const year=Number(anio);
+@@ -25531,6 +25534,15 @@ function nominaProyeccionISR(anio,rentaNetaAnual,previsionAnual,deduccionSAT,ret
+   const anterior=nominaCentavos(retenidoAnterior,'ISR retenido previamente');
+   return {base:base/100,deduccion:personal/100,impuestoAnual:impuesto/100,estimacionMensual:Math.round(impuesto/12)/100,retenidoAnterior:anterior/100,saldoAnual:Math.max(0,impuesto-anterior)/100,exceso:Math.max(0,anterior-impuesto)/100};
+ }
++// Referencia informativa de regularización del saldo: no autoriza retenciones.
++function nominaReferenciaISR(r,mes,tipo,primerPago=0){
++  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)||!['mensual','quincenal1','quincenal2'].includes(tipo))throw new Error('Período inválido');
++  const saldo=nominaCentavos(r.saldoAnual,'Saldo ISR'),primero=nominaCentavos(primerPago,'ISR primera quincena');
++  const restantes=13-Number(mes.slice(5));
++  const mensual=Math.round((saldo+(tipo==='quincenal2'?primero:0))/restantes);
++  const sugerido=tipo==='mensual'?mensual:tipo==='quincenal1'?Math.round(mensual/2):Math.max(0,mensual-primero);
++  return Math.min(saldo,sugerido)/100;
++}
+ function nominaAsistenteFila(btn){
+   const tr=btn.closest('tr'),emp=getEmpleados().find(e=>e.id===tr.dataset.empid);
+   if(!emp)return;
+@@ -25541,7 +25553,8 @@ function nominaAsistenteFila(btn){
+     if(opcion==='1'){
+       const ap=document.getElementById('plan-aportes').value;
+       if(!['no','si','irtra','intecap'].includes(ap))throw new Error('Seleccione aplicabilidad de IRTRA/INTECAP primero');
+-      const bases={igss:emp.igss==='si'?read('Base IGSS del período validada con planilla electrónica (incluya remuneraciones afectas y ajustes mínimos)'):0,irtra:['si','irtra'].includes(ap)?read('Base IRTRA de este período, revisada'):0,intecap:['si','intecap'].includes(ap)?read('Base INTECAP de este período, revisada'):0};
++      const bases={igss:emp.igss==='si'?read('Base IGSS REAL del período (remuneraciones afectas, SIN incremento por cuota mínima)'):0,irtra:['si','irtra'].includes(ap)?read('Base IRTRA de este período, revisada'):0,intecap:['si','intecap'].includes(ap)?read('Base INTECAP de este período, revisada'):0};
++      if(emp.igss==='si')bases.ajusteMinimoIGSS=read('Ajuste mínimo IGSS del período, a cargo exclusivo del patrono, según planilla electrónica (Q; 0 solo si no aplica o ya se registró; no duplicar entre quincenas)');
+       const q=nominaCuotasAprobadas(bases,ap,emp.igss==='si');
+       if(confirm('Importes calculados: IGSS laboral Q '+q.igssLaboral+'; patronal Q '+q.igssPatronal+'; IRTRA Q '+q.irtra+'; INTECAP Q '+q.intecap+'. ¿Coinciden con la revisión del período?'))for(const [k,n] of Object.entries(q))put(k,n);
+     }else if(opcion==='2'){
+@@ -25553,8 +25566,9 @@ function nominaAsistenteFila(btn){
+       const anterior=read('ISR ya retenido antes del período (incluya historial externo cuando corresponda)',String(acumulado));
+       const r=nominaProyeccionISR(year,renta,prev,ded,anterior);
+       const primerPago=nominaSumar(previo.filter(p=>p.periodo===mes&&p.tipo==='quincenal1'&&!p.anulada&&['pagada','contabilizada'].includes(p.estado)).flatMap(p=>p.lineas||[]).filter(l=>l.empId===emp.id),'isr');
+-      const sugerido=tipo==='mensual'?r.estimacionMensual:tipo==='quincenal1'?Math.round(r.estimacionMensual*50)/100:Math.max(0,Math.round((r.estimacionMensual-primerPago)*100)/100);
+-      const monto=read('Proyección anual Q '+r.impuestoAnual+'; estimación mensual Q '+r.estimacionMensual+'; saldo anual Q '+r.saldoAnual+'; exceso Q '+r.exceso+'. Ingrese RETENCIÓN de este período revisada según SAT, sin repetir una retención previa.',String(Math.min(sugerido,r.saldoAnual)));
++      const sugerido=nominaReferenciaISR(r,mes,tipo,primerPago);
++      const referencia=year===2026&&mes<'2026-06'?'Período anterior a la aplicación de la reforma: revise la retención histórica.':'Referencia de reparto del saldo Q '+sugerido+' (no es liquidación definitiva).';
++      const monto=read('Proyección anual Q '+r.impuestoAnual+'; saldo anual Q '+r.saldoAnual+'; exceso Q '+r.exceso+'. '+referencia+' Ingrese RETENCIÓN de este período verificada según SAT; no duplique retenciones ni compense devoluciones aquí.');
+       put('isr',nominaCentavos(monto,'Retención ISR')/100);
+     }else if(opcion==='3'){
+       const base=read('Hora ordinaria Q, validada según jornada contractual y remuneración mínima aplicable'),pc=read('Porcentaje de remuneración de la hora extra (mínimo 150%)','150');put('tarifaExtra',nominaTarifaExtra(base,pc));
+diff --git a/tests/nomina-auditoria.cjs b/tests/nomina-auditoria.cjs
+index 2063b92..e367fac 100644
+--- a/tests/nomina-auditoria.cjs
++++ b/tests/nomina-auditoria.cjs
+@@ -8,7 +8,7 @@ const valores={diasTrabajados:'30',horasExtra:'8',tarifaExtra:'37.50',otrosIngre
+ const cuentas=['6101-ADM','6150-ADM','2111','2112','2113','2120','1102','1103','2114','2115','6151-ADM','6152-ADM'].map(c=>({id:'CTA-'+c,codigo:c,nombre:c,activa:true}));
+ const ctx=vm.createContext({Date,crypto,emp,valores,cuentas,document:{getElementById:id=>({value:({'plan-mes':'2026-11','plan-tipo':tipo,'plan-respaldo':'QA cálculo ficticio','plan-aportes':aportes})[id]}),querySelectorAll:()=>[{dataset:{empid:emp.id},querySelector:q=>q==='.plan-chk'?{checked:true}:{value:valores[q.match(/"([^"]+)"/)[1]]}}]},getEmpleados:()=>[emp],getPlanillas:()=>planillas,setPlanillas:x=>planillas=x,getAsientos:()=>diario,setAsientos:x=>diario=x,getMovBancos:()=>movs,setMovBancos:x=>movs=x,getBancos:()=>[{id:'B',moneda:'GTQ',cuentaContable:'1102'}],getPeriodosCerrados:()=>cerrados,getCuentas:()=>cuentas,initCuentasIfEmpty(){},mostrarToast:m=>toasts.push(m),cerrarModal(){},renderTablaPlanillas(){},console});
+ function load(n){const a=src.indexOf('function '+n+'(');assert.ok(a>=0,n);const b=src.indexOf('\n}',a)+2;vm.runInContext(src.slice(a,b),ctx);}
+-for(const n of ['nominaTarifaExtra','nominaCuotasAprobadas','nominaProyeccionISR','nominaCentavos','nominaLinea','nominaLeerFilas','nominaSumar','nominaAcumulados','procesarPlanilla','_cuentaOperativa','_validarPartidaDoble','nominaVinculos','nominaRegistrarPago','nominaAnular'])load(n);
++for(const n of ['nominaTarifaExtra','nominaCuotasAprobadas','nominaProyeccionISR','nominaReferenciaISR','nominaCentavos','nominaLinea','nominaLeerFilas','nominaSumar','nominaAcumulados','procesarPlanilla','_cuentaOperativa','_validarPartidaDoble','nominaVinculos','nominaRegistrarPago','nominaAnular'])load(n);
+ const run=x=>vm.runInContext(x,ctx);
+ let checked=0;function eq(a,b){assert.equal(a,b);checked++;}function throws(x,r){assert.throws(()=>run(x),r);checked++;}
+ const m=run("nominaLinea(emp,'mensual','2026-11',valores)");eq(m.horasExtra,300);eq(m.totalDevengado,6650);eq(m.liquidoPagar,6274.69);
+@@ -39,6 +39,16 @@ planillas=[];diario=[];movs=[];run('procesarPlanilla()');ctx.id=planillas[0].id;
+ eq(run("nominaTarifaExtra(25,150)"),37.5);
+ throws("nominaTarifaExtra(25,149)",/150%/);
+ eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).igssLaboral"),289.8);
++// Base real Q3,000 y ajuste mínimo revisado Q155: el trabajador no absorbe el ajuste.
++eq(run("nominaCuotasAprobadas({igss:3000,ajusteMinimoIGSS:155},'no',true).igssLaboral"),144.9);
++eq(run("nominaCuotasAprobadas({igss:3000,ajusteMinimoIGSS:155},'no',true).igssPatronal"),475.1);
++throws("nominaCuotasAprobadas({igss:3000,ajusteMinimoIGSS:''},'no',true)",/Ajuste/);
++eq(run("nominaReferenciaISR({saldoAnual:300},'2026-11','mensual')"),150);
++eq(run("nominaReferenciaISR({saldoAnual:300},'2026-12','mensual')"),300);
++eq(run("nominaReferenciaISR({saldoAnual:300},'2026-12','quincenal1')"),150);
++eq(run("nominaReferenciaISR({saldoAnual:150},'2026-12','quincenal2',150)"),150);
++eq(run("nominaReferenciaISR({saldoAnual:0},'2026-12','quincenal2',150)"),0);
++
+ eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).igssPatronal"),640.2);
+ eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'si',true).irtra"),60);
+ eq(run("nominaCuotasAprobadas({igss:6000,irtra:6000,intecap:6000},'irtra',true).intecap"),0);
+-- 
+2.56.1
+
