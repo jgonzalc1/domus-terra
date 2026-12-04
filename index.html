@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-herramientas-bancos-20261204">
+<meta name="domus-terra-build" content="beta-perfil-roles-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -566,6 +566,30 @@
     .cfg-identity-narrative { grid-template-columns: minmax(0, 1fr); }
   }
 
+  .sidebar-profile { display:flex; justify-content:center; align-items:center; gap:7px; margin-top:8px; color:rgba(255,255,255,.85); font-size:11px; overflow-wrap:anywhere; }
+  .sidebar-profile img { width:28px; height:28px; object-fit:cover; border-radius:50%; }
+  .sidebar-profile img[hidden] { display:none; }
+  .sidebar-profile-role { font-size:10px; color:rgba(255,255,255,.6); }
+  .cfg-profile-card { margin-bottom:16px; }
+  .cfg-profile-head { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .cfg-profile-avatar { width:82px; height:82px; border-radius:50%; border:1px solid var(--borde); display:grid; place-items:center; background:#edf2fb; color:#1A56DB; font-size:24px; font-weight:700; overflow:hidden; flex-shrink:0; }
+  .cfg-profile-avatar img { width:100%; height:100%; object-fit:cover; }
+  .cfg-profile-avatar img[hidden],.cfg-profile-avatar span[hidden] { display:none; }
+  .cfg-profile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .cfg-profile-grid .form-group { min-width:0; }
+  .cfg-profile-grid input,.cfg-profile-grid select { width:100%; min-width:0; }
+  .cfg-profile-note { font-size:12px; color:var(--gris); line-height:1.5; margin:6px 0; }
+  .cfg-profile-role-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .cfg-profile-role-badge { background:#e8f0ff; color:#1A56DB; border-radius:6px; padding:5px 9px; font-size:12px; font-weight:700; }
+  .cfg-profile-perms { margin:8px 0 12px 18px; font-size:13px; line-height:1.65; color:var(--gris); }
+  .cfg-profile-catalog { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+  .cfg-profile-role-card { border:1px solid var(--borde); padding:12px; border-radius:8px; background:#fff; }
+  .cfg-profile-role-card strong { font-size:13px; }
+  .cfg-profile-role-card p { font-size:12px; line-height:1.45; color:var(--gris); margin-top:5px; }
+  .cfg-profile-role-card small { display:block; margin-top:7px; font-size:11px; color:#92400e; }
+  .cfg-profile-role-card small.is-active { color:#0E7A3A; }
+  @media(max-width:850px) { .cfg-profile-grid,.cfg-profile-catalog { grid-template-columns:minmax(0,1fr); } }
+
   /* ── Nómina ── */
   .nom-tab {
     padding: 8px 20px;
@@ -751,7 +775,7 @@
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
     <span id="sidebar-subtitulo">Panel de Control</span>
-    <div id="sidebar-user-name" style="font-size:11px;margin-top:6px;color:rgba(255,255,255,0.8);overflow-wrap:anywhere;"></div>
+    <div class="sidebar-profile"><img id="sidebar-profile-photo" alt="" hidden><div><div id="sidebar-user-name"></div><div id="sidebar-user-role" class="sidebar-profile-role"></div></div></div>
     <div id="sb-status" title="Estado de conexión Supabase" style="font-size:11px;margin-top:6px;padding:3px 10px;border-radius:10px;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);cursor:default;user-select:none;display:inline-flex;align-items:center;gap:4px"><span style="color:#94a3b8">●</span> Conectando...</div>
   </div>
     <button id="auth-logout-btn" onclick="authLogout()" title="Cerrar sesión" style="
@@ -3016,14 +3040,50 @@
 
     <!-- ── TAB: MI PERFIL ── -->
     <div id="cfg-tab-perfil" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
-      <div class="card">
-        <div class="cfg-card-title">Mi perfil</div>
-        <p style="font-size:13px;color:#475569;">El perfil personal es independiente de la identidad de la empresa. No modifica tu correo de acceso, tus permisos ni tu segundo factor.</p>
-        <label class="form-label" for="cfg-profile-name">Nombre para mostrar</label>
-        <input class="form-control" id="cfg-profile-name" maxlength="160" autocomplete="name">
-        <p style="font-size:12px;color:#475569;">Cuenta de acceso: <span id="cfg-profile-email">—</span></p>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">👤 Datos personales</div>
+        <div class="cfg-profile-head">
+          <div class="cfg-profile-avatar"><img id="cfg-profile-photo-preview" alt="Foto de perfil" hidden><span id="cfg-profile-initials">?</span></div>
+          <div style="flex:1;min-width:180px;">
+            <strong style="font-size:14px;">Foto de perfil</strong>
+            <p class="cfg-profile-note">JPG, PNG o WebP · máximo 512 KB. Se guarda con tu perfil en Supabase.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <label class="btn btn-secondary" style="cursor:pointer;"><input id="cfg-profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="erpProfilePickPhoto(this)">Seleccionar foto</label>
+              <button class="btn btn-secondary" id="cfg-profile-photo-remove" onclick="erpProfileRemovePhoto()" disabled>Quitar foto</button>
+            </div>
+          </div>
+        </div>
+        <div class="cfg-profile-grid">
+          <div class="form-group"><label for="cfg-profile-name">Nombre *</label><input class="form-control" id="cfg-profile-name" maxlength="150" autocomplete="given-name" placeholder="Tu nombre"></div>
+          <div class="form-group"><label for="cfg-profile-lastname">Apellido</label><input class="form-control" id="cfg-profile-lastname" maxlength="150" autocomplete="family-name" placeholder="Tu apellido"></div>
+          <div class="form-group"><label for="cfg-profile-job">Cargo</label><input class="form-control" id="cfg-profile-job" maxlength="120" autocomplete="organization-title" placeholder="Ej. Gerente general"></div>
+          <div class="form-group"><label>Cuenta de acceso</label><p id="cfg-profile-email" style="font-size:13px;overflow-wrap:anywhere;padding:9px 0;">—</p></div>
+        </div>
+        <p class="cfg-profile-note">El cargo describe tu puesto; no cambia los permisos de acceso.</p>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">🎛 Preferencias personales</div>
+        <div class="cfg-profile-grid">
+          <div class="form-group"><label for="cfg-profile-start">Pantalla de inicio al entrar</label><select class="form-control" id="cfg-profile-start"><option value="dashboard">Dashboard general</option><option value="contabilidad">Resumen contable</option><option value="conectores">Mis Herramientas</option></select></div>
+          <div class="form-group"><label>Accesos rápidos</label><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-secondary" onclick="showView('dashboard')">General</button><button class="btn btn-secondary" onclick="showView('contabilidad')">Contable</button></div></div>
+        </div>
+        <p class="cfg-profile-note">Estas preferencias corresponden a tu usuario, no a la empresa.</p>
         <button id="cfg-profile-save" class="btn btn-primary" disabled onclick="erpSaveProfile()">Guardar mi perfil</button>
-        <p id="cfg-profile-status" role="status" style="font-size:12px;color:#475569;">Comprobando perfil…</p>
+        <p id="cfg-profile-status" role="status" class="cfg-profile-note">Comprobando perfil…</p>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">🛡 Rol y permisos</div>
+        <div class="cfg-profile-role-row"><strong>Rol asignado</strong><span id="cfg-profile-role" class="cfg-profile-role-badge">Por verificar</span></div>
+        <p id="cfg-profile-role-desc" class="cfg-profile-note"></p>
+        <ul id="cfg-profile-permissions" class="cfg-profile-perms"></ul>
+        <details id="cfg-profile-role-catalog" hidden><summary style="cursor:pointer;font-weight:600;font-size:13px;">Consultar catálogo de roles</summary>
+          <p class="cfg-profile-note">La beta conserva únicamente el acceso del administrador propietario. Los demás roles son predefinidos y están deshabilitados hasta liberar el acceso multiusuario.</p>
+          <div class="cfg-profile-catalog" id="cfg-profile-roles-list"></div></details>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">🔒 Seguridad de mi cuenta</div>
+        <div class="cfg-profile-role-row"><div><strong>Verificación en dos pasos (MFA)</strong><p class="cfg-profile-note" id="cfg-profile-mfa">Por comprobar</p></div><button class="btn btn-secondary" onclick="erpProfileOpenSecurity()">Administrar MFA</button></div>
+        <p class="cfg-profile-note">El rol y tus credenciales se administran por separado del perfil. No se guardan contraseñas en esta sección.</p>
       </div>
     </div>
 
@@ -3067,7 +3127,7 @@
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
       </div>
       <div class="card" style="margin-bottom:16px;">
-        <div class="cfg-card-title" style="color:#1e3a5f;">Seguridad de acceso (MFA)</div>
+        <div id="cfg-mfa-section" class="cfg-card-title" style="color:#1e3a5f;">Seguridad de acceso (MFA)</div>
         <p style="font-size:12px;">Registre su aplicación de autenticación para exigir un código TOTP en futuros inicios. No comparta la clave. La base de datos exige un segundo factor verificado para acceder a los datos.</p>
         <button class="btn btn-secondary" onclick="erpCheckMfa()">Comprobar segundo factor</button>
         <button id="cfg-mfa-enroll" class="btn btn-primary" onclick="erpStartMfa()">Registrar aplicación de autenticación</button>
@@ -6626,6 +6686,7 @@ async function erpAcceptSession(session){
     authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
     if(typeof cdLoadForUser==='function')void cdLoadForUser(user.data.user.id,level.data.currentLevel);
+    erpProfileApplyStartup(user.data.user.id);
     erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);
     actualizarIndicadorConexion();return true;
   }catch(e){
@@ -9697,7 +9758,10 @@ function setConfig(cfg) {
 
 // Identidad y perfil: datos de empresa separados de las credenciales y preferencias personales.
 const ERP_IDENTITY_FIELDS=['nombreEmpresa','subtituloPanel','razonSocial','nit','lema','descripcion','mision','vision','direccion','telefono','email','sitioWeb'];
-let erpIdentityActor='',erpIdentityRow=null,erpIdentityUser=null,erpIdentityAal='',erpIdentityDraftLogo='',erpIdentityLoaded=false,erpIdentitySaving=false,erpProfileSaving=false,erpProfileReady=false,erpProfileName='';
+let erpIdentityActor='',erpIdentityRow=null,erpIdentityUser=null,erpIdentityAal='',erpIdentityDraftLogo='',erpIdentityLoaded=false,erpIdentitySaving=false,erpProfileSaving=false,erpProfileReady=false;
+let erpProfileData={nombre:'',apellido:'',cargo:'',foto:null,preferencias:{}},erpProfileDraftPhoto='',erpProfileRole=null,erpProfileStartActor='';
+const ERP_PROFILE_COLUMNS='nombre,apellido,cargo,foto,preferencias';
+const ERP_PROFILE_STARTS=['dashboard','contabilidad','conectores'];
 function erpSafeLogo(value){
   return typeof value==='string'&&value.length<=1400000&&/^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:'';
 }
@@ -9705,15 +9769,66 @@ function erpIdentityHtml(value){return String(value??'').replace(/[&<>"']/g,c=>(
 function erpDocumentLogo(size){const logo=erpSafeLogo(localStorage.getItem('dt_logo'));return logo?'<img src="'+logo+'" alt="Logo de la empresa" style="width:'+size+'px;height:'+size+'px;object-fit:contain;">':'';}
 function erpIdentityStatus(message){const out=document.getElementById('cfg-identity-status');if(out)out.textContent=message;}
 function erpProfileStatus(message){const out=document.getElementById('cfg-profile-status');if(out)out.textContent=message;}
-function erpProfileRender(){
-  const name=document.getElementById('cfg-profile-name'),email=document.getElementById('cfg-profile-email'),btn=document.getElementById('cfg-profile-save'),side=document.getElementById('sidebar-user-name');
-  if(name)name.value=erpProfileName;
-  if(email)email.textContent=erpIdentityUser?.email||'—';
+function erpProfileSafePhoto(v){return typeof v==='string'&&v.length<=700000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:'';}
+function erpProfileNormalize(row){
+  const txt=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+  const prefs=row?.preferencias&&typeof row.preferencias==='object'&&!Array.isArray(row.preferencias)?row.preferencias:{};
+  return {nombre:txt(row?.nombre,150),apellido:txt(row?.apellido,150),cargo:txt(row?.cargo,120),foto:erpProfileSafePhoto(row?.foto)||null,preferencias:{...prefs,inicio:ERP_PROFILE_STARTS.includes(prefs.inicio)?prefs.inicio:'dashboard'}};
+}
+function erpProfilePhotoPreview(){
+  const img=document.getElementById('cfg-profile-photo-preview'),initials=document.getElementById('cfg-profile-initials'),remove=document.getElementById('cfg-profile-photo-remove');
+  const photo=erpProfileSafePhoto(erpProfileDraftPhoto);
+  if(img){img.hidden=!photo;if(photo)img.src=photo;else img.removeAttribute('src');}
+  if(initials){initials.hidden=!!photo;initials.textContent=[erpProfileData.nombre,erpProfileData.apellido].filter(Boolean).map(x=>Array.from(x.trim())[0]||'').join('').toUpperCase().slice(0,2)||'?';}
+  if(remove)remove.disabled=!photo||!erpProfileReady||erpProfileSaving;
+}
+function erpProfileRenderRole(){
+  const role=document.getElementById('cfg-profile-role'),desc=document.getElementById('cfg-profile-role-desc'),perms=document.getElementById('cfg-profile-permissions'),detail=document.getElementById('cfg-profile-role-catalog'),catalog=document.getElementById('cfg-profile-roles-list'),mfa=document.getElementById('cfg-profile-mfa');
+  const r=erpProfileRole;
+  if(role)role.textContent=r?.nombre||'No verificado';
+  if(desc)desc.textContent=r?.habilitado?r.descripcion:'No hay un rol operativo verificado para esta sesión.';
+  if(mfa)mfa.textContent=erpIdentityAal==='aal2'?'Segundo factor verificado en esta sesión.':'MFA no verificado en esta sesión.';
+  if(perms){perms.replaceChildren();if(r?.habilitado&&Array.isArray(r.permisos))for(const name of r.permisos){const li=document.createElement('li');li.textContent=name;perms.appendChild(li);}}
+  const list=r?.rol==='admin'&&Array.isArray(r.catalogo)?r.catalogo:[];
+  if(detail)detail.hidden=!list.length;
+  if(catalog){catalog.replaceChildren();for(const item of list){const div=document.createElement('div');div.className='cfg-profile-role-card';const title=document.createElement('strong'),p=document.createElement('p'),status=document.createElement('small');title.textContent=item.nombre;p.textContent=item.descripcion;status.textContent=item.habilitado?'Habilitado en beta':'Predefinido · no habilitado';if(item.habilitado)status.className='is-active';div.append(title,p);if(Array.isArray(item.permisos)){const ul=document.createElement('ul');ul.className='cfg-profile-perms';for(const permission of item.permisos){const li=document.createElement('li');li.textContent=permission;ul.appendChild(li);}div.appendChild(ul);}div.appendChild(status);catalog.appendChild(div);}}
+}
+function erpProfileControls(){
+  const btn=document.getElementById('cfg-profile-save'),photo=document.getElementById('cfg-profile-photo-input');
   if(btn)btn.disabled=!erpProfileReady||erpProfileSaving;
-  if(side)side.textContent=erpProfileName||erpIdentityUser?.email||'';
+  if(photo)photo.disabled=!erpProfileReady||erpProfileSaving;
+  for(const id of ['cfg-profile-name','cfg-profile-lastname','cfg-profile-job','cfg-profile-start']){const el=document.getElementById(id);if(el)el.disabled=!erpProfileReady||erpProfileSaving;}
+  erpProfilePhotoPreview();
+}
+function erpProfileRender(){
+  const d=erpProfileData;
+  for(const [id,val] of [['cfg-profile-name',d.nombre],['cfg-profile-lastname',d.apellido],['cfg-profile-job',d.cargo],['cfg-profile-start',d.preferencias?.inicio||'dashboard']]){const el=document.getElementById(id);if(el)el.value=val;}
+  const email=document.getElementById('cfg-profile-email'),side=document.getElementById('sidebar-user-name'),sideRole=document.getElementById('sidebar-user-role'),sideImg=document.getElementById('sidebar-profile-photo');
+  if(email)email.textContent=erpIdentityUser?.email||'—';
+  if(side)side.textContent=[d.nombre,d.apellido].filter(Boolean).join(' ')||erpIdentityUser?.email||'';
+  if(sideRole)sideRole.textContent=erpProfileRole?.habilitado?erpProfileRole.nombre:'';
+  if(sideImg){const photo=erpProfileSafePhoto(d.foto);sideImg.hidden=!photo;if(photo)sideImg.src=photo;else sideImg.removeAttribute('src');}
+  erpProfileDraftPhoto=erpProfileSafePhoto(d.foto);erpProfileControls();erpProfileRenderRole();
+}
+function erpProfilePickPhoto(input){
+  const file=input.files?.[0];input.value='';if(!file||!erpProfileReady||erpProfileSaving)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>512*1024){erpProfileStatus('Selecciona JPG, PNG o WebP de máximo 512 KB.');return;}
+  const actor=erpIdentityActor,version=erpAuthGeneration,reader=new FileReader();
+  reader.onload=()=>{if(actor!==erpIdentityActor||version!==erpAuthGeneration||!erpProfileReady||erpProfileSaving)return;const photo=erpProfileSafePhoto(reader.result);if(!photo){erpProfileStatus('Formato de imagen no compatible.');return;}erpProfileDraftPhoto=photo;erpProfilePhotoPreview();erpProfileStatus('Foto seleccionada. Guarda tu perfil para aplicarla.');};
+  reader.onerror=()=>erpProfileStatus('No se pudo leer la foto.');reader.readAsDataURL(file);
+}
+function erpProfileRemovePhoto(){if(!erpProfileReady||erpProfileSaving)return;erpProfileDraftPhoto='';erpProfilePhotoPreview();erpProfileStatus('Foto marcada para quitar. Guarda tu perfil.');}
+function erpProfileOpenSecurity(){showCfgTab('respaldo');document.getElementById('cfg-mfa-section')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function erpProfileApplyStartup(actor){
+  if(erpProfileStartActor===actor||!erpProfileReady||!erpProfileRole?.habilitado)return;
+  erpProfileStartActor=actor;const view=erpProfileData.preferencias?.inicio;
+  if(ERP_PROFILE_STARTS.includes(view)&&view!=='dashboard'){
+    try{showView(view);for(const nav of document.querySelectorAll('.nav-item'))if(nav.getAttribute('onclick')==="showView('"+view+"')")nav.classList.add('active');}
+    catch(e){console.warn('Preferencia de inicio no disponible',e);try{showView('dashboard');}catch(_){}}
+  }
 }
 function erpIdentityReset(){
-  erpIdentityActor='';erpIdentityRow=null;erpIdentityUser=null;erpIdentityAal='';erpIdentityLoaded=false;erpIdentityDraftLogo='';erpProfileName='';erpProfileReady=false;
+  erpIdentityActor='';erpIdentityRow=null;erpIdentityUser=null;erpIdentityAal='';erpIdentityLoaded=false;erpIdentityDraftLogo='';erpProfileReady=false;erpProfileData=erpProfileNormalize({});erpProfileDraftPhoto='';erpProfileRole=null;erpProfileStartActor='';
   erpProfileRender();erpIdentityStatus('Inicia sesión para consultar la identidad.');erpProfileStatus('Inicia sesión para consultar el perfil.');
 }
 function erpApplyCloudIdentity(row,actor){
@@ -9735,13 +9850,14 @@ async function erpIdentityLoad(user,aal,version,force=false){
   if(!force&&erpIdentityActor===user.id&&erpIdentityAal===aal&&erpIdentityLoaded)return;
   if(erpIdentityActor!==user.id||erpIdentityAal!==aal)erpIdentityReset();
   erpIdentityActor=user.id;erpIdentityUser=user;erpIdentityAal=aal;erpIdentityLoaded=false;erpIdentityRow=null;
-  erpProfileName=String(user.user_metadata?.full_name||user.user_metadata?.name||'').slice(0,160);
+  erpProfileData=erpProfileNormalize({nombre:String(user.user_metadata?.full_name||user.user_metadata?.name||'').slice(0,150)});erpProfileRole=null;
   erpProfileReady=false;erpProfileRender();
   if(aal!=='aal2'){erpIdentityStatus('Se requiere MFA para la identidad.');erpProfileStatus('Se requiere MFA para guardar el perfil.');return;}
   erpIdentityStatus('Consultando identidad empresarial…');erpProfileStatus('Consultando perfil…');
-  const [company,profile]=await Promise.allSettled([
+  const [company,profile,role]=await Promise.allSettled([
     _sbClient.from('identidad_empresa').select('empresa_id,datos,logo,updated_at').limit(2),
-    _sbClient.from('perfil_usuario').select('nombre').eq('user_id',user.id).maybeSingle()
+    _sbClient.from('perfil_usuario').select(ERP_PROFILE_COLUMNS).eq('user_id',user.id).maybeSingle(),
+    _sbClient.rpc('erp_mi_contexto_rol')
   ]);
   if(version!==erpAuthGeneration||erpIdentityActor!==user.id)return;
   try{
@@ -9753,9 +9869,10 @@ async function erpIdentityLoad(user,aal,version,force=false){
   }catch(e){erpIdentityRow=null;erpIdentityStatus(e.message+' No se sobrescribirá la nube.');}
   try{
     if(profile.status!=='fulfilled'||profile.value.error)throw Error('No se pudo consultar el perfil.');
-    if(profile.value.data)erpProfileName=String(profile.value.data.nombre||'').slice(0,160);
+    if(profile.value.data)erpProfileData=erpProfileNormalize(profile.value.data);
     erpProfileReady=true;erpProfileStatus(profile.value.data?'Perfil sincronizado con Supabase.':'Ingresa tu nombre y guarda el perfil.');
   }catch(e){erpProfileStatus(e.message);}
+  if(role.status==='fulfilled'&&!role.value.error&&role.value.data?.rol)erpProfileRole=role.value.data;
   erpProfileRender();erpIdentityLoaded=true;
 }
 async function erpReloadIdentity(){
@@ -9777,17 +9894,19 @@ async function erpSaveCompany(cfg,logo){
 }
 async function erpSaveProfile(){
   if(!erpProfileReady||erpProfileSaving)return;
-  const name=document.getElementById('cfg-profile-name').value.trim(),actor=erpIdentityActor,version=erpAuthGeneration;
-  if(!name||name.length>160){erpProfileStatus('Ingresa un nombre de 1 a 160 caracteres.');return;}
-  erpProfileSaving=true;document.getElementById('cfg-profile-save').disabled=true;
+  const field=id=>document.getElementById(id).value.trim();
+  const nombre=field('cfg-profile-name'),apellido=field('cfg-profile-lastname'),cargo=field('cfg-profile-job'),inicio=field('cfg-profile-start'),actor=erpIdentityActor,version=erpAuthGeneration;
+  if(!nombre||nombre.length>150||apellido.length>150||cargo.length>120||!ERP_PROFILE_STARTS.includes(inicio)){erpProfileStatus('Verifica el nombre, apellido, cargo y pantalla de inicio.');return;}
+  const foto=erpProfileSafePhoto(erpProfileDraftPhoto)||null,preferencias={...erpProfileData.preferencias,inicio};
+  erpProfileSaving=true;erpProfileControls();let saved=false;
   try{
     if(erpIdentityAal!=='aal2'||await erpCloudActor()!==actor||version!==erpAuthGeneration)throw Error('Se requiere una sesión válida con MFA.');
-    const result=await _sbClient.from('perfil_usuario').upsert({user_id:actor,nombre:name,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select('nombre').single();
-    if(result.error||!result.data)throw Error('No se pudo guardar el perfil.');
+    const result=await _sbClient.from('perfil_usuario').upsert({user_id:actor,nombre,apellido,cargo,foto,preferencias,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select(ERP_PROFILE_COLUMNS).single();
+    if(result.error||!result.data)throw Error('No se pudo guardar el perfil en Supabase.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)return;
-    erpProfileName=result.data.nombre;erpProfileStatus('Perfil guardado en Supabase.');mostrarToast('Perfil guardado','success');
+    erpProfileData=erpProfileNormalize(result.data);saved=true;erpProfileStatus('Perfil y preferencias guardados en Supabase.');mostrarToast('Perfil guardado','success');
   }catch(e){if(version===erpAuthGeneration)erpProfileStatus(e.message);}
-  finally{erpProfileSaving=false;if(version===erpAuthGeneration)erpProfileRender();}
+  finally{erpProfileSaving=false;if(version===erpAuthGeneration){if(saved)erpProfileRender();else erpProfileControls();}}
 }
 
 function getMateriales(clienteId) { return DB.get('mat_'+clienteId); }
