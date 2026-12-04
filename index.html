@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-cotizaciones-configurables-20261204">
+<meta name="domus-terra-build" content="beta-cotizaciones-reimpresion-segura-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -19971,7 +19971,8 @@ function _leerDatosCotizacion() {
 function guardarCotizacion() {
   const d = _leerDatosCotizacion();
   if (!d.itemsCot.length || d.itemsCot.some(it => !Number.isFinite(it.cantidad) || it.cantidad <= 0 || !Number.isFinite(it.sub) || it.sub < 0)) { mostrarToast('Verifique cantidades positivas y precios válidos.', 'error'); return; }
-  if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return; }
+  if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return false; }
+  if(getCotizaciones().some(c=>c.numero===d.numeroCot&&c.id!==cotEditandoId)){mostrarToast('El número de cotización ya existe. Usa Reimprimir desde el historial o abre una nueva cotización.','error');return false;}
   const historial = getCotizaciones(cotClienteId);
 
   if (cotEditandoId) {
@@ -20013,9 +20014,10 @@ function guardarCotizacion() {
   }
   setCotizaciones(cotClienteId, historial);
   cerrarModal('modal-cotizacion');
+  return true;
 }
 
-function imprimirCotizacion(soloReimpresion=false) {
+function imprimirCotizacion(cotGuardada=null) {
   if(!erpIdentityRow||erpIdentityAal!=='aal2'){mostrarToast('No se pudo verificar la configuración de la empresa. Recarga la identidad antes de imprimir.','error');return;}
   const cfg=erpIdentityRow.datos, condiciones=erpQuoteNormalize(cfg.cotizacionConfig),esc=erpIdentityHtml;
   const empresa=cfg.nombreEmpresa||cfg.razonSocial||'Empresa';
@@ -20029,42 +20031,24 @@ function imprimirCotizacion(soloReimpresion=false) {
   const terminos=condiciones.terminos.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
   if(condiciones.vigenciaDias)terminos.unshift('Esta cotización tiene una vigencia de '+condiciones.vigenciaDias+' días calendario a partir de la fecha de emisión.');
   const terminosHtml=terminos.map(v=>'<li>'+esc(v)+'</li>').join('');
-  const nombre = document.getElementById('cot-nombre').textContent;
-  const proyecto = document.getElementById('cot-proyecto').textContent;
-  const email = document.getElementById('cot-email').textContent;
-  const tel = document.getElementById('cot-tel').textContent;
-  const notas = document.getElementById('cot-notas').value;
-  const numEl = document.getElementById('cot-numero');
-  const numeroCot = numEl.dataset.numero || numEl.textContent;
-  const fechaCotISO = numEl.dataset.fecha || new Date().toISOString().slice(0,10);
-  const fechaCot = numEl.dataset.fechaDisplay || new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'});
-  const totalSubRaw = document.getElementById('cot-total-sub').textContent.replace(/[Q,]/g,'');
-  const totalIvaRaw = document.getElementById('cot-total-iva').textContent.replace(/[Q,]/g,'');
-  const totalTotalRaw = document.getElementById('cot-total-total').textContent.replace(/[Q,]/g,'');
-  const totalSub = parseFloat(totalSubRaw)||0;
-  const totalIva = parseFloat(totalIvaRaw)||0;
-  const totalTotal = parseFloat(totalTotalRaw)||0;
-
-  let filasHtml = '';
-  let rowNum = 0;
-  document.querySelectorAll('#cot-tbody tr').forEach(tr => {
-    const inputs = tr.querySelectorAll('input');
-    const titulo = inputs[0]?.value||'';
-    const cantidad = inputs[1]?.value||'1';
-    const desc = inputs[2]?.value||'';
-    const sub = parseFloat(inputs[3]?.value)||0;
-    const iva = tr.querySelector('.cot-iva-cell')?.textContent||'Q0.00';
-    const total = tr.querySelector('.cot-total-cell')?.textContent||'Q0.00';
-    if (!titulo && !sub) return;
-    rowNum++;
-    const bg = rowNum % 2 === 0 ? '#F8FAFC' : '#FFFFFF';
-    filasHtml += `<tr style="background:${bg};">
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${esc(titulo)}</td>
+  // Una reimpresión lee exclusivamente el registro guardado; no toca el formulario ni el historial.
+  const d=cotGuardada?{nombre:cotGuardada.clienteNombre,proyecto:cotGuardada.proyecto,email:cotGuardada.email,tel:cotGuardada.tel,notas:cotGuardada.notas,numeroCot:cotGuardada.numero,fechaCot:cotGuardada.fechaDisplay||cotGuardada.fecha,itemsCot:cotGuardada.items,totalSub:Number(cotGuardada.totalSub)||0,totalIva:Number(cotGuardada.totalIva)||0,totalTotal:Number(cotGuardada.totalTotal)||0}:_leerDatosCotizacion();
+  const {nombre,proyecto,email,tel,notas,numeroCot,fechaCot,totalSub,totalIva,totalTotal,itemsCot}=d;
+  if(!Array.isArray(itemsCot)||!itemsCot.length||itemsCot.some(it=>!Number.isFinite(Number(it.cantidad))||Number(it.cantidad)<=0||!Number.isFinite(Number(it.sub))||Number(it.sub)<0)){mostrarToast('Verifique las cantidades y precios de la cotización.','error');return;}
+  if(!cotGuardada&&getCotizaciones().some(c=>c.numero===numeroCot&&c.id!==cotEditandoId)){mostrarToast('La cotización ya existe; usa Reimprimir desde el historial.','error');return;}
+  const tasaLegada=totalSub>0?totalIva/totalSub:0;
+  const tasas=itemsCot.map(it=>Number.isFinite(Number(it.tasaIva))&&it.tasaIva!=null?Number(it.tasaIva):tasaLegada);
+  const ivaEtiqueta=tasas.every(t=>Math.abs(t-tasas[0])<0.00001)?'IVA ('+Math.round(tasas[0]*10000)/100+'%)':'IVA';
+  let filasHtml='';
+  itemsCot.forEach((it,index)=>{
+    const cantidad=Number(it.cantidad),sub=Number(it.sub)*cantidad,iva=sub*tasas[index],total=sub+iva,bg=index%2?'#F8FAFC':'#FFFFFF';
+    filasHtml+=`<tr style="background:${bg};">
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${esc(it.titulo)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:center;font-size:13px;">${esc(cantidad)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:12px;color:#64748B;">${esc(desc)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:12px;color:#64748B;">${esc(it.desc)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;">Q${fmt(sub)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;color:#64748B;">${esc(iva)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;font-weight:600;color:#0F1623;">${esc(total)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;color:#64748B;">Q${fmt(iva)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;font-weight:600;color:#0F1623;">Q${fmt(total)}</td>
     </tr>`;
   });
 
@@ -20196,7 +20180,7 @@ function imprimirCotizacion(soloReimpresion=false) {
         <th class="c" style="width:9%;">Cant.</th>
         <th style="width:31%;">Descripción</th>
         <th class="r" style="width:12%;">Subtotal</th>
-        <th class="r" style="width:10%;">IVA 12%</th>
+        <th class="r" style="width:10%;">${ivaEtiqueta}</th>
         <th class="r" style="width:10%;">Total</th>
       </tr>
     </thead>
@@ -20207,7 +20191,7 @@ function imprimirCotizacion(soloReimpresion=false) {
   <div class="totales-row">
     <div class="totales-inner">
       <div class="tot-row"><span class="tot-label">Subtotal</span><span class="tot-val">Q${fmt(totalSub)}</span></div>
-      <div class="tot-row"><span class="tot-label">IVA (12%)</span><span class="tot-val">Q${fmt(totalIva)}</span></div>
+      <div class="tot-row"><span class="tot-label">${ivaEtiqueta}</span><span class="tot-val">Q${fmt(totalIva)}</span></div>
       <div class="tot-row"><span class="tot-label">TOTAL</span><span class="tot-val">Q${fmt(totalTotal)}</span></div>
     </div>
   </div>
@@ -20216,7 +20200,7 @@ function imprimirCotizacion(soloReimpresion=false) {
   <!-- NOTAS -->
   <div class="notas-box">
     <div class="section-title">Notas y condiciones de la cotización</div>
-    <p>${notas.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</p>
+    <p>${esc(notas)}</p>
   </div>` : ''}
 
   ${terminosHtml||condiciones.pago? `
@@ -20259,81 +20243,84 @@ function imprimirCotizacion(soloReimpresion=false) {
 </body>
 </html>`;
 
-  if(!soloReimpresion){
-  // Guardar cotización en historial
-  const itemsCot = [];
-  document.querySelectorAll('#cot-tbody tr').forEach(tr => {
-    const inputs = tr.querySelectorAll('input');
-    const titulo = inputs[0]?.value||'';
-    const cantidad = inputs[1]?.value||'1';
-    const desc = inputs[2]?.value||'';
-    const sub = parseFloat(inputs[3]?.value)||0;
-    if (!titulo && !sub) return;
-    itemsCot.push({ titulo, cantidad, desc, sub });
-  });
-  const historial = getCotizaciones(cotClienteId);
-
-  if (cotEditandoId) {
-    // MODO EDICIÓN: sobreescribir la cotización existente conservando su ID y número
-    const idx = historial.findIndex(c => c.id === cotEditandoId);
-    if (idx !== -1) {
-      const prevSnap2 = { ...historial[idx] };
-      const versiones2 = prevSnap2.versiones || [];
-      delete prevSnap2.versiones;
-      versiones2.push({ ...prevSnap2, _versionTs: new Date().toISOString() });
-      historial[idx] = {
-        ...historial[idx],
-        clienteNombre: nombre, proyecto, email, tel, notas,
-        totalSub, totalIva, totalTotal, items: itemsCot,
-        versiones: versiones2, _editadoEn: new Date().toISOString()
-      };
-    }
-    cotEditandoId = null;
-    document.getElementById('cot-numero').style.color = '';
-    document.querySelector('#modal-cotizacion .modal-title').textContent = '📄 Nueva Cotización';
-    document.getElementById('btn-imprimir-cot').textContent = '🖨 Imprimir / PDF';
-    mostrarToast('✅ Cotización actualizada correctamente', 'success');
-  } else {
-    // MODO NUEVO: agregar nueva cotización al historial
-    const cotData = {
-      id: 'cot_' + Date.now(),
-      numero: numeroCot,
-      fecha: fechaCotISO,
-      fechaDisplay: fechaCot,
-      clienteId: cotClienteId,
-      clienteNombre: nombre,
-      proyecto, email, tel, notas,
-      totalSub, totalIva, totalTotal,
-      items: itemsCot
-    };
-    historial.unshift(cotData);
-  }
-  setCotizaciones(cotClienteId, historial);
-
-  // Auto-avance CRM: si hay un lead en "prospecto" con mismo email o nombre → mover a "cotizado"
-  if (!cotEditandoId) {
-    const leads = getLeads();
-    const emailCot = (email||'').toLowerCase().trim();
-    const nombreCot = (nombre||'').toLowerCase().trim();
-    let avanzado = false;
-    leads.forEach(l => {
-      if (l.etapa === 'prospecto') {
-        const matchEmail = emailCot && l.email && l.email.toLowerCase().trim() === emailCot;
-        const matchNombre = nombreCot && l.nombre && l.nombre.toLowerCase().trim() === nombreCot;
-        if (matchEmail || matchNombre) { l.etapa = 'cotizado'; avanzado = true; }
-      }
-    });
-    if (avanzado) {
-      setLeads(leads);
-      mostrarToast('📄 Lead CRM avanzado a "Cotizado" automáticamente', 'success');
-    }
-  }
-
-  }
   const win = window.open('','_blank');
   if (!win) { alert('Por favor permite ventanas emergentes para imprimir.'); return; }
+  if(!cotGuardada&&guardarCotizacion()!==true){win.close();return;}
   win.document.write(html);
   win.document.close();
+}
+
+// Identificar únicamente copias de la antigua reimpresión sin IVA por partida.
+// Nunca fusionar cotizaciones distintas que sólo compartan el correlativo.
+function erpQuoteDuplicatePair(rows){
+  if(rows.length!==2)return null;
+  const [a,b]=rows;
+  if(!a.id||!b.id||a.id===b.id||!a.numero||a.numero!==b.numero||!a.clienteId||a.clienteId!==b.clienteId)return null;
+  const valid=x=>Array.isArray(x.items)&&x.items.length>0&&!x.aprobada&&!x.noAprobada&&!x.proyectoRef&&!x.versiones?.length&&!x.fechaAprobacion&&!x._editadoEn;
+  if(!valid(a)||!valid(b))return null;
+  const complete=x=>x.items.every(it=>it.tasaIva!=null&&Number.isFinite(Number(it.tasaIva)));
+  const legacy=x=>x.items.every(it=>!Object.hasOwn(it,'tasaIva'));
+  const original=complete(a)&&legacy(b)?a:complete(b)&&legacy(a)?b:null;
+  if(!original)return null;
+  const duplicate=original===a?b:a;
+  const signature=x=>erpCanonical({numero:x.numero,clienteId:x.clienteId,clienteNombre:x.clienteNombre||'',proyecto:x.proyecto||'',fecha:x.fecha||'',email:x.email||'',tel:x.tel||'',notas:x.notas||'',totalSub:Number(x.totalSub),totalIva:Number(x.totalIva),totalTotal:Number(x.totalTotal),items:x.items.map(it=>({titulo:it.titulo||'',desc:it.desc||'',cantidad:Number(it.cantidad),sub:Number(it.sub)}))});
+  if(signature(original)!==signature(duplicate))return null;
+  const additional=x=>DB._mapToSupabase('cotizaciones',x).datos_app||{};
+  if(Object.keys(additional(original)).length||Object.keys(additional(duplicate)).length)return null;
+  return {original,duplicate};
+}
+function erpQuoteDuplicatePairs(rows){
+  const groups=new Map();
+  for(const row of rows){const n=row.numero;if(!groups.has(n))groups.set(n,[]);groups.get(n).push(row);}
+  return [...groups.values()].map(erpQuoteDuplicatePair).filter(Boolean);
+}
+let erpQuoteRepairBusy=false;
+async function erpRepairQuoteDuplicate(clienteId,numero){
+  if(erpQuoteRepairBusy||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy){mostrarToast('Espera a que termine la sincronización.','warning');return;}
+  if(!erpMailCanEdit()||!navigator.locks){mostrarToast('Se requiere administrador con MFA y conexión segura.','error');return;}
+  erpQuoteRepairBusy=true;erpSyncManualBusy=true;
+  try{
+    const actor=await erpCloudActor(),version=erpAuthGeneration;
+    if(erpAutoOwner()!==actor)throw Error('La caché no está vinculada a esta cuenta.');
+    await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+      if(!lock)throw Error('Otra pestaña está sincronizando. Cierra las otras pestañas del ERP y reintenta.');
+      const local=erpReadLocalStrict('cotizaciones'),snap=erpFingerprint(local);
+      const pair=erpQuoteDuplicatePair(local.map(_normCot).filter(c=>c.clienteId===clienteId&&c.numero===numero));
+      if(!pair)throw Error('No se encontró una copia de reimpresión comprobable.');
+      const remote=await erpReadRemoteAll('cotizaciones'),rp=remote.filter(c=>c.numero===numero&&c.cliente_id===clienteId);
+      const canonical=rp.find(r=>r.id===pair.original.id),copy=rp.find(r=>r.id===pair.duplicate.id);
+      if(!canonical||!erpCompareMapped(canonical,DB._mapToSupabase('cotizaciones',pair.original))||rp.length!==(copy?2:1))throw Error('El original local no coincide con Supabase. No se modificará nada.');
+      if(copy){
+        const verified=erpQuoteDuplicatePair(rp.map(r=>_normCot(DB._mapFromSupabase('cotizaciones',r))));
+        if(!verified||verified.original.id!==canonical.id||verified.duplicate.id!==copy.id||!erpCompareMapped(copy,DB._mapToSupabase('cotizaciones',pair.duplicate)))throw Error('La copia remota contiene diferencias. No se modificará nada.');
+      }
+      const refs=[...erpReadLocalStrict('proyectos'),...await erpReadRemoteAll('proyectos')];
+      if(refs.some(p=>[p.cotizacionId,p.cotizacionRef,p.cotizacion_id].some(id=>String(id)===String(pair.duplicate.id))))throw Error('La copia está vinculada a un proyecto; requiere revisión manual.');
+      if(!confirm('¿Conciliar '+numero+'? Se conservará el original con su IVA, importes e historial. Se guardará un respaldo local de ambas copias y se retirará únicamente la copia de reimpresión.'))return;
+      if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos o la sesión cambiaron; vuelve a intentar.');
+      localStorage.setItem('dt_legacy_repair_backup_cot_duplicate_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),local:pair,remote:rp}));
+      if(copy){
+        let query=_sbClient.from('cotizaciones').delete().eq('id',copy.id).eq('numero',numero).eq('cliente_id',clienteId);
+        query=copy.updated_at?query.eq('updated_at',copy.updated_at):query.is('updated_at',null);
+        const deletion=await query.select('id');
+        if(deletion.error||deletion.data?.length!==1)throw Error('No se confirmó el retiro de la copia remota. Se conserva el respaldo.');
+      }
+      if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos cambiaron. Conservamos el respaldo; vuelve a conciliar.');
+      const next=local.filter(c=>c.id!==pair.duplicate.id);
+      DB.set('cotizaciones',next);
+      const remaining=await erpReadRemoteAll('cotizaciones'),diff=erpCompareRows('cotizaciones',next,remaining);
+      if(remaining.some(r=>r.id===pair.duplicate.id)||!remaining.some(r=>r.id===pair.original.id))throw Error('No se pudo verificar la conciliación; revisa Respaldo.');
+      if(!diff.onlyLocal&&!diff.onlyRemote&&!diff.different){
+        const base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');
+        base.cotizaciones=Object.fromEntries(remaining.map(r=>[String(r.id),erpCloudHash(r)]));localStorage.setItem('dt_sync_remote',JSON.stringify(base));DB._setPending('cotizaciones',false);
+      }else{
+        const base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');if(base.cotizaciones)delete base.cotizaciones[pair.duplicate.id];localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+      }
+      document.getElementById('modal-hist-cot')?.remove();verCotizaciones(clienteId);
+      mostrarToast('Cotización original conservada; copia conciliada. Revisa el guardado automático en Respaldo.','success');
+    });
+  }catch(e){mostrarToast(e.message,'error');}
+  finally{erpQuoteRepairBusy=false;erpSyncManualBusy=false;actualizarIndicadorConexion();}
 }
 
 // ========== HISTORIAL COTIZACIONES ==========
@@ -20341,6 +20328,7 @@ function verCotizaciones(clienteId) {
   const c = getClientes().find(x=>x.id===clienteId);
   if (!c) return;
   const historial = getCotizaciones(clienteId);
+  const duplicados=erpQuoteDuplicatePairs(historial);
 
   const modal = document.createElement('div');
   modal.className = 'modal-overlay open';
@@ -20352,6 +20340,7 @@ function verCotizaciones(clienteId) {
         <button class="modal-close" onclick="document.getElementById('modal-hist-cot').remove()">✕</button>
       </div>
       <div class="modal-body" style="padding:0;max-height:70vh;overflow-y:auto;">
+        ${duplicados.map(p=>`<div style="padding:12px 16px;background:#fffbeb;border-bottom:1px solid #fde68a;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><span>Se detectó una copia de reimpresión de <strong>${erpIdentityHtml(p.original.numero)}</strong>. Puedes conservar el original y conciliar la copia.</span><button class="btn btn-secondary btn-sm" onclick="erpRepairQuoteDuplicate(\'${erpIdentityHtml(clienteId)}\',\'${erpIdentityHtml(p.original.numero)}\')">Conciliar duplicado</button></div>`).join('') }
         ${historial.length === 0
           ? `<div style="padding:40px;text-align:center;color:var(--gris);">
                <div style="font-size:36px;margin-bottom:12px;">📄</div>
@@ -20543,61 +20532,10 @@ function eliminarCotizacion(clienteId, cotId) {
   verCotizaciones(clienteId);
 }
 
-function reimprimirCotizacion(clienteId, cotId) {
-  const historial = getCotizaciones(clienteId);
-  const cot = historial.find(c => c.id === cotId);
-  if (!cot) return;
-
-  let filasHtml = '';
-  cot.items.forEach((item, i) => {
-    const bg = i % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
-    const tasaI = item.tasaIva !== undefined ? item.tasaIva : 0.12;
-    const ivaVal = item.sub * item.cantidad * tasaI;
-    const totalVal = item.sub * item.cantidad * (1 + tasaI);
-    filasHtml += `<tr style="background:${bg};">
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:13px;font-weight:500;">${item.titulo}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:center;font-size:13px;">${item.cantidad}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;font-size:12px;color:#64748B;">${item.desc}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;">Q${parseFloat(item.sub).toFixed(2)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;color:#64748B;">Q${ivaVal.toFixed(2)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #EEF2F7;text-align:right;font-size:13px;font-weight:600;color:#0F1623;">Q${totalVal.toFixed(2)}</td>
-    </tr>`;
-  });
-
-  // Reusar la misma plantilla de impresión (llamar con datos del historial)
-  cotClienteId = clienteId;
-  document.getElementById('cot-numero').dataset.numero = cot.numero;
-  document.getElementById('cot-numero').dataset.fecha = cot.fecha;
-  document.getElementById('cot-numero').dataset.fechaDisplay = cot.fechaDisplay || cot.fecha || '';
-  document.getElementById('cot-numero').textContent = cot.numero;
-  document.getElementById('cot-fecha-display').textContent = cot.fecha;
-  document.getElementById('cot-nombre').textContent = cot.clienteNombre;
-  document.getElementById('cot-proyecto').textContent = cot.proyecto;
-  document.getElementById('cot-email').textContent = cot.email;
-  document.getElementById('cot-tel').textContent = cot.tel;
-  document.getElementById('cot-notas').value = cot.notas || '';
-  document.getElementById('cot-total-sub').textContent = cot.totalSub;
-  document.getElementById('cot-total-iva').textContent = cot.totalIva;
-  document.getElementById('cot-total-total').textContent = cot.totalTotal;
-  // Reconstruir tbody para que imprimirCotizacion lo lea
-  const tbody = document.getElementById('cot-tbody');
-  tbody.innerHTML = '';
-  cot.items.forEach(item => {
-    const tr = document.createElement('tr');
-    const tI = item.tasaIva !== undefined ? item.tasaIva : 0.12;
-    const ivaV = (item.sub * item.cantidad * tI).toFixed(2);
-    const totV = (item.sub * item.cantidad * (1 + tI)).toFixed(2);
-    tr.innerHTML = `
-      <td><input type="text" value="${item.titulo}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
-      <td><input type="number" value="${item.cantidad}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:center;"></td>
-      <td><input type="text" value="${item.desc}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;"></td>
-      <td><input type="number" value="${item.sub}" style="width:100%;border:1px solid var(--borde);border-radius:4px;padding:6px 8px;font-size:12px;text-align:right;"></td>
-      <td style="text-align:right;font-size:12px;padding:8px;font-weight:500;" class="cot-iva-cell">Q${ivaV}</td>
-      <td style="text-align:right;font-size:12px;padding:8px;font-weight:600;color:#1A56DB;" class="cot-total-cell">Q${totV}</td>
-      <td></td>`;
-    tbody.appendChild(tr);
-  });
-  imprimirCotizacion(true);
+function reimprimirCotizacion(clienteId,cotId){
+  const cot=getCotizaciones(clienteId).find(c=>c.id===cotId);
+  if(!cot){mostrarToast('Cotización no encontrada','error');return;}
+  imprimirCotizacion(cot);
 }
 
 // Editar cotización existente — carga en modal sin generar nuevo número
