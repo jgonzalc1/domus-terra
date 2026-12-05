@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-pago-modal-fecha-20261205">
+<meta name="domus-terra-build" content="beta-nomina-reporte-financiero-20261205">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -5769,7 +5769,8 @@
         <button class="btn btn-primary btn-sm" onclick="abrirModalEmpleado()">➕ Nuevo Empleado</button>
         <button id="btn-generar-planilla" class="btn btn-secondary btn-sm" onclick="abrirPlanillaConSeleccion()" title="Genera planilla para todos los activos o solo los seleccionados">📋 Generar Planilla</button>
         <button class="btn btn-secondary btn-sm" onclick="nominaIrConfig()">⚙ Parámetros de nómina</button>
-        <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('dependencia')">📄 Reporte IGSS</button>
+        <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('dependencia')" title="Documento de soporte, no archivo oficial de carga">📄 Soporte IGSS</button>
+        <button class="btn btn-primary btn-sm" onclick="nomReporteAbrir('financiero')">📊 Reporte financiero</button>
         <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('honorarios')">📄 Reporte Honorarios</button>
       </div>
     </div>
@@ -28484,9 +28485,11 @@ function nomPermisosCSV(){
 }
 
 let nomReporteTipo='dependencia';
-function nomReporteAbrir(tipo){
-  try{nomRRHHAcceso();if(!['dependencia','honorarios'].includes(tipo))throw Error('Tipo de reporte inválido.');
-    nomReporteTipo=tipo;document.getElementById('nom-rpt-titulo').textContent=tipo==='dependencia'?'Reporte de relación de dependencia — revisión IGSS':'Reporte general de honorarios';
+async function nomReporteAbrir(tipo){
+  try{if(!['dependencia','honorarios','financiero'].includes(tipo))throw Error('Tipo de reporte inválido.');
+    await erpVerificarAccesoNomina();
+    nomReporteTipo=tipo;document.getElementById('nom-rpt-titulo').textContent=tipo==='dependencia'?'Reporte de relación de dependencia — revisión IGSS':tipo==='financiero'?'Reporte financiero de nómina':'Reporte general de honorarios';
+    document.querySelector('#modal-nom-reporte .modal').style.maxWidth=tipo==='financiero'?'1500px':'1000px';
     document.getElementById('nom-rpt-mes').value=document.getElementById('nom-mes').value||new Date().toISOString().slice(0,7);
     document.getElementById('nom-rpt-igss-config').style.display=tipo==='dependencia'?'grid':'none';
     nomReporteRender();abrirModal('modal-nom-reporte');
@@ -28558,8 +28561,89 @@ function nomReporteModelo(tipo,mes,empresa,emps,planillas,vacs){
   }
   return {tipo,mes,empresa,sections,warnings:[...new Set(warnings)]};
 }
-function nomReporteActual(){return nomReporteModelo(nomReporteTipo,document.getElementById('nom-rpt-mes').value,nomReporteEmpresa(),getEmpleados(),getPlanillas(),getVacaciones());}
+// Reporte financiero administrativo: no cambia las columnas ni los datos del soporte IGSS.
+function nomFinPagoEstado(p,neto,movs){
+  const pago=p.pagoNomina,rel=movs.filter(m=>m.planillaId===p.id||m.id===p.id+'-PAGO-MOV'||(pago?.movimientoId&&m.id===pago.movimientoId));
+  if(p.estado==='contabilizada'&&!pago&&!rel.length)return {tipo:'pendiente',texto:'Pendiente de pago',fecha:'',referencia:''};
+  if(p.estado==='pagada'&&pago&&rel.length===1){
+    const m=rel[0];
+    try{
+      if(!m.anulado&&m.tipo==='egreso'&&m.planillaId===p.id&&m.id===pago.movimientoId&&m.asientoId===pago.asientoId&&m.bancoId===pago.bancoId&&m.fecha===p.fechaPago&&nomFechaValida(p.fechaPago)&&String(m.referencia||'').trim()&&m.referencia===pago.referencia&&nominaCentavos(m.monto,'Movimiento bancario')===neto&&nominaCentavos(pago.monto,'Pago de nómina')===neto)
+        return {tipo:'pagado',texto:'Pago registrado',fecha:p.fechaPago,referencia:pago.referencia,bancoId:pago.bancoId};
+    }catch(e){/* Un pago incompleto nunca se presenta como confirmado. */}
+  }
+  return {tipo:'verificar',texto:'Pago por verificar',fecha:p.fechaPago||'',referencia:pago?.referencia||'',bancoId:pago?.bancoId||''};
+}
+function nomFinModelo(mes,empresa,planillas,movs,bancos){
+  nomPeriodo(mes);
+  const keys=['totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','igssPatronal','irtra','intecap'];
+  const extras=['pagado','pendiente','verificar','patronales','costo'];
+  const campos=[...keys,...extras],nuevo=()=>Object.fromEntries(campos.map(k=>[k,0]));
+  const ps=planillas.filter(p=>p.periodo===mes&&!p.anulada&&['contabilizada','pagada'].includes(p.estado));
+  const ts=new Set(),ids=new Set(),empleados=new Map(),tot=nuevo(),detalle=[],warnings=[];
+  for(const p of ps){
+    if(!p.id||ids.has(p.id)||!['mensual','quincenal1','quincenal2'].includes(p.tipo)||ts.has(p.tipo)||ts.has('mensual')||(p.tipo==='mensual'&&ts.size))throw Error('Hay planillas superpuestas o duplicadas en el período. Revise el historial antes de emitir totales.');
+    ids.add(p.id);ts.add(p.tipo);
+    if(!Array.isArray(p.lineas)||!p.lineas.length)throw Error('Planilla '+p.id+' sin detalle contabilizado.');
+    const lineIds=new Set(),sumas=nuevo();
+    const lineas=p.lineas.map(l=>{
+      if(!l.empId||lineIds.has(l.empId))throw Error('Empleado repetido o sin identificador en planilla '+p.id+'.');
+      lineIds.add(l.empId);
+      const valores=Object.fromEntries(keys.map(k=>[k,nominaCentavos(l[k],(l.nombre||l.empId)+' — '+k)]));
+      if(valores.totalDevengado-valores.igssLaboral-valores.isr-valores.otrasDeducc!==valores.liquidoPagar)throw Error('Devengado, deducciones y líquido no concilian para '+(l.nombre||l.empId)+'. Revise la planilla '+p.id+'.');
+      valores.patronales=valores.igssPatronal+valores.irtra+valores.intecap;valores.costo=valores.totalDevengado+valores.patronales;
+      for(const k of keys)sumas[k]+=valores[k];
+      return {l,valores};
+    });
+    for(const k of keys)if(p.totales?.[k]!=null&&nominaCentavos(p.totales[k],'Total contabilizado '+k)!==sumas[k])throw Error('El total contabilizado de '+k+' no concilia con la planilla '+p.id+'.');
+    const estado=nomFinPagoEstado(p,sumas.liquidoPagar,movs);
+    if(estado.tipo==='verificar')warnings.push('Planilla '+nominaTipoTexto(p.tipo)+' ('+p.id+'): estado de pago sin movimiento bancario inequívoco. El líquido se separó como «Por verificar».');
+    for(const {l,valores} of lineas){
+      valores.pagado=estado.tipo==='pagado'?valores.liquidoPagar:0;
+      valores.pendiente=estado.tipo==='pendiente'?valores.liquidoPagar:0;
+      valores.verificar=estado.tipo==='verificar'?valores.liquidoPagar:0;
+      const e=empleados.get(l.empId)||{nombre:l.nombre||l.empId,codigo:l.codigoEmpleado||'',v:nuevo()};
+      if(!e.codigo&&l.codigoEmpleado)e.codigo=l.codigoEmpleado;
+      for(const k of campos){e.v[k]+=valores[k];tot[k]+=valores[k];}
+      empleados.set(l.empId,e);
+    }
+    const b=bancos.find(b=>b.id===estado.bancoId);
+    detalle.push([nominaTipoTexto(p.tipo),p.id,estado.texto,estado.fecha,estado.bancoId?(b?.nombre||estado.bancoId):'',estado.referencia,sumas.liquidoPagar/100,estado.tipo==='pagado'?sumas.liquidoPagar/100:0]);
+  }
+  if(!ps.length)warnings.push('No hay planillas contabilizadas o pagadas del período. No se estimaron salarios ni aportes.');
+  if(ts.has('quincenal1')!==ts.has('quincenal2'))warnings.push('Solo hay una quincena contabilizada. Los totales corresponden únicamente a las planillas registradas.');
+  warnings.push('Reporte interno, no archivo de carga IGSS. Solo incluye planillas vigentes del período seleccionado. Pagado registrado requiere una salida bancaria vinculada; no acredita conciliación con el estado de cuenta.');
+  warnings.push('Los pagos se atribuyen al período de la planilla, aunque se hayan registrado en otra fecha. Las cuotas y retenciones son importes calculados, no saldos de pagos a instituciones. El costo empresa = total devengado + total patronales; no se suma nuevamente el IGSS laboral.');
+  const headers=['Código','Empleado','Devengado','IGSS laboral','ISR','Otras deducciones','Líquido','Pagado registrado','Pendiente de pago','Por verificar','IGSS patronal','IRTRA','INTECAP','Total patronales','Costo total empresa'];
+  const orden=['totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar','pagado','pendiente','verificar','igssPatronal','irtra','intecap','patronales','costo'];
+  const rows=[...empleados.values()].sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es')).map(e=>[e.codigo,e.nombre,...orden.map(k=>e.v[k]/100)]);
+  const totalRow=['','TOTALES',...orden.map(k=>tot[k]/100)];
+  const contrib=tot.igssLaboral+tot.patronales;
+  const sections=[
+    {titulo:'Liquidaciones por empleado (GTQ)',headers,rows,totalRow,moneyIndexes:headers.map((_,i)=>i).slice(2),emphasis:[6,7,8,9,13,14]},
+    {titulo:'Cuotas y obligaciones calculadas del período (GTQ)',headers:['Concepto','Importe'],rows:[
+      ['IGSS laboral retenido',tot.igssLaboral/100],['IGSS patronal',tot.igssPatronal/100],['Total IGSS (laboral + patronal)',(tot.igssLaboral+tot.igssPatronal)/100],
+      ['IRTRA',tot.irtra/100],['INTECAP',tot.intecap/100],['Total cuotas y contribuciones IGSS / IRTRA / INTECAP',contrib/100],['ISR retenido',tot.isr/100],['Otras deducciones (según concepto)',tot.otrasDeducc/100],
+      ['Total retenciones y aportes calculados',(contrib+tot.isr+tot.otrasDeducc)/100]],moneyIndexes:[1]},
+    {titulo:'Trazabilidad de pagos por planilla (GTQ)',headers:['Tipo','Referencia planilla','Estado','Fecha real','Banco','Referencia bancaria','Líquido','Pagado registrado'],rows:detalle,moneyIndexes:[6,7]}
+  ];
+  return {tipo:'financiero',mes,empresa,sections,warnings,totales:Object.fromEntries(campos.map(k=>[k,tot[k]/100])),empleados:empleados.size,planillas:ps.length};
+}
+function nomFinHTML(m){
+  const esc=erpIdentityHtml,money=n=>'Q '+fmtMoney(n),t=m.totales;
+  const meta=[['Empresa',m.empresa.empresa],['Razón social',m.empresa.razonSocial],['NIT',m.empresa.nit],['Dirección',m.empresa.direccion],['Correo',m.empresa.email],['Teléfono',m.empresa.telefono],['Período',m.mes],['Empleados',m.empleados],['Planillas',m.planillas]];
+  const cards=[['Total devengado',t.totalDevengado],['Líquido total',t.liquidoPagar],['Pagado registrado',t.pagado],['Pendiente de pago',t.pendiente],['Pago por verificar',t.verificar],['Total patronales',t.patronales],['Costo total empresa',t.costo]];
+  return '<div class="nom-report-meta" style="display:flex;flex-wrap:wrap;gap:8px 20px;font-size:12px;margin-bottom:12px;">'+meta.map(([k,v])=>'<span><b>'+esc(k)+': </b>'+esc(v??'—')+'</span>').join('')+'</div>'+
+    '<div class="nom-fin-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:14px;">'+cards.map(([k,v],i)=>'<div style="border:1px solid #ccd8e5;border-radius:8px;padding:11px 13px;background:'+(i===6?'#e8f0fb':i===2?'#e8f5ee':'#f7f9fc')+';"><div style="font-size:11px;color:#475569;">'+esc(k)+'</div><strong style="display:block;font-size:19px;color:#173551;white-space:nowrap;">'+esc(money(v))+'</strong></div>').join('')+'</div>'+
+    '<div class="nom-report-warnings" style="padding:10px;border:1px solid #fbbf24;border-radius:8px;background:#fffbeb;color:#78350f;font-size:12px;margin-bottom:12px;"><strong>Alcance del reporte</strong><ul style="margin:6px 0 0 16px;">'+m.warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>'+
+    m.sections.map((sec,si)=>{
+      const row=(r,tag='td')=>'<tr>'+r.map((v,i)=>'<'+tag+' style="'+(sec.moneyIndexes.includes(i)?'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;':'')+((sec.emphasis||[]).includes(i)?'font-weight:700;':'')+'">'+esc(sec.moneyIndexes.includes(i)?money(v):v??'—')+'</'+tag+'>').join('')+'</tr>';
+      return '<section style="margin-bottom:16px;"><h4 style="font-size:14px;margin:12px 0 8px;">'+esc(sec.titulo)+'</h4><div style="overflow:auto;max-width:100%;"><table class="tabla-datos nom-fin-table" style="font-size:11px;width:100%;border-collapse:collapse;"><thead><tr>'+sec.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(sec.rows.length?sec.rows.map(r=>row(r)).join(''):'<tr><td colspan="'+sec.headers.length+'">Sin registros</td></tr>')+'</tbody>'+(sec.totalRow?'<tfoot style="background:#e8eef5;">'+row(sec.totalRow,'th')+'</tfoot>':'')+'</table></div></section>';
+    }).join('');
+}
+function nomReporteActual(){const mes=document.getElementById('nom-rpt-mes').value,empresa=nomReporteEmpresa();return nomReporteTipo==='financiero'?nomFinModelo(mes,empresa,getPlanillas(),getMovBancos(),getBancos()):nomReporteModelo(nomReporteTipo,mes,empresa,getEmpleados(),getPlanillas(),getVacaciones());}
 function nomReporteHTML(model){
+  if(model.tipo==='financiero')return nomFinHTML(model);
   const esc=erpIdentityHtml,box=(k,v)=>'<span><strong>'+esc(k)+': </strong>'+esc(v||'Por completar')+'</span>';
   const meta=[['Empresa',model.empresa.empresa],['Razón social',model.empresa.razonSocial],['NIT',model.empresa.nit],['Período',model.mes],['Correo',model.empresa.email],['Dirección',model.empresa.direccion],['Teléfono',model.empresa.telefono]];
   if(model.tipo==='dependencia')meta.push(['Número patronal',model.empresa.patrono],['Actividad económica',model.empresa.actividad],['Centro',model.empresa.centro],['Departamento / municipio',model.empresa.depto],['Tipo(s) de planilla IGSS',model.empresa.planilla]);
@@ -28569,14 +28653,14 @@ function nomReporteHTML(model){
 }
 function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}}
 function nomReporteExportar(formato){
-  try{nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':'Honorarios_')+m.mes;
+  try{nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':m.tipo==='financiero'?'Reporte financiero de nómina':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':m.tipo==='financiero'?'Nomina_Financiera_':'Honorarios_')+m.mes;
     if(formato==='csv'){
       const rows=[[title],['Período',m.mes],...Object.entries(m.empresa).filter(([k])=>m.tipo==='dependencia'||!['patrono','actividad','centro','depto','planilla'].includes(k)),[],['Revisión'],...m.warnings.map(w=>[w])];
-      for(const sec of m.sections)rows.push([], [sec.titulo],sec.headers,...sec.rows);
+      for(const sec of m.sections)rows.push([], [sec.titulo],sec.headers,...sec.rows,...(sec.totalRow?[sec.totalRow]:[]));
       nomDescargarCSV(filename,rows);return;
     }
     const w=window.open('','_blank');if(!w)throw Error('Permita ventanas emergentes para imprimir.');
-    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+erpIdentityHtml(title)+'</title><style>@page{size:A3 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#142238;margin:0}h1{font-size:21px}table{border-collapse:collapse;table-layout:auto}th,td{border:1px solid #b7c5d4;padding:5px;overflow-wrap:anywhere;vertical-align:top}th{background:#e0e8f0;color:#142238;font-size:10px}td{font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}h4{break-after:avoid}.nom-report-warnings{break-inside:avoid}@media print{section>div{overflow:visible!important}button{display:none}}</style></head><body><h1>'+erpIdentityHtml(title)+'</h1>'+nomReporteHTML(m)+'<p>Documento interno confidencial · '+erpIdentityHtml(new Date().toLocaleDateString('es-GT'))+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');w.document.close();w.focus();
+    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+erpIdentityHtml(title)+'</title><style>@page{size:A3 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#142238;margin:0}h1{font-size:21px}table{border-collapse:collapse;table-layout:auto}th,td{border:1px solid #b7c5d4;padding:5px;overflow-wrap:anywhere;vertical-align:top}th{background:#e0e8f0;color:#142238;font-size:10px}td{font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}h4{break-after:avoid}.nom-report-warnings,.nom-fin-cards{break-inside:avoid}.nom-fin-table tfoot{display:table-row-group}.nom-fin-table tfoot th{font-weight:bold;background:#e8eef5}.nom-fin-table th{font-size:10px}.nom-fin-table td{font-size:10px}@media print{section>div{overflow:visible!important}button{display:none}}</style></head><body><h1>'+erpIdentityHtml(title)+'</h1>'+nomReporteHTML(m)+'<p>Documento interno confidencial · '+erpIdentityHtml(new Date().toLocaleDateString('es-GT'))+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');w.document.close();w.focus();
   }catch(e){mostrarToast(e.message,'error');}
 }
 
