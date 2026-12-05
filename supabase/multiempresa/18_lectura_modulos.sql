@@ -1,0 +1,54 @@
+begin;
+-- La lectura usa el plan vigente o, al vencer, el último plan de la propia empresa.
+create function erp_control.puede_leer_modulos(p_empresa uuid,p_modulos text[])
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=auth.uid(); plan text;
+begin
+ if actor is null or coalesce(auth.jwt()->>'aal','')<>'aal2' or not exists(select 1 from auth.sessions s where s.user_id=actor and s.id::text=auth.jwt()->>'session_id' and (s.not_after is null or s.not_after>now())) or not erp_multi.es_admin_empresa(p_empresa) then return false;end if;
+ select s.plan_codigo into plan from erp_saas.suscripciones s where s.empresa_id=p_empresa and s.inicio_periodo<=now() order by (s.estado in ('activa','prueba') and s.fin_periodo>now()) desc,s.inicio_periodo desc,s.fin_periodo desc,s.id limit 1;
+ if not found then return false;end if;
+ return exists(select 1 from erp_saas.plan_modulos pm join erp_saas.modulos m on m.codigo=pm.modulo_codigo and m.habilitado where pm.plan_codigo=plan and pm.modulo_codigo=any(p_modulos));
+end $$;
+revoke all on function erp_control.puede_leer_modulos(uuid,text[]) from public,anon,authenticated;
+grant execute on function erp_control.puede_leer_modulos(uuid,text[]) to authenticated;
+create policy dt_plan_lectura on erp_multi.clientes as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['crm','cotizaciones','ingresos']));
+create policy dt_plan_lectura on erp_multi.contactos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['crm']));
+create policy dt_plan_lectura on erp_multi.crm_leads as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['crm']));
+create policy dt_plan_lectura on erp_multi.seguimiento as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['crm']));
+create policy dt_plan_lectura on erp_multi.cotizaciones as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['cotizaciones']));
+create policy dt_plan_lectura on erp_multi.proveedores as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['compras','gastos']));
+create policy dt_plan_lectura on erp_multi.ordenes_compra as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['compras']));
+create policy dt_plan_lectura on erp_multi.proyectos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.bitacora_obra as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.ordenes_cambio as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.fianzas as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.licencias_proyecto as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.pendientes_entrega as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.horas_maquina as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.traslados as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos']));
+create policy dt_plan_lectura on erp_multi.centros_costo as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos','contabilidad','gastos','ingresos']));
+create policy dt_plan_lectura on erp_multi.presupuestos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['presupuestos_construccion']));
+create policy dt_plan_lectura on erp_multi.presupuesto_items as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['presupuestos_construccion']));
+create policy dt_plan_lectura on erp_multi.materiales as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['proyectos','inventario']));
+create policy dt_plan_lectura on erp_multi.articulos_inv as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['inventario']));
+create policy dt_plan_lectura on erp_multi.movimientos_inventario as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['inventario']));
+create policy dt_plan_lectura on erp_multi.gastos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['gastos']));
+create policy dt_plan_lectura on erp_multi.ingresos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['ingresos']));
+create policy dt_plan_lectura on erp_multi.cxc as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['cxc','ingresos']));
+create policy dt_plan_lectura on erp_multi.cxp as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['cxp','gastos']));
+create policy dt_plan_lectura on erp_multi.pagos_cxp as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['cxp','gastos']));
+create policy dt_plan_lectura on erp_multi.cuentas_bancarias as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['bancos','gastos','ingresos','cxc','cxp','rrhh']));
+create policy dt_plan_lectura on erp_multi.movimientos_bancarios as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['bancos','gastos','ingresos','cxc','cxp','rrhh']));
+create policy dt_plan_lectura on erp_multi.cuentas_contables as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['contabilidad','gastos','ingresos','bancos','inventario','rrhh','activos_fijos','cxc','cxp']));
+create policy dt_plan_lectura on erp_multi.diario_contable as restrictive for select to authenticated using ((erp_control.puede_leer_modulos(empresa_id,array['contabilidad','gastos','ingresos','bancos','inventario','rrhh','activos_fijos','cxc','cxp']) and (erp_control.puede_leer_modulos(empresa_id,array['contabilidad']) or (origen in ('gastos','pago-parcial-cxp') and erp_control.puede_leer_modulos(empresa_id,array['gastos'])) or (origen in ('ingreso','cobro') and erp_control.puede_leer_modulos(empresa_id,array['ingresos'])))));
+create policy dt_plan_lectura on erp_multi.diario_partidas as restrictive for select to authenticated using ((erp_control.puede_leer_modulos(empresa_id,array['contabilidad','gastos','ingresos','bancos','inventario','rrhh','activos_fijos','cxc','cxp']) and exists(select 1 from erp_multi.diario_contable d where d.empresa_id=diario_partidas.empresa_id and d.id=diario_partidas.asiento_id)));
+create policy dt_plan_lectura on erp_multi.retenciones as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['contabilidad','gastos','ingresos']));
+create policy dt_plan_lectura on erp_multi.cierres_contables as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['contabilidad','gastos','ingresos','bancos','inventario','rrhh','activos_fijos','cxc','cxp']));
+create policy dt_plan_lectura on erp_multi.presupuesto_contable as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['presupuesto_contable']));
+create policy dt_plan_lectura on erp_multi.activos_fijos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['activos_fijos']));
+create policy dt_plan_lectura on erp_multi.mantenimientos as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['activos_fijos']));
+create policy dt_plan_lectura on erp_multi.empleados as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['rrhh']));
+create policy dt_plan_lectura on erp_multi.planillas as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['rrhh']));
+create policy dt_plan_lectura on erp_multi.planilla_empleados as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['rrhh']));
+create policy dt_plan_lectura on erp_multi.vacaciones as restrictive for select to authenticated using (erp_control.puede_leer_modulos(empresa_id,array['rrhh']));
+commit;
