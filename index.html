@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-ingresos-salariales-20261204">
+<meta name="domus-terra-build" content="beta-nomina-segunda-quincena-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6066,6 +6066,7 @@
           <div><small style="color:var(--gris);display:block;margin-bottom:5px;">Aportes patronales</small><strong>IRTRA + INTECAP · automáticos</strong></div>
         </div>
         <div class="nom-parameter-bar"><span id="plan-config-status"></span><button type="button" class="btn btn-secondary btn-sm" onclick="nominaIrConfig(true)">⚙ Opciones avanzadas</button></div>
+        <div id="plan-historial-status" role="status" class="nom-parameter-bar" style="display:none;gap:10px;flex-wrap:wrap;"><span id="plan-historial-msg"></span><button type="button" id="plan-ir-quincena1" class="btn btn-secondary btn-sm" style="display:none;" onclick="nominaIrPrimeraQuincena()">Ir a primera quincena</button></div>
         <div class="nom-step"><b>2</b><div><strong>Empleados y novedades</strong><small>Salario y bonificación vienen de la ficha. Modifica días, horas extra y otros ingresos salariales (comisiones, bonos afectos). Las excepciones fiscales se revisan en Detalle.</small></div></div>
         <div class="nom-plan-toolbar">
           <label class="nom-select-all"><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"> Seleccionar todos (también los ocultos por filtro)</label>
@@ -27096,22 +27097,34 @@ function nominaISRPreliminar(emp,tipo,mes,bruto,igss,cfg,hist){
   if(!cfg.deduccion)throw Error('Configure deducción anual ISR del ejercicio');
   const year=Number(mes.slice(0,4)),month=Number(mes.slice(5,7)),second=tipo==='quincenal2',first=tipo==='quincenal1';
   const mSal=Number(emp.salario),mBon=Number(emp.bonificacion),rate=emp.igss==='si'?cfg.igssL/100:0;
-  let renta=bruto,prevision=igss,retenido=0,missing=0;
+  let renta=bruto,prevision=igss,retenido=0;const faltantes=[];let primeraPendiente=false,primeraRegistrada=false;
   const prev=hist.filter(p=>!p.anulada&&['contabilizada','pagada'].includes(p.estado)&&p.periodo.startsWith(String(year)+'-')&&(p.periodo<mes||(p.periodo===mes&&second&&p.tipo==='quincenal1')));
   for(let m=1;m<=month;m++){
     const key=String(year)+'-'+String(m).padStart(2,'0'),end=key+'-'+new Date(year,m,0).getDate();
-    if(emp.ingreso>end)continue;const needed=m===month?(second?0.5:0):1;if(!needed)continue;
-    let covered=0;
-    for(const p of prev.filter(p=>p.periodo===key)){const l=(p.lineas||[]).find(x=>x.empId===emp.id);if(!l)continue;covered+=p.tipo==='mensual'?1:.5;renta+=nominaCentavos(l.totalDevengado,'Devengado histórico')/100;prevision+=nominaCentavos(l.igssLaboral,'IGSS histórico')/100;retenido+=nominaCentavos(l.isr,'ISR histórico')/100;}
-    if(covered>needed)throw Error('Historial ISR superpuesto');
-    const gap=needed-covered;if(gap>0&&!(m===month&&second&&emp.ingreso>key+'-15')){missing++;renta+=(mSal+mBon)*gap;prevision+=mSal*rate*gap;}
+    if(emp.ingreso>end)continue;
+    const needed=m===month?(second&&emp.ingreso<=key+'-15'?['quincenal1']:[]):(emp.ingreso>key+'-15'?['quincenal2']:['quincenal1','quincenal2']);
+    if(!needed.length)continue;
+    const covered=new Set();
+    for(const p of prev.filter(p=>p.periodo===key)){
+      const l=(p.lineas||[]).find(x=>x.empId===emp.id);if(!l)continue;
+      const slots=p.tipo==='mensual'?needed:[p.tipo];
+      if(slots.some(t=>!needed.includes(t)||covered.has(t)))throw Error('Historial ISR superpuesto o incoherente en '+key);
+      for(const t of slots)covered.add(t);
+      renta+=nominaCentavos(l.totalDevengado,'Devengado histórico')/100;prevision+=nominaCentavos(l.igssLaboral,'IGSS histórico')/100;retenido+=nominaCentavos(l.isr,'ISR histórico')/100;
+    }
+    const missingSlots=needed.filter(t=>!covered.has(t)),gap=missingSlots.length*.5;
+    if(m===month&&second){primeraRegistrada=covered.has('quincenal1');primeraPendiente=!primeraRegistrada;}
+    if(gap>0){
+      if(m!==month)faltantes.push(key+(missingSlots.length===2?'':' (quincena '+(missingSlots[0]==='quincenal1'?'1':'2')+')'));
+      renta+=(mSal+mBon)*gap;prevision+=mSal*rate*gap;
+    }
   }
   const futuro=12-month+(first?0.5:0);renta+=(mSal+mBon)*futuro;prevision+=mSal*rate*futuro;
   const tax=nominaProyeccionISR(year,renta,prevision,cfg.deduccion,retenido),factor=tipo==='mensual'?1:.5,restante=12-month+(first?1:factor);
-  return {estimado:Math.round(tax.saldoAnual*factor/restante*100)/100,missing,renta,retenido,exceso:tax.exceso};
+  return {estimado:Math.round(tax.saldoAnual*factor/restante*100)/100,missing:faltantes.length+(primeraPendiente?1:0),faltantes,primeraPendiente,primeraRegistrada,renta,retenido,exceso:tax.exceso};
 }
 function nominaProponer(emp,tipo,mes,v,cfg,hist){
-  const rem=nominaRemuneracionPeriodo(emp,tipo,v.diasTrabajados),notes=[],required=[];
+  const rem=nominaRemuneracionPeriodo(emp,tipo,v.diasTrabajados),notes=[],required=[];let primeraPendiente=false,primeraRegistrada=false;
   const h=Number(v.horasExtra);if(v.horasExtra===''||!Number.isFinite(h)||h<0||h>744)throw Error('Horas extra inválidas');
   const otros=nominaCentavos(v.otrosIngresos,'Otros ingresos')/100;
   let tarifa=0;if(h){const rate=nominaTarifaEmpleado(emp,cfg.extra);if(rate){tarifa=rate.tarifa;notes.push('Hora extra según ficha: Q '+fmtMoney(tarifa)+' ('+nominaJornadaTexto(emp.jornadaLaboral)+').');}else required.push('Define la jornada en Empleados → Editar empleado o revisa la tarifa excepcional en Detalle.');}
@@ -27125,8 +27138,8 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
   if(igss&&cfg.minimo&&(Number(emp.salario)<cfg.minimo||base<cfg.minimo*(tipo==='mensual'?1:.5)))required.push('Salario o período parcial: revise cuotas mínimas y ajuste patronal contra IGSS.');
   if(otros>0)notes.push('Otros ingresos salariales Q '+fmtMoney(otros)+': incluidos en la base de cuotas y en la proyección ISR. Si el concepto es exento, revisa el ajuste en Detalle.');
   if(Number(emp.bonificacion)>250)required.push('Revise tratamiento de bonificación adicional.');
-  try{const r=nominaISRPreliminar(emp,tipo,mes,(rem.salario+rem.bonificacion)/100+extra+otros,q.igssLaboral,cfg,hist);q.isr=r.estimado;notes.push('ISR proyectado: renta anual Q '+fmtMoney(r.renta)+'; retenido Q '+fmtMoney(r.retenido)+'.');if(r.missing)required.push('ISR: '+r.missing+' período(s) sin historial local, revise ingresos y retenciones anteriores.');if(r.exceso)required.push('ISR: posible exceso retenido, revise liquidación.');}catch(e){required.push(e.message);}
-  return {q,notes,required,rem,extra,otros};
+  try{const r=nominaISRPreliminar(emp,tipo,mes,(rem.salario+rem.bonificacion)/100+extra+otros,q.igssLaboral,cfg,hist);q.isr=r.estimado;notes.push('ISR proyectado: renta anual Q '+fmtMoney(r.renta)+'; retenido Q '+fmtMoney(r.retenido)+'.');primeraPendiente=r.primeraPendiente;primeraRegistrada=r.primeraRegistrada;if(r.primeraRegistrada)notes.push('Primera quincena registrada: se incorporaron automáticamente sus ingresos, IGSS e ISR.');if(r.primeraPendiente)required.push(hist.some(p=>!p.anulada&&p.periodo===mes&&p.tipo==='quincenal1'&&['contabilizada','pagada'].includes(p.estado))?'ISR: la primera quincena está registrada, pero no incluye a este empleado; revisa su historial en Detalle.':'ISR: falta contabilizar la primera quincena de '+mes+'. Si fue pagada fuera del sistema, revisa el ISR y documenta el respaldo en Detalle, sin repetir el pago.');if(r.faltantes.length)required.push('ISR: historial pendiente de '+r.faltantes.join(', ')+'. Revisa ingresos y retenciones anteriores en Detalle.');if(r.exceso)required.push('ISR: posible exceso retenido, revise liquidación.');}catch(e){required.push(e.message);}
+  return {q,notes,required,rem,extra,otros,primeraPendiente,primeraRegistrada};
 }
 
 function abrirModalPlanilla(idsPreseleccionados) {
@@ -27388,13 +27401,20 @@ function nominaRevisionFirma(){
   const filas=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')].map(r=>({id:r.dataset.empid,incluido:r.querySelector('.plan-chk').checked,manual:r.querySelector('.plan-manual').checked,justificacion:r.querySelector('[data-justificacion]').value,v:nominaValoresFila(r)}));
   const emps=getEmpleados().filter(e=>filas.some(r=>r.id===e.id));return JSON.stringify({mes,tipo,cfg:nominaParametros(mes.slice(0,4)),filas,emps,hist:getPlanillas()});
 }
+function nominaPlanillaSuperpuesta(hist,mes,tipo){return hist.find(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));}
+function nominaIrPrimeraQuincena(){
+  const tipo=document.getElementById('plan-tipo');if(!tipo||tipo.value!=='quincenal2')return;
+  if(!confirm('Cambiar a la primera quincena reinicia las novedades de esta vista preliminar. ¿Continuar?'))return;
+  tipo.value='quincenal1';cargarEmpleadosPlanilla();
+}
 function calcularTotalesPlanilla(){
   const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual',cfg=nominaParametros(mes.slice(0,4));
   const res=document.getElementById('plan-resumen'),status=document.getElementById('plan-config-status');
   if(!res)return;window._nominaListaValidada=false;
   if(status)status.textContent=cfg.vigente?'✓ Cálculo automático '+cfg.year+' · IGSS '+cfg.igssL+'% / '+cfg.igssP+'% · IRTRA '+cfg.irtra+'% · INTECAP '+cfg.intecap+'%':'⚠ Verifica los parámetros del nuevo ejercicio una sola vez en Opciones avanzadas.';
   const rows=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')],emps=getEmpleados(),hist=getPlanillas(),lineas=[],errors=[];
-  let selected=0;
+  let selected=0,primeraPendiente=0,primeraRegistrada=0,primeraRevisada=0;
+  const bloqueada=nominaPlanillaSuperpuesta(hist,mes,tipo);
   for(const row of rows){
     const emp=emps.find(e=>e.id===row.dataset.empid),checked=row.querySelector('.plan-chk').checked,manual=row.querySelector('.plan-manual').checked,notes=[],set=(k,v)=>{const el=row.querySelector('[data-money="'+k+'"]');if(el)el.textContent=v==null||v===''?'—':'Q '+fmtMoney(v);};
     const fields=row.querySelector('.plan-manual-fields');fields.hidden=!manual;fields.style.display=manual?'grid':'none';row.querySelector('.plan-manual-ref').style.display=manual?'block':'none';
@@ -27414,7 +27434,8 @@ function calcularTotalesPlanilla(){
       if(!checked){notes.push('No incluido en esta planilla.');}
       else {
         lineas.push(l);
-        if(!manual&&proposal.required.length)errors.push(emp.nombre+': revisar excepciones en detalles.');
+        if(proposal.primeraPendiente){if(manual&&row.querySelector('[data-justificacion]').value.trim())primeraRevisada++;else primeraPendiente++;}if(proposal.primeraRegistrada)primeraRegistrada++;
+        if(!manual&&proposal.required.length)errors.push(emp.nombre+': '+proposal.required.join(' '));
         if(manual){notes.push('Ajustes manuales: confirma los importes y su respaldo antes de autorizar.');if(!row.querySelector('[data-justificacion]').value.trim())errors.push(emp.nombre+': indica el motivo y respaldo del ajuste.');}
       }
     }catch(e){notes.push(e.message);if(checked)errors.push((emp?.nombre||'Empleado')+': '+e.message);}
@@ -27424,6 +27445,17 @@ function calcularTotalesPlanilla(){
     const badge=row.querySelector('[data-row-state]');if(badge){badge.textContent=state==='excluido'?'No incluido':state==='pendiente'?'Revisar':manual?'Ajustado':'Listo';badge.title=description;}
   }
   const all=document.getElementById('plan-check-all');if(all){all.checked=rows.length>0&&selected===rows.length;all.indeterminate=selected>0&&selected<rows.length;}
+  const hs=document.getElementById('plan-historial-status'),hm=document.getElementById('plan-historial-msg'),hb=document.getElementById('plan-ir-quincena1');
+  if(hs&&hm&&hb){
+    hs.style.display=bloqueada||tipo==='quincenal2'?'flex':'none';hb.style.display='none';
+    if(bloqueada){hm.textContent='Ya hay una planilla registrada que cubre este período. No se puede duplicar ni reemplazar.';}
+    else if(tipo==='quincenal2'){
+      const existePrimera=hist.some(p=>!p.anulada&&p.periodo===mes&&p.tipo==='quincenal1');
+      if(primeraPendiente){hm.textContent=existePrimera?'Primera quincena registrada, pero '+primeraPendiente+' empleado(s) sin historial confirmado de ese pago. Revisa Detalle.':'Falta la primera quincena de '+mes+' para '+primeraPendiente+' empleado(s). Si aún no la registraste, empieza por esa quincena. Si ya la pagaste externamente, revisa y documenta el ISR en Detalle.';if(!existePrimera)hb.style.display='inline-flex';}
+      else hm.textContent=primeraRegistrada?'✓ Primera quincena incorporada automáticamente al ISR de '+primeraRegistrada+' empleado(s).'+(primeraRevisada?' Historial externo revisado: '+primeraRevisada+'.':''):primeraRevisada?'Historial de primera quincena revisado manualmente para '+primeraRevisada+' empleado(s).':selected&&lineas.length===selected&&!errors.length?'Segunda quincena: sin primera quincena requerida según las fechas de ingreso.':'Segunda quincena: verifica la selección y las incidencias indicadas abajo.';
+    }
+  }
+  if(bloqueada)errors.unshift('Ya existe una planilla registrada que cubre ese período; evita un pago duplicado.');
   if(!cfg.vigente)errors.unshift('Verifica una sola vez los parámetros del nuevo ejercicio en Opciones avanzadas.');
   if(!selected)errors.push('Selecciona al menos un empleado.');
   window._nominaListaValidada=selected>0&&lineas.length===selected&&!errors.length;
@@ -27450,7 +27482,7 @@ async function procesarPlanilla() {
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)||!['mensual','quincenal1','quincenal2'].includes(tipo)){mostrarToast('Período o tipo inválido','error');return;}
   if(getPeriodosCerrados().includes(mes)){mostrarToast('El período contable está cerrado','error');return;}
   // Las planillas contabilizadas se conservan; no sustituirlas ni duplicar sus asientos.
-  const existing=getPlanillas().find(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));
+  const existing=nominaPlanillaSuperpuesta(getPlanillas(),mes,tipo);
   if(existing){mostrarToast('Ya existe una planilla contabilizada que cubre ese período. No se reemplazó.','error');return;}
 
   if(!erpNominaPermitida||!_sbConnected||!window._nominaListaValidada||!document.getElementById('plan-confirmar')?.checked){mostrarToast('Revisa y autoriza la planilla antes de contabilizar.','error');return;}
@@ -27463,7 +27495,7 @@ async function procesarPlanilla() {
   if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
   if(firma!==nominaRevisionFirma()||!document.getElementById('plan-confirmar')?.checked||!document.getElementById('modal-planilla')?.classList.contains('open')){nominaCambioPlan();throw Error('Los datos cambiaron. Revisa y autoriza de nuevo.');}
   if(getPeriodosCerrados().includes(mes))throw Error('El período contable está cerrado');
-  if(getPlanillas().some(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual')))throw Error('Ya existe una planilla contabilizada que cubre ese período.');
+  if(nominaPlanillaSuperpuesta(getPlanillas(),mes,tipo))throw Error('Ya existe una planilla contabilizada que cubre ese período.');
   const autorizadoEn=new Date().toISOString(),aportes='si';
   const autorizacion={usuarioId:actor,email:erpIdentityUser?.id===actor?erpIdentityUser.email||'':'',fecha:autorizadoEn};
   let lineas;
