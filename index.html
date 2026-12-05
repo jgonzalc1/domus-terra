@@ -19140,14 +19140,9 @@ function _renderListaPeriodos() {
 }
 
 function cerrarPeriodoContable() {
-  const mes = document.getElementById('periodo-cierre-mes')?.value;
-  if (!mes) { mostrarToast('Seleccione un mes para cerrar.', 'error'); return; }
-  const periodos = getPeriodosCerrados();
-  if (periodos.includes(mes)) { mostrarToast(`El período ${mes} ya está cerrado.`, 'info'); return; }
-  periodos.push(mes);
-  setPeriodosCerrados(periodos);
-  mostrarToast(`✅ Período ${mes} cerrado. No se podrán crear asientos en este período.`, 'success');
-  _renderListaPeriodos();
+  const mes=document.getElementById('periodo-cierre-mes')?.value;
+  if(!mes){mostrarToast('Seleccione un mes para cerrar.','error');return;}
+  const [anio,nmes]=mes.split('-').map(Number);return confirmarCierrePeriodo(anio,nmes);
 }
 
 function reabrirPeriodoContable() {
@@ -23868,18 +23863,47 @@ function renderCierrePeriodos() {
   }
 }
 
-function confirmarCierrePeriodo(anio, mes) {
-  const nombre = MESES_NOMBRES[mes-1] + ' ' + anio;
-  if (!confirm(`¿Cerrar el período ${nombre}?\n\nUna vez cerrado no se podrán registrar nuevas transacciones en ese mes.\nPara reabrir se requerirá la contraseña configurada.`)) return;
-  const cierres = getCierresPeriodos();
-  cierres[periodoKey(anio, mes)] = {
-    cerrado: true,
-    fechaCierre: new Date().toISOString(),
-    cerradoPor: 'Administrador'
-  };
-  setCierresPeriodos(cierres);
-  mostrarToast(`🔒 Período ${nombre} cerrado correctamente`, 'success');
-  renderCierrePeriodos();
+let erpSecurePeriodBusy=false;
+async function erpSecureCommitPeriod(anio,mes,closed){
+  if(erpSecurePeriodBusy)throw Error('Ya hay un cambio de período en curso.');
+  if(!navigator.locks)throw Error('Use un navegador compatible con el bloqueo de sincronización.');
+  const key=periodoKey(anio,mes);
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key))throw Error('Período inválido.');
+  erpSecurePeriodBusy=true;
+  try{
+    const actor=await erpCloudActor();
+    const assurance=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(assurance.error||assurance.data?.currentLevel!=='aal2'||erpProfileRole?.rol!=='admin'||!erpProfileRole.habilitado)throw Error('Se requiere una sesión administrativa con MFA.');
+    if(erpAutoOwner()!==actor)throw Error('Vincule y verifique la caché con Supabase antes de cambiar períodos.');
+    const sync=await erpSafeSyncAll({automatic:false});
+    if(sync.err)throw Error('No se pudo confirmar la sincronización previa: '+sync.fallos.join('; '));
+    if(erpAutoBusy||erpSyncEnabling||erpSyncManualBusy)throw Error('Otra operación de sincronización está en curso.');
+    erpAutoBusy=true;
+    try{
+      return await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+        if(!lock)throw Error('Otra pestaña está sincronizando.');
+        if(await erpCloudActor()!==actor)throw Error('La sesión cambió.');
+        const previous=erpCierreState(),remote=await erpReadRemoteAll('cierres_contables');
+        if(remote.length>1||remote.some(r=>r.id!=='principal')||erpCanonical(remote[0]?.periodos||{})!==erpCanonical(previous))throw Error('Los períodos locales no coinciden con la nube; concilie antes de continuar.');
+        if(Boolean(previous[key]?.cerrado)===closed)return true;
+        if(DB._pendingKeys().length)throw Error('Hay nuevos cambios pendientes. Guárdelos antes de cambiar el período.');
+        const moment=new Date().toISOString(),next={...previous,[key]:{...previous[key],cerrado:closed,...(closed?{fechaCierre:moment,cerradoPor:'Administrador'}:{fechaReapertura:moment,reabiertoPor:'Administrador'})}};
+        const result=await _sbClient.rpc('erp_sync_cas',{p_table:'cierres_contables',p_actor:actor,p_changes:[{expected:remote[0]||null,new:{id:'principal',periodos:next}}]});
+        if(result.error||!Array.isArray(result.data)||result.data.length!==1||erpCanonical(result.data[0].periodos)!==erpCanonical(next))throw Error('No se confirmó el cambio en Supabase. Verifique antes de reintentar.');
+        if(await erpCloudActor()!==actor)throw Error('La nube confirmó el cambio, pero la sesión cambió. Concilie antes de continuar.');
+        erpWriteCierres(next);
+        const bases=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');bases.cierres_contables={principal:erpCloudHash(result.data[0])};localStorage.setItem('dt_sync_remote',JSON.stringify(bases));
+        DB._setPending('cierres_contables',false);
+        return true;
+      });
+    }finally{erpAutoBusy=false;erpRefreshAutoControls();actualizarIndicadorConexion();}
+  }finally{erpSecurePeriodBusy=false;}
+}
+async function confirmarCierrePeriodo(anio, mes) {
+  const nombre=MESES_NOMBRES[mes-1]+' '+anio;
+  if(!confirm('¿Cerrar el período '+nombre+'? Se confirmarán primero los cambios pendientes en Supabase.'))return;
+  try{await erpSecureCommitPeriod(anio,mes,true);mostrarToast('🔒 Período '+nombre+' cerrado y confirmado en Supabase.','success');renderCierrePeriodos();_renderListaPeriodos();}
+  catch(e){mostrarToast('No se confirmó el cierre: '+e.message,'error');}
 }
 
 function confirmarReaperturaPeriodo(anio, mes) {
@@ -23951,13 +23975,9 @@ function ejecutarReapertura() {
   reabrirPeriodo(anio, mes, nombre);
 }
 
-function reabrirPeriodo(anio, mes, nombre) {
-  const cierres = getCierresPeriodos();
-  delete cierres[periodoKey(anio, mes)];
-  setCierresPeriodos(cierres);
-  mostrarToast(`🔓 Período ${nombre} reabierto correctamente`, 'success');
-  renderCierrePeriodos();
-  _renderListaPeriodos();
+async function reabrirPeriodo(anio, mes, nombre) {
+  try{await erpSecureCommitPeriod(anio,mes,false);mostrarToast('🔓 Período '+nombre+' reabierto y confirmado en Supabase.','success');renderCierrePeriodos();_renderListaPeriodos();}
+  catch(e){mostrarToast('No se confirmó la reapertura: '+e.message,'error');}
 }
 
 // Inicializar libros contables al abrir el tab dentro de Contabilidad
