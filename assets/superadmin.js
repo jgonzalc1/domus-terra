@@ -5,8 +5,8 @@ const cfg=window.DOMUS_TERRA_STAGE;let client=null,snapshot=null,factor=null,edi
 const fmtDate=v=>v?new Intl.DateTimeFormat('es-GT',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Guatemala'}).format(new Date(v)):'—';
 const money=(v,c='GTQ')=>new Intl.NumberFormat('es-GT',{style:'currency',currency:c}).format(Number(v));
 const status=(active,on='Activa',off='Suspendida')=>el('span','pill'+(active?'':' off'),active?on:off);
-function clearAuth(){$('password').value='';$('code').value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
-function reset(){generation++;snapshot=null;edit=null;clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
+function clearAuth(){$('password').value='';$('new-password').value='';$('confirm-password').value='';$('code').value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
+function reset(){generation++;snapshot=null;edit=null;clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('activation').hidden=true;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
 async function lock(msg){reset();$('auth-status').textContent=msg||'';try{await client?.auth.signOut({scope:'local'})}catch(_){}}
 const idleReset=()=>{if(!snapshot)return;clearTimeout(idle);idle=setTimeout(()=>lock('Sesión bloqueada por inactividad. Vuelve a ingresar.'),15*60*1000)};
 const errorMessage=e=>e?.code==='42501'?'Acceso no autorizado. Se requiere superadministrador y MFA.':e?.code==='40001'?'El registro cambió. Actualiza y vuelve a intentar.':e?.message||'No se pudo completar la operación.';
@@ -47,6 +47,31 @@ function openQuota(p,q){const n=input('number');n.required=false;n.min='1';n.max
 function openRenew(x){const days=daysInput();openCustom('Renovar suscripción',x.empresa+'. Añade días a la fecha de vencimiento o desde hoy si ya venció. No realiza cobros.',[field('Días adicionales',days)],'erp_admin_renovar',()=>({p_empresa:x.empresa_id,p_suscripcion:x.id,p_estado:x.estado,p_fin:x.fin_periodo,p_dias:Number(days.value)}))}
 $('add-company').addEventListener('click',openOnboard);$('link-user').addEventListener('click',openLink);
 
+$('activation').addEventListener('submit',async e=>{
+ e.preventDefault();if(busy||!client)return;const first=$('new-password').value,second=$('confirm-password').value;
+ if(first.length<12||first!==second){$('auth-status').textContent='Usa al menos 12 caracteres y confirma la misma contraseña.';return;}
+ setBusy(true);$('auth-status').textContent='';
+ try{const current=await checked(client.auth.getUser());if(!current?.user?.id)throw Error('Invitación no válida o vencida.');
+  await checked(client.auth.updateUser({password:first}));$('new-password').value='';$('confirm-password').value='';$('activation').hidden=true;
+  await prepareMfa();
+ }catch(e){$('new-password').value='';$('confirm-password').value='';$('auth-status').textContent=errorMessage(e)}finally{setBusy(false)}
+});
+async function activateInvite(){
+ const hash=new URLSearchParams(location.hash.slice(1)),type=hash.get('type'),access=hash.get('access_token'),refresh=hash.get('refresh_token');
+ if(!['invite','recovery'].includes(type)||!access||!refresh){
+  if(hash.has('error')||hash.has('error_description')){history.replaceState(null,'',location.pathname+location.search);$('auth-status').textContent='El enlace no es válido o ha caducado. Solicita una invitación nueva.';}
+  return;
+ }
+ // Remove all authentication tokens before interacting with external resources or rendering UI.
+ history.replaceState(null,'',location.pathname+location.search);
+ setBusy(true);$('auth-status').textContent='Verificando invitación…';
+ try{await checked(client.auth.setSession({access_token:access,refresh_token:refresh}));const result=await checked(client.auth.getUser());
+  if(!result?.user?.id||!result.user.email)throw Error('Invitación no válida.');
+  $('email').value=result.user.email;$('credentials').hidden=true;$('mfa').hidden=true;$('activation').hidden=false;
+  $('activation-description').textContent='Cuenta verificada. Crea una contraseña exclusiva de este panel de pruebas y después configura el doble factor.';
+  $('auth-status').textContent='';
+ }catch(e){await lock('No se pudo activar el enlace. Solicita una invitación nueva.') }finally{setBusy(false)}
+}
 $('credentials').addEventListener('submit',async e=>{e.preventDefault();if(busy||!client)return;setBusy(true);$('auth-status').textContent='';try{await checked(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';await prepareMfa()}catch(e){await lock(errorMessage(e))}finally{setBusy(false)}});
 $('mfa').addEventListener('submit',async e=>{e.preventDefault();if(busy||!factor)return;setBusy(true);$('auth-status').textContent='';try{const challenge=await checked(client.auth.mfa.challenge({factorId:factor}));await checked(client.auth.mfa.verify({factorId:factor,challengeId:challenge.id,code:$('code').value}));$('code').value='';await refresh()}catch(e){if(e?.code==='42501'||e?.code==='PGRST202')await lock(errorMessage(e));else $('auth-status').textContent=errorMessage(e)}finally{setBusy(false)}});
 $('refresh').addEventListener('click',async()=>{if(busy)return;setBusy(true);try{await refresh();notification('Datos actualizados.',true)}catch(e){await lock(errorMessage(e))}finally{setBusy(false)}});
@@ -55,5 +80,5 @@ $('edit-form').addEventListener('submit',async e=>{e.preventDefault();if(busy||!
 $('company-search').addEventListener('input',()=>snapshot&&renderCompanies());$('user-search').addEventListener('input',()=>snapshot&&renderUsers());
 $('navigation').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;document.querySelectorAll('.pane').forEach(x=>x.hidden=x.id!==b.dataset.tab);document.querySelectorAll('#navigation button').forEach(x=>x.classList.toggle('current',x===b));$('section-title').textContent=b.textContent});
 for(const event of ['pointerdown','keydown'])document.addEventListener(event,idleReset,{passive:true});
-if(cfg?.enabled===true&&cfg.url==='https://yiulhfouvwdlmtpfckhs.supabase.co'&&cfg.publishableKey?.startsWith('sb_publishable_')&&window.supabase){client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')reset()})}else{$('auth-status').textContent='Configuración de pruebas inválida. Acceso deshabilitado.';$('credentials').querySelector('button').disabled=true}
+if(cfg?.enabled===true&&cfg.url==='https://yiulhfouvwdlmtpfckhs.supabase.co'&&cfg.publishableKey?.startsWith('sb_publishable_')&&window.supabase){client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')reset()});void activateInvite()}else{$('auth-status').textContent='Configuración de pruebas inválida. Acceso deshabilitado.';$('credentials').querySelector('button').disabled=true}
 })();
