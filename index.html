@@ -6374,7 +6374,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
   <div id="modal-nom-print" class="modal-overlay" onclick="if(event.target===this)nominaCerrarVistaImpresion()">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nom-print-titulo" style="width:96%;max-width:1150px;">
       <div class="modal-header"><h3 id="nom-print-titulo">Vista previa de impresión</h3><button type="button" class="btn-cerrar-modal" aria-label="Cerrar" onclick="nominaCerrarVistaImpresion()">✕</button></div>
-      <div class="modal-body"><iframe id="nom-print-frame" title="Documento de nómina listo para imprimir" onload="nominaVistaImpresionLista()"></iframe></div>
+      <div class="modal-body"><iframe id="nom-print-frame" title="Documento de nómina listo para imprimir" onload="if(typeof nominaVistaImpresionLista==='function')nominaVistaImpresionLista()"></iframe></div>
       <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="nominaCerrarVistaImpresion()">Cerrar</button><button type="button" class="btn btn-primary" id="nom-print-imprimir" onclick="nominaImprimirVista()" disabled>🖨 Imprimir / guardar PDF</button></div>
     </div>
   </div>
@@ -7317,16 +7317,24 @@ erpMobileInit();
 
 // Bloqueo por inactividad: conserva todas las escrituras pendientes, nunca borra la caché.
 const ERP_SECURITY_IDLE_MS=15*60*1000;
-let erpSecurityIdleTimer=null,erpSecurityLastActivity=0,erpSecurityIdleLocking=false;
+const ERP_SECURITY_SESSION_KEY='domus-terra-session-v2',ERP_SECURITY_ACTIVITY_KEY='domus-terra-session-activity-v2';
+let erpSecurityIdleTimer=null,erpSecurityLastActivity=0,erpSecurityIdleLocking=false,erpSecurityDidRender=false;
+function erpSecurityRecordActivity(time){erpSecurityLastActivity=time;try{if(time)sessionStorage.setItem(ERP_SECURITY_ACTIVITY_KEY,String(time));else sessionStorage.removeItem(ERP_SECURITY_ACTIVITY_KEY);}catch(_){}}
+function erpSecurityPrepareSession(){
+  // Sólo se retira el token operativo anterior; las claves dt_ de datos no se alteran.
+  try{localStorage.removeItem('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token');}catch(_){}
+  try{const t=Number(sessionStorage.getItem(ERP_SECURITY_ACTIVITY_KEY));if(t>0&&t<=Date.now()&&Date.now()-t<ERP_SECURITY_IDLE_MS)erpSecurityLastActivity=t;
+  else{sessionStorage.removeItem(ERP_SECURITY_SESSION_KEY);sessionStorage.removeItem(ERP_SECURITY_ACTIVITY_KEY);}}catch(_){}
+}
 function erpSecurityStopIdle(){if(erpSecurityIdleTimer!==null)clearInterval(erpSecurityIdleTimer);erpSecurityIdleTimer=null;}
-function erpSecurityTouch(){if(_sbConnected&&!document.body.hasAttribute('data-erp-locked'))erpSecurityLastActivity=Date.now();}
+function erpSecurityTouch(){if(_sbConnected&&!document.body.hasAttribute('data-erp-locked'))erpSecurityRecordActivity(Date.now());}
 async function erpSecurityCheckIdle(){
   if(erpSecurityIdleLocking||!_sbConnected||document.body.hasAttribute('data-erp-locked')||Date.now()-erpSecurityLastActivity<ERP_SECURITY_IDLE_MS)return;
   erpSecurityIdleLocking=true;authMostrarOverlay(true);
   try{await authLogout({scope:'local'});}catch(e){_sbConnected=false;authMostrarOverlay(true);console.warn('No se pudo cerrar la sesión remota.',e);}
   finally{erpSecurityIdleLocking=false;authMostrarError('Sesión bloqueada por inactividad. Ingrese nuevamente. Sus cambios locales pendientes se conservan.');}
 }
-function erpSecurityStartIdle(){erpSecurityStopIdle();if(!erpSecurityLastActivity)erpSecurityLastActivity=Date.now();erpSecurityIdleTimer=setInterval(erpSecurityCheckIdle,15000);}
+function erpSecurityStartIdle(){erpSecurityStopIdle();if(!erpSecurityLastActivity)erpSecurityRecordActivity(Date.now());erpSecurityIdleTimer=setInterval(erpSecurityCheckIdle,15000);}
 for(const type of ['pointerdown','keydown','touchstart'])document.addEventListener(type,erpSecurityTouch,{passive:true,capture:true});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void erpSecurityCheckIdle();});
 
@@ -7357,7 +7365,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout({scope='global'}={}) {
-  erpSecurityLastActivity=0;
+  erpSecurityRecordActivity(0);erpSecurityDidRender=false;
   authMostrarOverlay(true);
   if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();
   ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpMfaPrompt('');
@@ -7522,9 +7530,12 @@ async function initSupabase() {
     }
 
     // Crear cliente Supabase (la clave publishable es segura en frontend)
+    erpSecurityPrepareSession();
     _sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
-        // SDK persiste sesión; la contraseña nunca se guarda. El acceso requiere validación remota.
+        // El token se conserva únicamente en esta sesión de pestaña, no en localStorage.
+        storage: sessionStorage,
+        storageKey: ERP_SECURITY_SESSION_KEY,
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
@@ -7536,7 +7547,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
       if(event==='SIGNED_OUT'){
-        erpSecurityLastActivity=0;
+        erpSecurityRecordActivity(0);erpSecurityDidRender=false;
         if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();
         ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
         authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
@@ -7592,7 +7603,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         document.getElementById('auth-password').value = '';
         await erpAcceptSession(data.session);
-        console.log('[Auth] ✓ Login exitoso:', data.user.email);
+        console.log('[Auth] Inicio de sesión procesado.');
       }
     } catch (err) {
       authMostrarError('Error de conexión. Verifique su internet.');
@@ -7646,7 +7657,7 @@ async function erpAcceptSession(session){
     await erpIdentityLoad(user.data.user,level.data.currentLevel,version);
     if(version!==erpAuthGeneration)return false;
     if(!erpProfileRole?.habilitado){_sbConnected=false;throw new Error('La cuenta no tiene un rol empresarial habilitado.');}
-    if(!erpSecurityLastActivity)erpSecurityRenderAfterAuth();
+    if(!erpSecurityDidRender){erpSecurityRenderAfterAuth();erpSecurityDidRender=true;}
     authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
     if(typeof cdLoadForUser==='function')void cdLoadForUser(user.data.user.id,level.data.currentLevel);
