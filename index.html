@@ -5772,6 +5772,7 @@
         <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('dependencia')" title="Documento de soporte, no archivo oficial de carga">📄 Soporte IGSS</button>
         <button class="btn btn-primary btn-sm" onclick="nomReporteAbrir('financiero')">📊 Reporte financiero</button>
         <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('honorarios')">📄 Reporte Honorarios</button>
+        <button class="btn btn-secondary btn-sm" onclick="nomReporteAbrir('retenciones')">📄 Reporte Retenciones ISR</button>
       </div>
     </div>
 
@@ -5947,9 +5948,10 @@
           <p style="font-size:11px;color:var(--gris);">Datos de esta exportación. Para varios centros o tipos de planilla, coteje con el catálogo oficial de su patrono. <a href="https://servicios.igssgt.org/Descargas/Planilla/GenerarArchivoPlanilla_2.2.0.pdf" target="_blank" rel="noopener noreferrer">Manual IGSS</a>.</p>
         </div>
         <div id="nom-rpt-igss-pago" style="display:none;"></div>
+        <div id="nom-rpt-isr-pago" style="display:none;"></div>
         <div id="nom-rpt-preview"></div>
       </div>
-      <div class="modal-footer" style="flex-wrap:wrap;"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-reporte')">Cerrar</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-igss" style="display:none;" onclick="nomIgssAbrirPago()">💳 Gestionar pago IGSS</button><button class="btn btn-secondary" onclick="nomReporteExportar('csv')">⬇️ CSV</button><button class="btn btn-primary" onclick="nomReporteExportar('pdf')">🖨 Imprimir / PDF</button></div>
+      <div class="modal-footer" style="flex-wrap:wrap;"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-reporte')">Cerrar</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-igss" style="display:none;" onclick="nomIgssAbrirPago()">💳 Gestionar pago IGSS</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-isr" style="display:none;" onclick="nomIsrAbrirPago()">💳 Pagar ISR retenido</button><button class="btn btn-secondary" onclick="nomReporteExportar('csv')">⬇️ CSV</button><button class="btn btn-primary" onclick="nomReporteExportar('pdf')">🖨 Imprimir / PDF</button></div>
     </div>
   </div>
 
@@ -5974,6 +5976,31 @@
           <div id="igss-pago-error" style="color:#b91c1c;font-size:12px;" role="alert" aria-live="polite"></div>
         </div>
         <div class="modal-footer" style="flex-wrap:wrap;"><button type="button" class="btn btn-secondary" id="igss-pago-cancelar" onclick="cerrarModal('modal-pago-igss')">Cerrar</button><button type="submit" class="btn btn-primary" id="igss-pago-guardar" disabled>✓ Contabilizar pago</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: pago de retenciones ISR laboral -->
+  <div id="modal-pago-isr" class="modal-overlay" style="z-index:230;">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="isr-pago-titulo" style="width:95%;max-width:690px;">
+      <div class="modal-header"><h3 id="isr-pago-titulo">💳 Registrar pago ISR retenido</h3><button type="button" class="btn-cerrar-modal" id="isr-pago-cerrar" onclick="cerrarModal('modal-pago-isr')" aria-label="Cerrar">✕</button></div>
+      <form onsubmit="event.preventDefault();nomIsrConfirmarPago();">
+        <div class="modal-body" style="display:grid;gap:12px;">
+          <div id="isr-pago-resumen"></div>
+          <div id="isr-pago-campos" style="display:grid;gap:12px;">
+            <label for="isr-pago-banco">Cuenta bancaria *</label>
+            <select class="form-control" id="isr-pago-banco" required onchange="nomIsrActualizarPago()"></select>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+              <label>Fecha real del pago *<input type="date" id="isr-pago-fecha" class="form-control" required onchange="nomIsrActualizarPago()"></label>
+              <label>No. boleta / transacción bancaria *<input id="isr-pago-ref" class="form-control" maxlength="100" required oninput="nomIsrActualizarPago()"></label>
+              <label>Número de formulario / declaración SAT (opcional)<input id="isr-pago-recibo" class="form-control" maxlength="100" oninput="nomIsrActualizarPago()"></label>
+            </div>
+            <label class="nom-check-review"><input type="checkbox" id="isr-pago-confirmar" onchange="nomIsrActualizarPago()"> Confirmo que el pago completo ya se efectuó y coincide con la declaración SAT y el ISR laboral calculado. No incluye otras retenciones, devoluciones, recargos ni ajustes.</label>
+            <p style="font-size:11px;color:var(--gris);">Solo se registra la operación ya realizada. No se presenta la declaración a SAT ni se realiza una transferencia bancaria.</p>
+          </div>
+          <div id="isr-pago-error" style="color:#b91c1c;font-size:12px;" role="alert" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer" style="flex-wrap:wrap;"><button type="button" class="btn btn-secondary" id="isr-pago-cancelar" onclick="cerrarModal('modal-pago-isr')">Cerrar</button><button type="submit" class="btn btn-primary" id="isr-pago-guardar" disabled>✓ Contabilizar pago</button></div>
       </form>
     </div>
   </div>
@@ -7646,9 +7673,9 @@ function erpClearCloudViews() {
   erpAuditView=null;
   if(typeof nominaLimpiarImpresion==='function')nominaLimpiarImpresion();
   if(typeof erpCerrarPoliza==='function')erpCerrarPoliza();
-  for(const id of ['nom-rpt-preview','nom-rpt-igss-pago','igss-pago-resumen','igss-pago-error','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
-  for(const id of ['modal-nom-reporte','modal-nom-permiso','modal-pago-igss']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
-  for(const id of ['igss-pago-banco','igss-pago-fecha','igss-pago-ref','igss-pago-recibo','nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
+  for(const id of ['nom-rpt-preview','nom-rpt-igss-pago','igss-pago-resumen','igss-pago-error','nom-rpt-isr-pago','isr-pago-resumen','isr-pago-error','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
+  for(const id of ['modal-nom-reporte','modal-nom-permiso','modal-pago-igss','modal-pago-isr']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
+  for(const id of ['igss-pago-banco','igss-pago-fecha','igss-pago-ref','igss-pago-recibo','isr-pago-banco','isr-pago-fecha','isr-pago-ref','isr-pago-recibo','nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
   for(const id of ['cfg-audit-result','cfg-recovery-result']){
     const el=document.getElementById(id);if(el)el.textContent='';
   }
@@ -14325,6 +14352,7 @@ function eliminarMovBanco(id) {
   const mov = movs.find(m => m.id === id);
   if (!mov) return;
   if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
+  if(mov.isrPagoId){mostrarToast('Pago ISR laboral vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.igssPagoId){mostrarToast('Pago IGSS vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.planillaId){mostrarToast('Pago de nómina vinculado: requiere reversión bancaria validada','error');return;}
   if(mov.reciboId){mostrarToast('Cobro vinculado: revierta desde el recibo en Ingresos.','error');return;}
@@ -15068,6 +15096,8 @@ function renderDetalleBanco() {
       : esTransferencia ? '<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:8px;">Transf</span>' : '—';
     const acciones = anulado
       ? `<span style="font-size:10px;background:#fee2e2;color:#dc2626;padding:2px 7px;border-radius:8px;font-weight:600;">ANULADO</span>`
+      : m.isrPagoId
+      ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago ISR laboral vinculado</span>'
       : m.igssPagoId
       ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago IGSS vinculado</span>'
       : esAutoRecibo
@@ -18773,7 +18803,7 @@ function reabrirPeriodoEspecifico(mes) {
 }
 
 function abrirModalAsiento(id) {
-  if(id&&getAsientos().some(a=>a.id===id&&a.igssPagoId)){mostrarToast('Pago IGSS vinculado: las partidas no son editables por separado.','error');return;}
+  if(id&&getAsientos().some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: las partidas no son editables por separado.','error');return;}
   poblarSelectsCuentas();
   const hoy = new Date().toISOString().split('T')[0];
   document.getElementById('asiento-id').value          = '';
@@ -18834,7 +18864,7 @@ function guardarAsiento() {
   const cC = cuentas.find(x => x.id === creditoId);
 
   const asientos = getAsientos();
-  if(id&&asientos.some(a=>a.id===id&&a.igssPagoId)){mostrarToast('Pago IGSS vinculado: no se permite editar la partida por separado.','error');return;}
+  if(id&&asientos.some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: no se permite editar la partida por separado.','error');return;}
   if (id) {
     const idx = asientos.findIndex(a => a.id === id);
     if (idx !== -1) {
@@ -18866,6 +18896,7 @@ function anularAsiento(id) {
   const a = asientos.find(x => x.id === id);
   if (!a) return;
   if (a.anulado) { mostrarToast('Este asiento ya está anulado', 'info'); return; }
+  if(a.isrPagoId){mostrarToast('Pago ISR laboral vinculado: no anule su partida por separado. Requiere reversión autorizada.','error');return;}
   if(a.igssPagoId){mostrarToast('Pago IGSS vinculado: no anule sus partidas por separado. Requiere reversión autorizada.','error');return;}
   if(a.planillaId){mostrarToast('Use el flujo de planilla; no anule asientos individuales de nómina','error');return;}
   // Control período cerrado en anulación
@@ -18952,9 +18983,10 @@ function renderDiario() {
       <td style="font-size:12px;color:#166534;${txtStyle}">${a.creditoNombre}</td>
       <td style="text-align:right;font-weight:600;${txtStyle}">Q ${fmt(a.monto)}</td>
       <td style="text-align:center;white-space:nowrap;">
+        ${!esAnulado&&a.isrPagoId ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago ISR laboral vinculado</span>' : ''}
         ${!esAnulado&&a.igssPagoId ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago IGSS vinculado</span>' : ''}
-        ${!esAnulado&&!a.igssPagoId ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>` : ''}
-        ${!esAnulado&&!a.igssPagoId ? `<button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="anularAsiento('${a.id}')" title="Anular asiento">⊘</button>` : ''}
+        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>` : ''}
+        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId ? `<button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="anularAsiento('${a.id}')" title="Anular asiento">⊘</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -27710,6 +27742,7 @@ function nominaPlanillasSuperpuestas(hist,mes,tipo){return hist.filter(p=>!p.anu
 function nominaPlanillaSuperpuesta(hist,mes,tipo){return nominaPlanillasSuperpuestas(hist,mes,tipo)[0];}
 function nominaMotivoNoAnular(p,hist=getPlanillas(),diario=getAsientos(),movs=getMovBancos(),cerrados=getPeriodosCerrados()){
   if(!p||p.anulada||p.estado==='anulada')return 'La planilla ya está anulada o no existe.';
+  if(p.pagoIsr||diario.some(a=>a.isrPagoId&&(a.isrPeriodo===p.periodo||a.planillasIds?.includes(p.id)))||movs.some(m=>m.isrPagoId&&(m.isrPeriodo===p.periodo||m.planillasIds?.includes(p.id))))return 'La planilla tiene un pago ISR laboral vinculado; requiere conciliación autorizada antes de anular.';
   if(p.pagoIgss||diario.some(a=>a.igssPagoId&&(a.igssPeriodo===p.periodo||a.planillasIds?.includes(p.id)))||movs.some(m=>m.igssPagoId&&(m.igssPeriodo===p.periodo||m.planillasIds?.includes(p.id))))return 'La planilla tiene un pago IGSS vinculado; requiere conciliación autorizada antes de anular.';
   if(p.estado!=='contabilizada'||p.pagoNomina||movs.some(m=>m.planillaId===p.id)||diario.some(a=>a.id===p.id+'-PAGO'||a.id===p.id+'-PAGO-APLICACION'))return 'La planilla está pagada, tiene pagos vinculados o no está contabilizada.';
   if(cerrados.includes(p.periodo))return 'El período contable está cerrado.';
@@ -28520,9 +28553,9 @@ function nomPermisosCSV(){
 
 let nomReporteTipo='dependencia';
 async function nomReporteAbrir(tipo){
-  try{if(!['dependencia','honorarios','financiero'].includes(tipo))throw Error('Tipo de reporte inválido.');
+  try{if(!['dependencia','honorarios','financiero','retenciones'].includes(tipo))throw Error('Tipo de reporte inválido.');
     await erpVerificarAccesoNomina();
-    nomReporteTipo=tipo;document.getElementById('nom-rpt-titulo').textContent=tipo==='dependencia'?'Reporte de relación de dependencia — revisión IGSS':tipo==='financiero'?'Reporte financiero de nómina':'Reporte general de honorarios';
+    nomReporteTipo=tipo;document.getElementById('nom-rpt-titulo').textContent=tipo==='dependencia'?'Reporte de relación de dependencia — revisión IGSS':tipo==='financiero'?'Reporte financiero de nómina':tipo==='retenciones'?'Reporte de retenciones ISR — relación de dependencia':'Reporte general de honorarios';
     document.querySelector('#modal-nom-reporte .modal').style.maxWidth=tipo==='financiero'?'1500px':'1000px';
     document.getElementById('nom-rpt-mes').value=document.getElementById('nom-mes').value||new Date().toISOString().slice(0,7);
     document.getElementById('nom-rpt-igss-config').style.display=tipo==='dependencia'?'grid':'none';
@@ -28675,7 +28708,55 @@ function nomFinHTML(m){
       return '<section style="margin-bottom:16px;"><h4 style="font-size:14px;margin:12px 0 8px;">'+esc(sec.titulo)+'</h4><div style="overflow:auto;max-width:100%;"><table class="tabla-datos nom-fin-table" style="font-size:11px;width:100%;border-collapse:collapse;"><thead><tr>'+sec.headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(sec.rows.length?sec.rows.map(r=>row(r)).join(''):'<tr><td colspan="'+sec.headers.length+'">Sin registros</td></tr>')+'</tbody>'+(sec.totalRow?'<tfoot style="background:#e8eef5;">'+row(sec.totalRow,'th')+'</tfoot>':'')+'</table></div></section>';
     }).join('');
 }
-function nomReporteActual(){const mes=document.getElementById('nom-rpt-mes').value,empresa=nomReporteEmpresa();return nomReporteTipo==='financiero'?nomFinModelo(mes,empresa,getPlanillas(),getMovBancos(),getBancos()):nomReporteModelo(nomReporteTipo,mes,empresa,getEmpleados(),getPlanillas(),getVacaciones());}
+
+/** Reporte mensual interno de ISR de trabajo. No recalcula impuesto ni declara en SAT. */
+function nomIsrModelo(mes,empresa,emps,planillas){
+  nomPeriodo(mes);
+  const ps=planillas.filter(p=>p.periodo===mes&&!p.anulada&&['contabilizada','pagada'].includes(p.estado)),porEmp=new Map(),ids=new Set(),tipos=new Set(),warnings=[];
+  const tiposLabel={mensual:'Mensual',quincenal1:'1.ª quincena',quincenal2:'2.ª quincena'};
+  for(const p of ps){
+    if(!p.id||ids.has(p.id)||!tiposLabel[p.tipo]||tipos.has(p.tipo)||tipos.has('mensual')||(p.tipo==='mensual'&&tipos.size))throw Error('Hay planillas superpuestas o duplicadas; revise antes de emitir el reporte.');
+    ids.add(p.id);tipos.add(p.tipo);
+    if(!Array.isArray(p.lineas)||!p.lineas.length)throw Error('Planilla '+p.id+' sin detalle contabilizado.');
+    const vistos=new Set();let suma=0;
+    for(const l of p.lineas){
+      if(!l.empId||vistos.has(l.empId))throw Error('Empleado repetido o sin identificador en planilla '+p.id+'.');
+      vistos.add(l.empId);
+      const e=emps.find(e=>e.id===l.empId),nit=String(l.igssFicha?.nit||e?.nit||'').trim(),isr=nominaCentavos(l.isr,'ISR de '+(l.nombre||l.empId)),bruto=nominaCentavos(l.totalDevengado,'Devengado de '+(l.nombre||l.empId));suma+=isr;
+      const x=porEmp.get(l.empId)||{codigo:l.codigoEmpleado||e?.codigo||'',nombre:l.nombre||e?.nombre||l.empId,nit,bruto:0,isr:0,tipos:[],nitRevisar:false};
+      if(nit&&x.nit&&nit!==x.nit)x.nitRevisar=true;
+      if(!x.nit)x.nit=nit;
+      if(!l.igssFicha?.nit)x.nitRevisar=true;
+      x.bruto+=bruto;x.isr+=isr;x.tipos.push(tiposLabel[p.tipo]);porEmp.set(l.empId,x);
+    }
+    if(p.totales?.isr!=null&&nominaCentavos(p.totales.isr,'Total ISR contabilizado')!==suma)throw Error('El ISR de planilla '+p.id+' no concilia con el detalle.');
+  }
+  const items=[...porEmp.values()].filter(x=>x.isr>0).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')),total=items.reduce((n,x)=>n+x.isr,0),bruto=items.reduce((n,x)=>n+x.bruto,0);
+  if(!ps.length)warnings.push('No hay planillas contabilizadas del período. No se estimaron retenciones.');
+  else if(!tipos.has('mensual')&&tipos.size!==2)warnings.push('Reporte parcial de una quincena: contabilice la otra antes de registrar el pago mensual.');
+  if(items.some(x=>!x.nit||x.nitRevisar))warnings.push('Hay NIT faltantes, tomados de la ficha actual o diferentes entre planillas. Verifique antes de declarar.');
+  if(ps.length&&!total)warnings.push('No se registraron retenciones de ISR laboral positivas en el período.');
+  warnings.push('Documento interno de soporte. Coteje NIT, remuneraciones y retenciones con la declaración SAT. No incluye retenciones de honorarios, devoluciones, recargos ni otros ajustes; no sustituye el formulario oficial.');
+  const money=n=>'Q '+fmtMoney(n/100);
+  return {tipo:'retenciones',mes,empresa,warnings,sections:[
+    {titulo:'Empleados con retención ISR laboral',headers:['Código','Nombre completo','NIT','Concepto','Período liquidado','Remuneración devengada (GTQ)','ISR retenido (GTQ)'],rows:items.map(x=>[x.codigo,x.nombre,x.nit||'Por completar','Rentas del trabajo',x.tipos.join(' / '),money(x.bruto),money(x.isr)])},
+    {titulo:'Resumen mensual',headers:['Empleados con retención','Remuneración devengada (GTQ)','Total ISR retenido (GTQ)'],rows:[[items.length,money(bruto),money(total)]]}
+  ],total};
+}
+
+function nomIsrReporteActual(mes,empresa){
+  const m=nomIsrModelo(mes,empresa,getEmpleados(),getPlanillas());
+  if(m.total>0){
+    try{
+      const ctx=nomIsrPagoContexto(mes);
+      if(ctx.total!==m.total)throw Error('El total del reporte no coincide con el diario.');
+      m.sections.push({titulo:'Estado del pago SAT — ISR laboral',headers:['Estado','Monto (GTQ)','Fecha de pago','Banco','Referencia bancaria','Declaración SAT','Asiento'],rows:[[ctx.pagado?'Pago registrado':'Pendiente de pago','Q '+fmtMoney(ctx.total/100),ctx.mov?.fecha||'—',ctx.banco?.nombre||'—',ctx.mov?.referencia||'—',ctx.mov?.declaracionIsr||'—',ctx.pagado?ctx.asientos.map(a=>a.numero||a.id).join(', '):'—']]});
+    }catch(e){m.warnings.push('Pago no disponible: '+e.message);}
+  }
+  return m;
+}
+
+function nomReporteActual(){const mes=document.getElementById('nom-rpt-mes').value,empresa=nomReporteEmpresa();return nomReporteTipo==='retenciones'?nomIsrReporteActual(mes,empresa):nomReporteTipo==='financiero'?nomFinModelo(mes,empresa,getPlanillas(),getMovBancos(),getBancos()):nomReporteModelo(nomReporteTipo,mes,empresa,getEmpleados(),getPlanillas(),getVacaciones());}
 function nomReporteHTML(model){
   if(model.tipo==='financiero')return nomFinHTML(model);
   const esc=erpIdentityHtml,box=(k,v)=>'<span><strong>'+esc(k)+': </strong>'+esc(v||'Por completar')+'</span>';
@@ -28832,17 +28913,165 @@ async function nomIgssConfirmarPago(){
   }catch(e){err.textContent=e.message;mostrarToast(e.message,'error');}
   finally{nomIgssGuardando=false;nominaGuardando=false;btn.textContent='✓ Contabilizar pago';['banco','fecha','ref','recibo','confirmar','cerrar','cancelar'].forEach(k=>nomIgssEl(k).disabled=false);const msg=err.textContent;nomIgssActualizarPago();if(msg)err.textContent=msg;}
 }
-function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}nomIgssReportePanel();}
-function nomReporteExportar(formato){
-  try{nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':m.tipo==='financiero'?'Reporte financiero de nómina':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':m.tipo==='financiero'?'Nomina_Financiera_':'Honorarios_')+m.mes;
+const NOM_ISR_CUOTAS=[['2111','isr','ISR laboral retenido']];
+function nomIsrIdsIguales(a,b){return Array.isArray(a)&&a.length===b.length&&new Set(a).size===a.length&&b.every(x=>a.includes(x));}
+function nomIsrPagoContexto(mes,ps=getPlanillas(),diario=getAsientos(),movs=getMovBancos(),bancos=getBancos()){
+  const periodo=nomPeriodo(mes),id='ISR-PAGO-'+mes;
+  const planillas=ps.filter(p=>p.periodo===mes&&!p.anulada&&['contabilizada','pagada'].includes(p.estado));
+  if(!planillas.length)throw Error('No hay planillas contabilizadas del período seleccionado.');
+  const tipos=planillas.map(p=>p.tipo);
+  if(!(tipos.length===1&&tipos[0]==='mensual')&&!(tipos.length===2&&tipos.includes('quincenal1')&&tipos.includes('quincenal2')))throw Error('El pago mensual requiere una planilla mensual vigente o las dos quincenas contabilizadas. Revise las planillas del período.');
+  const ids=planillas.map(p=>p.id).sort();if(ids.some(x=>!x)||new Set(ids).size!==ids.length)throw Error('Hay referencias de planilla duplicadas.');
+  const importes=NOM_ISR_CUOTAS.map(([codigo,k,label])=>({codigo,k,label,centavos:0,cuenta:_cuentaOperativa(codigo)})),bases=[],porPlan=Object.create(null);
+  for(const p of planillas){
+    // Excluir la liquidación de salarios (que puede haberse pagado antes o después).
+    const excluidos=new Set([p.id+'-PAGO',p.id+'-PAGO-APLICACION',p.pagoNomina?.asientoId,p.pagoNomina?.asientoAplicacionId].filter(Boolean));
+    const {a}=nominaVinculos(p,diario.filter(x=>!excluidos.has(x.id)));
+    if(a.some(x=>!nominaFechaValida(x.fecha)))throw Error('Fecha de devengo inválida en planilla '+p.id+'.');
+    bases.push(...a);porPlan[p.id]=0;
+    const empleados=new Set();
+    for(const l of p.lineas){
+      if(!l.empId||empleados.has(l.empId))throw Error('Empleado sin identificador o duplicado en planilla '+p.id+'.');
+      empleados.add(l.empId);
+    }
+    for(const item of importes){
+      const n=p.lineas.reduce((s,l)=>s+nominaCentavos(l[item.k],item.label),0);
+      if(p.totales?.[item.k]!=null&&nominaCentavos(p.totales[item.k],item.label+' contabilizado')!==n)throw Error('Los totales de '+item.label+' no concilian con la planilla '+p.id+'.');
+      if(n&&(!item.cuenta||String(item.cuenta.tipo)!=='2'||item.cuenta.naturaleza!=='acreedora'))throw Error('Configure la cuenta por pagar '+item.codigo+' — '+item.label+'.');
+      item.centavos+=n;porPlan[p.id]+=n;
+    }
+  }
+  const total=importes.reduce((s,x)=>s+x.centavos,0);
+  if(!Number.isSafeInteger(total)||total<=0)throw Error('No hay retenciones ISR laborales con importe positivo para pagar.');
+  const positivos=importes.filter(x=>x.centavos>0),devengo=bases.map(a=>a.fecha).sort().at(-1),asientoIds=positivos.map(x=>id+'-'+x.codigo),movId=id+'-MOV';
+  const prevA=diario.filter(a=>a.isrPagoId===id||a.isrPeriodo===mes||String(a.id||'').startsWith(id+'-'));
+  const prevM=movs.filter(m=>m.isrPagoId===id||m.isrPeriodo===mes||m.id===movId);
+  const ctx={mes,id,ps,diario,movs,planillas,ids,importes,positivos,total,devengo,asientoIds,movId,porPlan,pagado:false,firma:JSON.stringify({planillas,bases})};
+  if(prevA.length||prevM.length||planillas.some(p=>p.pagoIsr)){
+    const m=prevM.length===1?prevM[0]:null,b=m&&bancos.find(b=>b.id===m.bancoId),c=nominaPagoBanco(b);
+    let ok=false;
+    try{
+      ok=!!m&&!m.anulado&&m.id===movId&&m.isrPagoId===id&&m.isrPeriodo===mes&&m.tipo==='egreso'&&c&&nominaFechaValida(m.fecha)&&m.fecha>=devengo&&String(m.referencia||'').trim()&&nominaCentavos(m.monto,'Egreso ISR')===total&&nomIsrIdsIguales(m.planillasIds,ids)&&nomIsrIdsIguales(m.asientosIds,asientoIds)&&m.asientoId===asientoIds[0]&&prevA.length===positivos.length&&positivos.every(x=>{
+        const a=prevA.find(a=>a.id===id+'-'+x.codigo);
+        return a&&!a.anulado&&a.isrPagoId===id&&a.isrPeriodo===mes&&a.fecha===m.fecha&&a.debitoId===x.cuenta.id&&a.creditoId===c.id&&a.referencia===m.referencia&&nomIsrIdsIguales(a.planillasIds,ids)&&nominaCentavos(a.monto,x.label)===x.centavos;
+      })&&planillas.every(p=>p.pagoIsr?.id===id&&p.pagoIsr.periodo===mes&&p.pagoIsr.movimientoId===movId&&p.pagoIsr.bancoId===m.bancoId&&p.pagoIsr.referencia===m.referencia&&p.pagoIsr.fecha===m.fecha&&nomIsrIdsIguales(p.pagoIsr.asientosIds,asientoIds)&&nominaCentavos(p.pagoIsr.montoPlanilla,'Pago por planilla')===porPlan[p.id]);
+    }catch(e){ok=false;}
+    if(!ok)throw Error('Hay registro previo de pago ISR, pero Diario, Bancos y Planillas no concilian. Revise antes de volver a registrar; no se duplicará el pago.');
+    return {...ctx,pagado:true,mov:m,asientos:prevA,banco:b};
+  }
+  // Los débitos anteriores sin período identificado podrían ser pagos manuales ya realizados.
+  // No asignar por semejanza ni duplicar una obligación.
+  const cuentas=new Set(importes.flatMap(x=>[x.codigo,x.cuenta?.id].filter(Boolean)));
+  const ambiguo=diario.find(a=>!a.anulado&&a.estado!=='anulado'&&(!a.fecha||a.fecha>=periodo.inicio)&&!a.isrPagoId&&(
+    cuentas.has(a.debitoId)||[...(Array.isArray(a.partidas)?a.partidas:[]),...(Array.isArray(a.partidas_sync)?a.partidas_sync:[])].some(p=>p.tipo==='D'&&cuentas.has(p.cuenta||p.cuenta_codigo||p.cuentaId))
+  ));
+  if(ambiguo)throw Error('Existe una partida manual de débito a ISR por pagar (asiento '+(ambiguo.numero||ambiguo.id)+'). Revise a qué período corresponde antes de registrar para no duplicar el pago.');
+  return ctx;
+}
+function nomIsrPrepararPago(mes,bancoId,fecha,referencia,recibo,firma){
+  const ctx=nomIsrPagoContexto(mes);if(ctx.pagado)throw Error('El pago ISR del período ya fue registrado.');
+  if(!firma||ctx.firma!==firma)throw Error('Las planillas cambiaron. Cierre y vuelva a abrir la ventana de pago.');
+  const b=getBancos().find(x=>x.id===bancoId),c=nominaPagoBanco(b);
+  if(!b||!c)throw Error('Seleccione un banco en quetzales con cuenta corriente o ahorro válida.');
+  if(!nominaFechaValida(fecha)||fecha>nominaPagoHoy())throw Error('Seleccione la fecha real del pago; no puede ser futura.');
+  if(fecha<ctx.devengo)throw Error('La fecha del pago no puede ser anterior al último devengo del período ('+ctx.devengo+'). Un anticipo requiere conciliación separada.');
+  if(getPeriodosCerrados().includes(fecha.slice(0,7)))throw Error('El período contable de la fecha del pago está cerrado.');
+  referencia=String(referencia||'').trim();recibo=String(recibo||'').trim();
+  if(!referencia||referencia.length>100||recibo.length>100)throw Error('Ingrese una referencia bancaria válida (máximo 100 caracteres).');
+  if(ctx.movs.some(m=>!m.anulado&&m.bancoId===bancoId&&String(m.referencia||'').trim()===referencia))throw Error('La referencia bancaria ya está registrada en esta cuenta.');
+  if(recibo&&ctx.movs.some(m=>!m.anulado&&m.isrPagoId&&String(m.declaracionIsr||'').trim().toLowerCase()===recibo.toLowerCase()))throw Error('La declaración SAT ya fue registrada.');
+  return {...ctx,b,c,fecha,referencia,recibo};
+}
+function nomIsrRegistrarPago(mes,bancoId,fecha,referencia,recibo,firma,actor){
+  if(!actor)throw Error('Se requiere autorización vigente de nómina.');
+  const x=nomIsrPrepararPago(mes,bancoId,fecha,referencia,recibo,firma),ahora=new Date().toISOString();
+  const meta={isrPagoId:x.id,isrPeriodo:mes,planillasIds:x.ids,declaracionIsr:x.recibo,autorizadoPor:actor,creadoEn:ahora};
+  const asientos=x.positivos.map((q,i)=>({id:x.id+'-'+q.codigo,numero:x.diario.length+i+1,fecha,descripcion:'Pago ISR '+mes+' — '+q.label,debitoId:q.cuenta.id,debitoNombre:q.codigo+' '+q.cuenta.nombre,creditoId:x.c.id,creditoNombre:x.c.codigo+' '+x.c.nombre,monto:q.centavos/100,referencia:x.referencia,origen:'nomina',...meta}));
+  _validarPartidaDoble(asientos,'Pago ISR '+mes,fecha);
+  const mov={id:x.movId,bancoId,fecha,tipo:'egreso',descripcion:'Pago de ISR laboral retenido — '+mes,monto:x.total/100,referencia:x.referencia,asientoId:asientos[0].id,asientosIds:x.asientoIds,origen:'nomina',generadoAuto:true,anulado:false,conciliado:false,...meta};
+  const pago={id:x.id,periodo:mes,bancoId,fecha,referencia:x.referencia,declaracionIsr:x.recibo,movimientoId:mov.id,asientosIds:x.asientoIds,autorizadoPor:actor,registradoEn:ahora};
+  // Se conserva el estado del pago de sueldo; las cuotas son una obligación distinta.
+  // El RPC contable CAS sincroniza diario, movimientos y planillas en una transacción.
+  try{setAsientos([...x.diario,...asientos]);setMovBancos([...x.movs,mov]);setPlanillas(x.ps.map(p=>x.ids.includes(p.id)?{...p,pagoIsr:{...pago,montoPlanilla:x.porPlan[p.id]/100}}:p));}
+  catch(e){try{setAsientos(x.diario);setMovBancos(x.movs);setPlanillas(x.ps);}catch(restore){throw Error('No se pudo restaurar la caché. No sincronice hasta conciliar los registros de pago ISR.');}throw e;}
+  return mov;
+}
+function nomIsrResumenHtml(ctx,detalle=false){
+  const esc=erpIdentityHtml,money=n=>'Q '+fmtMoney(n/100),rows=ctx.importes.map(q=>'<tr><td>'+esc(q.codigo+' · '+q.label)+'</td><td style="text-align:right;">'+esc(money(q.centavos))+'</td></tr>').join('');
+  return '<div style="padding:12px;border:1px solid #cbdaf5;border-radius:8px;background:#f0f5ff;"><strong>Retenciones ISR laboral — '+esc(ctx.mes)+'</strong><div style="font-size:12px;color:#475569;margin:4px 0;">'+ctx.planillas.length+' planilla(s) contabilizada(s) · Devengo: '+esc(ctx.devengo)+'</div><table class="tabla-datos" style="width:100%;font-size:12px;"><tbody>'+rows+'</tbody></table><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;"><b>Total '+(ctx.pagado?'pagado registrado':'a pagar a la SAT')+'</b><strong style="font-size:24px;color:#166534;white-space:nowrap;">'+esc(money(ctx.total))+'</strong></div><small>Importe calculado, no editable. No incluye retenciones de honorarios, devoluciones, recargos ni ajustes.</small></div>'+
+  (ctx.pagado?'<div style="margin-top:10px;padding:12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;"><strong>✓ Pago registrado</strong><div>Fecha: '+esc(ctx.mov.fecha)+' · Banco: '+esc(ctx.banco.nombre)+'</div><div>Referencia bancaria: '+esc(ctx.mov.referencia)+(ctx.mov.declaracionIsr?' · Declaración SAT: '+esc(ctx.mov.declaracionIsr):'')+'</div><small>Asientos: '+esc(ctx.asientos.map(a=>a.numero||a.id).join(', '))+' · Movimiento: '+esc(ctx.mov.id)+'</small></div>':'')+
+  (detalle&&ctx.pagado?'<h4 style="margin:12px 0 6px;">Póliza del pago</h4><div style="overflow:auto;"><table class="tabla-datos" style="width:100%;"><thead><tr><th>Cuenta</th><th>Debe</th><th>Haber</th></tr></thead><tbody>'+ctx.positivos.map(q=>'<tr><td>'+esc(q.codigo+' '+q.cuenta.nombre)+'</td><td style="text-align:right;">'+esc(money(q.centavos))+'</td><td>—</td></tr>').join('')+'<tr><td>'+esc(nominaPagoBanco(ctx.banco).codigo+' '+nominaPagoBanco(ctx.banco).nombre)+'</td><td>—</td><td style="text-align:right;">'+esc(money(ctx.total))+'</td></tr><tr><td><b>TOTALES</b></td><td style="text-align:right;"><b>'+esc(money(ctx.total))+'</b></td><td style="text-align:right;"><b>'+esc(money(ctx.total))+'</b></td></tr></tbody></table></div>':'');
+}
+function nomIsrReportePanel(){
+  const panel=document.getElementById('nom-rpt-isr-pago'),btn=document.getElementById('nom-rpt-pagar-isr');
+  if(!panel||!btn)return;
+  const visible=nomReporteTipo==='retenciones';panel.style.cssText=visible?'display:block;':'display:none;';btn.style.display=visible?'':'none';panel.innerHTML='';btn.disabled=true;btn.textContent='💳 Pagar ISR retenido';
+  if(!visible)return;
+  try{
+    const ctx=nomIsrPagoContexto(document.getElementById('nom-rpt-mes').value);
+    panel.innerHTML=nomIsrResumenHtml(ctx);btn.disabled=false;
+    if(ctx.pagado)btn.textContent='📒 Ver pago ISR registrado';
+  }catch(e){panel.textContent=e.message;panel.style.cssText='display:block;padding:10px;background:#fff4e5;border-radius:6px;font-size:12px;color:#92400e;';}
+}
+let nomIsrActual=null,nomIsrGuardando=false;
+function nomIsrEl(k){return document.getElementById('isr-pago-'+k);}
+function nomIsrActualizarPago(){
+  const btn=nomIsrEl('guardar'),err=nomIsrEl('error');btn.disabled=true;err.textContent='';
+  if(!nomIsrActual||nomIsrActual.pagado||nomIsrGuardando||nominaGuardando)return;
+  try{
+    nomIsrPrepararPago(nomIsrActual.mes,nomIsrEl('banco').value,nomIsrEl('fecha').value,nomIsrEl('ref').value,nomIsrEl('recibo').value,nomIsrActual.firma);
+    btn.disabled=!nomIsrEl('confirmar').checked;
+  }catch(e){err.textContent=e.message;}
+}
+async function nomIsrAbrirPago(){
+  if(nomIsrGuardando||nominaGuardando||nomReporteTipo!=='retenciones')return;
+  try{
+    const mes=document.getElementById('nom-rpt-mes').value;
+    await erpVerificarAccesoNomina();
+    if(nomIsrGuardando||nominaGuardando||nomReporteTipo!=='retenciones'||document.getElementById('nom-rpt-mes').value!==mes||!document.getElementById('modal-nom-reporte').classList.contains('open'))return;
+    const ctx=nomIsrPagoContexto(mes),bs=getBancos().filter(b=>nominaPagoBanco(b));
+    nomIsrActual={mes,firma:ctx.firma,pagado:ctx.pagado};
+    nomIsrEl('titulo').textContent=ctx.pagado?'📒 Pago ISR registrado':'💳 Registrar pago ISR retenido';
+    nomIsrEl('resumen').innerHTML=nomIsrResumenHtml(ctx,true);
+    nomIsrEl('campos').style.display=ctx.pagado?'none':'grid';
+    nomIsrEl('guardar').style.display=ctx.pagado?'none':'';nomIsrEl('guardar').disabled=true;
+    const sel=nomIsrEl('banco');sel.innerHTML='<option value="">— Selecciona banco —</option>'+bs.map(b=>'<option value="'+erpIdentityHtml(b.id)+'">'+erpIdentityHtml(b.nombre)+' — '+erpIdentityHtml(b.cuentaNum||'')+'</option>').join('');
+    if(bs.length===1)sel.value=bs[0].id;
+    const f=nomIsrEl('fecha');f.value=nominaPagoHoy();f.max=nominaPagoHoy();f.min=ctx.devengo;
+    nomIsrEl('ref').value='';nomIsrEl('recibo').value='';nomIsrEl('confirmar').checked=false;nomIsrEl('error').textContent='';
+    ['banco','fecha','ref','recibo','confirmar'].forEach(k=>nomIsrEl(k).disabled=ctx.pagado);
+    abrirModal('modal-pago-isr');nomIsrActualizarPago();
+  }catch(e){mostrarToast(e.message,'error');}
+}
+async function nomIsrConfirmarPago(){
+  if(nomIsrGuardando||nominaGuardando||!nomIsrActual||nomIsrActual.pagado||!nomIsrEl('confirmar').checked)return;
+  const actual=nomIsrActual,banco=nomIsrEl('banco').value,fecha=nomIsrEl('fecha').value,ref=nomIsrEl('ref').value,recibo=nomIsrEl('recibo').value,err=nomIsrEl('error'),btn=nomIsrEl('guardar');
+  try{nomIsrPrepararPago(actual.mes,banco,fecha,ref,recibo,actual.firma);}catch(e){err.textContent=e.message;return;}
+  nomIsrGuardando=true;nominaGuardando=true;btn.disabled=true;btn.textContent='Registrando…';err.textContent='';
+  ['banco','fecha','ref','recibo','confirmar','cerrar','cancelar'].forEach(k=>nomIsrEl(k).disabled=true);
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(nomIsrActual!==actual||!document.getElementById('modal-pago-isr').classList.contains('open')||nomReporteTipo!=='retenciones'||document.getElementById('nom-rpt-mes').value!==actual.mes)throw Error('La ventana o período cambió. No se registró el pago.');
+    if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling)throw Error('Hay una sincronización en curso. Espere a que finalice.');
+    if(permiso.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La autorización cambió. Vuelve a abrir el pago.');
+    nomIsrRegistrarPago(actual.mes,banco,fecha,ref,recibo,actual.firma,permiso.actor);
+    nomIsrActual=null;cerrarModal('modal-pago-isr');nomReporteRender();renderTablaPlanillas();mostrarToast('Pago ISR laboral registrado. Confirme sincronización de Diario, Bancos y Planillas.','success');
+  }catch(e){err.textContent=e.message;mostrarToast(e.message,'error');}
+  finally{nomIsrGuardando=false;nominaGuardando=false;btn.textContent='✓ Contabilizar pago';['banco','fecha','ref','recibo','confirmar','cerrar','cancelar'].forEach(k=>nomIsrEl(k).disabled=false);const msg=err.textContent;nomIsrActualizarPago();if(msg)err.textContent=msg;}
+}
+
+function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}nomIgssReportePanel();nomIsrReportePanel();}
+async function nomReporteExportar(formato){
+  let pre=null;
+  try{if(nomReporteTipo==='retenciones'){const mes=document.getElementById('nom-rpt-mes').value;if(formato!=='csv'){pre=window.open('','_blank');if(!pre)throw Error('Permita ventanas emergentes para imprimir.');}await erpVerificarAccesoNomina();if(nomReporteTipo!=='retenciones'||document.getElementById('nom-rpt-mes').value!==mes||!document.getElementById('modal-nom-reporte').classList.contains('open'))throw Error('El reporte cambió; vuelva a imprimir.');}else nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':m.tipo==='financiero'?'Reporte financiero de nómina':m.tipo==='retenciones'?'Reporte de retenciones ISR — relación de dependencia':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':m.tipo==='financiero'?'Nomina_Financiera_':m.tipo==='retenciones'?'Retenciones_ISR_':'Honorarios_')+m.mes;
     if(formato==='csv'){
       const rows=[[title],['Período',m.mes],...Object.entries(m.empresa).filter(([k])=>m.tipo==='dependencia'||!['patrono','actividad','centro','depto','planilla'].includes(k)),[],['Revisión'],...m.warnings.map(w=>[w])];
       for(const sec of m.sections)rows.push([], [sec.titulo],sec.headers,...sec.rows,...(sec.totalRow?[sec.totalRow]:[]));
       nomDescargarCSV(filename,rows);return;
     }
-    const w=window.open('','_blank');if(!w)throw Error('Permita ventanas emergentes para imprimir.');
-    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+erpIdentityHtml(title)+'</title><style>@page{size:A3 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#142238;margin:0}h1{font-size:21px}table{border-collapse:collapse;table-layout:auto}th,td{border:1px solid #b7c5d4;padding:5px;overflow-wrap:anywhere;vertical-align:top}th{background:#e0e8f0;color:#142238;font-size:10px}td{font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}h4{break-after:avoid}.nom-report-warnings,.nom-fin-cards{break-inside:avoid}.nom-fin-table tfoot{display:table-row-group}.nom-fin-table tfoot th{font-weight:bold;background:#e8eef5}.nom-fin-table th{font-size:10px}.nom-fin-table td{font-size:10px}@media print{section>div{overflow:visible!important}button{display:none}}</style></head><body><h1>'+erpIdentityHtml(title)+'</h1>'+nomReporteHTML(m)+'<p>Documento interno confidencial · '+erpIdentityHtml(new Date().toLocaleDateString('es-GT'))+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');w.document.close();w.focus();
-  }catch(e){mostrarToast(e.message,'error');}
+    const w=pre||window.open('','_blank');if(!w)throw Error('Permita ventanas emergentes para imprimir.');
+    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'+erpIdentityHtml(title)+'</title><style>@page{size:'+(m.tipo==='retenciones'?'letter':'A3')+' landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#142238;margin:0}h1{font-size:21px}table{border-collapse:collapse;table-layout:auto}th,td{border:1px solid #b7c5d4;padding:5px;overflow-wrap:anywhere;vertical-align:top}th{background:#e0e8f0;color:#142238;font-size:10px}td{font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}h4{break-after:avoid}.nom-report-warnings,.nom-fin-cards{break-inside:avoid}.nom-fin-table tfoot{display:table-row-group}.nom-fin-table tfoot th{font-weight:bold;background:#e8eef5}.nom-fin-table th{font-size:10px}.nom-fin-table td{font-size:10px}@media print{section>div{overflow:visible!important}button{display:none}}</style></head><body><h1>'+erpIdentityHtml(title)+'</h1>'+nomReporteHTML(m)+'<p>Documento interno confidencial · '+erpIdentityHtml(new Date().toLocaleDateString('es-GT'))+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');w.document.close();w.focus();
+  }catch(e){if(pre&&!pre.closed)pre.close();mostrarToast(e.message,'error');}
 }
 
 // ── Vacaciones ───────────────────────────────────────────────────────────────
