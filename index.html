@@ -2,17 +2,19 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://fzbevtsxdqzskqfqanyi.supabase.co wss://fzbevtsxdqzskqfqanyi.supabase.co https://challenges.cloudflare.com;">
-<meta name="domus-terra-build" content="beta-nomina-pago-igss-20261205">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com;">
+<meta name="domus-terra-build" content="beta-multiempresa-staging-20261205">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
-<title>Domus Terra | Panel de Control</title>
+<title>Domus Terra | Desarrollo multiempresa</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="vendor/erp-qrcode.js?v=1"></script>
   <script src="assets/project-docs.js?v=1"></script>
+  <script src="assets/tenant-stage-config.js"></script>
+  <script src="assets/legacy-tenant-bridge.js"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -1080,6 +1082,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="auth-mfa-btn" type="submit" class="btn btn-primary" style="margin:12px 0;">Verificar código</button>
       <button type="button" class="btn btn-secondary" onclick="authLogout()">Cerrar sesión</button>
     </form>
+      <section id="erp-tenant-picker" hidden aria-label="Selección de empresa" style="text-align:left;color:#cbd5e1"><h3>Seleccione una empresa</h3><p>Solo se muestran empresas autorizadas para su cuenta.</p><label for="erp-tenant-select">Empresa activa</label><select id="erp-tenant-select" class="form-control"></select><button type="button" class="btn btn-primary" style="margin-top:12px" onclick="erpConfirmarEmpresa()">Continuar</button><button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="authLogout()">Cerrar sesión</button></section>
       <section id="auth-password-recovery" hidden aria-label="Recuperación de contraseña">
         <h3 id="auth-recovery-title" class="dt-recovery-title">Recuperar contraseña</h3>
         <p id="auth-recovery-help" class="dt-recovery-help"></p>
@@ -1123,7 +1126,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
   <div class="sidebar-logo">
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
-    <span id="sidebar-subtitulo">Panel de Control</span>
+    <span id="sidebar-subtitulo">Panel de Control</span><button type="button" class="btn btn-secondary" style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div>
     <div class="sidebar-profile"><img id="sidebar-profile-photo" alt="" hidden><div><div id="sidebar-user-name"></div><div id="sidebar-user-role" class="sidebar-profile-role"></div></div></div>
     <button type="button" id="sb-status" title="Consultar estado de sincronización" onclick="erpOpenSyncStatus()" style="font:inherit;font-size:11px;margin-top:6px;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,0.1);color:#e2e8f0;cursor:pointer;display:inline-flex;align-items:flex-start;gap:6px;text-align:left;max-width:100%;white-space:normal;line-height:1.35;"><span id="sb-sync-dot" aria-hidden="true" style="color:#94a3b8;">●</span><span style="min-width:0;"><span id="sb-sync-label" style="display:block;font-weight:600;">Conectando…</span><span id="sb-sync-details" style="display:block;font-size:10px;color:#cbd5e1;overflow-wrap:anywhere;"></span></span></button>
   </div>
@@ -7182,8 +7185,8 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
 <script>
 // ========== BASE DE DATOS (Supabase + localStorage fallback) ==========
-const SUPABASE_URL = 'https://fzbevtsxdqzskqfqanyi.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_Xjlt3rVeEgK1oLuzbj4qSQ_-N3xfaHe';
+const SUPABASE_URL = window.DOMUS_TERRA_STAGE?.url||'';
+const SUPABASE_KEY = window.DOMUS_TERRA_STAGE?.publishableKey||'';
 
 // Tabla de mapeo: clave localStorage → tabla Supabase
 const TABLE_MAP = {
@@ -7229,7 +7232,67 @@ const TABLE_MAP = {
 };
 
 // Estado de conexión
+const erpTenantBridge=window.DomusMultiBridge.create(window.localStorage),erpLocalStorage=erpTenantBridge.storage;
 let _sbClient = null;
+// Integración multiempresa experimental: sólo un contexto por documento y una recarga por cambio.
+const ERP_TENANT_SELECTION='domus-stage-selected-company-v1';
+let erpTenantChoices=[],erpTenantPickerActor='';
+function erpTenantStageReady(){
+ const cfg=window.DOMUS_TERRA_STAGE;
+ try{const u=new URL(SUPABASE_URL);return cfg?.enabled===true&&u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)&&u.hostname!=='fzbevtsxdqzskqfqanyi.supabase.co'&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash&&typeof SUPABASE_KEY==='string'&&SUPABASE_KEY.length>20;}catch(_){return false;}
+}
+function erpTenantFrom(table){return erpTenantBridge.from(_sbClient,table);}
+function erpTenantRPC(name,args={}){return erpTenantBridge.rpc(_sbClient,name,args);}
+function erpTenantLock(){erpTenantBridge.lock();erpTenantChoices=[];erpTenantPickerActor='';try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
+async function erpTenantEnsureCompany(actor,version){
+ const existing=erpTenantBridge.current();
+ if(existing?.actor===actor){const a=await _sbClient.schema('erp_multi').rpc('es_admin_empresa',{p_empresa:existing.empresa});if(a.error||a.data!==true)throw Error('La empresa ya no está autorizada');return version===erpAuthGeneration;}
+ const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
+ const out=[],seen=new Set();
+ for(const m of list.data){
+   if(m?.rol!=='admin'||typeof m.empresa_id!=='string'||seen.has(m.empresa_id))continue;
+   const empresa=m.empresa_id;seen.add(empresa);
+   const allowed=await _sbClient.schema('erp_multi').rpc('es_admin_empresa',{p_empresa:empresa});if(allowed.error)throw Error('No se pudo verificar permiso empresarial');if(allowed.data!==true)continue;
+   const identity=await _sbClient.from('identidad_empresa').select('empresa_id,datos').eq('empresa_id',empresa).maybeSingle();
+   if(identity.error||!identity.data||identity.data.empresa_id!==empresa)throw Error('Identidad empresarial no disponible');
+   out.push({empresa,nombre:String(identity.data.datos?.nombreEmpresa||identity.data.datos?.razonSocial||'Empresa')});
+ }
+ if(version!==erpAuthGeneration)return false;if(!out.length)throw Error('No hay una empresa administradora habilitada para esta cuenta');
+ let saved=null;try{saved=JSON.parse(sessionStorage.getItem(ERP_TENANT_SELECTION)||'null');}catch(_){}
+ const selected=out.find(x=>saved?.actor===actor&&saved.empresa===x.empresa)||(out.length===1?out[0]:null);
+ if(!selected){
+   erpTenantChoices=out;erpTenantPickerActor=actor;const select=document.getElementById('erp-tenant-select');select.replaceChildren();
+   for(const c of out){const option=document.createElement('option');option.value=c.empresa;option.textContent=c.nombre;select.append(option);}
+   document.getElementById('auth-form').style.display='none';document.getElementById('auth-mfa-form').style.display='none';document.getElementById('erp-tenant-picker').hidden=false;
+   return false;
+ }
+ erpTenantRemember(actor,selected.empresa);
+ if(erpTenantBridge.bound()){location.reload();return false;}
+ erpTenantBridge.bind(actor,selected.empresa);document.getElementById('erp-tenant-picker').hidden=true;return true;
+}
+function erpConfirmarEmpresa(){const id=document.getElementById('erp-tenant-select').value;if(!erpTenantPickerActor||!erpTenantChoices.some(c=>c.empresa===id))return;erpTenantRemember(erpTenantPickerActor,id);location.reload();}
+function erpCambiarEmpresa(){
+ if(!erpTenantBridge.current()||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||erpBackupBusy||erpIdentitySaving||erpProfileSaving||erpMailSaving||DB._queues.size){mostrarToast('Espere a que terminen las operaciones de guardado o respaldo.','warning');return;}
+ if(!confirm('¿Cambiar de empresa? Los cambios pendientes se conservarán en la caché de la empresa actual. Se recargará el ERP.'))return;
+ ++erpAuthGeneration;_sbConnected=false;erpStopBackup();authMostrarOverlay(true);erpTenantLock();erpSecurityRecordActivity(Date.now());location.reload();
+}
+async function erpTenantHydrate(actor,version){
+ const scope=erpTenantBridge.current();if(!scope||scope.actor!==actor)throw Error('Empresa no autorizada');
+ const marker=erpLocalStorage.getItem('dt_stage_hydrated'),owner=erpLocalStorage.getItem('dt_sync_owner');
+ if(marker===scope.empresa&&owner===actor)return;
+ if(marker||owner||ERP_SYNC_ORDER.some(k=>erpReadLocalStrict(k).length))throw Error('Caché empresarial existente sin conciliación; no se sobrescribirá');
+ const remote=new Map();for(const k of ERP_SYNC_ORDER){remote.set(k,await erpReadRemoteAll(k));if(version!==erpAuthGeneration||!erpTenantBridge.current())throw Error('La sesión cambió');}
+ const accounts=(remote.get('cuentas')||[]).map(r=>DB._mapFromSupabase('cuentas',r)),writes={},bases={},verified={};
+ for(const k of ERP_SYNC_ORDER){const rows=remote.get(k),seen=new Set(),local=rows.map(r=>{if(seen.has(r.id))throw Error('ID duplicado en '+k);seen.add(r.id);return erpRecoveryRow(k,r,accounts);});bases[k]=Object.fromEntries(rows.map(r=>[String(r.id),erpCloudHash(r)]));
+   if(Object.hasOwn(ERP_F4_SNAPSHOTS,k)){if(local.length>1)throw Error('Configuración contable duplicada');if(local.length){if(k==='cierres_contables'){writes.dt_cierres=JSON.stringify(local[0].periodos);writes.dt_periodos_cerrados=JSON.stringify(Object.keys(local[0].periodos).filter(x=>local[0].periodos[x].cerrado).sort());}else{writes.dt_presupuesto_contable=JSON.stringify(local[0].presupuesto);writes.dt_presupuesto_bloqueado=String(local[0].bloqueado);}}}
+   else{writes['dt_'+k]=JSON.stringify(local);if(ERP_LEGACY_KEYS[k])writes[ERP_LEGACY_KEYS[k]]=JSON.stringify(local);}
+ }
+ const control=['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_stage_hydrated'],previous=Object.fromEntries([...Object.keys(writes),...control].map(k=>[k,erpLocalStorage.getItem(k)]));
+ try{if(version!==erpAuthGeneration||await erpCloudActor()!==actor)throw Error('La sesión cambió');for(const [k,v] of Object.entries(writes))erpLocalStorage.setItem(k,v);for(const k of ERP_SYNC_ORDER)verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));erpLocalStorage.setItem('dt_sync_pending','[]');erpLocalStorage.setItem('dt_sync_auto','false');erpLocalStorage.setItem('dt_sync_owner',actor);erpLocalStorage.setItem('dt_stage_hydrated',scope.empresa);}
+ catch(e){if(erpTenantBridge.current())for(const [k,v] of Object.entries(previous))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);throw e;}
+}
+
 let _sbConnected = false;
 let _sbInitialized = false;
 
@@ -7317,12 +7380,12 @@ erpMobileInit();
 
 // Bloqueo por inactividad: conserva todas las escrituras pendientes, nunca borra la caché.
 const ERP_SECURITY_IDLE_MS=15*60*1000;
-const ERP_SECURITY_SESSION_KEY='domus-terra-session-v2',ERP_SECURITY_ACTIVITY_KEY='domus-terra-session-activity-v2';
+const ERP_SECURITY_SESSION_KEY='domus-stage-session-v1',ERP_SECURITY_ACTIVITY_KEY='domus-stage-activity-v1';
 let erpSecurityIdleTimer=null,erpSecurityLastActivity=0,erpSecurityIdleLocking=false,erpSecurityDidRender=false;
 function erpSecurityRecordActivity(time){erpSecurityLastActivity=time;try{if(time)sessionStorage.setItem(ERP_SECURITY_ACTIVITY_KEY,String(time));else sessionStorage.removeItem(ERP_SECURITY_ACTIVITY_KEY);}catch(_){}}
 function erpSecurityPrepareSession(){
   // Sólo se retira el token operativo anterior; las claves dt_ de datos no se alteran.
-  try{localStorage.removeItem('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token');}catch(_){}
+  // No tocar tokens de la instalación productiva; la sesión de desarrollo usa una clave distinta.
   try{const t=Number(sessionStorage.getItem(ERP_SECURITY_ACTIVITY_KEY));if(t>0&&t<=Date.now()&&Date.now()-t<ERP_SECURITY_IDLE_MS)erpSecurityLastActivity=t;
   else{sessionStorage.removeItem(ERP_SECURITY_SESSION_KEY);sessionStorage.removeItem(ERP_SECURITY_ACTIVITY_KEY);}}catch(_){}
 }
@@ -7365,6 +7428,7 @@ function authMostrarLogout(usuario) {
 }
 
 async function authLogout({scope='global'}={}) {
+  erpTenantLock();
   erpSecurityRecordActivity(0);erpSecurityDidRender=false;
   authMostrarOverlay(true);
   if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();
@@ -7386,16 +7450,16 @@ async function authLogout({scope='global'}={}) {
 
 // Recuperación de contraseña: cliente PKCE separado de la sesión operativa.
 // El verificador PKCE se conserva en este navegador; los tokens de recuperación sólo en memoria.
-const ERP_RECOVERY_STORAGE='dt-auth-password-recovery';
+const ERP_RECOVERY_STORAGE='domus-stage-password-recovery';
 let erpRecoveryClient=null,erpRecoveryMode='',erpRecoveryBusy=false,erpRecoveryFactor='',erpRecoveryReady=false;
 const erpRecoveryMemory=new Map();
 function erpRecoveryAuth(){
   if(erpRecoveryClient)return erpRecoveryClient.auth;
   const verifierKey=ERP_RECOVERY_STORAGE+'-code-verifier';
   const storage={
-    getItem:key=>key===verifierKey?localStorage.getItem(key):(erpRecoveryMemory.get(key)||null),
-    setItem:(key,value)=>{if(key===verifierKey)localStorage.setItem(key,value);else erpRecoveryMemory.set(key,value);},
-    removeItem:key=>{if(key===verifierKey)localStorage.removeItem(key);else erpRecoveryMemory.delete(key);}
+    getItem:key=>key===verifierKey?window.sessionStorage.getItem(key):(erpRecoveryMemory.get(key)||null),
+    setItem:(key,value)=>{if(key===verifierKey)window.sessionStorage.setItem(key,value);else erpRecoveryMemory.set(key,value);},
+    removeItem:key=>{if(key===verifierKey)window.sessionStorage.removeItem(key);else erpRecoveryMemory.delete(key);}
   };
   erpRecoveryClient=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:ERP_RECOVERY_STORAGE,storage,persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:'pkce'}});
   return erpRecoveryClient.auth;
@@ -7457,7 +7521,7 @@ async function erpRecoveryRequest(event){
 }
 async function erpRecoveryStartIfNeeded(){
   const url=new URL(location.href),params=url.searchParams,hash=new URLSearchParams(url.hash.slice(1));
-  let pending=false;try{pending=!!localStorage.getItem(ERP_RECOVERY_STORAGE+'-code-verifier');}catch(_){}
+  let pending=false;try{pending=!!window.sessionStorage.getItem(ERP_RECOVERY_STORAGE+'-code-verifier');}catch(_){}
   const code=params.get('code'),isRecovery=params.get('recuperar')==='1'||(pending&&!!(code||params.get('error')||hash.get('error')));
   // Aceptar exclusivamente códigos PKCE, nunca tokens de acceso recibidos por URL.
   if(!isRecovery)return false;
@@ -7520,6 +7584,7 @@ async function erpRecoverySave(event){
 // Inicializa Supabase Y verifica/gestiona autenticación
 async function initSupabase() {
   if (_sbInitialized) return _sbConnected;
+  if(!erpTenantStageReady()){authMostrarOverlay(true);authMostrarError('Rama de desarrollo: entorno multiempresa aún no habilitado. No se conecta a producción.');const btn=document.getElementById('auth-btn');if(btn)btn.disabled=true;return false;}
   _sbInitialized = true;
   try {
     if (typeof supabase === 'undefined') {
@@ -7533,7 +7598,7 @@ async function initSupabase() {
     erpSecurityPrepareSession();
     _sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
-        // El token se conserva únicamente en esta sesión de pestaña, no en localStorage.
+        // El token se conserva únicamente en esta sesión de pestaña, no en erpLocalStorage.
         storage: sessionStorage,
         storageKey: ERP_SECURITY_SESSION_KEY,
         persistSession: true,
@@ -7547,7 +7612,7 @@ async function initSupabase() {
     _sbClient.auth.onAuthStateChange((event,session)=>{
       // No invocar métodos auth dentro del callback del SDK (puede bloquear el SDK).
       if(event==='SIGNED_OUT'){
-        erpSecurityRecordActivity(0);erpSecurityDidRender=false;
+        erpTenantLock();erpSecurityRecordActivity(0);erpSecurityDidRender=false;
         if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();
         ++erpAuthGeneration;_sbConnected=false;if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;erpStopBackup();erpClearEnrollment();erpClearCloudViews();
         authMostrarOverlay(true);authMostrarLogout(null);erpMfaPrompt('');actualizarIndicadorConexion();
@@ -7620,6 +7685,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // MFA: no mostrar datos ni permitir escrituras hasta validar sesión y nivel de autenticación.
 let erpAuthGeneration=0,erpMfaFactor='',erpEnrollmentFactor='';
 function erpMfaPrompt(factor){
+  document.getElementById('erp-tenant-picker').hidden=true;
   if(erpRecoveryMode==='request'){
     document.getElementById('auth-form').insertBefore(document.getElementById('auth-captcha'),document.getElementById('auth-btn'));
     document.getElementById('auth-password-recovery').hidden=true;erpRecoveryMode='';erpResetCaptcha();
@@ -7635,16 +7701,15 @@ async function erpAcceptSession(session){
   const version=++erpAuthGeneration;
   if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
-  if(!session){if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
+  if(!session){erpTenantLock();if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
   try{
     const user=await _sbClient.auth.getUser();
     if(user.error||!user.data?.user?.id||user.data.user.id!==session.user.id)throw new Error('No se pudo verificar la sesión.');
-    const owner=localStorage.getItem('dt_sync_owner');
-    if(owner&&owner!==user.data.user.id)throw new Error('Este navegador contiene datos de otra cuenta. Use otro perfil del navegador.');
     const level=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();
     if(level.error||!level.data)throw new Error('No se pudo verificar el nivel de autenticación.');
     if(version!==erpAuthGeneration)return false;
     if(level.data.currentLevel!=='aal2'){
+      erpTenantBridge.lock();
       const factors=await _sbClient.auth.mfa.listFactors();
       if(factors.error)throw new Error('No se pudieron consultar los factores.');
       const factor=factors.data.totp.find(f=>f.status==='verified');
@@ -7653,10 +7718,14 @@ async function erpAcceptSession(session){
       erpMfaPrompt(factor.id);authMostrarError('Ingrese el código de su aplicación de autenticación.');return false;
     }
     erpMfaPrompt('');authMostrarError('');
+    if(!await erpTenantEnsureCompany(user.data.user.id,version))return false;
+    if(version!==erpAuthGeneration)return false;
     _sbConnected=true;
     await erpIdentityLoad(user.data.user,level.data.currentLevel,version);
     if(version!==erpAuthGeneration)return false;
-    if(!erpProfileRole?.habilitado){_sbConnected=false;throw new Error('La cuenta no tiene un rol empresarial habilitado.');}
+    if(!erpProfileRole?.habilitado||!erpIdentityRow||erpIdentityRow.empresa_id!==erpTenantBridge.current()?.empresa){_sbConnected=false;throw new Error('No se pudo validar identidad y rol de la empresa.');}
+    await erpTenantHydrate(user.data.user.id,version);
+    if(version!==erpAuthGeneration)return false;
     if(!erpSecurityDidRender){erpSecurityRenderAfterAuth();erpSecurityDidRender=true;}
     authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
@@ -7666,7 +7735,7 @@ async function erpAcceptSession(session){
     actualizarIndicadorConexion();return true;
   }catch(e){
     if(version!==erpAuthGeneration)return false;
-    erpMfaPrompt('');authMostrarError(e.message);actualizarIndicadorConexion();return false;
+    _sbConnected=false;erpTenantBridge.lock();erpMfaPrompt('');authMostrarError(e.message);actualizarIndicadorConexion();return false;
   }
 }
 async function erpSubmitMfa(event){
@@ -7901,7 +7970,7 @@ async function erpRecuperarCatalogoNube(){
  if(!out||!btn||btn.disabled)return;btn.disabled=true;out.textContent='Validando catálogo y ausencia de operaciones…';
  try{
   if(!navigator.locks)throw Error('Se requiere bloqueo seguro entre pestañas.');
-  await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+  await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
    if(!lock||erpAutoBusy||DB._queues.size)throw Error('Hay otra sincronización en curso.');
    const actor=await erpCloudActor(),owner=erpAutoOwner();
    if(owner&&owner!==actor)throw Error('Caché de otra cuenta.');
@@ -7916,17 +7985,17 @@ async function erpRecuperarCatalogoNube(){
    for(const k of other){if(erpReadLocalStrict(k).length||(await erpReadRemoteAll(k)).length)throw Error('Se detectaron nuevas operaciones en '+k);}
    if(await erpCloudActor()!==actor||erpFingerprint(erpReadLocalStrict('cuentas'))!==hash||erpUnsupportedKeys().length||other.some(k=>erpReadLocalStrict(k).length))throw Error('La sesión o los datos cambiaron.');
    const keys=['dt_conta_cuentas','dt_cuentas','dt_sync_pending','dt_sync_verified','dt_sync_remote','dt_sync_auto'];
-   const prev=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+   const prev=Object.fromEntries(keys.map(k=>[k,erpLocalStorage.getItem(k)]));
    const backup='dt_legacy_repair_backup_'+crypto.randomUUID();
-   localStorage.setItem(backup,JSON.stringify({version:1,fecha:new Date().toISOString(),datos:prev}));
+   erpLocalStorage.setItem(backup,JSON.stringify({version:1,fecha:new Date().toISOString(),datos:prev}));
    try{
-    localStorage.setItem('dt_sync_auto','false');
-    localStorage.setItem('dt_conta_cuentas',JSON.stringify(plan.next));localStorage.setItem('dt_cuentas',JSON.stringify(plan.next));
+    erpLocalStorage.setItem('dt_sync_auto','false');
+    erpLocalStorage.setItem('dt_conta_cuentas',JSON.stringify(plan.next));erpLocalStorage.setItem('dt_cuentas',JSON.stringify(plan.next));
     const check=erpCompareRows('cuentas',erpReadLocalStrict('cuentas'),remote);
     if(check.equal!==remote.length||check.different||check.onlyLocal||check.onlyRemote)throw Error('Validación posterior fallida.');
-    const bases=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');bases.cuentas=Object.fromEntries(remote.map(x=>[String(x.id),erpCloudHash(x)]));localStorage.setItem('dt_sync_remote',JSON.stringify(bases));
+    const bases=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');bases.cuentas=Object.fromEntries(remote.map(x=>[String(x.id),erpCloudHash(x)]));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));
     DB._setPending('cuentas',false);
-   }catch(e){for(const [k,v] of Object.entries(prev))v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
+   }catch(e){for(const [k,v] of Object.entries(prev))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);throw e;}
    out.textContent='Catálogo recuperado: '+remote.length+' de '+remote.length+' coincidentes; 0 diferencias. Respaldo local creado. Guardado automático pausado hasta conciliación general.';
    actualizarIndicadorConexion();
   });
@@ -7939,7 +8008,7 @@ async function erpConciliarCatalogoSeguro(){
  btn.disabled=true;out.textContent='Comprobando catálogo sin escribir en Supabase…';
  try{
   if(!navigator.locks)throw Error('Navegador sin bloqueo entre pestañas.');
-  await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+  await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
    if(!lock||erpAutoBusy)throw Error('Hay otra sincronización en curso.');
    const actor=await erpCloudActor(),owner=erpAutoOwner();
    if(owner&&owner!==actor)throw Error('La caché pertenece a otra cuenta.');
@@ -8027,7 +8096,7 @@ function erpSyncReportIssue(hasIssue,version=erpAuthGeneration){
 }
 function erpSyncSummary(){
   const keys=DB._pendingKeys(),modules=[...new Set(keys.map(erpSyncModuleLabel))],n=keys.length;
-  const active=localStorage.getItem('dt_sync_auto')==='true';
+  const active=erpLocalStorage.getItem('dt_sync_auto')==='true';
   const verified=!!erpAutoOwner()&&erpAutoOwner()===erpIdentityActor;
   const issue=erpSyncIssueGeneration===erpAuthGeneration||keys.includes('error_cache_local');
   const busy=erpAutoBusy||erpSyncManualBusy||erpSyncEnabling;
@@ -9675,8 +9744,8 @@ function erpMapFromCloud(k, row) {
 }
 
 function erpCierreState() {
-  const obj = JSON.parse(localStorage.getItem('dt_cierres')||'{}');
-  const arr = JSON.parse(localStorage.getItem('dt_periodos_cerrados')||'[]');
+  const obj = JSON.parse(erpLocalStorage.getItem('dt_cierres')||'{}');
+  const arr = JSON.parse(erpLocalStorage.getItem('dt_periodos_cerrados')||'[]');
   if(!obj || typeof obj!=='object' || Array.isArray(obj) || !Array.isArray(arr)) throw new Error('Formatos de cierre inválidos');
   const result = {};
   for(const [k,v] of Object.entries(obj)) {
@@ -9693,8 +9762,8 @@ function erpWriteCierres(data) {
   const prev=erpCierreState(), next={...data};
   // Mantener constancia de reaperturas sin eliminar registros históricos.
   for(const [k,v] of Object.entries(prev)) if(!Object.hasOwn(next,k)) next[k]={...v,cerrado:false};
-  localStorage.setItem('dt_cierres',JSON.stringify(next));
-  localStorage.setItem('dt_periodos_cerrados',JSON.stringify(Object.keys(next).filter(k=>next[k].cerrado).sort()));
+  erpLocalStorage.setItem('dt_cierres',JSON.stringify(next));
+  erpLocalStorage.setItem('dt_periodos_cerrados',JSON.stringify(Object.keys(next).filter(k=>next[k].cerrado).sort()));
   DB._setPending('cierres_contables',true);
 }
 const ERP_F4_SNAPSHOTS = {
@@ -9702,17 +9771,17 @@ const ERP_F4_SNAPSHOTS = {
   cierres_contables:['dt_cierres','dt_periodos_cerrados']
 };
 function erpF4Snapshot(k) {
-  if(!ERP_F4_SNAPSHOTS[k].some(sk=>localStorage.getItem(sk)!==null))return [];
+  if(!ERP_F4_SNAPSHOTS[k].some(sk=>erpLocalStorage.getItem(sk)!==null))return [];
   if(k==='cierres_contables')return [{id:'principal',periodos:erpCierreState()}];
-  const data=JSON.parse(localStorage.getItem('dt_presupuesto_contable')||'{}');
+  const data=JSON.parse(erpLocalStorage.getItem('dt_presupuesto_contable')||'{}');
   if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Presupuesto contable inválido');
-  return [{id:'principal',presupuesto:data,bloqueado:localStorage.getItem('dt_presupuesto_bloqueado')==='true'}];
+  return [{id:'principal',presupuesto:data,bloqueado:erpLocalStorage.getItem('dt_presupuesto_bloqueado')==='true'}];
 }
 
 function erpReadLocalStrict(k) {
   if(Object.hasOwn(ERP_F4_SNAPSHOTS,k))return erpF4Snapshot(k);
   const canonical=ERP_LEGACY_KEYS[k]||'dt_'+k;
-  const raw=localStorage.getItem(canonical)??localStorage.getItem('dt_'+k);
+  const raw=erpLocalStorage.getItem(canonical)??erpLocalStorage.getItem('dt_'+k);
   if(raw===null)return [];
   const data=JSON.parse(raw);
   if(!Array.isArray(data))throw new Error('Formato local no es una lista');
@@ -9747,9 +9816,9 @@ function erpCompareRows(k,local,remote) {
 async function erpReadRemoteAll(k) {
   const all=[];
   for(let offset=0;;offset+=500){
-    const {data,error}=await _sbClient.from(TABLE_MAP[k]).select('*').order('id',{ascending:true}).range(offset,offset+499);
+    const {data,error}=await erpTenantFrom(TABLE_MAP[k]).select('*').order('id',{ascending:true}).range(offset,offset+499);
     if(error)throw new Error(error.message||'Consulta rechazada');
-    if(!Array.isArray(data))throw new Error('Respuesta remota no válida');
+    if(!Array.isArray(data)||data.some(r=>r.empresa_id!==erpTenantBridge.current()?.empresa))throw new Error('Respuesta remota no válida o fuera de empresa');
     all.push(...data);if(data.length<500)break;
   }
   return all;
@@ -9808,14 +9877,14 @@ function erpRepairDiarioLegacy(rows,cuentas,closed=[]) {
   return {rows:result,repaired,blocked};
 }
 function erpLegacyCotCounter(anio) {
-  const raw=localStorage.getItem('dt_cot_correlativo_'+anio);
+  const raw=erpLocalStorage.getItem('dt_cot_correlativo_'+anio);
   if(raw===null)return 0;
   if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw new Error('Correlativo legado inválido: '+anio);
   return Number(raw);
 }
 function erpLegacyQuoteSources() {
   const sources=[];
-  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith('dt_cotizaciones_'))sources.push({key,raw:localStorage.getItem(key)});}
+  for(let i=0;i<erpLocalStorage.length;i++){const key=erpLocalStorage.key(i);if(key?.startsWith('dt_cotizaciones_'))sources.push({key,raw:erpLocalStorage.getItem(key)});}
   return sources.sort((a,b)=>a.key.localeCompare(b.key));
 }
 function erpPlanLegacyQuotes(current,clientes,sources,acceptedBefore) {
@@ -9868,14 +9937,14 @@ function erpPlanLegacyQuotes(current,clientes,sources,acceptedBefore) {
   return {rows,accepted,blocked,existing,added};
 }
 function erpRepairMarkers() {
-  const v=JSON.parse(localStorage.getItem('dt_legacy_repair_sources')||'{}');
+  const v=JSON.parse(erpLocalStorage.getItem('dt_legacy_repair_sources')||'{}');
   if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('Marcadores de recuperación inválidos');
   return v;
 }
 function erpPlanLegacyRepairs() {
   const sources=erpLegacyQuoteSources(),markers=erpRepairMarkers();
   const keys=['dt_conta_diario','dt_diario','dt_conta_cuentas','dt_cuentas','dt_cotizaciones','dt_clientes','dt_cierres','dt_periodos_cerrados','dt_legacy_repair_sources',...sources.map(s=>s.key)];
-  const snapshot=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+  const snapshot=Object.fromEntries(keys.map(k=>[k,erpLocalStorage.getItem(k)]));
   const closed=Object.entries(erpCierreState()).filter(([k,v])=>v.cerrado).map(([k])=>k);
   return {snapshot,diario:erpRepairDiarioLegacy(erpReadLocalStrict('diario'),erpReadLocalStrict('cuentas'),closed),cotizaciones:erpPlanLegacyQuotes(erpReadLocalStrict('cotizaciones'),erpReadLocalStrict('clientes'),sources,markers)};
 }
@@ -9890,22 +9959,22 @@ function erpApplyLegacyPlan(plan) {
   if(diario.repaired.length)writes.dt_conta_diario=JSON.stringify(diario.rows);
   if(cotizaciones.added)writes.dt_cotizaciones=JSON.stringify(cotizaciones.rows);
   if(cotizaciones.accepted.length)writes.dt_legacy_repair_sources=JSON.stringify(markers);
-  const previous=Object.fromEntries([...Object.keys(writes),'dt_sync_pending','dt_sync_verified'].map(k=>[k,localStorage.getItem(k)]));
-  localStorage.setItem('dt_legacy_repair_backup_'+crypto.randomUUID(),JSON.stringify({version:1,fecha:new Date().toISOString(),datos:previous}));
+  const previous=Object.fromEntries([...Object.keys(writes),'dt_sync_pending','dt_sync_verified'].map(k=>[k,erpLocalStorage.getItem(k)]));
+  erpLocalStorage.setItem('dt_legacy_repair_backup_'+crypto.randomUUID(),JSON.stringify({version:1,fecha:new Date().toISOString(),datos:previous}));
   try{
-    for(const [k,v] of Object.entries(writes))localStorage.setItem(k,v);
+    for(const [k,v] of Object.entries(writes))erpLocalStorage.setItem(k,v);
     if(diario.repaired.length)DB._setPending('diario',true);
     if(cotizaciones.added)DB._setPending('cotizaciones',true);
-  }catch(e){for(const [k,v] of Object.entries(previous))v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
+  }catch(e){for(const [k,v] of Object.entries(previous))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);throw e;}
   return fresh;
 }
 
 const ERP_AUDIT_TABLES = [...new Set([...ERP_SYNC_ORDER.map(k=>TABLE_MAP[k]),'diario_partidas','planilla_empleados'].filter(Boolean))].sort();
 async function erpCloudActor() {
   if(!_sbInitialized||!_sbConnected||!_sbClient)throw new Error('Sin conexión autenticada a Supabase');
-  const r=await _sbClient.auth.getUser();
-  if(r.error||!r.data?.user?.id)throw new Error('No hay sesión autenticada');
-  return r.data.user.id;
+  const scope=erpTenantBridge.current(),r=await _sbClient.auth.getUser();
+  if(!scope||r.error||!r.data?.user?.id||r.data.user.id!==scope.actor)throw new Error('Sesión o empresa no autorizada');
+  return scope.actor;
 }
 async function erpAuditRead(filters={}) {
   const actor=await erpCloudActor();
@@ -9920,7 +9989,7 @@ async function erpAuditRead(filters={}) {
   };
   if(desde&&hasta&&desde>hasta)throw new Error('Rango de fechas invertido');
   if(before!==null&&!/^\d+$/.test(String(before)))throw new Error('Cursor inválido');
-  let query=_sbClient.from('auditoria_operaciones').select('id,tabla,registro_id,operacion,actor_id,fecha');
+  let query=erpTenantFrom('auditoria_operaciones').select('id,tabla,registro_id,operacion,actor_id,fecha');
   if(tabla)query=query.eq('tabla',tabla);
   if(operacion)query=query.eq('operacion',operacion);
   if(desde)query=query.gte('fecha',date(desde).toISOString());
@@ -9942,7 +10011,7 @@ function erpRecoveryRow(k,remote,cloudAccounts) {
   const mapped=k==='clientes'?DB._mapToSupabase(k,recovered):erpMapToCloud(k,recovered,cloudAccounts);
   if(!erpCompareMapped(remote,mapped))throw new Error('Campos distintos al reconstruir el registro');
   // No considerar como recuperados campos persistidos que se perderían al reconstruir.
-  const ignored=new Set(['updated_at','actualizado_en']);
+  const ignored=new Set(['updated_at','actualizado_en','empresa_id']);
   if(k==='activos')ignored.add('valor_en_libros');
   if(['cxc','cxp'].includes(k))ignored.add('saldo');
   const missing=Object.keys(remote).filter(key=>!ignored.has(key)&&remote[key]!=null&&!Object.hasOwn(mapped,key));
@@ -9982,14 +10051,14 @@ async function erpVerifyCloudRecovery() {
 }
 
 function erpUnsupportedKeys() {
-  const recognized=new Set([...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
+  const recognized=new Set(['dt_stage_hydrated',...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
   const result=[];
-  for(let i=0;i<localStorage.length;i++){
-    const key=localStorage.key(i);
+  for(let i=0;i<erpLocalStorage.length;i++){
+    const key=erpLocalStorage.key(i);
     if(!key?.startsWith('dt_')||recognized.has(key)||key==='dt_legacy_repair_sources'||key.startsWith('dt_legacy_repair_backup_'))continue;
-    if(key.startsWith('dt_cotizaciones_')&&erpRepairMarkers()[key]===erpFingerprint(localStorage.getItem(key)))continue;
+    if(key.startsWith('dt_cotizaciones_')&&erpRepairMarkers()[key]===erpFingerprint(erpLocalStorage.getItem(key)))continue;
     if(/^dt_cot_correlativo_\d{4}$/.test(key)){try{erpLegacyCotCounter(key.slice(-4));continue;}catch{}}
-    const raw=localStorage.getItem(key);
+    const raw=erpLocalStorage.getItem(key);
     if(raw&&raw!=='[]'&&raw!=='{}'&&raw!=='null')result.push(key);
   }
   return result.sort();
@@ -9999,38 +10068,39 @@ const DB = {
   _queues: new Map(),
   _pendingKeys() {
     try {
-      const keys=new Set(JSON.parse(localStorage.getItem('dt_sync_pending')||'[]'));
-      const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
+      const keys=new Set(JSON.parse(erpLocalStorage.getItem('dt_sync_pending')||'[]'));
+      const verified=JSON.parse(erpLocalStorage.getItem('dt_sync_verified')||'{}');
       for(const old of ['diario_contable_local','catalogo_contable_local','mantenimientos_local','presupuesto_contable_local','crm_leads_local','periodos_cerrados_local'])keys.delete(old);
       for(const [k,sk] of Object.entries({...ERP_LEGACY_KEYS,ordenes_compra:'dt_ordenes_compra',pagos_cxp:'dt_pagos_cxp'})) {
-        const raw=localStorage.getItem(sk);
+        const raw=erpLocalStorage.getItem(sk);
         if(raw!==null&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
       for(const [k,ks] of Object.entries(ERP_F4_SNAPSHOTS)){
-        if(ks.some(sk=>localStorage.getItem(sk)!==null)&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
+        if(ks.some(sk=>erpLocalStorage.getItem(sk)!==null)&&erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
-      if(localStorage.getItem('dt_sync_owner'))for(const k of ERP_SYNC_ORDER){
+      if(erpLocalStorage.getItem('dt_sync_owner'))for(const k of ERP_SYNC_ORDER){
         if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])keys.add(k);
       }
-      for(let i=0;i<localStorage.length;i++){const sk=localStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=localStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
+      for(let i=0;i<erpLocalStorage.length;i++){const sk=erpLocalStorage.key(i);if(sk&&/^dt_(mat_|notas_)/.test(sk)){const value=erpLocalStorage.getItem(sk);if(value&&value!=='[]'&&value!=='{}')keys.add(sk.substring(3));}}
       return [...keys];
     } catch { return ['error_cache_local']; }
   },
   _setPending(k, pendiente) {
     const keys=new Set(DB._pendingKeys());
     if(!pendiente){
-      const verified=JSON.parse(localStorage.getItem('dt_sync_verified')||'{}');
-      verified[k]=erpFingerprint(erpReadLocalStrict(k));localStorage.setItem('dt_sync_verified',JSON.stringify(verified));keys.delete(k);
+      const verified=JSON.parse(erpLocalStorage.getItem('dt_sync_verified')||'{}');
+      verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));keys.delete(k);
     }else keys.add(k);
-    localStorage.setItem('dt_sync_pending',JSON.stringify([...keys]));
+    erpLocalStorage.setItem('dt_sync_pending',JSON.stringify([...keys]));
     if(typeof actualizarIndicadorConexion==='function')actualizarIndicadorConexion();
     if(pendiente&&typeof erpQueueAutoSave==='function')erpQueueAutoSave();
   },
   setLegacy(k,v) {
-    localStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
+    erpLocalStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
     DB._setPending(k,true);
   },
   _mapFromSupabase(k, row) {
+    row={...row};delete row.empresa_id;
     if (Object.hasOwn(ERP_SYNC_SCHEMA,k)) return erpMapFromCloud(k,row);
     const mapped = {...row};
     const fields = k === 'clientes' ? {created_at:'creado',email_alt:'emailAlt',telefono:'tel',departamento:'proyecto',contacto:'observaciones',sp_folder_url:'spFolderUrl'}
@@ -10046,14 +10116,14 @@ const DB = {
   get: (k) => {
     if(Object.hasOwn(ERP_F4_SNAPSHOTS,k))return erpF4Snapshot(k);
     try {
-      return JSON.parse(localStorage.getItem(ERP_LEGACY_KEYS[k]||'dt_'+k)??localStorage.getItem('dt_'+k)) || [];
+      return JSON.parse(erpLocalStorage.getItem(ERP_LEGACY_KEYS[k]||'dt_'+k)??erpLocalStorage.getItem('dt_'+k)) || [];
     } catch { return []; }
   },
   // Escribir array completo (localStorage inmediato + sync Supabase en background)
   set: (k, v) => {
     try {
-      localStorage.setItem('dt_'+k, JSON.stringify(v));
-      if(ERP_LEGACY_KEYS[k])localStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
+      erpLocalStorage.setItem('dt_'+k, JSON.stringify(v));
+      if(ERP_LEGACY_KEYS[k])erpLocalStorage.setItem(ERP_LEGACY_KEYS[k],JSON.stringify(v));
     } catch (e) { mostrarToast('No se pudo guardar localmente: ' + k, 'error'); throw e; }
     if (getTableName(k) && Array.isArray(v)) {
       DB._setPending(k, true);
@@ -10062,12 +10132,12 @@ const DB = {
   },
   getObj: (k) => {
     try {
-      return JSON.parse(localStorage.getItem('dt_'+k)) || {};
+      return JSON.parse(erpLocalStorage.getItem('dt_'+k)) || {};
     } catch { return {}; }
   },
   setObj: (k, v) => {
     try {
-      localStorage.setItem('dt_'+k, JSON.stringify(v));
+      erpLocalStorage.setItem('dt_'+k, JSON.stringify(v));
     } catch {}
   },
 
@@ -10078,7 +10148,7 @@ const DB = {
     const table = getTableName(k);
     if (!table || !_sbConnected) return DB.get(k);
     try {
-      const { data, error } = await _sbClient.from(table).select('*').order('id', { ascending: true });
+      const { data, error } = await erpTenantFrom(table).select('*').order('id', { ascending: true });
       if (error) throw error;
       const remoto = (data || []).map(r => DB._mapFromSupabase(k,r));
       const local = DB.get(k);
@@ -10086,7 +10156,7 @@ const DB = {
         // No reemplazar una caché con datos pendientes ni truncar los registros locales.
         throw new Error('Caché existente: requiere conciliación manual antes de descargar');
       }
-      localStorage.setItem('dt_'+k, JSON.stringify(remoto));
+      erpLocalStorage.setItem('dt_'+k, JSON.stringify(remoto));
       return remoto;
     } catch (e) {
       console.warn('[DB] getAsync error:', e.message, '— usando localStorage');
@@ -10100,12 +10170,12 @@ const DB = {
     // Siempre guardar en localStorage primero
     const lista = DB.get(k);
     lista.push(record);
-    try { localStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
+    try { erpLocalStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
 
     if (!table || !_sbConnected) return { data: record, error: null };
     try {
       const mapped = DB._mapToSupabase(k, record);
-      const { data, error } = await _sbClient.from(table).insert([mapped]).select().single();
+      const { data, error } = await erpTenantFrom(table).insert([mapped]).select().single();
       if (error) console.warn('[DB] insert error:', error.message);
       return { data: data || record, error };
     } catch (e) {
@@ -10122,14 +10192,14 @@ const DB = {
     const idx = lista.findIndex(r => r.id === id);
     if (idx >= 0) {
       lista[idx] = { ...lista[idx], ...changes };
-      try { localStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
+      try { erpLocalStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
     }
 
     if (!table || !_sbConnected) return { error: null };
     try {
       const mapped = DB._mapToSupabase(k, Object.hasOwn(ERP_SYNC_SCHEMA,k) && idx >= 0 ? lista[idx] : changes);
       if (Object.hasOwn(ERP_SYNC_SCHEMA,k) && idx < 0) throw new Error("Registro local completo requerido para actualizar metadatos");
-      const { error } = await _sbClient.from(table).update(mapped).eq('id', id);
+      const { error } = await erpTenantFrom(table).update(mapped).eq('id', id);
       if (error) console.warn('[DB] update error:', error.message);
       return { error };
     } catch (e) {
@@ -10143,11 +10213,11 @@ const DB = {
     const table = getTableName(k);
     // Eliminar de localStorage
     const lista = DB.get(k).filter(r => r.id !== id);
-    try { localStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
+    try { erpLocalStorage.setItem('dt_'+k, JSON.stringify(lista)); } catch {}
 
     if (!table || !_sbConnected) return { error: null };
     try {
-      const { error } = await _sbClient.from(table).delete().eq('id', id);
+      const { error } = await erpTenantFrom(table).delete().eq('id', id);
       if (error) console.warn('[DB] delete error:', error.message);
       return { error };
     } catch (e) {
@@ -10229,12 +10299,12 @@ const DB = {
         const localIds=new Set(records.map(r=>String(r.id)));
         const mappedRows=records.map(r=>DB._mapToSupabase(k,r));
         const byId=new Map(mappedRows.map(r=>[String(r.id),r]));
-        const known=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}')[k]||{};
+        const known=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}')[k]||{};
         const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x);
         const hash=v=>erpFingerprint(stable(v));
         const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
         for(let offset=0;;offset+=500){
-          const {data:remote,error:readError}=await _sbClient.from(table).select('*').order('id').range(offset,offset+499);
+          const {data:remote,error:readError}=await erpTenantFrom(table).select('*').order('id').range(offset,offset+499);
           if(readError)throw new Error('No se pudo conciliar IDs: '+readError.message);
           if((remote||[]).some(r=>!localIds.has(String(r.id))))throw new Error('Hay registros remotos que faltan localmente; conciliar antes de sobrescribir');
           if((remote||[]).some(r=>known[String(r.id)]!==hash(r)&&!equivalent(r,byId.get(String(r.id)))))throw new Error('Datos remotos distintos sin una versión base verificada; conciliar antes de sobrescribir');
@@ -10244,13 +10314,13 @@ const DB = {
         for (let i = 0; i < records.length; i += 100) {
           const batch = mappedRows.slice(i,i+100);
           if (batch.some(r=>!r.id) || new Set(batch.map(r=>String(r.id))).size !== batch.length) throw new Error('IDs faltantes o duplicados');
-          const { data, error } = await _sbClient.from(table).upsert(batch, { onConflict: 'id' }).select('*');
+          const { data, error } = await erpTenantFrom(table).upsert(batch, { onConflict: 'id' }).select('*');
           if (error) throw new Error(error.message || String(error));
           const returned = new Set((data || []).map(r=>String(r.id)));
           if (returned.size !== batch.length || batch.some(r=>!returned.has(String(r.id)))) throw new Error('Supabase no confirmó todos los registros enviados');
           for(const row of data)confirmed[String(row.id)]=hash(row);
         }
-        const remoteState=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');remoteState[k]=confirmed;localStorage.setItem('dt_sync_remote',JSON.stringify(remoteState));
+        const remoteState=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');remoteState[k]=confirmed;erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(remoteState));
         if (JSON.stringify(DB.get(k)) === snapshot) DB._setPending(k,false);
         return {ok:true};
       } catch(e) {
@@ -10294,7 +10364,7 @@ const DB = {
   },
 
   async syncAll({onProgress}={}) {
-    if(localStorage.getItem('dt_sync_owner'))return erpSafeSyncAll({onProgress});
+    if(erpLocalStorage.getItem('dt_sync_owner'))return erpSafeSyncAll({onProgress});
     if(erpReadLocalStrict('planillas').length||erpReadLocalStrict('diario').some(x=>x.planillaId)||erpReadLocalStrict('movimientos').some(x=>x.planillaId)){mostrarToast('Nómina requiere vincular caché y guardado seguro antes de sincronizar','error');return {ok:0,err:1,fallos:['Nómina requiere vincular caché y guardado seguro antes de sincronizar']};}
     if (!_sbConnected) {
       mostrarToast('Sin conexión a Supabase. Cambios pendientes.', 'error');
@@ -10328,7 +10398,7 @@ const DB = {
 
 // Fase 5: opción local, vinculada a una cuenta; reintento sólo mientras el ERP está abierto.
 let erpAutoBusy=false,erpAutoTimer=null;
-function erpAutoOwner(){return localStorage.getItem('dt_sync_owner')||'';}
+function erpAutoOwner(){return erpLocalStorage.getItem('dt_sync_owner')||'';}
 function erpAutoState(text){const out=document.getElementById('cfg-auto-result');if(out)out.textContent=text;}
 function erpCloudHash(row){return erpFingerprint(erpCanonical(row));}
 // Vinculación inicial: solo registros nuevos de Clientes y CRM; jamás actualiza o borra filas remotas.
@@ -10348,7 +10418,7 @@ async function erpEnableAutoSync(){
     const actor=await erpCloudActor(),owner=erpAutoOwner();
     if(owner&&owner!==actor)throw new Error('La caché pertenece a otro usuario; no se enviarán datos.');
     if(!navigator.locks)throw new Error('Navegador sin bloqueo entre pestañas; use sincronización manual.');
-    await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+    await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
       if(!lock)throw new Error('Otra pestaña está sincronizando.');
       const verified={},base={},additions={};
       if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
@@ -10390,7 +10460,7 @@ async function erpEnableAutoSync(){
           for(let offset=0;offset<rows.length;offset+=100){
             await assertSession(actor);
             if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])throw new Error('Los registros de '+erpSyncModuleLabel(k)+' cambiaron durante el guardado.');
-            const batch=rows.slice(offset,offset+100),r=await _sbClient.rpc('erp_sync_cas',{p_table:TABLE_MAP[k],p_actor:actor,p_changes:batch});
+            const batch=rows.slice(offset,offset+100),r=await erpTenantRPC('erp_sync_cas',{p_table:TABLE_MAP[k],p_actor:actor,p_changes:batch});
             if(r.error)throw new Error(erpSyncModuleLabel(k)+': '+r.error.message);
             if(!Array.isArray(r.data)||r.data.length!==batch.length)throw new Error('Supabase no confirmó todos los registros de '+erpSyncModuleLabel(k));
             const returned=new Map(r.data.map(row=>[String(row.id),row]));
@@ -10404,11 +10474,11 @@ async function erpEnableAutoSync(){
       await assertSession(actor);
       if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
       for(const k of ERP_SYNC_ORDER)if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])throw new Error('Datos locales cambiaron durante la comprobación.');
-      localStorage.setItem('dt_sync_remote',JSON.stringify(base));
-      localStorage.setItem('dt_sync_verified',JSON.stringify(verified));
-      localStorage.setItem('dt_sync_pending','[]');
-      localStorage.setItem('dt_sync_owner',actor);
-      localStorage.setItem('dt_sync_auto','true');
+      erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(base));
+      erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));
+      erpLocalStorage.setItem('dt_sync_pending','[]');
+      erpLocalStorage.setItem('dt_sync_owner',actor);
+      erpLocalStorage.setItem('dt_sync_auto','true');
       erpSyncReportIssue(false,version);
       erpAutoState((n?n+' registro(s) nuevos confirmados por Supabase. ':'')+'Guardado automático activado para este usuario y navegador.');
     });
@@ -10416,16 +10486,16 @@ async function erpEnableAutoSync(){
   finally{if(timer)clearInterval(timer);erpSyncEnabling=false;if(btn){btn.disabled=false;btn.textContent='Activar guardado automático';}if(manual)manual.disabled=false;if(compare)compare.disabled=false;actualizarIndicadorConexion();}
 }
 function erpQueueAutoSave(){
-  if(!_sbConnected||localStorage.getItem('dt_sync_auto')!=='true')return;
+  if(!_sbConnected||erpLocalStorage.getItem('dt_sync_auto')!=='true')return;
   clearTimeout(erpAutoDebounce);
   erpAutoDebounce=setTimeout(()=>{erpAutoDebounce=null;void erpAutoTick();},1600);
 }
 function erpDisableAutoSync(){
-  localStorage.setItem('dt_sync_auto','false');actualizarIndicadorConexion();
+  erpLocalStorage.setItem('dt_sync_auto','false');actualizarIndicadorConexion();
   erpAutoState('Sincronización automática pausada. Los cambios permanecen localmente.');
 }
 function erpRefreshAutoControls(){
-  const active=localStorage.getItem('dt_sync_auto')==='true';
+  const active=erpLocalStorage.getItem('dt_sync_auto')==='true';
   const el=document.getElementById('cfg-auto-toggle');if(el)el.textContent=active?'Activado en este navegador':'Desactivado';
   const save=document.getElementById('cfg-auto-save-now');if(save)save.disabled=!active||!_sbConnected||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy;
   const status=document.getElementById('cfg-simple-cloud');if(status){
@@ -10434,7 +10504,7 @@ function erpRefreshAutoControls(){
 }
 async function erpSafeSyncTable(k,actor){
   const local=erpReadLocalStrict(k),snap=erpFingerprint(local);
-  let known=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}')[k]||{};
+  let known=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}')[k]||{};
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   const remote=await erpReadRemoteAll(k);
   const diff=erpCompareRows(k,local,remote);
@@ -10449,12 +10519,12 @@ async function erpSafeSyncTable(k,actor){
   }
   // Cada RPC es transaccional. Una tabla >100 filas se confirma por lotes.
   const saveBase=()=>{
-    const all=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');all[k]=next;localStorage.setItem('dt_sync_remote',JSON.stringify(all));
+    const all=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');all[k]=next;erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(all));
   };
   for(let i=0;i<changes.length;i+=100){
     const batch=changes.slice(i,i+100);
     if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
-    const r=await _sbClient.rpc('erp_sync_cas',{p_table:TABLE_MAP[k],p_actor:actor,p_changes:batch});
+    const r=await erpTenantRPC('erp_sync_cas',{p_table:TABLE_MAP[k],p_actor:actor,p_changes:batch});
     if(r.error)throw new Error(r.error.message);
     if(!Array.isArray(r.data)||r.data.length!==batch.length)throw new Error('Respuesta de escritura incompleta');
     const returned=new Map(r.data.map(x=>[String(x.id),x]));
@@ -10465,7 +10535,7 @@ async function erpSafeSyncTable(k,actor){
     }
     if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
     // Conservar bases de lotes pendientes y confirmados para reintentos.
-    const all=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');all[k]={...known,...next};localStorage.setItem('dt_sync_remote',JSON.stringify(all));
+    const all=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');all[k]={...known,...next};erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(all));
   }
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   saveBase();
@@ -10474,7 +10544,7 @@ async function erpSafeSyncTable(k,actor){
 }
 // A single RPC commits journal, payroll and bank changes together (no partial confirmation).
 async function erpSafeSyncNomina(actor){
-  const keys=['diario','movimientos','planillas'],base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
+  const keys=['diario','movimientos','planillas'],base=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
   for(const k of keys){
     if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
     const local=erpReadLocalStrict(k),remote=await erpReadRemoteAll(k),snap=erpFingerprint(local),known=base[k]||{},next={},changes=[];
@@ -10493,7 +10563,7 @@ async function erpSafeSyncNomina(actor){
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   if(keys.some(k=>erpFingerprint(erpReadLocalStrict(k))!==states[k].snap))throw new Error('Datos locales cambiaron antes de la transacción; vuelva a intentar.');
   if(keys.some(k=>states[k].changes.length)){
-    const r=await _sbClient.rpc('erp_sync_nomina_cas',{p_actor:actor,p_lotes:lotes});
+    const r=await erpTenantRPC('erp_sync_nomina_cas',{p_actor:actor,p_lotes:lotes});
     if(r.error)throw new Error(r.error.message);
     for(const k of keys){
       const {next,changes}=states[k],rows=r.data?.[TABLE_MAP[k]];
@@ -10504,7 +10574,7 @@ async function erpSafeSyncNomina(actor){
   }
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   for(const k of keys)base[k]=states[k].next;
-  localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+  erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(base));
   for(const k of keys)if(erpFingerprint(erpReadLocalStrict(k))===states[k].snap)DB._setPending(k,false);
   return true;
 }
@@ -10515,7 +10585,7 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
   if(erpAutoOwner()!==actor)throw new Error('La caché no está vinculada a esta cuenta.');
   erpAutoBusy=true;actualizarIndicadorConexion();
   try{
-    return await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+    return await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
       if(!lock)throw new Error('Otra pestaña está sincronizando.');
       let ok=0,err=0,fallos=[];
       if(typeof migrarCatalogoCuentas==='function')migrarCatalogoCuentas();
@@ -10524,7 +10594,7 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
       let grupoContable=false;
       for(const k of ERP_SYNC_ORDER){
         if(!pending.includes(k))continue;
-        if(automatic&&localStorage.getItem('dt_sync_auto')!=='true')break;
+        if(automatic&&erpLocalStorage.getItem('dt_sync_auto')!=='true')break;
         try{
           onProgress?.(k);
           if(['diario','movimientos','planillas'].includes(k)){
@@ -10539,7 +10609,7 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
   }finally{erpAutoBusy=false;actualizarIndicadorConexion();}
 }
 async function erpSaveNow(){
-  if(!_sbConnected||localStorage.getItem('dt_sync_auto')!=='true'||erpAutoBusy)return;
+  if(!_sbConnected||erpLocalStorage.getItem('dt_sync_auto')!=='true'||erpAutoBusy)return;
   const btn=document.getElementById('cfg-auto-save-now');if(btn)btn.disabled=true;
   const version=erpAuthGeneration;
   try{
@@ -10553,7 +10623,7 @@ async function erpSaveNow(){
 }
 async function erpAutoTick(){
   erpBackupTick();
-  if(!_sbConnected||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||document.visibilityState==='hidden'||localStorage.getItem('dt_sync_auto')!=='true')return;
+  if(!_sbConnected||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||document.visibilityState==='hidden'||erpLocalStorage.getItem('dt_sync_auto')!=='true')return;
   if(!DB._pendingKeys().length)return;
   const version=erpAuthGeneration;
   try{
@@ -10579,14 +10649,14 @@ async function erpBackupKey(password,salt){
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 function erpValidateBackup(payload){
-  if(!payload||payload.version!==2||![1,2].includes(payload.cloud?.format)||!payload.cloud.tables||!payload.local||typeof payload.local!=='object')throw new Error('Formato de respaldo no válido.');
+  if(!payload||payload.version!==3||payload.cloud?.format!==3||payload.empresa_id!==erpTenantBridge.current()?.empresa||payload.cloud.empresa_id!==payload.empresa_id||!payload.cloud.tables||!payload.local||typeof payload.local!=='object')throw new Error('Respaldo de otra empresa o formato no válido.');
   const keys=Object.keys(payload.cloud.tables).sort();
-  const expected=payload.cloud.format===1?ERP_BACKUP_TABLES_V1:ERP_BACKUP_TABLES;
+  const expected=["activos_fijos","articulos_inv","auditoria_operaciones","bitacora_obra","centros_costo","cierres_contables","clientes","contactos","cotizaciones","crm_leads","cuentas_bancarias","cuentas_contables","cxc","cxp","diario_contable","diario_partidas","empleados","fianzas","gastos","horas_maquina","identidad_empresa","ingresos","licencias_proyecto","mantenimientos","materiales","movimientos_bancarios","movimientos_inventario","ordenes_cambio","ordenes_compra","pagos_cxp","pendientes_entrega","planilla_empleados","planillas","presupuesto_contable","presupuesto_items","presupuestos","proveedores","proyectos","retenciones","seguimiento","traslados","vacaciones"];
   if(JSON.stringify(keys)!==JSON.stringify(expected))throw new Error('El respaldo no contiene las '+expected.length+' tablas esperadas.');
   for(const k of keys){
     const rows=payload.cloud.tables[k];
     const key=ERP_BACKUP_EXTRA_KEYS[k]||'id';
-    if(!Array.isArray(rows)||rows.some(r=>!r||r[key]==null)||new Set(rows.map(r=>String(r[key]))).size!==rows.length)throw new Error('Registros inválidos o duplicados: '+k);
+    if(!Array.isArray(rows)||rows.some(r=>!r||r[key]==null||r.empresa_id!==payload.empresa_id)||new Set(rows.map(r=>String(r[key]))).size!==rows.length)throw new Error('Registros inválidos o duplicados: '+k);
   }
   if(Object.entries(payload.local).some(([k,v])=>!k.startsWith('dt_')||typeof v!=='string'))throw new Error('Caché del respaldo no válida.');
   return {tables:keys.length,records:keys.reduce((n,k)=>n+payload.cloud.tables[k].length,0),accounts:payload.cloud.tables.cuentas_contables.length};
@@ -10595,30 +10665,30 @@ async function erpEncryptBackup(payload,password){
   erpValidateBackup(payload);
   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
   const key=await erpBackupKey(password,salt);
-  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v2')},key,new TextEncoder().encode(JSON.stringify(payload)));
-  return JSON.stringify({format:'domus-terra-encrypted-v2',kdf:'PBKDF2-SHA256',iterations:310000,salt:erpBackupB64(salt),iv:erpBackupB64(iv),ciphertext:erpBackupB64(new Uint8Array(data))});
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v3')},key,new TextEncoder().encode(JSON.stringify(payload)));
+  return JSON.stringify({format:'domus-terra-encrypted-v3',kdf:'PBKDF2-SHA256',iterations:310000,salt:erpBackupB64(salt),iv:erpBackupB64(iv),ciphertext:erpBackupB64(new Uint8Array(data))});
 }
 async function erpDecryptBackup(text,password){
   const envelope=JSON.parse(text);
-  if(envelope.format!=='domus-terra-encrypted-v2'||envelope.kdf!=='PBKDF2-SHA256'||envelope.iterations!==310000)throw new Error('Formato cifrado no reconocido.');
+  if(envelope.format!=='domus-terra-encrypted-v3'||envelope.kdf!=='PBKDF2-SHA256'||envelope.iterations!==310000)throw new Error('Formato cifrado no reconocido.');
   const salt=erpBackupBytes(envelope.salt),iv=erpBackupBytes(envelope.iv);
   if(salt.length!==16||iv.length!==12)throw new Error('Formato cifrado inválido.');
   const key=await erpBackupKey(password,salt);
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v2')},key,erpBackupBytes(envelope.ciphertext));
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('Domus Terra ERP backup v3')},key,erpBackupBytes(envelope.ciphertext));
   const payload=JSON.parse(new TextDecoder().decode(plain));
   return {payload,summary:erpValidateBackup(payload)};
 }
 async function erpCollectBackup(){
   const actor=await erpCloudActor();
   if(erpAutoOwner()&&erpAutoOwner()!==actor)throw new Error('La caché pertenece a otra cuenta.');
-  const readLocal=()=>{const d={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto'].includes(k))d[k]=localStorage.getItem(k);}return d;};
+  const readLocal=()=>{const d={};for(let i=0;i<erpLocalStorage.length;i++){const k=erpLocalStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto'].includes(k))d[k]=erpLocalStorage.getItem(k);}return d;};
   const before=readLocal();
-  const r=await _sbClient.rpc('erp_backup_snapshot_v2',{p_actor:actor});
+  const r=await erpTenantRPC('erp_backup_snapshot',{p_actor:actor});
   if(r.error)throw new Error(r.error.message);
-  if(r.data?.format!==2)throw new Error('La nube no devolvió el formato de respaldo actualizado.');
+  if(r.data?.format!==3||r.data.empresa_id!==erpTenantBridge.current()?.empresa)throw new Error('Respaldo empresarial no válido.');
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   if(erpCanonical(before)!==erpCanonical(readLocal()))throw new Error('Datos locales cambiaron durante el respaldo; reintente.');
-  const payload={version:2,fecha:new Date().toISOString(),cloud:r.data,local:before};
+  const payload={version:3,empresa_id:erpTenantBridge.current().empresa,fecha:new Date().toISOString(),cloud:r.data,local:before};
   erpValidateBackup(payload);return payload;
 }
 async function erpCreateBackup(password,folder=null){
@@ -10633,12 +10703,12 @@ async function erpCreateBackup(password,folder=null){
       const file=await folder.getFileHandle(name,{create:true}),w=await file.createWritable();
       try{await w.write(text);await w.close();}catch(e){await w.abort().catch(()=>{});throw e;}
       const saved=await file.getFile();await erpDecryptBackup(await saved.text(),password);
-      localStorage.setItem('dt_cloud_backup_auto_date',new Date().toISOString());
+      erpLocalStorage.setItem('dt_cloud_backup_auto_date',new Date().toISOString());
     }else{
       const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
       a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     }
-    localStorage.setItem('dt_cloud_backup_date',new Date().toISOString());
+    erpLocalStorage.setItem('dt_cloud_backup_date',new Date().toISOString());
     actualizarEstadoRespaldo();actualizarBannerRespaldo();
     erpBackupStatus('Respaldo cifrado '+(folder?'guardado y leído de nuevo':'generado y verificado en memoria')+': '+summary.tables+' tablas, '+summary.records+' filas, '+summary.accounts+' cuentas.');
   }finally{erpBackupBusy=false;}
@@ -10690,7 +10760,7 @@ async function erpBackupTick(){
   if(!erpBackupFolder||!_sbConnected||erpBackupBusy)return;
   try{
     if(await erpCloudActor()!==erpBackupActor){erpStopBackup();return;}
-    const last=Date.parse(localStorage.getItem('dt_cloud_backup_auto_date')||'');
+    const last=Date.parse(erpLocalStorage.getItem('dt_cloud_backup_auto_date')||'');
     if(!Number.isFinite(last)||Date.now()-last>=86400000)await erpCreateBackup(erpBackupPassword,erpBackupFolder);
   }catch(e){erpStopBackup();erpBackupStatus('Respaldo automático pausado: '+e.message);}
 }
@@ -10720,7 +10790,7 @@ function getClientes() { return DB.get('clientes'); }
 const CC_KEY = 'dt_centros_costo';
 
 function getCentrosCosto() {
-  const guardados = JSON.parse(localStorage.getItem(CC_KEY) || 'null');
+  const guardados = JSON.parse(erpLocalStorage.getItem(CC_KEY) || 'null');
   if (guardados) return guardados;
   // Defaults predefinidos (coinciden con los sufijos del catálogo)
   return [
@@ -10839,11 +10909,11 @@ function getConfig() {
     moneda:          'GTQ',
     simboloMoneda:   'Q'
   };
-  const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+  const saved = JSON.parse(erpLocalStorage.getItem(CONFIG_KEY) || '{}');
   return Object.assign({}, defaults, saved);
 }
 function setConfig(cfg) {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+  erpLocalStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
 }
 
 // Identidad y perfil: datos de empresa separados de las credenciales y preferencias personales.
@@ -10871,7 +10941,7 @@ function erpSecurityImageAttr(value){
   try{const url=new URL(text);return url.protocol==='https:'?erpIdentityHtml(url.href):'';}catch{return '';}
 }
 
-function erpDocumentLogo(size){const logo=erpSafeLogo(localStorage.getItem('dt_logo'));return logo?'<img src="'+logo+'" alt="Logo de la empresa" style="width:'+size+'px;height:'+size+'px;object-fit:contain;">':'';}
+function erpDocumentLogo(size){const logo=erpSafeLogo(erpLocalStorage.getItem('dt_logo'));return logo?'<img src="'+logo+'" alt="Logo de la empresa" style="width:'+size+'px;height:'+size+'px;object-fit:contain;">':'';}
 function erpIdentityStatus(message){const out=document.getElementById('cfg-identity-status');if(out)out.textContent=message;}
 function erpProfileStatus(message){const out=document.getElementById('cfg-profile-status');if(out)out.textContent=message;}
 function erpProfileSafePhoto(v){return typeof v==='string'&&v.length<=700000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:'';}
@@ -10938,7 +11008,7 @@ function erpIdentityReset(){
 }
 function erpApplyCloudIdentity(row,actor){
   if(!row||typeof row.datos!=='object'||!row.datos||Array.isArray(row.datos))throw Error('Identidad no válida.');
-  const old=JSON.parse(localStorage.getItem(CONFIG_KEY)||'{}'),oldLogo=localStorage.getItem('dt_logo')||'',next={...old},previous={};
+  const old=JSON.parse(erpLocalStorage.getItem(CONFIG_KEY)||'{}'),oldLogo=erpLocalStorage.getItem('dt_logo')||'',next={...old},previous={};
   for(const key of ERP_IDENTITY_FIELDS){
     if(typeof row.datos[key]!=='string')continue;
     if(Object.hasOwn(old,key)&&old[key]!==row.datos[key])previous[key]=old[key];
@@ -10946,8 +11016,8 @@ function erpApplyCloudIdentity(row,actor){
   }
   const logo=erpSafeLogo(row.logo);if(row.logo&&!logo)throw Error('El logo almacenado tiene un formato no compatible.');
   if(oldLogo&&oldLogo!==logo)previous.logo=oldLogo;
-  if(Object.keys(previous).length)localStorage.setItem('dt_legacy_repair_backup_identity_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),actor,identidad:previous}));
-  setConfig(next);if(logo)localStorage.setItem('dt_logo',logo);else localStorage.removeItem('dt_logo');
+  if(Object.keys(previous).length)erpLocalStorage.setItem('dt_legacy_repair_backup_identity_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),actor,identidad:previous}));
+  setConfig(next);if(logo)erpLocalStorage.setItem('dt_logo',logo);else erpLocalStorage.removeItem('dt_logo');
   erpIdentityDraftLogo=logo;actualizarSidebar();
   return Object.keys(previous).length>0;
 }
@@ -10960,9 +11030,9 @@ async function erpIdentityLoad(user,aal,version,force=false){
   if(aal!=='aal2'){erpIdentityStatus('Se requiere MFA para la identidad.');erpProfileStatus('Se requiere MFA para guardar el perfil.');return;}
   erpIdentityStatus('Consultando identidad empresarial…');erpProfileStatus('Consultando perfil…');
   const [company,profile,role]=await Promise.allSettled([
-    _sbClient.from('identidad_empresa').select('empresa_id,datos,logo,updated_at').limit(2),
-    _sbClient.from('perfil_usuario').select(ERP_PROFILE_COLUMNS).eq('user_id',user.id).maybeSingle(),
-    _sbClient.rpc('erp_mi_contexto_rol')
+    erpTenantFrom('identidad_empresa').select('empresa_id,datos,logo,updated_at').limit(2),
+    erpTenantFrom('perfil_usuario').select(ERP_PROFILE_COLUMNS).eq('user_id',user.id).maybeSingle(),
+    erpTenantRPC('erp_mi_contexto_rol')
   ]);
   if(version!==erpAuthGeneration||erpIdentityActor!==user.id)return;
   try{
@@ -11027,7 +11097,7 @@ async function erpMailSave(){
   erpMailSaving=true;erpIdentitySaving=true;erpMailControls();erpMailStatus('Guardando…');
   try{
     if(await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpMailCanEdit())throw Error('La sesión cambió.');
-    const updated=new Date().toISOString(),result=await _sbClient.from('identidad_empresa').update({datos:{...row.datos,correoNotificaciones:data},updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+    const updated=new Date().toISOString(),result=await erpTenantFrom('identidad_empresa').update({datos:{...row.datos,correoNotificaciones:data},updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
     if(result.error||!result.data)throw Error('No se pudo guardar. Recarga la identidad si cambió en otro dispositivo.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)return;
     erpIdentityRow=result.data;erpMailPreview();erpMailStatus('Configuración de correo guardada en Supabase.');mostrarToast('Configuración de correo guardada','success');
@@ -11068,7 +11138,7 @@ async function erpQuoteSave(){
   erpQuoteSaving=true;erpIdentitySaving=true;erpQuoteControls();erpQuoteStatus('Guardando condiciones…');
   try{
     if(await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpMailCanEdit())throw Error('La sesión cambió.');
-    const result=await _sbClient.from('identidad_empresa').update({datos:{...row.datos,cotizacionConfig:data},updated_at:new Date().toISOString()}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+    const result=await erpTenantFrom('identidad_empresa').update({datos:{...row.datos,cotizacionConfig:data},updated_at:new Date().toISOString()}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
     if(result.error||!result.data)throw Error('No se pudo guardar. Recarga la identidad si cambió en otro dispositivo.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)return;
     erpIdentityRow=result.data;erpQuoteStatus('Condiciones guardadas en Supabase.');mostrarToast('Condiciones de cotización guardadas','success');
@@ -11081,7 +11151,7 @@ async function erpSaveCompany(cfg,logo){
   if(version!==erpAuthGeneration)throw Error('La sesión cambió.');
   const data={...row.datos};for(const key of ERP_IDENTITY_FIELDS)data[key]=String(cfg[key]??'');
   const updated=new Date().toISOString();
-  const result=await _sbClient.from('identidad_empresa').update({datos:data,logo:logo||null,updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+  const result=await erpTenantFrom('identidad_empresa').update({datos:data,logo:logo||null,updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
   if(result.error||!result.data)throw Error('No se pudo guardar la identidad; comprueba tus permisos o recarga si cambió en otro dispositivo.');
   if(version!==erpAuthGeneration||erpIdentityActor!==actor)throw Error('La sesión cambió. Vuelve a consultar la identidad.');
   erpIdentityRow=result.data;
@@ -11095,7 +11165,7 @@ async function erpSaveProfile(){
   erpProfileSaving=true;erpProfileControls();let saved=false;
   try{
     if(erpIdentityAal!=='aal2'||await erpCloudActor()!==actor||version!==erpAuthGeneration)throw Error('Se requiere una sesión válida con MFA.');
-    const result=await _sbClient.from('perfil_usuario').upsert({user_id:actor,nombre,apellido,cargo,foto,preferencias,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select(ERP_PROFILE_COLUMNS).single();
+    const result=await erpTenantFrom('perfil_usuario').upsert({user_id:actor,nombre,apellido,cargo,foto,preferencias,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select(ERP_PROFILE_COLUMNS).single();
     if(result.error||!result.data)throw Error('No se pudo guardar el perfil en Supabase.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)return;
     erpProfileData=erpProfileNormalize(result.data);saved=true;erpProfileStatus('Perfil y preferencias guardados en Supabase.');mostrarToast('Perfil guardado','success');
@@ -11130,7 +11200,7 @@ async function erpVerificarAccesoNomina(){
       if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
       if((esperado&&actor!==esperado)||(erpAutoOwner()&&erpAutoOwner()!==actor))throw Error('La cuenta cambió. Inicia sesión con la cuenta autorizada.');
       esperado=actor;
-      r=await _sbClient.rpc('erp_nomina_acceso');
+      r=await erpTenantRPC('erp_nomina_acceso');
       if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
       actual=await erpCloudActor();
     }catch(e){
@@ -11322,8 +11392,8 @@ const dashCharts=new Map();
 function dashEl(id){return document.getElementById(id);}
 function dashStatus(s){dashEl('dash-pref-status').textContent=s;}
 function dashKey(actor){return 'domus.dashboard.v1.'+actor;}
-function dashCacheRead(actor){try{const x=JSON.parse(localStorage.getItem(dashKey(actor)));return x&&Array.isArray(x.layout)?{layout:dashNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
-function dashCacheWrite(actor,layout,pending){try{localStorage.setItem(dashKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
+function dashCacheRead(actor){try{const x=JSON.parse(erpLocalStorage.getItem(dashKey(actor)));return x&&Array.isArray(x.layout)?{layout:dashNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
+function dashCacheWrite(actor,layout,pending){try{erpLocalStorage.setItem(dashKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
 function dashUpdateButton(){dashEl('dash-edit').disabled=dashBusy||!dashActor;}
 function dashClose(){dashDraft=null;dashEl('dash-editor').hidden=true;dashUpdateButton();}
 function dashResetSession(){++dashGeneration;dashActor='';dashAal='';dashBusy=false;dashLayout=dashDefault();dashClose();dashStatus('Vista predeterminada');dashRenderPanels();}
@@ -11331,7 +11401,7 @@ async function dashLoadForUser(actor,aal){
  if(dashActor===actor&&dashAal===aal)return;
  const gen=++dashGeneration;dashActor=actor;dashAal=aal;dashBusy=true;dashClose();
  const cached=dashCacheRead(actor);dashLayout=cached?.layout||dashDefault();dashRenderPanels();dashStatus('Cargando preferencias…');
- try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await _sbClient.from('dashboard_preferencias').select('layout').eq('user_id',actor).maybeSingle();
+ try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await erpTenantFrom('dashboard_preferencias').select('layout').eq('user_id',actor).maybeSingle();
  if(gen!==dashGeneration)return;if(error)throw error;
  if(cached?.pending){dashStatus('Cambios locales pendientes · abra Personalizar para guardar');return;}
  dashLayout=data?dashNormalize(data.layout):dashDefault();dashCacheWrite(actor,dashLayout,false);dashRenderPanels();dashStatus(data?'Preferencias sincronizadas':'Vista predeterminada');
@@ -11354,7 +11424,7 @@ function dashEditor(){
 async function dashSave(){
  if(!dashDraft||!dashActor||dashBusy)return;const actor=dashActor,gen=dashGeneration,layout=dashNormalize(dashDraft);dashBusy=true;dashLayout=layout;dashClose();dashRenderPanels();
  const cached=dashCacheWrite(actor,layout,true);dashStatus('Guardando preferencias…');
- try{if(dashAal!=='aal2')throw Error('MFA');const {error}=await _sbClient.from('dashboard_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==dashGeneration)return;if(error)throw error;dashCacheWrite(actor,layout,false);dashStatus('Preferencias sincronizadas');mostrarToast('Dashboard guardado','success');}
+ try{if(dashAal!=='aal2')throw Error('MFA');const {error}=await erpTenantFrom('dashboard_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==dashGeneration)return;if(error)throw error;dashCacheWrite(actor,layout,false);dashStatus('Preferencias sincronizadas');mostrarToast('Dashboard guardado','success');}
  catch{if(gen===dashGeneration){dashStatus(cached?'Guardado en este navegador · abra Personalizar para reintentar':'Solo en esta sesión · no se pudo guardar');mostrarToast('No se pudo sincronizar el dashboard','error');}}
  finally{if(gen===dashGeneration){dashBusy=false;dashUpdateButton();}}
 }
@@ -12380,13 +12450,13 @@ function verGasto(id) {
 // Limpia asientos del mayor que ya no tienen gasto vinculado
 // Función utilitaria para que Jarvis consulte solicitudes de correo pendientes
 function getSolicitudesCorreoPendientes() {
-  return JSON.parse(localStorage.getItem('dt_solicitudes_correo') || '[]').filter(s => s.estado === 'pendiente');
+  return JSON.parse(erpLocalStorage.getItem('dt_solicitudes_correo') || '[]').filter(s => s.estado === 'pendiente');
 }
 function marcarSolicitudCorreoEnviada(id) {
-  const todas = JSON.parse(localStorage.getItem('dt_solicitudes_correo') || '[]');
+  const todas = JSON.parse(erpLocalStorage.getItem('dt_solicitudes_correo') || '[]');
   const idx = todas.findIndex(s => s.id === id);
   if (idx >= 0) { todas[idx].estado = 'enviado'; todas[idx].fechaEnvio = new Date().toISOString(); }
-  localStorage.setItem('dt_solicitudes_correo', JSON.stringify(todas));
+  erpLocalStorage.setItem('dt_solicitudes_correo', JSON.stringify(todas));
   // Actualizar estado de la OC
   const sol = todas[idx];
   if (sol && sol.ocId) {
@@ -13768,22 +13838,22 @@ function getBancos() {
     const v = DB.get('bancos');
     if (v && v.length) return v;
   }
-  return JSON.parse(localStorage.getItem(BANCOS_KEY) || '[]');
+  return JSON.parse(erpLocalStorage.getItem(BANCOS_KEY) || '[]');
 }
 function setBancos(arr) {
   if (typeof DB !== 'undefined' && DB.set) DB.set('bancos', arr);
-  localStorage.setItem(BANCOS_KEY, JSON.stringify(arr));
+  erpLocalStorage.setItem(BANCOS_KEY, JSON.stringify(arr));
 }
 function getMovBancos() {
   if (typeof DB !== 'undefined' && DB.get) {
     const v = DB.get('movimientos');
     if (v && v.length) return v;
   }
-  return JSON.parse(localStorage.getItem(BANCOS_MOV_KEY) || '[]');
+  return JSON.parse(erpLocalStorage.getItem(BANCOS_MOV_KEY) || '[]');
 }
 function setMovBancos(arr) {
   if (typeof DB !== 'undefined' && DB.set) DB.set('movimientos', arr);
-  localStorage.setItem(BANCOS_MOV_KEY, JSON.stringify(arr));
+  erpLocalStorage.setItem(BANCOS_MOV_KEY, JSON.stringify(arr));
 }
 
 // ID del banco actualmente en vista detalle
@@ -17407,10 +17477,10 @@ function imprimirIngresoActual() {
   @media print{body{padding:16px;}}</style></head><body>
   <div class="header">
     <div>
-      <div class="logo-name">${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.nombreEmpresa||'Empresa');})()}</div>
-      <div class="logo-tag">${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.lema||'Arquitectura & Construcción');})()}</div>
-      <div style="margin-top:8px;font-size:12px;color:#555;">${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.direccion,c.telefono,c.email].filter(Boolean).join(' · '));})()}</div>
-      ${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return c.nit?`<div style="font-size:12px;color:#555;">NIT: ${erpIdentityHtml(c.nit)}</div>`:'';})()}
+      <div class="logo-name">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.nombreEmpresa||'Empresa');})()}</div>
+      <div class="logo-tag">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.lema||'Arquitectura & Construcción');})()}</div>
+      <div style="margin-top:8px;font-size:12px;color:#555;">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.direccion,c.telefono,c.email].filter(Boolean).join(' · '));})()}</div>
+      ${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return c.nit?`<div style="font-size:12px;color:#555;">NIT: ${erpIdentityHtml(c.nit)}</div>`:'';})()}
     </div>
     <div class="doc-title">
       <div class="doc-tipo">${erpIdentityHtml(tipoLabel[ing.tipo]||'DOCUMENTO')}</div>
@@ -17432,7 +17502,7 @@ function imprimirIngresoActual() {
     <div style="font-size:16px;font-weight:800;color:#1A56DB;border-top:2px solid #1A56DB;padding-top:8px;margin-top:8px;">TOTAL: ${erpIdentityHtml(sym)} ${(ing.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
   </div>
   ${ing.notas ? `<div style="padding:10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;font-size:12px;margin-bottom:16px;"><strong>Notas:</strong> ${erpIdentityHtml(ing.notas)}</div>` : ''}
-  <div class="footer">${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.nombreEmpresa||'Empresa',c.direccion,c.email].filter(Boolean).join(' · '));})()}<br>Generado por Sistema de Gestión Domus Terra · ${new Date().toLocaleDateString('es-GT')}</div>
+  <div class="footer">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.nombreEmpresa||'Empresa',c.direccion,c.email].filter(Boolean).join(' · '));})()}<br>Generado por Sistema de Gestión Domus Terra · ${new Date().toLocaleDateString('es-GT')}</div>
   <script>window.onload=function(){window.print();}<\/script></body></html>`);
   win.document.close();
 }
@@ -17483,8 +17553,8 @@ const cdCharts=new Map();
 function cdEl(id){return document.getElementById(id);}
 function cdStatus(s){cdEl('cd-pref-status').textContent=s;}
 function cdKey(actor){return 'domus.dashboard.contable.v1.'+actor;}
-function cdCacheRead(actor){try{const x=JSON.parse(localStorage.getItem(cdKey(actor)));return x&&Array.isArray(x.layout)?{layout:cdNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
-function cdCacheWrite(actor,layout,pending){try{localStorage.setItem(cdKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
+function cdCacheRead(actor){try{const x=JSON.parse(erpLocalStorage.getItem(cdKey(actor)));return x&&Array.isArray(x.layout)?{layout:cdNormalize(x.layout),pending:x.pending===true}:null;}catch{return null;}}
+function cdCacheWrite(actor,layout,pending){try{erpLocalStorage.setItem(cdKey(actor),JSON.stringify({layout,pending}));return true;}catch{return false;}}
 function cdUpdateButton(){cdEl('cd-edit').disabled=cdBusy||!cdActor;}
 function cdClose(){cdDraft=null;cdEl('cd-editor').hidden=true;cdUpdateButton();}
 function cdResetSession(){++cdGeneration;cdActor='';cdAal='';cdBusy=false;cdLayout=cdDefault();cdClose();cdStatus('Vista predeterminada');cdRenderPanels();}
@@ -17492,7 +17562,7 @@ async function cdLoadForUser(actor,aal){
  if(cdActor===actor&&cdAal===aal)return;
  const gen=++cdGeneration;cdActor=actor;cdAal=aal;cdBusy=true;cdClose();
  const cached=cdCacheRead(actor);cdLayout=cached?.layout||cdDefault();cdRenderPanels();cdStatus('Cargando preferencias…');
- try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await _sbClient.from('dashboard_contable_preferencias').select('layout').eq('user_id',actor).maybeSingle();
+ try{if(aal!=='aal2')throw Error('MFA');const {data,error}=await erpTenantFrom('dashboard_contable_preferencias').select('layout').eq('user_id',actor).maybeSingle();
  if(gen!==cdGeneration)return;if(error)throw error;
  if(cached?.pending){cdStatus('Cambios locales pendientes · abra Personalizar para guardar');return;}
  cdLayout=data?cdNormalize(data.layout):cdDefault();cdCacheWrite(actor,cdLayout,false);cdRenderPanels();cdStatus(data?'Preferencias sincronizadas':'Vista predeterminada');
@@ -17515,7 +17585,7 @@ function cdEditor(){
 async function cdSave(){
  if(!cdDraft||!cdActor||cdBusy)return;const actor=cdActor,gen=cdGeneration,layout=cdNormalize(cdDraft);cdBusy=true;cdLayout=layout;cdClose();cdRenderPanels();
  const cached=cdCacheWrite(actor,layout,true);cdStatus('Guardando preferencias…');
- try{if(cdAal!=='aal2')throw Error('MFA');const {error}=await _sbClient.from('dashboard_contable_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==cdGeneration)return;if(error)throw error;cdCacheWrite(actor,layout,false);cdStatus('Preferencias sincronizadas');mostrarToast('Dashboard contable guardado','success');}
+ try{if(cdAal!=='aal2')throw Error('MFA');const {error}=await erpTenantFrom('dashboard_contable_preferencias').upsert({user_id:actor,layout,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(gen!==cdGeneration)return;if(error)throw error;cdCacheWrite(actor,layout,false);cdStatus('Preferencias sincronizadas');mostrarToast('Dashboard contable guardado','success');}
  catch{if(gen===cdGeneration){cdStatus(cached?'Guardado en este navegador · abra Personalizar para reintentar':'Solo en esta sesión · no se pudo guardar');mostrarToast('No se pudo sincronizar el dashboard','error');}}
  finally{if(gen===cdGeneration){cdBusy=false;cdUpdateButton();}}
 }
@@ -17605,9 +17675,9 @@ function showContaTab(tab) {
 const ACTIVOS_KEY = 'dt_activos_fijos';
 const MANT_KEY    = 'dt_mantenimientos';
 
-function getActivos()   { try { return JSON.parse(localStorage.getItem(ACTIVOS_KEY)||'[]'); } catch(e){ return []; } }
+function getActivos()   { try { return JSON.parse(erpLocalStorage.getItem(ACTIVOS_KEY)||'[]'); } catch(e){ return []; } }
 function setActivos(a)  { DB.setLegacy('activos',a); }
-function getMants()     { try { return JSON.parse(localStorage.getItem(MANT_KEY)||'[]'); } catch(e){ return []; } }
+function getMants()     { try { return JSON.parse(erpLocalStorage.getItem(MANT_KEY)||'[]'); } catch(e){ return []; } }
 function setMants(a)    { DB.setLegacy('mantenimientos',a); }
 
 const CAT_ACTIVO_LABEL = {
@@ -18810,7 +18880,7 @@ const TIPO_LABEL = { '1':'Activos','2':'Pasivos','3':'Capital','4':'Ingresos','5
 const TIPO_COLOR = { '1':'#3b82f6','2':'#f59e0b','3':'#8b5cf6','4':'#22c55e','5':'#f97316','6':'#ef4444' };
 
 function getCuentas() {
-  const raw = localStorage.getItem(CUENTAS_KEY);
+  const raw = erpLocalStorage.getItem(CUENTAS_KEY);
   if (!raw) return null;
   try { return JSON.parse(raw); } catch(e) { return null; }
 }
@@ -18890,7 +18960,7 @@ const DIARIO_KEY = 'dt_conta_diario';
 const PERIODOS_KEY = 'dt_periodos_cerrados';
 
 function getAsientos() {
-  try { return JSON.parse(localStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
+  try { return JSON.parse(erpLocalStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
 }
 // Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
 // Trazabilidad contable de documentos, sin generar, editar ni conciliar asientos.
@@ -19803,10 +19873,10 @@ ${cuentasHtml}
 // Estructura: { [anio]: { [cuentaId]: { anual: number, mensual: { '01':n, '02':n, ... } } } }
 // ══════════════════════════════════════════════════════
 function getPresupuestoContable() {
-  try { return JSON.parse(localStorage.getItem('dt_presupuesto_contable') || '{}'); } catch(e) { return {}; }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_presupuesto_contable') || '{}'); } catch(e) { return {}; }
 }
 function savePresupuestoContable(data) {
-  localStorage.setItem('dt_presupuesto_contable', JSON.stringify(data));
+  erpLocalStorage.setItem('dt_presupuesto_contable', JSON.stringify(data));
   DB._setPending('presupuesto_contable',true);
 }
 
@@ -19831,7 +19901,7 @@ function _poblarSelectAnioPC(selId, valActual) {
 
 // ── Bloqueo global de presupuesto ──────────────────────────────────────────
 function _presupuestoBloqueado() {
-  return localStorage.getItem('dt_presupuesto_bloqueado') === 'true';
+  return erpLocalStorage.getItem('dt_presupuesto_bloqueado') === 'true';
 }
 function _actualizarUIBloqueo() {
   const bloqueado = _presupuestoBloqueado();
@@ -19859,7 +19929,7 @@ function _actualizarUIBloqueo() {
 }
 function cerrarPresupuesto() {
   if (!confirm('¿Desea cerrar el presupuesto?\n\nUna vez cerrado no podrá editarlo hasta ingresarla contraseña de seguridad contable para reabrirlo.')) return;
-  localStorage.setItem('dt_presupuesto_bloqueado', 'true'); DB._setPending('presupuesto_contable',true);
+  erpLocalStorage.setItem('dt_presupuesto_bloqueado', 'true'); DB._setPending('presupuesto_contable',true);
   _actualizarUIBloqueo();
   mostrarToast('🔒 Presupuesto cerrado correctamente', 'success');
 }
@@ -19867,7 +19937,7 @@ function abrirPresupuestoConClave() {
   const cfg = getConfig ? getConfig() : {};
   if (!cfg.claveCierre) {
     // Sin contraseña configurada: desbloquear directamente
-    localStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
+    erpLocalStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
     _actualizarUIBloqueo();
     mostrarToast('🔓 Presupuesto abierto', 'success');
     return;
@@ -19888,7 +19958,7 @@ function confirmarAperturaPresupuesto() {
     if (msg) { msg.textContent = '❌ Contraseña incorrecta. Intente de nuevo.'; msg.style.display = ''; }
     return;
   }
-  localStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
+  erpLocalStorage.setItem('dt_presupuesto_bloqueado','false'); DB._setPending('presupuesto_contable',true);
   cerrarModal('modal-desbloqueo-presupuesto');
   _actualizarUIBloqueo();
   mostrarToast('🔓 Presupuesto desbloqueado', 'success');
@@ -20747,7 +20817,7 @@ function renderBalanceGeneral(saldos, periodo) {
 function estadoPrintEmpresa(){
   const c={...getConfig(),...(erpIdentityRow?.datos||{})},txt=v=>String(v??'').trim();
   const razon=txt(c.razonSocial),nom=txt(c.nombreEmpresa),empresa=nom&&nom!=='Empresa'?nom:razon||nom||'Empresa';
-  return {empresa,razon,nit:txt(c.nit),direccion:txt(c.direccion),telefono:txt(c.telefono),email:txt(c.email),web:txt(c.sitioWeb),lema:txt(c.lema),moneda:txt(c.moneda)||'GTQ',logo:erpSafeLogo(localStorage.getItem('dt_logo'))};
+  return {empresa,razon,nit:txt(c.nit),direccion:txt(c.direccion),telefono:txt(c.telefono),email:txt(c.email),web:txt(c.sitioWeb),lema:txt(c.lema),moneda:txt(c.moneda)||'GTQ',logo:erpSafeLogo(erpLocalStorage.getItem('dt_logo'))};
 }
 function estadoPrintMes(m){
   const [y,n]=String(m).split('-'),i=Number(n)-1;
@@ -21719,10 +21789,10 @@ function erpQuoteDiagnostic(local,remote){
 function erpQuoteRecoveryFromBackup(local,remote,filter=null){
   const currentById=new Map(remote.map(r=>[String(r.id),r])),plans=[],seen=new Set();
   const backups=[];
-  for(let i=0;i<localStorage.length;i++){
-    const key=localStorage.key(i);
+  for(let i=0;i<erpLocalStorage.length;i++){
+    const key=erpLocalStorage.key(i);
     if(!key?.startsWith('dt_legacy_repair_backup_cot_duplicate_'))continue;
-    try{const b=JSON.parse(localStorage.getItem(key));if(Array.isArray(b?.local)&&Array.isArray(b.remote)&&Array.isArray(b.planes))backups.push(b);}catch{}
+    try{const b=JSON.parse(erpLocalStorage.getItem(key));if(Array.isArray(b?.local)&&Array.isArray(b.remote)&&Array.isArray(b.planes))backups.push(b);}catch{}
   }
   backups.sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));
   for(const b of backups){
@@ -21756,14 +21826,14 @@ async function erpQuoteReconcileLocked(actor,version,filter=null){
   const message=plans.every(p=>!p.copy)?'La copia ya fue retirada de Supabase (o sólo estaba en este navegador). ¿Confirmar la conciliación local de '+plans.map(p=>p.numero).join(', ')+'? No se eliminará ningún registro de la nube; se conservará el original y un respaldo de los datos locales.':'Se detectaron '+plans.length+' copia(s) de reimpresión comprobadas: '+plans.map(p=>p.numero).join(', ')+'. ¿Conciliar el navegador y Supabase? Se guardará respaldo y se conservará cada cotización original con sus importes e IVA.';
   if(!confirm(message+detail))throw Error('Conciliación cancelada. No se modificaron registros.');
   if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos o la sesión cambiaron; vuelve a intentar.');
-  localStorage.setItem('dt_legacy_repair_backup_cot_duplicate_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),local,remote,planes:plans.map(p=>({original:p.originalId,copias:p.copyIds}))}));
+  erpLocalStorage.setItem('dt_legacy_repair_backup_cot_duplicate_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),local,remote,planes:plans.map(p=>({original:p.originalId,copias:p.copyIds}))}));
   // La revisión de fecha impide retirar una copia que otro dispositivo haya editado.
   for(const p of plans){
     if(!p.copy)continue;
     const latest=await erpReadRemoteAll('cotizaciones');
     if(erpCloudHash(latest)!==erpCloudHash(remote.filter(r=>!plans.slice(0,plans.indexOf(p)).some(prev=>prev.copy&&prev.copyId===String(r.id)))))throw Error('Las cotizaciones en Supabase cambiaron. Vuelve a intentar; el respaldo se conserva.');
     if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('La sesión o los datos locales cambiaron.');
-    let query=_sbClient.from('cotizaciones').delete().eq('id',p.copyId).eq('numero',p.numero).eq('cliente_id',p.clienteId);
+    let query=erpTenantFrom('cotizaciones').delete().eq('id',p.copyId).eq('numero',p.numero).eq('cliente_id',p.clienteId);
     query=p.copy.updated_at?query.eq('updated_at',p.copy.updated_at):query.is('updated_at',null);
     const deletion=await query.select('id');
     if(deletion.error||deletion.data?.length!==1)throw Error('No se confirmó el retiro de la copia de '+p.numero+'. '+(deletion.error?.message||'No se encontró la copia con la versión esperada.')+' Se conserva el respaldo.');
@@ -21775,12 +21845,12 @@ async function erpQuoteReconcileLocked(actor,version,filter=null){
   if(plans.some(p=>remaining.some(r=>p.copyIds.includes(String(r.id)))||!remaining.some(r=>String(r.id)===p.originalId)))throw Error('No se pudo verificar la conciliación. Se conserva el respaldo.');
   if(await erpCloudActor()!==actor||version!==erpAuthGeneration||erpFingerprint(erpReadLocalStrict('cotizaciones'))!==snap)throw Error('Los datos locales cambiaron. Vuelve a conciliar.');
   DB.set('cotizaciones',next);
-  const diff=erpCompareRows('cotizaciones',next,remaining),base=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');
+  const diff=erpCompareRows('cotizaciones',next,remaining),base=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');
   if(!diff.onlyLocal&&!diff.onlyRemote&&!diff.different){
-    base.cotizaciones=Object.fromEntries(remaining.map(r=>[String(r.id),erpCloudHash(r)]));localStorage.setItem('dt_sync_remote',JSON.stringify(base));DB._setPending('cotizaciones',false);
+    base.cotizaciones=Object.fromEntries(remaining.map(r=>[String(r.id),erpCloudHash(r)]));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(base));DB._setPending('cotizaciones',false);
   }else{
     for(const p of plans)if(base.cotizaciones)for(const id of p.copyIds)delete base.cotizaciones[id];
-    localStorage.setItem('dt_sync_remote',JSON.stringify(base));
+    erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(base));
   }
   return plans.length;
 }
@@ -21792,7 +21862,7 @@ async function erpRepairQuoteDuplicate(clienteId,numero){
   try{
     const actor=await erpCloudActor(),version=erpAuthGeneration;
     if(erpAutoOwner()!==actor)throw Error('La caché no está vinculada a esta cuenta.');
-    await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+    await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Otra pestaña está sincronizando. Cierra las otras pestañas del ERP y reintenta.');
       const n=await erpQuoteReconcileLocked(actor,version,{clienteId,numero});
       if(!n)throw Error('No se encontró una copia de reimpresión comprobable.');
@@ -21810,7 +21880,7 @@ async function erpRepairQuotesFromBackup(){
   try{
     const actor=await erpCloudActor(),version=erpAuthGeneration;
     if(erpAutoOwner()!==actor)throw Error('La caché no está vinculada a esta cuenta.');
-    await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+    await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Otra pestaña está sincronizando.');
       erpAutoState('Verificando cotizaciones…');
       const n=await erpQuoteReconcileLocked(actor,version);
@@ -22152,7 +22222,7 @@ function setCotizaciones(clienteId, arr) {
   const sinCliente = todas.filter(c => c.clienteId !== clienteId);
   DB.set('cotizaciones', [...sinCliente, ...arr]);
 }
-function getLeads() { return JSON.parse(localStorage.getItem('dt_crm_leads') || '[]'); }
+function getLeads() { return JSON.parse(erpLocalStorage.getItem('dt_crm_leads') || '[]'); }
 function setLeads(arr) { DB.setLegacy('crm_leads',arr); }
 
 // ── CONFIGURACIÓN — funciones ──────────────────────────────────────────────
@@ -22164,7 +22234,7 @@ function cargarConfig() {
     if (el) el.value = cfg[c] || '';
   });
   // Logo: las modificaciones permanecen en el formulario hasta guardar.
-  erpIdentityDraftLogo=erpSafeLogo(localStorage.getItem('dt_logo'));
+  erpIdentityDraftLogo=erpSafeLogo(erpLocalStorage.getItem('dt_logo'));
   erpRenderLogoPreview();
   actualizarPrevConfig();
   actualizarEstadoRespaldo();
@@ -22266,7 +22336,7 @@ async function guardarConfig() {
   erpIdentitySaving=true;const logo=erpIdentityDraftLogo;
   try{
     await erpSaveCompany(cfg,logo);
-    setConfig(cfg);if(logo)localStorage.setItem('dt_logo',logo);else localStorage.removeItem('dt_logo');
+    setConfig(cfg);if(logo)erpLocalStorage.setItem('dt_logo',logo);else erpLocalStorage.removeItem('dt_logo');
     erpIdentityStatus('Identidad guardada en Supabase.');mostrarToast('Configuración guardada correctamente','success');
     actualizarPrevConfig();actualizarBannerRegimen();actualizarSidebar();
   }catch(e){erpIdentityStatus(e.message);mostrarToast(e.message,'error');}
@@ -22467,7 +22537,7 @@ function actualizarRegimenFiscal() {
 function actualizarSidebar(){
   const copyrightYear=document.getElementById('sidebar-copyright-year');
   if(copyrightYear)copyrightYear.textContent=String(new Date().getFullYear());
-  const cfg=getConfig(),logo=erpSafeLogo(localStorage.getItem('dt_logo'));
+  const cfg=getConfig(),logo=erpSafeLogo(erpLocalStorage.getItem('dt_logo'));
   for(const id of ['sidebar-logo-img','dashboard-logo-img']){
     const img=document.getElementById(id);if(!img)continue;
     img.hidden=!logo;if(logo)img.src=logo;else img.removeAttribute('src');
@@ -22523,47 +22593,11 @@ function exportarRespaldo() {
   mostrarToast('Utilice la copia cifrada de Supabase con su contraseña de respaldo.', 'info');
 }
 
-async function importarRespaldo(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const verifyAdmin=async()=>{
-    const actor=await erpCloudActor();
-    const level=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();
-    if(level.error||level.data?.currentLevel!=='aal2'||erpProfileRole?.rol!=='admin'||erpProfileRole?.habilitado!==true)throw new Error('Se requiere administrador autenticado con MFA.');
-    return actor;
-  };
-  let actor;
-  try{actor=await verifyAdmin();if(file.size>20*1024*1024)throw new Error('El respaldo supera 20 MB.');}
-  catch(e){mostrarToast(e.message,'error');input.value='';return;}
-  const reader = new FileReader();
-  reader.onload = async e => {
-    try {
-      const obj   = JSON.parse(e.target.result);
-      const datos = obj.datos || obj;
-      if(!datos||typeof datos!=='object'||Array.isArray(datos)||await verifyAdmin()!==actor)throw new Error('Formato o sesión inválidos');
-      const cant  = Object.keys(datos).filter(k => k.startsWith('dt_')).length;
-      if (!confirm(`⚠️ Esto reemplazará TODOS los datos actuales con el respaldo (${cant} registros encontrados).\n\n¿Desea continuar?`)) {
-        input.value = '';
-        return;
-      }
-      if(obj.format==='domus-terra-encrypted-v2')throw new Error('Use Verificar archivo cifrado para este formato.');
-      if(Object.entries(datos).some(([k,v])=>k.startsWith('dt_')&&typeof v!=='string'))throw new Error('Formato de respaldo inválido');
-      // Una importación no certifica equivalencia con la nube ni cambia el propietario de la caché.
-      localStorage.setItem('dt_sync_auto','false');
-      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')&&!['dt_sync_owner','dt_sync_auto','dt_sync_verified','dt_sync_remote','dt_sync_pending'].includes(k)&&!k.startsWith('dt_cloud_backup_')) localStorage.setItem(k, v); });
-      mostrarToast('✅ Respaldo restaurado correctamente. Recargando...', 'success');
-      setTimeout(() => location.reload(), 1500);
-    } catch (err) {
-      mostrarToast('❌ Archivo de respaldo inválido o corrupto', 'error');
-    }
-  };
-  reader.readAsText(file);
-  input.value = '';
-}
+async function importarRespaldo(input){if(input)input.value='';mostrarToast('Importación histórica bloqueada en modo multiempresa. Se requiere migración verificada.','warning');}
 
 function erpBackupEvidence() {
-  const external=Date.parse(localStorage.getItem('dt_cloud_backup_auto_date')||'');
-  const generated=Date.parse(localStorage.getItem('dt_cloud_backup_date')||'');
+  const external=Date.parse(erpLocalStorage.getItem('dt_cloud_backup_auto_date')||'');
+  const generated=Date.parse(erpLocalStorage.getItem('dt_cloud_backup_date')||'');
   const now=Date.now();
   const valid=t=>Number.isFinite(t)&&t<=now;
   return {external:valid(external)?external:null,generated:valid(generated)?generated:null,
@@ -23109,7 +23143,7 @@ function imprimirOC(id) {
       <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Q ${parseFloat(l.precio||0).toFixed(2)}</td>
       <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">Q ${((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0)).toFixed(2)}</td>
     </tr>`).join('');
-  const logoB64 = erpSafeLogo(localStorage.getItem('dt_logo'));
+  const logoB64 = erpSafeLogo(erpLocalStorage.getItem('dt_logo'));
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -23885,7 +23919,7 @@ async function erpSecureCommitPeriod(anio,mes,closed){
     if(erpAutoBusy||erpSyncEnabling||erpSyncManualBusy)throw Error('Otra operación de sincronización está en curso.');
     erpAutoBusy=true;
     try{
-      return await navigator.locks.request('domus-terra-sync',{ifAvailable:true},async lock=>{
+      return await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
         if(!lock)throw Error('Otra pestaña está sincronizando.');
         if(await erpCloudActor()!==actor)throw Error('La sesión cambió.');
         const previous=erpCierreState(),remote=await erpReadRemoteAll('cierres_contables');
@@ -23893,11 +23927,11 @@ async function erpSecureCommitPeriod(anio,mes,closed){
         if(Boolean(previous[key]?.cerrado)===closed)return true;
         if(DB._pendingKeys().length)throw Error('Hay nuevos cambios pendientes. Guárdelos antes de cambiar el período.');
         const moment=new Date().toISOString(),next={...previous,[key]:{...previous[key],cerrado:closed,...(closed?{fechaCierre:moment,cerradoPor:'Administrador'}:{fechaReapertura:moment,reabiertoPor:'Administrador'})}};
-        const result=await _sbClient.rpc('erp_sync_cas',{p_table:'cierres_contables',p_actor:actor,p_changes:[{expected:remote[0]||null,new:{id:'principal',periodos:next}}]});
+        const result=await erpTenantRPC('erp_sync_cas',{p_table:'cierres_contables',p_actor:actor,p_changes:[{expected:remote[0]||null,new:{id:'principal',periodos:next}}]});
         if(result.error||!Array.isArray(result.data)||result.data.length!==1||erpCanonical(result.data[0].periodos)!==erpCanonical(next))throw Error('No se confirmó el cambio en Supabase. Verifique antes de reintentar.');
         if(await erpCloudActor()!==actor)throw Error('La nube confirmó el cambio, pero la sesión cambió. Concilie antes de continuar.');
         erpWriteCierres(next);
-        const bases=JSON.parse(localStorage.getItem('dt_sync_remote')||'{}');bases.cierres_contables={principal:erpCloudHash(result.data[0])};localStorage.setItem('dt_sync_remote',JSON.stringify(bases));
+        const bases=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}');bases.cierres_contables={principal:erpCloudHash(result.data[0])};erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));
         DB._setPending('cierres_contables',false);
         return true;
       });
@@ -24038,7 +24072,7 @@ function generarMovBancarioDeGasto(gasto) {
 // ═══════════════════════════════════════════════════════════════
 
 /* ── Almacenamiento ── */
-function getProyectos()  { try { return JSON.parse(localStorage.getItem('dt_proyectos') || '[]'); } catch(e){ return []; } }
+function getProyectos()  { try { return JSON.parse(erpLocalStorage.getItem('dt_proyectos') || '[]'); } catch(e){ return []; } }
 function setProyectos(a) { DB.set('proyectos', a); }
 function getProyecto(id) { return getProyectos().find(p => p.id === id); }
 
@@ -24237,7 +24271,7 @@ function badgeEstadoProy(estado) {
 }
 
 function getMoneda() {
-  try { const c = JSON.parse(localStorage.getItem('dt_config') || '{}'); return c.moneda || 'Q'; } catch(e){ return 'Q'; }
+  try { const c = JSON.parse(erpLocalStorage.getItem('dt_config') || '{}'); return c.moneda || 'Q'; } catch(e){ return 'Q'; }
 }
 function fmt(n) { return parseFloat(n||0).toLocaleString('es-GT', {minimumFractionDigits:2,maximumFractionDigits:2}); }
 
@@ -24484,7 +24518,7 @@ function cerrarProyecto() {
   if (costoReal > presupTotal * 1.05)
     advertencias.push(`Costo real supera el presupuesto en ${Math.round((costoReal/presupTotal-1)*100)}%`);
 
-  const ocsAbiertas = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]')
+  const ocsAbiertas = JSON.parse(erpLocalStorage.getItem('dt_ordenes_compra')||'[]')
     .filter(o => o.proyectoId === p.id && o.estado !== 'anulada' && o.estado !== 'recibida');
   if (ocsAbiertas.length) advertencias.push(`${ocsAbiertas.length} OC(s) pendientes de recepción`);
 
@@ -24515,7 +24549,7 @@ function poblarSelectCotizaciones(selectId) {
   if (!sel) return;
   sel.innerHTML = '<option value="">Sin cotización ligada</option>';
   try {
-    const presupuestos = JSON.parse(localStorage.getItem('dt_presupuestos') || '[]');
+    const presupuestos = JSON.parse(erpLocalStorage.getItem('dt_presupuestos') || '[]');
     const aprobados = presupuestos.filter(p => p.estado === 'aprobado' || p.estado === 'enviado');
     aprobados.forEach(pr => {
       const opt = document.createElement('option');
@@ -25476,13 +25510,13 @@ function calcCostoReal(proyId) {
   } catch(e){}
   try {
     // Horas máquina del proyecto
-    const maq = JSON.parse(localStorage.getItem('dt_horas_maquina') || '[]');
+    const maq = JSON.parse(erpLocalStorage.getItem('dt_horas_maquina') || '[]');
     total += maq.filter(r => r.proyectoId === proyId)
                 .reduce((s,r) => s + (parseFloat(r.total)||0), 0);
   } catch(e){}
   try {
     // Traslados/viajes del proyecto
-    const tras = JSON.parse(localStorage.getItem('dt_traslados') || '[]');
+    const tras = JSON.parse(erpLocalStorage.getItem('dt_traslados') || '[]');
     total += tras.filter(r => r.proyectoId === proyId)
                  .reduce((s,r) => s + (parseFloat(r.total)||0), 0);
   } catch(e){}
@@ -25511,7 +25545,7 @@ function renderCostosProyecto() {
 
   /* OCs activas del proyecto (fuente principal de costos reales) */
   let ocs = [];
-  try { ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra') || '[]').filter(o => o.proyectoId === p.id && o.estado !== 'anulada'); } catch(e){}
+  try { ocs = JSON.parse(erpLocalStorage.getItem('dt_ordenes_compra') || '[]').filter(o => o.proyectoId === p.id && o.estado !== 'anulada'); } catch(e){}
   const totalOCs = ocs.reduce((s,o) => s + (parseFloat(o.total)||0), 0);
 
   /* Gastos directos sin OC vinculada */
@@ -25909,7 +25943,7 @@ function generarHTMLReporte(p) {
 
   /* — costos reales (OCs activas + gastos directos sin OC) — */
   let _ocs = [];
-  try { _ocs = JSON.parse(localStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada'); } catch(e){}
+  try { _ocs = JSON.parse(erpLocalStorage.getItem('dt_ordenes_compra')||'[]').filter(o=>o.proyectoId===p.id && o.estado!=='anulada'); } catch(e){}
   const totalOCsPend  = _ocs.reduce((s,o)=>s+(parseFloat(o.total)||0),0);
   let _gastosAll = [];
   try { _gastosAll = getGastos().filter(g=>g.proyectoId===p.id && g.estado!=='anulado' && !g.ocId); } catch(e){}
@@ -25923,16 +25957,16 @@ function generarHTMLReporte(p) {
   const avProm  = acts.length ? Math.round(acts.reduce((s,a)=>s+(parseFloat(a.avance)||0),0)/acts.length) : avance;
 
   /* — bitácora — */
-  const bitac = JSON.parse(localStorage.getItem('dt_bitacora')||'[]').filter(b=>b.proyectoId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,5);
+  const bitac = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]').filter(b=>b.proyectoId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,5);
 
   /* — cambios ODC — */
-  const cambios = JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===p.id);
+  const cambios = JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===p.id);
   const odc_aprobadas = cambios.filter(c=>c.estado==='aprobada');
   const odc_costo = odc_aprobadas.reduce((s,c)=>s+(parseFloat(c.costoAdicional)||0),0);
 
   /* — garantías — */
-  const fianzas = JSON.parse(localStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===p.id);
-  const licencias = JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===p.id);
+  const fianzas = JSON.parse(erpLocalStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===p.id);
+  const licencias = JSON.parse(erpLocalStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===p.id);
 
   /* — colores barra presupuesto — */
   const pctColor = pctCosto > 100 ? '#dc2626' : pctCosto > 85 ? '#d97706' : '#166534';
@@ -26364,7 +26398,7 @@ ${contenido}
    ══════════════════════════════════════════ */
 
 function getBitacora(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_bitacora')||'[]').filter(b => b.proyectoId === (proyId||proyectoActualId)); }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]').filter(b => b.proyectoId === (proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
 function setBitacoraAll(arr) { DB.setLegacy('bitacora',arr); }
@@ -26377,7 +26411,7 @@ function abrirModalBitacora(id) {
   document.getElementById('bit-clima').value = '';
   ['bit-residente','bit-descripcion','bit-incidencias','bit-linkFotos','bit-personal','bit-avance'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
   if (id) {
-    const todos = JSON.parse(localStorage.getItem('dt_bitacora')||'[]');
+    const todos = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]');
     const b = todos.find(x=>x.id===id);
     if (b) {
       document.getElementById('bit-id').value=b.id;
@@ -26399,7 +26433,7 @@ function guardarBitacora() {
   const fecha = document.getElementById('bit-fecha').value;
   const desc  = document.getElementById('bit-descripcion').value.trim();
   if (!fecha || !desc) { mostrarToast('Fecha y descripción son obligatorios','error'); return; }
-  const todos = JSON.parse(localStorage.getItem('dt_bitacora')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]');
   const id    = document.getElementById('bit-id').value;
   const entrada = {
     id: id||'bit_'+Date.now(),
@@ -26425,7 +26459,7 @@ function guardarBitacora() {
 
 function eliminarBitacora(id) {
   if (!confirm('¿Eliminar esta entrada de la bitácora?')) return;
-  const todos = JSON.parse(localStorage.getItem('dt_bitacora')||'[]').filter(b=>b.id!==id);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]').filter(b=>b.id!==id);
   setBitacoraAll(todos);
   renderBitacora();
   mostrarToast('Entrada eliminada','info');
@@ -26476,7 +26510,7 @@ function renderBitacora() {
    ══════════════════════════════════════════ */
 
 function getCambios(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===(proyId||proyectoActualId)); }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
 function setCambiosAll(arr) { DB.setLegacy('cambios',arr); }
@@ -26485,14 +26519,14 @@ function abrirModalOC_cambio(id) {
   document.getElementById('cambio-modal-titulo').textContent = id ? 'Editar Orden de Cambio' : 'Nueva Orden de Cambio';
   document.getElementById('cambio-id').value='';
   /* Número auto */
-  const todos = JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===proyectoActualId);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]').filter(c=>c.proyectoId===proyectoActualId);
   document.getElementById('cambio-numero').value = id ? '' : 'ODC-' + String(todos.length+1).padStart(3,'0');
   document.getElementById('cambio-fecha').value = new Date().toISOString().slice(0,10);
   document.getElementById('cambio-estado').value = 'pendiente';
   ['cambio-descripcion','cambio-notas','cambio-solicitante'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
   ['cambio-monto','cambio-dias'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
   if (id) {
-    const todos2 = JSON.parse(localStorage.getItem('dt_cambios')||'[]');
+    const todos2 = JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]');
     const c = todos2.find(x=>x.id===id);
     if (c) {
       document.getElementById('cambio-id').value=c.id;
@@ -26512,7 +26546,7 @@ function abrirModalOC_cambio(id) {
 function guardarCambio() {
   const desc = document.getElementById('cambio-descripcion').value.trim();
   if (!desc) { mostrarToast('La descripción es obligatoria','error'); return; }
-  const todos = JSON.parse(localStorage.getItem('dt_cambios')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]');
   const id    = document.getElementById('cambio-id').value;
   const cambio = {
     id:         id||'oc_'+Date.now(),
@@ -26537,7 +26571,7 @@ function guardarCambio() {
 
 function eliminarCambio(id) {
   if (!confirm('¿Eliminar esta orden de cambio?')) return;
-  const todos = JSON.parse(localStorage.getItem('dt_cambios')||'[]').filter(c=>c.id!==id);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_cambios')||'[]').filter(c=>c.id!==id);
   setCambiosAll(todos);
   renderCambios();
   mostrarToast('Orden de cambio eliminada','info');
@@ -26604,12 +26638,12 @@ function renderCambios() {
    ══════════════════════════════════════════ */
 
 function getFianzas(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===(proyId||proyectoActualId)); }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_fianzas')||'[]').filter(f=>f.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
 function setFianzasAll(arr) { DB.setLegacy('fianzas',arr); }
 function getPendientesEntrega(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_entrega')||'[]').filter(p=>p.proyectoId===(proyId||proyectoActualId)); }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_entrega')||'[]').filter(p=>p.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
 function setPendientesAll(arr) { DB.setLegacy('entrega',arr); }
@@ -26621,7 +26655,7 @@ function abrirModalFianza(id) {
   document.getElementById('fianza-estado').value='vigente';
   ['fianza-descripcion','fianza-fechaInicio','fianza-fechaVence','fianza-monto'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
   if (id) {
-    const todos = JSON.parse(localStorage.getItem('dt_fianzas')||'[]');
+    const todos = JSON.parse(erpLocalStorage.getItem('dt_fianzas')||'[]');
     const f = todos.find(x=>x.id===id);
     if (f) {
       document.getElementById('fianza-id').value=f.id;
@@ -26639,7 +26673,7 @@ function abrirModalFianza(id) {
 function guardarFianza() {
   const vence = document.getElementById('fianza-fechaVence').value;
   if (!vence) { mostrarToast('La fecha de vencimiento es obligatoria','error'); return; }
-  const todos = JSON.parse(localStorage.getItem('dt_fianzas')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_fianzas')||'[]');
   const id    = document.getElementById('fianza-id').value;
   const fianza = {
     id:          id||'fz_'+Date.now(),
@@ -26661,7 +26695,7 @@ function guardarFianza() {
 
 function eliminarFianza(id) {
   if (!confirm('¿Eliminar esta fianza?')) return;
-  const todos = JSON.parse(localStorage.getItem('dt_fianzas')||'[]').filter(f=>f.id!==id);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_fianzas')||'[]').filter(f=>f.id!==id);
   setFianzasAll(todos);
   renderGarantias();
   mostrarToast('Fianza eliminada','info');
@@ -26669,7 +26703,7 @@ function eliminarFianza(id) {
 
 /* ── LICENCIAS Y PERMISOS ── */
 function getLicencias(proyId) {
-  try { return JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===(proyId||proyectoActualId)); }
+  try { return JSON.parse(erpLocalStorage.getItem('dt_licencias')||'[]').filter(l=>l.proyectoId===(proyId||proyectoActualId)); }
   catch(e){ return []; }
 }
 function setLicenciasAll(arr) { DB.setLegacy('licencias',arr); }
@@ -26682,7 +26716,7 @@ function abrirModalLicencia(id) {
   ['lic-numero','lic-descripcion','lic-entidad','lic-responsable',
    'lic-fechaEmision','lic-fechaVence','lic-costo','lic-linkDoc'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});
   if (id) {
-    const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]');
+    const todos = JSON.parse(erpLocalStorage.getItem('dt_licencias')||'[]');
     const l = todos.find(x=>x.id===id);
     if (l) {
       document.getElementById('lic-id').value          = l.id;
@@ -26704,7 +26738,7 @@ function abrirModalLicencia(id) {
 function guardarLicencia() {
   const tipo = document.getElementById('lic-tipo').value;
   if (!tipo) { mostrarToast('Seleccione el tipo de licencia','error'); return; }
-  const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_licencias')||'[]');
   const id    = document.getElementById('lic-id').value;
   const lic   = {
     id:          id||'lic_'+Date.now(),
@@ -26730,7 +26764,7 @@ function guardarLicencia() {
 
 function eliminarLicencia(id) {
   if (!confirm('¿Eliminar esta licencia o permiso?')) return;
-  const todos = JSON.parse(localStorage.getItem('dt_licencias')||'[]').filter(l=>l.id!==id);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_licencias')||'[]').filter(l=>l.id!==id);
   setLicenciasAll(todos);
   renderGarantias();
   mostrarToast('Licencia eliminada','info');
@@ -26739,7 +26773,7 @@ function eliminarLicencia(id) {
 function agregarPendienteEntrega() {
   const desc = prompt('Descripción del pendiente de entrega:','');
   if (!desc || !desc.trim()) return;
-  const todos = JSON.parse(localStorage.getItem('dt_entrega')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_entrega')||'[]');
   todos.push({ id:'pe_'+Date.now(), proyectoId:proyectoActualId, descripcion:desc.trim(), completado:false, creadoEn:new Date().toISOString() });
   setPendientesAll(todos);
   renderGarantias();
@@ -26747,7 +26781,7 @@ function agregarPendienteEntrega() {
 }
 
 function togglePendienteEntrega(id) {
-  const todos = JSON.parse(localStorage.getItem('dt_entrega')||'[]');
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_entrega')||'[]');
   const i = todos.findIndex(p=>p.id===id);
   if (i>=0) todos[i].completado = !todos[i].completado;
   setPendientesAll(todos);
@@ -26755,7 +26789,7 @@ function togglePendienteEntrega(id) {
 }
 
 function eliminarPendienteEntrega(id) {
-  const todos = JSON.parse(localStorage.getItem('dt_entrega')||'[]').filter(p=>p.id!==id);
+  const todos = JSON.parse(erpLocalStorage.getItem('dt_entrega')||'[]').filter(p=>p.id!==id);
   setPendientesAll(todos);
   renderGarantias();
 }
@@ -26903,7 +26937,7 @@ function renderGarantias() {
 /* ════════════════════════════════════════════
    HORAS MÁQUINA
    ════════════════════════════════════════════ */
-function getHorasMaquina()     { try { return JSON.parse(localStorage.getItem('dt_horas_maquina')||'[]'); } catch(e){ return []; } }
+function getHorasMaquina()     { try { return JSON.parse(erpLocalStorage.getItem('dt_horas_maquina')||'[]'); } catch(e){ return []; } }
 function saveHorasMaquina(arr) { DB.setLegacy('horas_maquina',arr); }
 
 function renderMaquinaria() {
@@ -27086,7 +27120,7 @@ function guardarHoraMaquina() {
 /* ════════════════════════════════════════════
    TRASLADOS / VIAJES
    ════════════════════════════════════════════ */
-function getTraslados()     { try { return JSON.parse(localStorage.getItem('dt_traslados')||'[]'); } catch(e){ return []; } }
+function getTraslados()     { try { return JSON.parse(erpLocalStorage.getItem('dt_traslados')||'[]'); } catch(e){ return []; } }
 function saveTraslados(arr) { DB.setLegacy('traslados',arr); }
 
 function renderTraslados() {
@@ -27382,9 +27416,9 @@ const NOMINA_EMP_KEY  = 'dt_nomina_empleados';
 const NOMINA_PLAN_KEY = 'dt_nomina_planillas';
 const NOMINA_VAC_KEY  = 'dt_nomina_vacaciones';
 
-function getEmpleados()   { return JSON.parse(localStorage.getItem(NOMINA_EMP_KEY)  || '[]'); }
-function getPlanillas()   { return JSON.parse(localStorage.getItem(NOMINA_PLAN_KEY) || '[]'); }
-function getVacaciones()  { return JSON.parse(localStorage.getItem(NOMINA_VAC_KEY)  || '[]'); }
+function getEmpleados()   { return JSON.parse(erpLocalStorage.getItem(NOMINA_EMP_KEY)  || '[]'); }
+function getPlanillas()   { return JSON.parse(erpLocalStorage.getItem(NOMINA_PLAN_KEY) || '[]'); }
+function getVacaciones()  { return JSON.parse(erpLocalStorage.getItem(NOMINA_VAC_KEY)  || '[]'); }
 function setEmpleados(d) { DB.setLegacy('empleados',d); }
 function setPlanillas(d) { DB.setLegacy('planillas',d); }
 function setVacaciones(d) { DB.setLegacy('vacaciones',d); }
@@ -27893,7 +27927,7 @@ function enviarCorreoEmpleado() {
   if (!e || !e.email) { mostrarToast('El empleado no tiene correo registrado', 'error'); return; }
   const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
-  const cfg = JSON.parse(localStorage.getItem('domus_config')||'{}');
+  const cfg = JSON.parse(erpLocalStorage.getItem('domus_config')||'{}');
   const empresa = cfg.nombre || 'Domus Terra';
 
   const asunto = `Ficha de Empleado — ${e.nombre}`;
@@ -27968,7 +28002,7 @@ async function nominaConfigSave(){
   erpIdentitySaving=true;btn.disabled=true;out.textContent='Guardando…';
   try{
     if(await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpMailCanEdit())throw Error('La sesión cambió.');
-    const result=await _sbClient.from('identidad_empresa').update({datos:{...row.datos,nominaConfig:{...(row.datos.nominaConfig||{}),[c.year]:c}},updated_at:new Date().toISOString()}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+    const result=await erpTenantFrom('identidad_empresa').update({datos:{...row.datos,nominaConfig:{...(row.datos.nominaConfig||{}),[c.year]:c}},updated_at:new Date().toISOString()}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
     if(result.error||!result.data)throw Error('No se confirmó el guardado en la nube. Recarga Configuración y vuelve a intentar.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)throw Error('La sesión cambió.');
     erpIdentityRow=result.data;out.textContent='Opciones de '+c.year+' guardadas en la nube.';mostrarToast('Opciones de nómina guardadas','success');
@@ -28428,7 +28462,7 @@ async function procesarPlanilla() {
   const omitidos=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')].filter(r=>!r.querySelector('.plan-chk').checked);
   if(omitidos.length&&!confirm('Hay '+omitidos.length+' empleado(s) no incluidos en esta planilla. El sistema no permite otra planilla del mismo período y tipo una vez contabilizada. ¿Confirmas que deseas continuar sin incluirlos?'))return;
   const firma=window._nominaRevisionFirma,version=erpAuthGeneration;
-  const actor=await erpCloudActor(),perm=await _sbClient.rpc('erp_nomina_acceso');
+  const actor=await erpCloudActor(),perm=await erpTenantRPC('erp_nomina_acceso');
   if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
   if(firma!==nominaRevisionFirma()||!document.getElementById('plan-confirmar')?.checked||!document.getElementById('modal-planilla')?.classList.contains('open')){nominaCambioPlan();throw Error('Los datos cambiaron. Revisa y autoriza de nuevo.');}
   if(getPeriodosCerrados().includes(mes))throw Error('El período contable está cerrado');
@@ -28996,7 +29030,7 @@ async function solicitarAnulacionNomina(id) {
     if(!motivo.trim()||motivo.trim().length>250)throw Error('Indique un motivo de anulación válido.');
     if(!confirm('¿Anular '+etiqueta+' (líquido Q '+fmtMoney(p.totales?.liquidoPagar||0)+')? Se anularán sus asientos, se conservará el historial y se habilitará una nueva planilla. No se deshace ningún pago bancario.'))return;
     confirmada=true;nominaGuardando=true;nominaActualizarBoton();
-    const version=erpAuthGeneration,actor=await erpCloudActor(),perm=await _sbClient.rpc('erp_nomina_acceso');
+    const version=erpAuthGeneration,actor=await erpCloudActor(),perm=await erpTenantRPC('erp_nomina_acceso');
     if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
     if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling)throw Error('Hay una sincronización en curso; espera a que finalice y vuelve a intentar.');
     const actual=getPlanillas().find(x=>x.id===id);if(JSON.stringify({planilla:actual,asientos:nominaVinculos(actual,getAsientos()).a})!==firma)throw Error('La planilla cambió desde la confirmación; revísala e inténtalo de nuevo.');
@@ -30089,7 +30123,7 @@ function abrirModalRetencion(id) {
 
   const sel = document.getElementById('ret-cliente-id');
   if (sel) {
-    const clientes = JSON.parse(localStorage.getItem('dt_clientes')||'[]');
+    const clientes = JSON.parse(erpLocalStorage.getItem('dt_clientes')||'[]');
     sel.innerHTML = '<option value="">— Seleccionar cliente registrado —</option>' +
       clientes.map(c => '<option value="' + c.id + '" data-nit="' + (c.nit||'') + '">' + c.nombre + '</option>').join('');
   }
@@ -30246,8 +30280,8 @@ function eliminarRetencion(id) {
   if (!confirm('¿Eliminar esta retención? También se eliminarán sus asientos contables.')) return;
   const r = getRetenciones().find(x => x.id === id);
   if (r && r.asientoId) {
-    const diario = JSON.parse(localStorage.getItem('dt_conta_diario')||'[]');
-    localStorage.setItem('dt_conta_diario', JSON.stringify(diario.filter(a => a.id !== r.asientoId)));
+    const diario = JSON.parse(erpLocalStorage.getItem('dt_conta_diario')||'[]');
+    erpLocalStorage.setItem('dt_conta_diario', JSON.stringify(diario.filter(a => a.id !== r.asientoId)));
   }
   setRetenciones(getRetenciones().filter(x => x.id !== id));
   renderRetenciones();
