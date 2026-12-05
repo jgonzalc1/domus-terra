@@ -3181,6 +3181,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
     <!-- ── TAB: EMPRESA ── -->
     <div id="cfg-tab-empresa" class="cfg-tab-panel" style="padding:24px 4px;max-width:760px;">
 
+      <div id="cfg-plan-bank-setup" hidden style="border:1px solid var(--borde);padding:14px;border-radius:10px;margin-bottom:16px"><strong>Cuenta bancaria para cobros y pagos</strong><p style="font-size:12px;color:var(--gris);margin:6px 0 12px">El plan permite registrar una cuenta bancaria de soporte en quetzales con saldo inicial cero. La administración y conciliación requieren el módulo Bancos.</p><button type="button" class="btn btn-secondary" onclick="abrirModalBanco()">+ Configurar cuenta bancaria</button></div>
       <p id="cfg-identity-status" role="status" style="font-size:12px;color:#475569;">Comprobando identidad empresarial…</p>
       <button class="btn btn-secondary" onclick="erpReloadIdentity()" style="margin-bottom:12px;">Recargar identidad desde la nube</button>
       <!-- Logo -->
@@ -7259,6 +7260,7 @@ function erpPlanCanModule(mod){
 function erpPlanCanView(id){
  return id==='dashboard'||id==='configuracion'||(Object.hasOwn(ERP_PLAN_VIEWS,id)&&ERP_PLAN_VIEWS[id].some(erpPlanCanModule));
 }
+function erpPlanBankSetupAllowed(){return !erpPlanCanModule('bancos')&&(erpPlanCanModule('gastos')||erpPlanCanModule('ingresos'));}
 function erpPlanRequire(mod){
  if(erpPlanCanModule(mod))return true;mostrarToast('Módulo no disponible en el plan vigente de esta empresa','error');return false;
 }
@@ -7272,6 +7274,7 @@ async function erpPlanLoad(actor,version){
 }
 function erpPlanRenderNav(){
  const d=erpPlanData(),status=document.getElementById('erp-plan-status');
+ const setup=document.getElementById('cfg-plan-bank-setup');if(setup)setup.hidden=!erpPlanBankSetupAllowed();
  const vigente=!!(d?.vigente&&Date.parse(d.fin)>Date.now());
  if(status){status.textContent=vigente?'Plan '+({basico:'Básico',profesional:'Profesional',empresarial:'Empresarial',empresa:'Empresarial'}[d.plan]||d.plan)+' · '+d.modulos.length+' módulos':d?'Suscripción no vigente':'Plan sin verificar';}
  for(const nav of document.querySelectorAll('.nav-item')){
@@ -13942,17 +13945,22 @@ function setMovBancos(arr) {
 let bancoPanelActualId = null;
 
 function abrirModalBanco(id) {
-  if(!erpPlanRequire('bancos'))return;
+  const setup=erpPlanBankSetupAllowed();
+  if(setup&&id){mostrarToast('El plan no permite editar cuentas bancarias','error');return;}
+  if(!setup&&!erpPlanRequire('bancos'))return;
+  if(setup)initCuentasIfEmpty();
   const modal = document.getElementById('modal-banco');
   if (!modal) return;
-  modal.dataset.editId = id || '';
-  document.getElementById('modal-banco-titulo').textContent = id ? 'Editar Banco' : 'Nuevo Banco';
+  modal.dataset.editId = id || '';modal.dataset.planSetup=setup?'true':'false';
+  document.getElementById('modal-banco-titulo').textContent = setup?'Cuenta bancaria de soporte':id ? 'Editar Banco' : 'Nuevo Banco';
+  for(const k of ['banco-moneda','banco-saldo-inicial','banco-saldo-banco-input','banco-alerta-saldo'])document.getElementById(k).disabled=setup;
+  for(const opt of document.getElementById('banco-tipo-cuenta').options)opt.disabled=setup&&!['corriente','ahorro'].includes(opt.value);
 
   // Cargar cuentas tipo Activo (1xxx) en el selector de cuenta contable
   const selCC = document.getElementById('banco-cuenta-contable');
   if (selCC) {
     const cuentas = getCuentas() || [];
-    const activos = cuentas.filter(c => c.tipo === '1' && !c.grupo && c.activa);
+    const activos = cuentas.filter(c => c.tipo === '1' && !c.grupo && c.activa&&(!setup||['1102','1103'].includes(c.codigo)));
     selCC.innerHTML = '<option value="">— Seleccionar cuenta —</option>'
       + activos.map(c => `<option value="${erpIdentityHtml(c.codigo)}">${erpIdentityHtml(c.codigo)} — ${erpIdentityHtml(c.nombre)}</option>`).join('');
   }
@@ -13984,7 +13992,8 @@ function abrirModalBanco(id) {
 }
 
 function guardarBanco() {
-  if(!erpPlanRequire('bancos'))return;
+  const setup=erpPlanBankSetupAllowed()&&document.getElementById('modal-banco').dataset.planSetup==='true';
+  if(!setup&&!erpPlanRequire('bancos'))return;
   const nombre    = document.getElementById('banco-nombre').value.trim();
   const cuentaNum = document.getElementById('banco-cuenta-num').value.trim();
   if (!nombre)    { mostrarToast('Ingresa el nombre del banco', 'error'); return; }
@@ -13994,14 +14003,14 @@ function guardarBanco() {
   const lista  = getBancos();
   const cuentaContable = document.getElementById('banco-cuenta-contable')?.value || '';
   if (!cuentaContable) { mostrarToast('Selecciona la cuenta contable del banco', 'error'); return; }
-
+  if(setup&&(editId||!['1102','1103'].includes(cuentaContable)||getBancos().some(b=>String(b.cuentaNum||'').trim()===cuentaNum))){mostrarToast('Cuenta de soporte no válida o duplicada','error');return;}
   const datos  = {
     nombre, cuentaNum,
     tipoCuenta:      document.getElementById('banco-tipo-cuenta').value,
-    moneda:          document.getElementById('banco-moneda').value,
-    saldoInicial:    parseFloat(document.getElementById('banco-saldo-inicial').value) || 0,
-    saldoBanco:      parseFloat(document.getElementById('banco-saldo-banco-input').value) || 0,
-    alertaSaldo:     document.getElementById('banco-alerta-saldo').value !== '' ? parseFloat(document.getElementById('banco-alerta-saldo').value) : null,
+    moneda:          setup?'GTQ':document.getElementById('banco-moneda').value,
+    saldoInicial:    setup?0:parseFloat(document.getElementById('banco-saldo-inicial').value) || 0,
+    saldoBanco:      setup?0:parseFloat(document.getElementById('banco-saldo-banco-input').value) || 0,
+    alertaSaldo:     setup?null:document.getElementById('banco-alerta-saldo').value !== '' ? parseFloat(document.getElementById('banco-alerta-saldo').value) : null,
     notas:           document.getElementById('banco-notas').value.trim(),
     cuentaContable,
   };
@@ -14015,7 +14024,7 @@ function guardarBanco() {
   setBancos(lista);
   cerrarModal('modal-banco');
   mostrarToast(`Banco ${editId ? 'actualizado' : 'creado'} correctamente`, 'success');
-  renderBancos();
+  if(!setup)renderBancos();
 }
 
 function editarBancoActual() {
