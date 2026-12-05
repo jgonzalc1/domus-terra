@@ -10257,7 +10257,7 @@ const DB = {
       const source = {nombre:'nombre',nit:'nit',empresa:'empresa',email:'email',email_alt:'emailAlt',telefono:'tel',direccion:'direccion',departamento:'proyecto',contacto:'observaciones',cargo_contacto:'notas',notas:'notas',presupuesto:'presupuesto',estado:'estado',activo:'estado',sharepoint_folder_id:'spFolderUrl',sp_folder_url:'spFolderUrl'};
       Object.entries(source).forEach(([dest,src]) => { if (!Object.hasOwn(record,src)) delete mapped[dest]; });
       if(!Object.hasOwn(record,'empresa')&&!Object.hasOwn(record,'tipo'))delete mapped.tipo;
-      if (Object.hasOwn(record,'presupuesto')) mapped.presupuesto = Number.isFinite(Number(record.presupuesto)) ? Number(record.presupuesto) : null;
+      if (Object.hasOwn(record,'presupuesto')) mapped.presupuesto = record.presupuesto!=null && !(typeof record.presupuesto==='string'&&!record.presupuesto.trim()) && Number.isFinite(Number(record.presupuesto)) ? Number(record.presupuesto) : null;
       return mapped;
     }
     const mapped = {...record};
