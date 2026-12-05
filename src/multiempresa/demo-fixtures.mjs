@@ -1,0 +1,16 @@
+// Datos íntegramente ficticios. No usa Supabase, ninguna credencial ni la caché real del ERP.
+export const actor='20000000-0000-4000-8000-000000000003';
+const A='10000000-0000-4000-8000-000000000001',B='10000000-0000-4000-8000-000000000002';
+const scoped=(empresa,rows)=>rows.map(r=>({...r,empresa_id:empresa}));
+const companies=[
+ {empresa_id:A,datos:{nombreEmpresa:'Constructora Horizonte',razonSocial:'Constructora Horizonte, S.A. (ficticia)',nit:'FICTICIO-A',direccion:'Ciudad de Guatemala — dato ficticio',moneda:'GTQ'},initials:'CH',color:'#1a56db'},
+ {empresa_id:B,datos:{nombreEmpresa:'Estudio Roble',razonSocial:'Estudio Roble, S.A. (ficticia)',nit:'FICTICIO-B',direccion:'Ciudad de Guatemala — dato ficticio',moneda:'GTQ'},initials:'ER',color:'#12836a'}
+];
+const make=(empresa,clients,journal,employee,project)=>({clientes:scoped(empresa,clients),diario_contable:scoped(empresa,journal.map(([id,fecha,descripcion])=>({id,fecha,descripcion}))),diario_partidas:scoped(empresa,journal.flatMap(([id,fecha,descripcion,n])=>[{id:id+':P1',asiento_id:id,tipo:'D',cuenta_codigo:'1101',monto:n},{id:id+':P2',asiento_id:id,tipo:'C',cuenta_codigo:'4101',monto:n}])),empleados:scoped(empresa,employee.map((nombre,i)=>({id:'EMP-'+(i+1),nombre}))),proyectos:scoped(empresa,project.map((nombre,i)=>({id:'PRO-'+(i+1),nombre})))});
+export function createDemoTransport({delay=0}={}){
+ const datasets=new Map([[A,make(A,[{id:'CLI-1',nombre:'Proyecto Lago Azul'},{id:'CLI-2',nombre:'Servicios Encino'},{id:'CLI-3',nombre:'Comercial Vista'}],[['ASI-1','2026-12-01','Anticipo de proyecto',18500],['ASI-2','2026-12-03','Servicios de supervisión',4500]],['Persona ficticia 1','Persona ficticia 2'],['Residencial de prueba','Obra de prueba'])],[B,make(B,[{id:'CLI-1',nombre:'Galería Olivo'},{id:'CLI-2',nombre:'Casa Cedro'}],[['ASI-1','2026-12-01','Honorarios de diseño',7200]],['Persona ficticia 3'],['Diseño de prueba'])]]);
+ const wait=()=>delay?new Promise(r=>setTimeout(r,delay)):Promise.resolve();
+ const requireCompany=empresa=>{if(!datasets.has(empresa))throw new Error('Empresa no autorizada');return datasets.get(empresa);};
+ return {listCompanies:()=>structuredClone(companies),verify:async({actor:user,empresa})=>{await wait();requireCompany(empresa);if(user!==actor)throw new Error('Usuario ficticio inválido');return {actor:user,empresa,aal:'aal2',role:'admin',enabled:true};},identity:async({empresa_id})=>{await wait();requireCompany(empresa_id);return structuredClone(companies.find(c=>c.empresa_id===empresa_id));},read:async({schema,table,empresa_id})=>{await wait();if(schema!=='erp_multi')throw new Error('Esquema inválido');return structuredClone(requireCompany(empresa_id)[table]||[]);},sync:async({actor:user,empresa_id,table,changes})=>{await wait();if(user!==actor||table!=='clientes')throw new Error('Solo alta de clientes ficticios');const rows=requireCompany(empresa_id).clientes;for(const c of changes){if(c.expected!==null||c.new.empresa_id!==empresa_id||rows.some(r=>r.id===c.new.id))throw new Error('Alta ficticia inválida');}for(const c of changes)rows.push({...c.new});return structuredClone(changes.map(c=>c.new));}};
+}
+export function memoryStorage(){const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};}
