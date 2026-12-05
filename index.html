@@ -1497,6 +1497,18 @@
       <div class="modal-body">
         <input type="hidden" id="prov-id">
 
+        <!-- Importar datos de prestador de servicios sin duplicar fichas -->
+        <div id="prov-hon-wrap" style="display:none;margin-bottom:16px;padding:12px;border:1px solid #cbdaf5;border-radius:8px;background:#f0f5ff;">
+          <label class="form-label" for="prov-hon-select">Vincular prestador de servicios (Recursos Humanos)</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="prov-hon-select" class="form-input" style="flex:1;min-width:190px;" onchange="provHonSeleccionar()" disabled><option value="">— Registrar proveedor manualmente —</option></select>
+            <button type="button" id="prov-hon-refresh" class="btn btn-secondary btn-sm" onclick="provHonCargar()">Actualizar lista</button>
+          </div>
+          <div id="prov-hon-info" style="font-size:12px;color:#475569;margin-top:6px;" aria-live="polite"></div>
+          <button type="button" id="prov-hon-existente" class="btn btn-secondary btn-sm" style="display:none;margin-top:8px;" onclick="provHonAbrirExistente()">Abrir proveedor existente</button>
+          <small>Si el prestador aún no tiene proveedor, se copiarán los datos de identificación y contacto. Verifique el régimen fiscal y complete los datos necesarios antes de guardar.</small>
+        </div>
+
         <!-- Fila 1: Empresa y NIT -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
           <div>
@@ -1597,7 +1609,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-proveedor')">Cancelar</button>
-        <button class="btn btn-primary" onclick="guardarProveedor()">Guardar Proveedor</button>
+        <button class="btn btn-primary" id="prov-guardar" onclick="guardarProveedor()">Guardar Proveedor</button>
       </div>
     </div>
   </div>
@@ -7700,6 +7712,7 @@ function erpResetCaptcha(){erpCaptchaToken='';if(erpCaptchaWidget!==null)window.
 
 let erpCloudViewVersion=0,erpAuditView=null;
 function erpClearCloudViews() {
+  if(typeof provHonRestablecer==='function')provHonRestablecer(true);
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   erpCloudViewVersion++;
   erpAuditView=null;
@@ -12438,8 +12451,98 @@ function guardarCitaProveedor() {
   mostrarToast('📅 Abriendo Outlook para confirmar la cita...', 'success');
 }
 
-function abrirModalProveedor(id = null) {
+
+let provHonVersion=0,provHonAuth=-1,provHonElegido='',provHonExistente='',provHonCargando=false,provHonGuardando=false;
+const provHonEl=k=>document.getElementById('prov-'+k);
+function provHonNits(nit,provs=getProveedores(),excluir=''){
+  const n=nomHonNit(nit);return n?provs.filter(p=>p.id!==excluir&&nomHonNit(p.nit)===n):[];
+}
+function provHonOpciones(emps,provs,preseleccion=''){
+  const ps=emps.filter(e=>e.tipo==='honorarios'&&((e.estado||'activo')==='activo'||e.id===preseleccion));
+  return ps.map(e=>{
+    const nit=nomHonNit(e.nit),coinc=provHonNits(e.nit,provs),dup=nit&&ps.filter(x=>nomHonNit(x.nit)===nit).length>1;
+    return {e,nit,coinc,dup,estado:!nit?'NIT pendiente':dup||coinc.length>1?'Revisar NIT duplicado':coinc.length===1?'Ya registrado como proveedor':'Disponible para registrar'};
+  }).sort((a,b)=>String(a.e.nombre||'').localeCompare(String(b.e.nombre||''),'es'));
+}
+function provHonLimpiarCampos(){
+  for(const k of ['nombre','nit','regimen','categoria','contacto','telefono','email']){const el=provHonEl(k);if(el)el.value='';}
+  if(provHonEl('nit'))provHonEl('nit').readOnly=false;
+}
+function provHonRestablecer(privado=false){
+  provHonVersion++;
+  const had=!!provHonElegido,sel=provHonEl('hon-select'),info=provHonEl('hon-info'),existing=provHonEl('hon-existente');
+  provHonAuth=-1;provHonElegido='';provHonExistente='';provHonCargando=false;provHonGuardando=false;
+  if(sel){sel.innerHTML='<option value="">— Registrar proveedor manualmente —</option>';sel.value='';sel.disabled=true;}
+  if(info)info.textContent='';if(existing)existing.style.display='none';
+  if(provHonEl('hon-refresh'))provHonEl('hon-refresh').disabled=false;
+  if(provHonEl('guardar'))provHonEl('guardar').disabled=false;
+  if(provHonEl('nit'))provHonEl('nit').readOnly=false;
+  if(had)provHonLimpiarCampos();if(privado&&had)cerrarModal('modal-proveedor');
+}
+function provHonVigente(){return provHonAuth===erpAuthGeneration&&erpNominaPermitida;}
+async function provHonCargar(preseleccion=''){
+  const modal=document.getElementById('modal-proveedor'),sel=provHonEl('hon-select'),info=provHonEl('hon-info'),refresh=provHonEl('hon-refresh');
+  if(!modal?.classList.contains('open')||provHonEl('id').value||provHonGuardando)return;
+  const previa=preseleccion||provHonElegido;
+  const token=++provHonVersion;provHonCargando=true;provHonAuth=-1;sel.disabled=true;refresh.disabled=true;info.textContent='Comprobando permiso de Recursos Humanos…';
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(token!==provHonVersion||!modal.classList.contains('open')||provHonEl('id').value)return;
+    if(permiso.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La autorización cambió.');
+    provHonAuth=permiso.version;
+    const rows=provHonOpciones(getEmpleados(),getProveedores(),previa),esc=erpIdentityHtml;
+    sel.innerHTML='<option value="">— Registrar proveedor manualmente —</option>'+rows.map(x=>'<option value="'+esc(x.e.id)+'">'+esc((x.e.codigo?x.e.codigo+' · ':'')+(x.e.nombre||x.e.id)+' — '+(x.e.nit||'Sin NIT')+' · '+x.estado)+'</option>').join('');
+    sel.disabled=!rows.length;
+    info.textContent=rows.length?'Seleccione un prestador de servicios o continúe con el registro manual.':'No hay prestadores de servicios activos en Recursos Humanos.';
+    if(previa&&rows.some(x=>x.e.id===previa)){sel.value=previa;provHonSeleccionar();}
+    else if(provHonElegido){provHonLimpiarCampos();provHonElegido='';provHonExistente='';provHonEl('guardar').disabled=false;provHonEl('hon-existente').style.display='none';}
+  }catch(e){
+    if(token!==provHonVersion)return;
+    provHonRestablecer(false);if(previa)provHonLimpiarCampos();sel.disabled=true;
+    info.textContent='El listado requiere permiso vigente de Recursos Humanos. Puede registrar proveedores normales manualmente o actualizar la lista.';
+  }finally{if(token===provHonVersion){provHonCargando=false;refresh.disabled=false;}}
+}
+function provHonSeleccionar(){
+  const sel=provHonEl('hon-select'),info=provHonEl('hon-info'),exist=provHonEl('hon-existente'),guardar=provHonEl('guardar'),eId=sel.value,prev=provHonElegido;
+  provHonExistente='';exist.style.display='none';
+  if(!eId){
+    if(prev)provHonLimpiarCampos();provHonElegido='';guardar.disabled=false;info.textContent='Registro manual de proveedor.';return;
+  }
+  if(!provHonVigente()){
+    provHonRestablecer(false);if(prev)provHonLimpiarCampos();info.textContent='Permiso vencido. Actualice la lista.';return;
+  }
+  const row=provHonOpciones(getEmpleados(),getProveedores(),eId).find(x=>x.e.id===eId);
+  if(!row){provHonRestablecer(false);if(prev)provHonLimpiarCampos();info.textContent='Prestador no disponible; actualice la lista.';return;}
+  provHonElegido=eId;
+  const e=row.e;
+  provHonEl('nombre').value=e.nombre||'';provHonEl('nit').value=e.nit||'';provHonEl('nit').readOnly=true;
+  provHonEl('contacto').value=e.nombre||'';provHonEl('telefono').value=e.tel||'';provHonEl('email').value=e.email||'';provHonEl('categoria').value='servicios';
+  // El régimen ISR de la ficha no determina por sí solo el régimen IVA del proveedor.
+  provHonEl('regimen').value=e.regimen==='pequeno_contribuyente'?'pequeno':'';
+  const fiscal={pequeno_contribuyente:'Pequeño contribuyente',rsu:'RSU',rosig:'ROSIG',rosig_resolucion:'ROSIG con resolución'};
+  const fiscalTexto=' Régimen en ficha RH: '+(fiscal[e.regimen]||'Sin confirmar')+'. Verifique régimen fiscal del proveedor.';
+  if(!row.nit){guardar.disabled=true;info.textContent='El prestador no tiene NIT válido. Complete su ficha en Recursos Humanos antes de vincular.';return;}
+  if(row.dup||row.coinc.length>1){guardar.disabled=true;info.textContent='Hay NIT repetido en las fichas. Revise los registros antes de crear otro proveedor.';return;}
+  if(row.coinc.length===1){
+    provHonExistente=row.coinc[0].id;exist.style.display='';guardar.disabled=true;
+    info.textContent='Este NIT ya está registrado como proveedor: '+row.coinc[0].nombre+'. Utilice el registro existente.';return;
+  }
+  guardar.disabled=false;info.textContent='Datos copiados de Recursos Humanos. Se relacionará automáticamente mediante el NIT.'+fiscalTexto;
+}
+async function provHonAbrirExistente(){
+  if(!provHonExistente||!provHonElegido||provHonGuardando)return;
+  const token=provHonVersion,id=provHonExistente,empId=provHonElegido;
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(token!==provHonVersion||!document.getElementById('modal-proveedor').classList.contains('open')||provHonElegido!==empId||permiso.version!==erpAuthGeneration||!erpNominaPermitida)return;
+    const e=getEmpleados().find(x=>x.id===empId&&x.tipo==='honorarios'),coinc=e?provHonNits(e.nit):[];
+    if(coinc.length!==1||coinc[0].id!==id)throw Error('El proveedor cambió. Actualice la lista.');
+    abrirModalProveedor(id);
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function abrirModalProveedor(id = null, honorarioId='') {
   const campos = ['id','nombre','nit','regimen','categoria','contacto','telefono','email','web','direccion','pago','estado','notas'];
+  provHonRestablecer(false);provHonEl('hon-wrap').style.display=id?'none':'block';
   if (id) {
     const p = getProveedores().find(x => x.id === id);
     if (!p) return;
@@ -12456,25 +12559,37 @@ function abrirModalProveedor(id = null) {
     });
   }
   abrirModal('modal-proveedor');
+  if(!id)provHonCargar(honorarioId);
 }
-
-function guardarProveedor() {
+async function guardarProveedor() {
+  if(provHonGuardando)return;
+  const elegido=provHonElegido,token=provHonVersion,modal=document.getElementById('modal-proveedor');
+  const btn=provHonEl('guardar');
+  if(elegido){
+    provHonGuardando=true;btn.disabled=true;
+    try{
+      const permiso=await erpVerificarAccesoNomina();
+      if(token!==provHonVersion||!modal.classList.contains('open')||elegido!==provHonElegido||provHonEl('hon-select').value!==elegido||permiso.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La selección o autorización cambió. Vuelva a abrir el proveedor.');
+      const row=provHonOpciones(getEmpleados(),getProveedores(),elegido).find(x=>x.e.id===elegido);
+      if(!row||!row.nit||row.dup||row.coinc.length||nomHonNit(provHonEl('nit').value)!==row.nit)throw Error('Revise el NIT: el prestador cambió, ya existe o está duplicado.');
+      if(!provHonEl('regimen').value)throw Error('Confirme el régimen fiscal del proveedor según sus documentos.');
+    }catch(e){mostrarToast(e.message,'error');return;}
+    finally{if(token===provHonVersion){provHonGuardando=false;btn.disabled=false;}}
+  }
   const nombre = document.getElementById('prov-nombre').value.trim();
   if (!nombre) { mostrarToast('El nombre del proveedor es obligatorio', 'error'); return; }
-
-  const id = document.getElementById('prov-id').value || 'prov-' + Date.now();
+  const id = document.getElementById('prov-id').value || 'prov-' + Date.now()+'-'+Math.random().toString(36).slice(2,10);
   const campos = ['nombre','nit','regimen','categoria','contacto','telefono','email','web','direccion','pago','estado','notas'];
-  const prov = { id };
+  const lista = getProveedores(),idx=lista.findIndex(x=>x.id===id);
+  const prov = {...(idx>=0?lista[idx]:{}),id};
   campos.forEach(c => { prov[c] = document.getElementById('prov-' + c)?.value?.trim() || ''; });
-
-  const lista = getProveedores();
-  const idx = lista.findIndex(x => x.id === id);
+  // CF y NIT vacíos no identifican a un contribuyente específico. No bloquear ediciones de NIT no modificado de registros antiguos.
+  if((idx<0||nomHonNit(lista[idx].nit)!==nomHonNit(prov.nit))&&provHonNits(prov.nit,lista,id).length){mostrarToast('Ya existe un proveedor con este NIT. Utilice el registro existente.','error');return;}
   if (idx >= 0) lista[idx] = prov;
   else lista.unshift(prov);
   setProveedores(lista);
-
-  cerrarModal('modal-proveedor');
-  mostrarToast(`Proveedor "${nombre}" guardado`, 'success');
+  provHonRestablecer(false);cerrarModal('modal-proveedor');
+  mostrarToast('Proveedor "'+nombre+'" guardado', 'success');
   renderProveedores(document.getElementById('search-proveedor')?.value || '');
 }
 
@@ -20615,6 +20730,7 @@ function abrirModal(id) {
   el.classList.add('open');
 }
 function cerrarModal(id) {
+  if(id==='modal-proveedor'&&typeof provHonRestablecer==='function')provHonRestablecer(false);
   const el = document.getElementById(id);
   if (!el) return;
   el.classList.remove('open');
@@ -20624,6 +20740,7 @@ function cerrarModal(id) {
 document.querySelectorAll('.modal-overlay').forEach(m => {
   m.addEventListener('click', e => {
     if (e.target === m) {
+      if(m.id==='modal-proveedor'&&typeof provHonRestablecer==='function')provHonRestablecer(false);
       m.classList.remove('open');
       m.style.display = 'none';
     }
@@ -29252,7 +29369,7 @@ async function nomHonRegistrarDocumento(){
     const p=nomHonPersonas(actual.mes).find(x=>x.e.id===emp);if(!p||!nomHonNit(p.e.nit)||p.duplicado||p.coinc.length>1)throw Error('Revise NIT y duplicados en ficha de prestador.');
     if(p.prov&&p.prov.estado!=='activo')throw Error('El proveedor no está activo.');
     cerrarModal('modal-pago-hon');cerrarModal('modal-nom-reporte');
-    if(!p.prov){abrirModalProveedor();document.getElementById('prov-nombre').value=p.e.nombre;document.getElementById('prov-nit').value=p.e.nit;document.getElementById('prov-categoria').value='servicios';mostrarToast('Guarde el proveedor y vuelva al reporte para registrar la factura.','info');return;}
+    if(!p.prov){abrirModalProveedor(null,p.e.id);mostrarToast('Guarde el proveedor y vuelva al reporte para registrar la factura.','info');return;}
     abrirModalGasto();document.getElementById('gasto-proveedor').value=p.prov.id;document.getElementById('gasto-categoria').value='servicios';document.getElementById('gasto-concepto').value='Honorarios profesionales — '+actual.mes;document.getElementById('gasto-num').value='';document.getElementById('gasto-fecha').value='';document.getElementById('gasto-iva-pct').value='';document.getElementById('modal-gasto').dataset.honProveedor=p.prov.id;document.getElementById('modal-gasto').dataset.honMes=actual.mes;document.getElementById('gasto-cuenta-gasto').value=_cuentaOperativa('6102-'+p.e.departamento)?.codigo||'';document.getElementById('gasto-centro-costo').value=p.e.departamento||'';calcularTotalesGasto();
     mostrarToast('Ingrese el número, fecha, base e IVA según la factura real; guárdela pendiente y vuelva al reporte.','info');
   }catch(e){mostrarToast(e.message,'error');}
