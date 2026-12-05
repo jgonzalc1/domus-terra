@@ -20333,6 +20333,7 @@ function renderEstados() {
 function renderEstadoResultadosMultimes(meses) {
   const el = document.getElementById('est-resultados-render');
   if (!el) return;
+  el.dataset.estadoPeriodo='Comparativo mensual';el.dataset.estadoMeses=JSON.stringify(meses);
 
   const cfg = getConfig();
   const sym = cfg.simboloMoneda || 'Q';
@@ -20492,6 +20493,7 @@ function encabezadoEstado(titulo, subtitulo, periodo) {
 function renderEstadoResultados(saldos, periodo) {
   const el = document.getElementById('est-resultados-render');
   if (!el) return;
+  el.dataset.estadoPeriodo=periodo;el.dataset.estadoMeses='';
 
   // Agrupar por tipo
   const ingresos = Object.values(saldos).filter(c => c.tipo === '4' && c.saldo !== 0);
@@ -20556,6 +20558,7 @@ function renderEstadoResultados(saldos, periodo) {
 function renderBalanceGeneral(saldos, periodo) {
   const el = document.getElementById('est-balance-render');
   if (!el) return;
+  el.dataset.estadoPeriodo=periodo;el.dataset.estadoMeses='';
 
   const activos  = Object.values(saldos).filter(c => c.tipo === '1' && c.saldo !== 0);
   const pasivos  = Object.values(saldos).filter(c => c.tipo === '2' && c.saldo !== 0);
@@ -20643,29 +20646,99 @@ function renderBalanceGeneral(saldos, periodo) {
   el.innerHTML = html;
 }
 
-function imprimirEstados() {
-  const tab = document.getElementById('est-panel-balance').style.display === 'none'
-    ? 'resultados' : 'balance';
-  const contenido = document.getElementById(
-    tab === 'resultados' ? 'est-resultados-render' : 'est-balance-render'
-  )?.innerHTML || '';
-  const win = window.open('','_blank','width=800,height=900');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
-    <title>Estado Financiero — Domus Terra</title>
-    <style>
-      body { font-family: 'Segoe UI', Arial, sans-serif; margin: 30px; color: #1a1a1a; }
-      table { width: 100%; border-collapse: collapse; }
-      tr:hover { background: none !important; }
-      @media print { body { margin: 10px; } button { display:none; } }
-    </style></head><body>
-    ${contenido}
-    <div style="margin-top:40px;font-size:11px;color:#94a3b8;text-align:center;">
-      ${(()=>{const c=JSON.parse(localStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.nombreEmpresa||'Empresa',c.direccion,c.telefono,c.email,c.nit?'NIT: '+c.nit:''].filter(Boolean).join(' · '));})()}<br>
-      Generado por Sistema de Gestión Domus Terra · ${new Date().toLocaleDateString('es-GT')}
-    </div>
-    <script>window.onload=()=>window.print();<\/script>
-    </body></html>`);
-  win.document.close();
+
+// Impresión independiente del estilo de pantalla; conserva los importes y las filas ya calculadas.
+function estadoPrintEmpresa(){
+  const c={...getConfig(),...(erpIdentityRow?.datos||{})},txt=v=>String(v??'').trim();
+  const razon=txt(c.razonSocial),nom=txt(c.nombreEmpresa),empresa=nom&&nom!=='Empresa'?nom:razon||nom||'Empresa';
+  return {empresa,razon,nit:txt(c.nit),direccion:txt(c.direccion),telefono:txt(c.telefono),email:txt(c.email),web:txt(c.sitioWeb),lema:txt(c.lema),moneda:txt(c.moneda)||'GTQ',logo:erpSafeLogo(localStorage.getItem('dt_logo'))};
+}
+function estadoPrintMes(m){
+  const [y,n]=String(m).split('-'),i=Number(n)-1;
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(m)&&MESES_NOMBRES[i]?MESES_NOMBRES[i]+' '+y:String(m);
+}
+function estadoPrintTexto(v){return String(v??'').replace(/[✅❌⚠️]/gu,'').replace(/\s+/g,' ').trim();}
+function estadoPrintModelo(tab,root){
+  if(!root)throw Error('No se encontró el estado financiero. Vuelva a seleccionar el período.');
+  const tipo=document.getElementById('estados-periodo-tipo')?.value||'mes';
+  if(tipo==='multimes'&&!getMesesSeleccionados().length)throw Error('Seleccione al menos un mes antes de imprimir el comparativo.');
+  const meses=JSON.parse(root.dataset.estadoMeses||'[]'),multi=tab==='resultados'&&meses.length>0,periodo=root.dataset.estadoPeriodo||labelPeriodo();
+  const titulo=tab==='balance'?'Balance General':multi?'Estado de Resultados — Comparativo mensual':'Estado de Resultados';
+  const table=root.querySelector('table'),filas=[];
+  const cols=multi?meses.map(estadoPrintMes).concat('Total selección'):['Saldo'];
+  if(table){
+    for(const tr of Array.from(table.rows)){
+      const cs=Array.from(tr.cells);
+      if(cs.length<2||cs[0].tagName==='TH'||cs[0].colSpan>1)continue;
+      const raw=estadoPrintTexto(cs[0].textContent),codigo=estadoPrintTexto(cs[0].querySelector('span')?.textContent);
+      const nombre=codigo&&raw.startsWith(codigo)?raw.slice(codigo.length).trim():raw;
+      if(!nombre)continue;
+      const valores=cs.slice(1).map(c=>estadoPrintTexto(c.textContent));
+      if(valores.length!==cols.length)throw Error('Las columnas del reporte no coinciden con el período. Actualice la vista antes de imprimir.');
+      let clase='detalle';
+      if(!codigo&&/^(?:UTILIDAD NETA|PÉRDIDA NETA|TOTAL PASIVO \+ CAPITAL)/i.test(nombre))clase='final';
+      else if(!codigo&&valores.every(x=>!x))clase='seccion';
+      else if(!codigo&&/^(?:TOTAL|UTILIDAD BRUTA)/i.test(nombre))clase='subtotal';
+      filas.push({codigo,nombre,valores,clase});
+    }
+  }
+  return {tab,titulo,periodo,meses,multi,cols,filas,empresa:estadoPrintEmpresa(),vacio:!filas.length};
+}
+function estadoPrintBloques(m){
+  if(!m.multi||m.vacio)return [{cols:m.cols,indices:[0],nombre:m.vacio?'Sin movimientos':''}];
+  const out=[];for(let i=0;i<m.meses.length;i+=5){
+    const ids=Array.from({length:Math.min(5,m.meses.length-i)},(_,j)=>i+j);
+    out.push({cols:[...ids.map(j=>m.cols[j]),m.cols.at(-1)],indices:[...ids,m.cols.length-1],nombre:ids.map(j=>estadoPrintMes(m.meses[j])).join(' · ')});
+  }return out;
+}
+function estadoPrintHTML(m){
+  const esc=erpIdentityHtml,e=m.empresa,bloques=estadoPrintBloques(m),fecha=new Intl.DateTimeFormat('es-GT',{timeZone:'America/Guatemala',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
+  // No convertir ni recalcular moneda: las cantidades provienen literalmente de la vista contable.
+  const moneda=(!m.multi?'GTQ / Q':e.moneda||'GTQ');
+  const encabezado=()=>'<header class="empresa">'+(e.logo?'<img class="logo" alt="Logo de la empresa" src="'+esc(e.logo)+'">':'')+
+    '<div class="identidad"><div class="marca">'+esc(e.empresa)+'</div>'+
+    (e.razon&&e.razon!==e.empresa?'<div class="razon">'+esc(e.razon)+'</div>':'')+
+    (e.lema?'<div class="lema">'+esc(e.lema)+'</div>':'')+
+    '<div class="datos"><span><b>NIT:</b> '+esc(e.nit||'No configurado')+'</span>'+
+    (e.direccion?'<span><b>Dirección:</b> '+esc(e.direccion)+'</span>':'')+
+    (e.telefono?'<span><b>Teléfono:</b> '+esc(e.telefono)+'</span>':'')+
+    (e.email?'<span><b>Correo:</b> '+esc(e.email)+'</span>':'')+
+    (e.web?'<span><b>Sitio web:</b> '+esc(e.web)+'</span>':'')+'</div></div></header>'+
+    '<div class="titulo"><div class="sobre">ESTADOS FINANCIEROS</div><h1>'+esc(m.titulo)+'</h1><div class="periodo">'+esc(m.multi?'Meses seleccionados: '+m.meses.map(estadoPrintMes).join(' · '):'Período contable: '+m.periodo)+'</div><div class="unidad">Expresado en '+esc(moneda)+' · Emisión: '+esc(fecha)+'</div></div>';
+  const tabla=(b,i)=>{
+    const cols=b.indices.length+2;
+    const body=m.filas.map(f=>{
+      if(f.clase==='seccion')return '<tr class="seccion"><th colspan="'+cols+'" scope="rowgroup">'+esc(f.nombre)+'</th></tr>';
+      return '<tr class="'+f.clase+'"><td class="codigo">'+esc(f.codigo)+'</td><td class="nombre">'+esc(f.nombre)+'</td>'+b.indices.map((idx,j)=>{
+        const v=f.valores[idx]||'';return '<td class="monto'+(m.multi&&j===b.indices.length-1?' coltotal':'')+(/^-|^\([^)]*\)|\s[-−]\d/.test(v)?' negativo':'')+'">'+esc(v)+'</td>';
+      }).join('')+'</tr>';
+    }).join('');
+    return '<section class="bloque'+(i?' salto':'')+'">'+encabezado()+
+      (m.multi?'<div class="bloque-meta">Bloque '+(i+1)+' de '+bloques.length+' · '+esc(b.nombre)+'</div>':'')+
+      (m.vacio?'<div class="sin-datos">No hay movimientos en las cuentas correspondientes para este período.</div>':'<table class="estado"><colgroup><col class="c-codigo"><col class="c-nombre">'+b.indices.map(()=>'<col class="c-monto">').join('')+'</colgroup><thead><tr><th>Código</th><th>Cuenta / concepto</th>'+b.cols.map((c,j)=>'<th class="monto'+(m.multi&&j===b.cols.length-1?' coltotal':'')+'">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>')+
+      (m.multi&&bloques.length>1?'<p class="nota">La columna Total selección corresponde a todos los meses seleccionados y se repite en cada bloque. No sume los totales entre bloques.</p>':'')+
+      (i===bloques.length-1?'<div class="firmas"><div><span>Elaborado por</span></div><div><span>Revisado por</span></div><div><span>Autorizado por</span></div></div>':'')+
+      '<footer><span>'+esc(e.empresa)+' · '+esc(m.titulo)+'</span><span>Documento generado desde los registros contables.</span></footer></section>';
+  };
+  return '<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(m.titulo+' — '+e.empresa)+'</title><style>'+
+    '@page{size:letter '+(m.multi?'landscape':'portrait')+';margin:12mm 14mm 15mm;@bottom-right{content:"Página " counter(page);color:#64748b;font-size:8pt;}}'+
+    '*{box-sizing:border-box}html,body{margin:0;padding:0}body{font:10pt Arial,Helvetica,sans-serif;color:#17243a;background:#e9edf2;}'+
+    '.toolbar{display:flex;justify-content:center;gap:10px;padding:12px;position:sticky;top:0;background:#f8fafc;border-bottom:1px solid #cbd5e1;z-index:2}.toolbar button{border:1px solid #173b59;border-radius:5px;background:#173b59;color:white;font:600 10pt Arial;padding:9px 15px;cursor:pointer}.toolbar button.sec{background:white;color:#173b59}.bloque{width:'+ (m.multi?'279.4':'215.9')+'mm;max-width:100%;min-height:100mm;margin:16px auto;padding:12mm 14mm 15mm;background:white;box-shadow:0 2px 12px #c4cbd6;}'+
+    '.empresa{display:flex;gap:12px;align-items:center;border-bottom:2px solid #173b59;padding-bottom:10px;break-inside:avoid;}.logo{width:75px;height:75px;object-fit:contain;flex:none}.identidad{min-width:0;flex:1;overflow-wrap:anywhere}.marca{font-size:18pt;font-weight:700;color:#173b59;line-height:1.2}.razon{font-weight:600;font-size:11pt;margin-top:2px}.lema{font-size:9pt;color:#475569;margin-top:2px}.datos{display:flex;flex-wrap:wrap;column-gap:13px;row-gap:4px;font-size:8.5pt;color:#334155;margin-top:6px}.titulo{text-align:center;margin:16px 0 13px;break-inside:avoid}.sobre{font-size:8pt;letter-spacing:1.5px;color:#64748b;font-weight:700}.titulo h1{font-size:19pt;line-height:1.2;margin:4px 0;color:#173b59}.periodo{font-size:10pt;font-weight:600;line-height:1.4}.unidad{font-size:8.5pt;color:#475569;margin-top:4px}.bloque-meta{font-size:9pt;color:#475569;font-weight:600;margin-bottom:7px;}'+
+    '.estado{width:100%;border-collapse:collapse;table-layout:fixed;font-size:'+(m.multi?'8.5':'10')+'pt;}.estado .c-codigo{width:17mm}.estado .c-nombre{width:'+(m.multi?'52mm':'auto')+'}.estado .c-monto{width:'+(m.multi?'auto':'39mm')+'}.estado th,.estado td{padding:6px 7px;vertical-align:top;line-height:1.25;border-bottom:1px solid #e2e8f0}.estado thead th{background:#eaf0f5;border-top:1.5px solid #173b59;border-bottom:1.5px solid #173b59;font-weight:700;color:#173b59;text-align:left;overflow-wrap:anywhere}.estado thead th.monto{text-align:right}.estado .codigo{font-family:Arial,sans-serif;font-size:8.5pt;color:#475569;overflow-wrap:anywhere}.estado .nombre{overflow-wrap:anywhere;min-width:0}.estado .monto{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.estado .coltotal{border-left:1px solid #cbd5e1;font-weight:600}.estado tr.seccion th{padding:7px;color:#173b59;background:#eef3f7;border-top:1px solid #98aabc;border-bottom:1px solid #98aabc;text-align:left;font-weight:700}.estado tr.subtotal td{background:#f8fafc;font-weight:700;border-top:1px solid #98aabc;border-bottom:1px solid #98aabc}.estado tr.final td{background:#eaf0f5;font-weight:700;color:#173b59;border-top:2px solid #173b59;border-bottom:2px double #173b59}.estado tr.final .nombre{font-size:10pt}.estado tr.final .monto{font-size:10pt}.estado tr .negativo{color:#7f1d1d}.estado tr{break-inside:avoid;page-break-inside:avoid}.estado tr.seccion{break-after:avoid;page-break-after:avoid}.estado thead{display:table-header-group}.sin-datos{padding:20px;border:1px solid #cbd5e1;color:#475569;text-align:center}.nota{font-size:8pt;line-height:1.4;color:#475569}.firmas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;break-inside:avoid;page-break-inside:avoid;margin:30px 0 12px;padding-top:18px}.firmas>div{border-top:1px solid #64748b;text-align:center;padding-top:6px;color:#334155;font-size:9pt;}footer{border-top:1px solid #cbd5e1;margin-top:15px;padding-top:7px;display:flex;justify-content:space-between;gap:10px;color:#64748b;font-size:8pt;break-inside:avoid;overflow-wrap:anywhere;}'+
+    '@media print{body{background:white;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none!important}.bloque{width:auto!important;max-width:none;min-height:0;box-shadow:none;padding:0;margin:0}.bloque.salto{break-before:page;page-break-before:always}.empresa,.titulo,.bloque-meta{break-inside:avoid}.estado{margin:0}.firmas{margin-top:22px}footer{font-size:8pt}}'+
+    '</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir / Guardar PDF</button><button class="sec" onclick="window.close()">Cerrar</button></div>'+bloques.map(tabla).join('')+
+    '<script>window.addEventListener("load",()=>{setTimeout(()=>window.print(),200)},{once:true});<\/script></body></html>';
+}
+function imprimirEstados(){
+  try{
+    const tab=document.getElementById('est-panel-balance')?.style.display==='none'?'resultados':'balance';
+    const root=document.getElementById(tab==='resultados'?'est-resultados-render':'est-balance-render');
+    const modelo=estadoPrintModelo(tab,root),html=estadoPrintHTML(modelo);
+    const win=window.open('','_blank','width=1050,height=950');
+    if(!win)throw Error('Permita las ventanas emergentes para imprimir el estado financiero.');
+    win.document.write(html);win.document.close();win.focus();
+  }catch(e){mostrarToast(e.message,'error');}
 }
 
 function formatearFechaCorta(fecha) {
