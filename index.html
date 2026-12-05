@@ -23664,74 +23664,42 @@ function calcTotalesCSV(filas) {
 }
 
 // ── Exportar Libro IVA a PDF (ventana de impresión limpia) ───────────────────
-function exportarLibroPDF() {
-  const mes  = document.getElementById('libro-mes')?.value || '';
-  const tab  = _libroActivo || 'ventas';
-  const cfg  = getConfig ? getConfig() : {};
-  const empresa = cfg.empresa || 'Domus Terra';
-  const nit     = cfg.nit || '';
-
-  const tbodyEl = document.getElementById(tab==='ventas' ? 'lib-ventas-tbody' : 'lib-compras-tbody');
-  const tfootEl = document.getElementById(tab==='ventas' ? 'lib-ventas-tfoot' : 'lib-compras-tfoot');
-  const titulo  = tab==='ventas' ? 'LIBRO DE VENTAS (IVA Débito Fiscal)' : 'LIBRO DE COMPRAS (IVA Crédito Fiscal)';
-  const colores = tab==='ventas'
-    ? { th:'#166534', thead:'#f0fdf4', borde:'#bbf7d0' }
-    : { th:'#1e40af', thead:'#eff6ff', borde:'#bfdbfe' };
-
-  const mesLabel = mes ? new Date(mes+'-02').toLocaleDateString('es-GT',{month:'long',year:'numeric'}).toUpperCase() : 'TODOS LOS PERÍODOS';
-
-  const html = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <title>${titulo} — ${mesLabel}</title>
-  <style>
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:Arial,sans-serif; font-size:11px; color:#111; padding:20px; }
-    h1 { font-size:14px; font-weight:700; color:${colores.th}; margin-bottom:4px; }
-    .sub { font-size:11px; color:#555; margin-bottom:16px; }
-    table { width:100%; border-collapse:collapse; }
-    th { background:${colores.thead}; color:${colores.th}; padding:7px 8px; text-align:left; border:1px solid ${colores.borde}; font-size:10px; }
-    th.num, td.num { text-align:right; }
-    td { padding:6px 8px; border:1px solid #e5e7eb; vertical-align:top; }
-    tr:nth-child(even) td { background:#f9fafb; }
-    tfoot tr td { background:${colores.thead}; font-weight:700; border-top:2px solid ${colores.borde}; }
-    .firma { margin-top:40px; display:flex; justify-content:space-around; }
-    .firma-line { text-align:center; border-top:1px solid #333; padding-top:4px; width:200px; font-size:10px; color:#555; }
-    @media print { body { padding:10px; } }
-  </style>
-</head>
-<body>
-  <h1>${titulo}</h1>
-  <div class="sub">
-    ${empresa}${nit?' &nbsp;|&nbsp; NIT: '+nit:''} &nbsp;|&nbsp; Período: ${mesLabel}
-    &nbsp;|&nbsp; Generado: ${new Date().toLocaleDateString('es-GT')}
-  </div>
-  <table>
-    <thead><tr>
-      <th>Fecha</th><th>Tipo</th><th>No.</th>
-      <th>${tab==='ventas'?'NIT Cliente':'NIT Proveedor'}</th>
-      <th>${tab==='ventas'?'Cliente':'Proveedor'}</th>
-      <th class="num">Base s/IVA</th><th class="num">IVA (12%)</th>
-      <th class="num">Exento</th><th class="num">Peq.Cont.</th>
-      <th class="num">Total</th>
-    </tr></thead>
-    <tbody>${tbodyEl ? tbodyEl.innerHTML : ''}</tbody>
-    <tfoot>${tfootEl ? tfootEl.innerHTML : ''}</tfoot>
-  </table>
-  <div class="firma">
-    <div class="firma-line">Preparado por</div>
-    <div class="firma-line">Contador / Revisado por</div>
-    <div class="firma-line">Gerencia</div>
-  </div>
-</body>
-</html>`;
-
-  const win = window.open('', '_blank', 'width=1000,height=700');
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  setTimeout(() => win.print(), 500);
+// Formato de impresión común con encabezado empresarial y cifras de la vista activa.
+function libroIVAPrintHTML(tab,mes,modelo,e){
+  const esc=erpIdentityHtml,ventas=tab==='ventas',titulo=ventas?'Libro de Ventas':'Libro de Compras',subtitulo=ventas?'IVA débito fiscal':'IVA crédito fiscal';
+  const fecha=new Intl.DateTimeFormat('es-GT',{timeZone:'America/Guatemala',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
+  const periodo=mes?estadoPrintMes(mes):'Todos los períodos',dinero=v=>v===null||v===undefined?'':esc('Q '+fmt(v));
+  const contacto=[['Dirección',e.direccion],['Teléfono',e.telefono],['Correo',e.email],['Sitio web',e.web]].filter(x=>x[1]).map(([k,v])=>'<span><b>'+esc(k)+':</b> '+esc(v)+'</span>').join('');
+  const movs=modelo.rows.filter(r=>!r.total),totales=modelo.rows.filter(r=>r.total);
+  if(totales.length!==1)throw Error('No se encontraron los totales del libro. Vuelva a seleccionar el período.');
+  const total=totales[0].v;
+  const filas=movs.map(r=>'<tr>'+r.v.map((v,i)=>'<td class="'+(i>=5?'monto':i===0?'fecha':i===2||i===3?'identificador':'')+'">'+(i>=5?dinero(v):esc(v))+'</td>').join('')+'</tr>').join('');
+  const resumen=[['Base sin IVA',5],['IVA (12%)',6],['Exento',7],['Pequeño contribuyente',8],['Total '+(ventas?'ventas':'compras'),9]].map(([k,i])=>'<div'+(i===9?' class="gran-total"':'')+'><span>'+esc(k)+'</span><strong>'+dinero(total[i])+'</strong></div>').join('');
+  const headers=['Fecha','Tipo doc.','Serie / No.',ventas?'NIT cliente':'NIT proveedor',ventas?'Cliente':'Proveedor','Base s/IVA','IVA (12%)','Exento','Peq. contrib.','Total'];
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(titulo+' — '+e.empresa)+'</title><style>'+
+    '@page{size:letter landscape;margin:12mm 12mm 15mm;@bottom-right{content:"Página " counter(page);font:8pt Arial;color:#64748b}}'+
+    '*{box-sizing:border-box}body{margin:0;padding:0;background:#e9edf2;color:#17243a;font:10pt Arial,Helvetica,sans-serif}.toolbar{position:sticky;top:0;display:flex;justify-content:center;gap:10px;background:#f8fafc;padding:12px;border-bottom:1px solid #cbd5e1;z-index:2}.toolbar button{background:#173b59;color:#fff;font:600 10pt Arial;padding:9px 15px;border:1px solid #173b59;border-radius:5px;cursor:pointer}.toolbar .sec{background:white;color:#173b59}.hoja{width:279.4mm;max-width:100%;margin:16px auto;padding:12mm;background:white;box-shadow:0 2px 12px #c4cbd6}.empresa{display:flex;align-items:center;gap:14px;border-bottom:2px solid #173b59;padding-bottom:10px;break-inside:avoid}.logo{width:75px;height:75px;object-fit:contain;flex:none}.identidad{flex:1;min-width:0;overflow-wrap:anywhere}.marca{font-size:18pt;color:#173b59;font-weight:700;line-height:1.2}.razon{font-weight:600;margin-top:3px}.lema{font-size:9pt;color:#475569;margin-top:4px}.datos{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:8.5pt;color:#334155}.titulo{text-align:center;margin:15px 0;break-inside:avoid}.sobre{font-size:8pt;letter-spacing:1.5px;font-weight:700;color:#64748b}h1{font-size:20pt;color:#173b59;margin:5px 0}.periodo{font-weight:600;font-size:10pt}.meta{font-size:8.5pt;color:#475569;margin-top:4px}.resumen{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#cbd5e1;border:1px solid #cbd5e1;margin:0 0 13px;break-inside:avoid}.resumen>div{padding:9px;background:#f8fafc;min-width:0;overflow-wrap:anywhere}.resumen span{display:block;font-size:8pt;color:#475569;margin-bottom:4px}.resumen strong{font-size:11pt;color:#173b59;font-variant-numeric:tabular-nums}.resumen .gran-total{background:#eaf0f5}.tabla{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8pt}.tabla th,.tabla td{padding:6px 4px;text-align:left;vertical-align:top;border-bottom:1px solid #dbe3ec;overflow-wrap:anywhere;line-height:1.3}.tabla thead{display:table-header-group}.tabla thead th{background:#eaf0f5;color:#173b59;border-top:1.5px solid #173b59;border-bottom:1.5px solid #173b59}.tabla tr{break-inside:avoid;page-break-inside:avoid}.tabla tbody tr:nth-child(even){background:#f8fafc}.tabla .monto{text-align:right;font-variant-numeric:tabular-nums}.tabla .fecha,.tabla .identificador{font-size:8pt}.tabla .total td{font-weight:700;background:#eaf0f5;color:#173b59;border-top:2px solid #173b59;border-bottom:2px double #173b59}.nota{font-size:8pt;color:#475569;margin:8px 0;line-height:1.4}.firmas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:28px 0 12px;padding-top:16px;break-inside:avoid;page-break-inside:avoid}.firmas div{border-top:1px solid #64748b;text-align:center;padding-top:5px;font-size:9pt}footer{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #cbd5e1;padding-top:8px;color:#64748b;font-size:8pt;break-inside:avoid;overflow-wrap:anywhere}'+
+    '@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}.toolbar{display:none!important}.hoja{width:auto!important;max-width:none;margin:0;padding:0;box-shadow:none}}'+
+    '</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir / Guardar PDF</button><button class="sec" onclick="window.close()">Cerrar</button></div><main class="hoja"><header class="empresa">'+
+    (e.logo?'<img class="logo" alt="Logo de la empresa" src="'+esc(e.logo)+'">':'')+'<div class="identidad"><div class="marca">'+esc(e.empresa)+'</div>'+
+    (e.razon&&e.razon!==e.empresa?'<div class="razon">'+esc(e.razon)+'</div>':'')+(e.lema?'<div class="lema">'+esc(e.lema)+'</div>':'')+
+    '<div class="datos"><span><b>NIT:</b> '+esc(e.nit||'No configurado')+'</span>'+contacto+'</div></div></header>'+
+    '<div class="titulo"><div class="sobre">CONTABILIDAD · IMPUESTOS</div><h1>'+esc(titulo)+'</h1><div class="periodo">'+esc(subtitulo)+' · Período: '+esc(periodo)+'</div><div class="meta">Expresado en quetzales (GTQ) · Emisión: '+esc(fecha)+' · Documentos: '+movs.length+'</div></div>'+
+    '<div class="resumen">'+resumen+'</div><table class="tabla"><colgroup>'+[8,7,10,9,18,10,9,9,10,10].map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr>'+headers.map((v,i)=>'<th'+(i>=5?' class="monto"':'')+'>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    (filas||'<tr><td colspan="10">Sin registros para el período seleccionado.</td></tr>')+'<tr class="total"><td colspan="5">TOTALES DEL PERÍODO</td>'+total.slice(5).map(v=>'<td class="monto">'+dinero(v)+'</td>').join('')+'</tr></tbody></table>'+
+    '<p class="nota">Importes y totales del libro seleccionado en el sistema. Los documentos anulados no se incluyen.</p><div class="firmas"><div>Elaborado por</div><div>Contador / Revisado por</div><div>Autorizado por</div></div><footer><span>'+esc(e.empresa)+' · '+esc(titulo)+'</span><span>Documento generado desde los registros contables.</span></footer></main>'+
+    '<script>window.addEventListener("load",()=>{setTimeout(()=>window.print(),200)},{once:true});<\/script></body></html>';
+}
+function exportarLibroPDF(){
+  try{
+    const tab=_libroActivo==='compras'?'compras':'ventas',mes=document.getElementById('libro-mes')?.value||'';
+    const table=document.getElementById(tab==='ventas'?'lib-ventas-panel':'lib-compras-panel')?.querySelector('table');
+    const modelo=contaXlsxTablaLibro(tab,table,mes?estadoPrintMes(mes):'Todos los períodos')[0];
+    const html=libroIVAPrintHTML(tab,mes,modelo,estadoPrintEmpresa());
+    const win=window.open('','_blank','width=1150,height=850');
+    if(!win)throw Error('Permita las ventanas emergentes para imprimir el libro.');
+    win.document.write(html);win.document.close();win.focus();
+  }catch(e){mostrarToast(e.message,'error');}
 }
 
 // ── Resumen IVA del período (Débito vs Crédito Fiscal) ───────────────────────
