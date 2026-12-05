@@ -3705,6 +3705,7 @@
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn btn-primary" onclick="showContaTab('diario'); abrirModalAsiento()">+ Nuevo Asiento</button>
         <button id="conta-imprimir-diario" class="btn btn-secondary" style="display:none;" onclick="imprimirDiarioGeneral()">🖨 Imprimir Diario</button>
+        <button id="conta-imprimir-mayor" class="btn btn-secondary" style="display:none;" onclick="imprimirLibroMayor()" title="Imprimir Libro Mayor completo">🖨 Imprimir Libro Mayor</button>
       </div>
     </div>
 
@@ -3819,7 +3820,6 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <span style="font-size:12px;color:var(--gris);">Muestra débitos, créditos y saldo por cuenta</span>
             <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="const n=limpiarAsientosHuerfanos();mostrarToast(n>0?'⚠️ '+n+' asiento(s) sin gasto vinculado. Revisar; no se eliminó ninguno.':'✔ No se detectaron asientos de gastos huérfanos',n>0?'warning':'info');" title="Diagnóstico de asientos sin eliminación">🔎 Revisar huérfanos</button>
-            <button class="btn btn-primary" style="font-size:12px;background:#166534;border-color:#166534;" onclick="imprimirLibroMayor()" title="Imprimir Libro Mayor completo — formato legal SAT">🖨️ Libro Mayor Completo</button>
           </div>
         </div>
         <!-- Tarjetas resumen de cuentas con saldo -->
@@ -17493,6 +17493,8 @@ function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c
 function showContaTab(tab) {
   const imprimirDiarioBtn=document.getElementById('conta-imprimir-diario');
   if(imprimirDiarioBtn) imprimirDiarioBtn.style.display=tab==='diario'?'':'none';
+  const imprimirMayorBtn=document.getElementById('conta-imprimir-mayor');
+  if(imprimirMayorBtn) imprimirMayorBtn.style.display=tab==='mayor'?'':'none';
   CONTA_TABS.forEach(t => {
     const panel = document.getElementById('conta-panel-' + t);
     const btn   = document.getElementById('conta-tab-' + t);
