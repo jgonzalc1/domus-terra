@@ -1126,7 +1126,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
   <div class="sidebar-logo">
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
-    <span id="sidebar-subtitulo">Panel de Control</span><button type="button" class="btn btn-secondary" style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div>
+    <span id="sidebar-subtitulo">Panel de Control</span><button type="button" class="btn btn-secondary" style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div><div id="erp-plan-status" style="font-size:11px;color:#e2e8f0;margin-top:5px" aria-live="polite">Plan sin verificar</div><style>.nav-item[data-dt-plan-bloqueado]{opacity:.52;cursor:not-allowed}</style>
     <div class="sidebar-profile"><img id="sidebar-profile-photo" alt="" hidden><div><div id="sidebar-user-name"></div><div id="sidebar-user-role" class="sidebar-profile-role"></div></div></div>
     <button type="button" id="sb-status" title="Consultar estado de sincronización" onclick="erpOpenSyncStatus()" style="font:inherit;font-size:11px;margin-top:6px;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,0.1);color:#e2e8f0;cursor:pointer;display:inline-flex;align-items:flex-start;gap:6px;text-align:left;max-width:100%;white-space:normal;line-height:1.35;"><span id="sb-sync-dot" aria-hidden="true" style="color:#94a3b8;">●</span><span style="min-width:0;"><span id="sb-sync-label" style="display:block;font-weight:600;">Conectando…</span><span id="sb-sync-details" style="display:block;font-size:10px;color:#cbd5e1;overflow-wrap:anywhere;"></span></span></button>
   </div>
@@ -7243,7 +7243,46 @@ function erpTenantStageReady(){
 }
 function erpTenantFrom(table){return erpTenantBridge.from(_sbClient,table);}
 function erpTenantRPC(name,args={}){return erpTenantBridge.rpc(_sbClient,name,args);}
-function erpTenantLock(){erpTenantBridge.lock();erpTenantChoices=[];erpTenantPickerActor='';try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+
+ // Restricciones del plan basadas en datos del servidor y vinculadas a la empresa activa.
+const ERP_PLAN_VIEWS={"clientes":["crm","cotizaciones"],"crm":["crm"],"proveedores":["compras","gastos"],"ordenes-compra":["compras"],"inventario":["inventario"],"proyectos":["proyectos"],"contabilidad":["contabilidad"],"bancos":["bancos"],"activos-fijos":["activos_fijos"],"presupuesto-contable":["presupuesto_contable"],"cxc":["cxc"],"cxp":["cxp"],"ingresos":["ingresos"],"gastos":["gastos"],"conectores":["configuracion"],"presupuestos":["presupuestos_construccion"],"materiales":["inventario","proyectos"],"seguimiento":["crm"],"nomina":["rrhh"],"retenciones":["contabilidad"]};
+const ERP_PLAN_TABLES={"clientes":["crm","cotizaciones","ingresos"],"contactos":["crm"],"crm_leads":["crm"],"seguimiento":["crm"],"cotizaciones":["cotizaciones"],"proveedores":["compras","gastos"],"ordenes_compra":["compras"],"proyectos":["proyectos"],"bitacora_obra":["proyectos"],"ordenes_cambio":["proyectos"],"fianzas":["proyectos"],"licencias_proyecto":["proyectos"],"pendientes_entrega":["proyectos"],"horas_maquina":["proyectos"],"traslados":["proyectos"],"centros_costo":["proyectos","contabilidad","gastos","ingresos"],"presupuestos":["presupuestos_construccion"],"presupuesto_items":["presupuestos_construccion"],"materiales":["proyectos","inventario"],"articulos_inv":["inventario"],"movimientos_inventario":["inventario"],"gastos":["gastos"],"ingresos":["ingresos"],"cxc":["cxc","ingresos"],"cxp":["cxp","gastos"],"pagos_cxp":["cxp","gastos"],"cuentas_bancarias":["bancos","gastos","ingresos","cxc","cxp","rrhh"],"movimientos_bancarios":["bancos","gastos","ingresos","cxc","cxp","rrhh"],"cuentas_contables":["contabilidad","gastos","ingresos","bancos","inventario","rrhh","activos_fijos","cxc","cxp"],"diario_contable":["contabilidad","gastos","ingresos","bancos","inventario","rrhh","activos_fijos","cxc","cxp"],"diario_partidas":["contabilidad","gastos","ingresos","bancos","inventario","rrhh","activos_fijos","cxc","cxp"],"retenciones":["contabilidad","gastos","ingresos"],"cierres_contables":["contabilidad"],"presupuesto_contable":["presupuesto_contable"],"activos_fijos":["activos_fijos"],"mantenimientos":["activos_fijos"],"empleados":["rrhh"],"planillas":["rrhh"],"planilla_empleados":["rrhh"],"vacaciones":["rrhh"]};
+let erpPlanContext=null;
+function erpPlanData(){
+ const sc=erpTenantBridge.current(), ctx=erpPlanContext;
+ return sc&&ctx&&sc.actor===ctx.actor&&sc.empresa===ctx.empresa&&ctx.version===erpAuthGeneration?ctx.data:null;
+}
+function erpPlanCanModule(mod){
+ const d=erpPlanData();return !!(d?.vigente&&Date.parse(d.fin)>Date.now()&&d.modulos.includes(mod));
+}
+function erpPlanCanView(id){
+ return id==='dashboard'||id==='configuracion'||(Object.hasOwn(ERP_PLAN_VIEWS,id)&&ERP_PLAN_VIEWS[id].some(erpPlanCanModule));
+}
+function erpPlanRequire(mod){
+ if(erpPlanCanModule(mod))return true;mostrarToast('Módulo no disponible en el plan vigente de esta empresa','error');return false;
+}
+async function erpPlanLoad(actor,version){
+ const sc=erpTenantBridge.current();if(!sc||sc.actor!==actor||version!==erpAuthGeneration)throw Error('Empresa no autorizada');
+ const r=await _sbClient.rpc('erp_plan_contexto',{p_empresa:sc.empresa});
+ const now=erpTenantBridge.current();
+ if(version!==erpAuthGeneration||now?.actor!==actor||now?.empresa!==sc.empresa)throw Error('La empresa cambió');
+ if(r.error||r.data?.empresa_id!==sc.empresa||typeof r.data.vigente!=='boolean'||!Array.isArray(r.data.modulos)||r.data.modulos.some(m=>typeof m!=='string')||(r.data.vigente&&!Number.isFinite(Date.parse(r.data.fin)))){erpPlanContext=null;throw Error('No se pudo verificar el plan de esta empresa');}
+ erpPlanContext={actor,empresa:sc.empresa,version,data:r.data,checked:Date.now()};
+}
+function erpPlanRenderNav(){
+ const d=erpPlanData(),status=document.getElementById('erp-plan-status');
+ const vigente=!!(d?.vigente&&Date.parse(d.fin)>Date.now());
+ if(status){status.textContent=vigente?'Plan '+({basico:'Básico',profesional:'Profesional',empresarial:'Empresarial',empresa:'Empresarial'}[d.plan]||d.plan)+' · '+d.modulos.length+' módulos':d?'Suscripción no vigente':'Plan sin verificar';}
+ for(const nav of document.querySelectorAll('.nav-item')){
+  const action=nav.getAttribute('onclick')||'',id=action.match(/^showView\('([^']+)'\)$/)?.[1]||(action==='erpAbrirNomina()'?'nomina':null);
+  if(!id)continue;
+  const blocked=!erpPlanCanView(id);nav.toggleAttribute('data-dt-plan-bloqueado',blocked);
+  if(blocked){nav.setAttribute('aria-disabled','true');nav.title='No incluido en el plan vigente';}else{nav.removeAttribute('aria-disabled');if(nav.title==='No incluido en el plan vigente')nav.removeAttribute('title');}
+ }
+ // Ingresos y gastos no dependen de que la pantalla de Contabilidad esté contratada.
+ if(!erpPlanCanView('contabilidad')&&(erpPlanCanView('ingresos')||erpPlanCanView('gastos')))document.getElementById('submenu-finanzas').style.display='block';
+}
+function erpTenantLock(){erpPlanContext=null;erpTenantBridge.lock();erpTenantChoices=[];erpTenantPickerActor='';try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
 async function erpTenantEnsureCompany(actor,version){
  const existing=erpTenantBridge.current();
@@ -7392,7 +7431,14 @@ function erpSecurityPrepareSession(){
 let erpActivityTimer=null,erpActivityBusy=false;
 async function erpActivityPulse(){
  const scope=erpTenantBridge.current();if(erpActivityBusy||!scope||!_sbConnected||document.body.hasAttribute('data-erp-locked')||document.visibilityState!=='visible'||Date.now()-erpSecurityLastActivity>5*60*1000)return;
- erpActivityBusy=true;try{await _sbClient.rpc('erp_actividad_ping',{p_empresa:scope.empresa});}catch(_){/* La telemetría no impide el ERP. */}finally{erpActivityBusy=false;}
+ erpActivityBusy=true;try{
+  if(!erpPlanData()||Date.now()-erpPlanContext.checked>60000){
+   const version=erpAuthGeneration;
+   try{await erpPlanLoad(scope.actor,version);}catch(_){const sc=erpTenantBridge.current();if(version===erpAuthGeneration&&sc?.actor===scope.actor&&sc?.empresa===scope.empresa)erpPlanContext=null;}
+   if(version===erpAuthGeneration&&erpTenantBridge.current()?.empresa===scope.empresa){erpPlanRenderNav();const active=document.querySelector('.view.active')?.id?.slice(5);if(active&&!erpPlanCanView(active))showView('dashboard');}
+  }
+  await _sbClient.rpc('erp_actividad_ping',{p_empresa:scope.empresa});
+ }catch(_){/* La telemetría no impide el ERP. */}finally{erpActivityBusy=false;}
 }
 function erpSecurityStopIdle(){if(erpSecurityIdleTimer!==null)clearInterval(erpSecurityIdleTimer);erpSecurityIdleTimer=null;if(erpActivityTimer!==null)clearInterval(erpActivityTimer);erpActivityTimer=null;}
 function erpSecurityTouch(){if(_sbConnected&&!document.body.hasAttribute('data-erp-locked'))erpSecurityRecordActivity(Date.now());}
@@ -7729,10 +7775,11 @@ async function erpAcceptSession(session){
     await erpIdentityLoad(user.data.user,level.data.currentLevel,version);
     if(version!==erpAuthGeneration)return false;
     if(!erpProfileRole?.habilitado||!erpIdentityRow||erpIdentityRow.empresa_id!==erpTenantBridge.current()?.empresa){_sbConnected=false;throw new Error('No se pudo validar identidad y rol de la empresa.');}
+    await erpPlanLoad(user.data.user.id,version);
     await erpTenantHydrate(user.data.user.id,version);
     if(version!==erpAuthGeneration)return false;
     if(!erpSecurityDidRender){erpSecurityRenderAfterAuth();erpSecurityDidRender=true;}
-    authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
+    erpPlanRenderNav();authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
     if(typeof cdLoadForUser==='function')void cdLoadForUser(user.data.user.id,level.data.currentLevel);
     erpProfileApplyStartup(user.data.user.id);
@@ -11002,7 +11049,7 @@ function erpProfileOpenSecurity(){showCfgTab('respaldo');document.getElementById
 function erpProfileApplyStartup(actor){
   if(erpProfileStartActor===actor||!erpProfileReady||!erpProfileRole?.habilitado)return;
   erpProfileStartActor=actor;const view=erpProfileData.preferencias?.inicio;
-  if(ERP_PROFILE_STARTS.includes(view)&&view!=='dashboard'){
+  if(ERP_PROFILE_STARTS.includes(view)&&view!=='dashboard'&&erpPlanCanView(view)){
     try{showView(view);for(const nav of document.querySelectorAll('.nav-item'))if(nav.getAttribute('onclick')==="showView('"+view+"')")nav.classList.add('active');}
     catch(e){console.warn('Preferencia de inicio no disponible',e);try{showView('dashboard');}catch(_){}}
   }
@@ -11221,10 +11268,12 @@ async function erpVerificarAccesoNomina(){
   erpNominaPermitida=false;throw Error('La sesión se está renovando o no está conectada. Espera un momento y vuelve a intentar.');
 }
 async function erpAbrirNomina(){
+  if(!erpPlanRequire('rrhh'))return;
   try{await erpVerificarAccesoNomina();showView('nomina');}
   catch(e){mostrarToast(e.message,'error');}
 }
 function showView(id) {
+  if(!erpPlanCanView(id)){mostrarToast('Módulo no disponible en el plan vigente de esta empresa','error');return false;}
   if(id==='nomina'&&(!_sbConnected||!erpNominaPermitida)){mostrarToast('Abra Recursos Humanos con autenticación y permiso vigente','error');return;}
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -11257,7 +11306,7 @@ function showView(id) {
     if (navGasto)   navGasto.classList.toggle('active',        id === 'gastos');
 
   } else {
-    if (subFinanzas) subFinanzas.style.display = 'none';
+    if (subFinanzas) subFinanzas.style.display = !erpPlanCanView('contabilidad')&&(erpPlanCanView('ingresos')||erpPlanCanView('gastos'))?'block':'none';
   }
   if (id === 'bancos')               renderBancos();
   if (id === 'activos-fijos')        { renderActivos(); initDepMes(); }
@@ -11846,6 +11895,7 @@ function gastoHonValidar(){
 }
 
 function abrirModalGasto(id = null) {
+  if(!erpPlanRequire('gastos'))return;
   gastoHonRestablecer(false);
   delete document.getElementById('modal-gasto').dataset.honProveedor;delete document.getElementById('modal-gasto').dataset.honMes;
   initCuentasIfEmpty(); // Garantiza que el catálogo contable exista antes de cargar selects
@@ -11973,6 +12023,9 @@ function toggleActivoFijoGasto() {
 }
 
 function guardarGasto() {
+  if(!erpPlanRequire('gastos'))return;
+  if(document.getElementById('gasto-es-activo')?.checked&&!erpPlanRequire('activos_fijos'))return;
+  if(document.getElementById('gasto-oc')?.value&&!erpPlanRequire('compras'))return;
   if(!gastoHonEl('id').value){try{gastoHonValidar();if(gastoHonEl('iva-pct').value==='')throw Error('Seleccione el IVA indicado en la factura.');}catch(e){mostrarToast(e.message,'error');return;}}
   const concepto = document.getElementById('gasto-concepto').value.trim();
   const fecha    = document.getElementById('gasto-fecha').value;
@@ -12318,6 +12371,7 @@ function revertirPagoGasto(id) {
 }
 
 function anularGasto(id) {
+  if(!erpPlanRequire('gastos'))return;
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
   if (g.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
@@ -12385,7 +12439,8 @@ function anularGasto(id) {
 }
 
 // Alias para compatibilidad (se mantiene para no romper referencias antiguas)
-function eliminarGasto(id) { anularGasto(id); }
+function eliminarGasto(id) {
+  if(!erpPlanRequire('gastos'))return; anularGasto(id); }
 
 function verGasto(id) {
   const g = getGastos().find(x => x.id === id);
@@ -13428,6 +13483,7 @@ function tipoColor(tipo) {
 
 /* ── Artículos CRUD ── */
 function abrirModalArticulo(id='') {
+  if(!erpPlanRequire('inventario'))return;
   const art = id ? getArticulosInv().find(a=>a.id===id) : null;
   document.getElementById('art-inv-id').value         = art?.id || '';
   document.getElementById('art-inv-codigo').value     = art?.codigo || '';
@@ -13443,6 +13499,7 @@ function abrirModalArticulo(id='') {
 }
 
 function guardarArticuloInv() {
+  if(!erpPlanRequire('inventario'))return;
   const nombre = document.getElementById('art-inv-nombre').value.trim();
   const codigo = document.getElementById('art-inv-codigo').value.trim();
   if (!nombre) { mostrarToast('El nombre es obligatorio', 'error'); return; }
@@ -13467,6 +13524,7 @@ function guardarArticuloInv() {
 }
 
 function eliminarArticuloInv(id) {
+  if(!erpPlanRequire('inventario'))return;
   const movs = getMovsInv().filter(m=>m.articuloId===id && !m.anulado);
   if (movs.length) { mostrarToast('No puede eliminar: tiene movimientos activos. Anule los movimientos primero.','error'); return; }
   if (!confirm('¿Eliminar este artículo del catálogo? Solo se puede si no tiene movimientos.')) return;
@@ -13562,6 +13620,7 @@ function mostrarAsientoPreview() {
 
 /* ── Guardar movimiento ── */
 function guardarMovInventario() {
+  if(!erpPlanRequire('inventario'))return;
   const artId   = document.getElementById('mov-inv-articulo').value;
   const tipo    = document.getElementById('mov-inv-tipo').value;
   const fecha   = document.getElementById('mov-inv-fecha').value;
@@ -13652,6 +13711,7 @@ function _registrarAsientoInv(mov) {
 
 /* ── Anular movimiento (reverso trazable) ── */
 function anularMovInventario(id) {
+  if(!erpPlanRequire('inventario'))return;
   const movs = getMovsInv();
   const idx  = movs.findIndex(m=>m.id===id);
   if (idx<0) return;
@@ -13865,6 +13925,7 @@ function setMovBancos(arr) {
 let bancoPanelActualId = null;
 
 function abrirModalBanco(id) {
+  if(!erpPlanRequire('bancos'))return;
   const modal = document.getElementById('modal-banco');
   if (!modal) return;
   modal.dataset.editId = id || '';
@@ -13906,6 +13967,7 @@ function abrirModalBanco(id) {
 }
 
 function guardarBanco() {
+  if(!erpPlanRequire('bancos'))return;
   const nombre    = document.getElementById('banco-nombre').value.trim();
   const cuentaNum = document.getElementById('banco-cuenta-num').value.trim();
   if (!nombre)    { mostrarToast('Ingresa el nombre del banco', 'error'); return; }
@@ -14497,6 +14559,7 @@ function cargarBancosSelectMov(selectId, valorActual) {
 }
 
 function abrirModalMovBanco(id = null) {
+  if(!erpPlanRequire('bancos'))return;
   if(id&&getMovBancos().some(m=>m.id===id&&m.honPagoId)){mostrarToast('Pago de honorarios vinculado: no se puede editar directamente.','error');return;}
   const hoy = new Date().toISOString().split('T')[0];
   // Cargar selects de banco
@@ -14597,6 +14660,7 @@ function actualizarPreviewAsientoMB() {
 }
 
 function guardarMovBanco() {
+  if(!erpPlanRequire('bancos'))return;
   const fecha   = document.getElementById('mb-fecha').value;
   const tipo    = document.getElementById('mb-tipo').value;
   const bancoId = document.getElementById('mb-banco').value;
@@ -14775,6 +14839,7 @@ function guardarMovBanco() {
 }
 
 function eliminarMovBanco(id) {
+  if(!erpPlanRequire('bancos'))return;
   // Usar reversal suave: nunca borrar, siempre marcar anulado.
   const movs = getMovBancos();
   const mov = movs.find(m => m.id === id);
@@ -15007,6 +15072,7 @@ function renderBancos() {
 // CONCILIACIÓN BANCARIA
 // =====================================================================
 function abrirConciliacion() {
+  if(!erpPlanRequire('bancos'))return;
   if (!bancoPanelActualId) return;
   // Ocultar tabla de movimientos, mostrar panel conciliación
   const panelMovs = document.getElementById('banco-panel-movimientos');
@@ -15024,6 +15090,7 @@ function abrirConciliacion() {
 }
 
 function cerrarConciliacion() {
+  if(!erpPlanRequire('bancos'))return;
   const panelMovs = document.getElementById('banco-panel-movimientos');
   const panelConcil = document.getElementById('banco-panel-conciliacion');
   if (panelMovs) panelMovs.style.display = '';
@@ -15070,6 +15137,7 @@ function marcarTodosConciliados() {
 }
 
 function cerrarConciliacionMes() {
+  if(!erpPlanRequire('bancos'))return;
   // Bloquea el cierre si la diferencia entre saldo conciliado y saldo banco es > Q 0.01
   const bancoId = bancoPanelActualId;
   if (!bancoId) return;
@@ -16626,6 +16694,7 @@ function importarCotizacion() {
 // ────────────────────────────────────────────────────────────────────────────
 
 function abrirModalIngreso(id = null) {
+  if(!erpPlanRequire('ingresos'))return;
   _ingresoEditandoId = id;
   const hoy = new Date().toISOString().split('T')[0];
   const venc = new Date(Date.now() + 30*24*60*60*1000).toISOString().split('T')[0];
@@ -16866,6 +16935,8 @@ function abrirVinculoCobroHistorico(id){
 }
 
 function guardarIngreso() {
+  if(!erpPlanRequire('ingresos'))return;
+  if(document.getElementById('ing-es-venta-activo')?.checked&&!erpPlanRequire('activos_fijos'))return;
   const tipo         = document.getElementById('ing-tipo').value;
   const numero       = document.getElementById('ing-num').value.trim();
   const fecha        = document.getElementById('ing-fecha').value;
@@ -17381,8 +17452,10 @@ function _actualizarCxCDesdeIngreso(ing) {
 }
 
 function anularIngreso(id) {
+  if(!erpPlanRequire('ingresos'))return;
   const ing = getIngresos().find(i => i.id === id);
   if (!ing) return;
+  if(ing.activoVentaId&&!erpPlanRequire('activos_fijos'))return;
   if(ing.tipo==='recibo')return revertirPagoCxC(id);
 
   const tipoLabel = { factura:'Factura', recibo:'Recibo de Caja', nota_credito:'Nota de Crédito' };
@@ -17453,7 +17526,8 @@ function anularIngreso(id) {
   renderIngresos();
 }
 
-function eliminarIngreso(id) { anularIngreso(id); }
+function eliminarIngreso(id) {
+  if(!erpPlanRequire('ingresos'))return; anularIngreso(id); }
 
 function imprimirIngresoActual() {
   if (!_verIngresoId) return;
@@ -17614,6 +17688,7 @@ function cdPreviousMonths(months){const [y,m]=months[0].split('-').map(Number);r
 function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
 
 function showContaTab(tab) {
+  if(!erpPlanRequire('contabilidad'))return;
   const nuevoAsientoBtn=document.getElementById('conta-nuevo-asiento');
   if(nuevoAsientoBtn) nuevoAsientoBtn.style.display=tab==='cierre'?'none':'';
   const imprimirDiarioBtn=document.getElementById('conta-imprimir-diario');
@@ -17827,6 +17902,7 @@ function renderActivosBaja() {
 let _vincularActivoId = null;
 
 function abrirModalVincularFactura(activoId) {
+  if(!erpPlanRequire('activos_fijos'))return;
   _vincularActivoId = activoId;
   const activo   = getActivos().find(a => a.id === activoId);
   if (!activo||activo.estado!=='baja'||activo.razonBaja!=='venta'){mostrarToast('Seleccione una baja por venta','error');return;}
@@ -17865,6 +17941,7 @@ function abrirModalVincularFactura(activoId) {
 }
 
 function confirmarVincularFactura() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const facturaId = document.getElementById('vincular-factura-select')?.value;
   if (!facturaId) { mostrarToast('Selecciona una factura', 'error'); return; }
 
@@ -17887,6 +17964,7 @@ function confirmarVincularFactura() {
 let _revertirActivoId = null;
 
 function abrirModalRevertirBaja(activoId) {
+  if(!erpPlanRequire('activos_fijos'))return;
   _revertirActivoId = activoId;
   const activo  = getActivos().find(a => a.id === activoId);
   if (!activo) return;
@@ -17953,6 +18031,7 @@ function onRevertirPeriodoChange() {
 }
 
 function confirmarRevertirBaja() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const val=document.querySelector('input[name="revertir-periodo"]:checked')?.value;
   const activos=getActivos(),a=activos.find(x=>x.id===_revertirActivoId);
   if(!a||a.estado!=='baja'||!val)return;
@@ -18038,6 +18117,7 @@ function calcularDepActivo() {
 }
 
 function abrirModalActivo(id = null) {
+  if(!erpPlanRequire('activos_fijos'))return;
   document.getElementById('modal-activo-titulo').textContent = id ? 'Editar Activo Fijo' : 'Nuevo Activo Fijo';
   document.getElementById('activo-id').value = '';
   ['activo-codigo','activo-nombre','activo-marca','activo-modelo','activo-serie','activo-notas'].forEach(f => { const el = document.getElementById(f); if(el) el.value=''; });
@@ -18125,6 +18205,7 @@ function abrirModalActivo(id = null) {
 }
 
 function guardarActivo() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const nombre   = document.getElementById('activo-nombre').value.trim();
   const fechaAdq = document.getElementById('activo-fecha-adq').value;
   const compra   = parseFloat(document.getElementById('activo-valor-compra').value);
@@ -18176,6 +18257,7 @@ function guardarActivo() {
 }
 
 function abrirModalMantenimiento(activoId) {
+  if(!erpPlanRequire('activos_fijos'))return;
   document.getElementById('mant-activo-id').value  = activoId;
   document.getElementById('mant-fecha').value       = new Date().toISOString().slice(0,10);
   document.getElementById('mant-tipo').value        = 'preventivo';
@@ -18189,6 +18271,7 @@ function abrirModalMantenimiento(activoId) {
 }
 
 function guardarMantenimiento() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const activoId = document.getElementById('mant-activo-id').value;
   const fecha    = document.getElementById('mant-fecha').value;
   const desc     = document.getElementById('mant-descripcion').value.trim();
@@ -18352,6 +18435,7 @@ function afActualizarRespaldo(){
 
 
 function abrirModalBajaActivo(id) {
+  if(!erpPlanRequire('activos_fijos'))return;
   _bajaActivoId = id;
   const activo   = getActivos().find(a => a.id === id);
   if (!activo) return;
@@ -18420,6 +18504,7 @@ function onBajaPrecioChange() {
 }
 
 function confirmarBajaActivo() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const activo   = getActivos().find(a => a.id === _bajaActivoId);
   if (!activo) return;
   const razon    = document.getElementById('baja-razon').value;
@@ -18720,6 +18805,7 @@ function generarDepreciacionMensual() {
 }
 
 function anularDepreciacionMensual() {
+  if(!erpPlanRequire('activos_fijos'))return;
   const sel = document.getElementById('dep-mes-selector');
   const mes = sel ? sel.value : '';
   if (!mes) { mostrarToast('Seleccione el mes a anular','error'); return; }
@@ -19200,6 +19286,7 @@ function actualizarPreviewAsiento() {
 
 /* ── Gestión de Períodos Contables Cerrados ─────────────────────────────── */
 function abrirModalPeriodoCierre() {
+  if(!erpPlanRequire('contabilidad'))return;
   const hoy = new Date();
   const mesActual = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;
   const inp = document.getElementById('periodo-cierre-mes');
@@ -19224,6 +19311,7 @@ function _renderListaPeriodos() {
 }
 
 function cerrarPeriodoContable() {
+  if(!erpPlanRequire('contabilidad'))return;
   const mes=document.getElementById('periodo-cierre-mes')?.value;
   if(!mes){mostrarToast('Seleccione un mes para cerrar.','error');return;}
   const [anio,nmes]=mes.split('-').map(Number);return confirmarCierrePeriodo(anio,nmes);
@@ -19241,6 +19329,7 @@ function reabrirPeriodoEspecifico(mes) {
 }
 
 function abrirModalAsiento(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   if(id&&getAsientos().some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId||a.honPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: las partidas no son editables por separado.','error');return;}
   poblarSelectsCuentas();
   const hoy = new Date().toISOString().split('T')[0];
@@ -19274,6 +19363,7 @@ function abrirModalAsiento(id) {
 }
 
 function guardarAsiento() {
+  if(!erpPlanRequire('contabilidad'))return;
   const id          = document.getElementById('asiento-id').value.trim();
   const fecha       = document.getElementById('asiento-fecha').value;
   const descripcion = document.getElementById('asiento-descripcion').value.trim();
@@ -19330,6 +19420,7 @@ function guardarAsiento() {
 }
 
 function anularAsiento(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   const asientos = getAsientos();
   const a = asientos.find(x => x.id === id);
   if (!a) return;
@@ -19355,7 +19446,8 @@ function anularAsiento(id) {
   mostrarToast('⊘ Asiento anulado y conservado en historial', 'info');
 }
 
-function eliminarAsiento(id) { anularAsiento(id); }
+function eliminarAsiento(id) {
+  if(!erpPlanRequire('contabilidad'))return; anularAsiento(id); }
 
 function renderDiario() {
   initCuentasIfEmpty();
@@ -19933,12 +20025,14 @@ function _actualizarUIBloqueo() {
   if (btnAbr)  btnAbr.style.display  = bloqueado ? ''     : 'none';
 }
 function cerrarPresupuesto() {
+  if(!erpPlanRequire('presupuesto_contable'))return;
   if (!confirm('¿Desea cerrar el presupuesto?\n\nUna vez cerrado no podrá editarlo hasta ingresarla contraseña de seguridad contable para reabrirlo.')) return;
   erpLocalStorage.setItem('dt_presupuesto_bloqueado', 'true'); DB._setPending('presupuesto_contable',true);
   _actualizarUIBloqueo();
   mostrarToast('🔒 Presupuesto cerrado correctamente', 'success');
 }
 function abrirPresupuestoConClave() {
+  if(!erpPlanRequire('presupuesto_contable'))return;
   const cfg = getConfig ? getConfig() : {};
   if (!cfg.claveCierre) {
     // Sin contraseña configurada: desbloquear directamente
@@ -19956,6 +20050,7 @@ function abrirPresupuestoConClave() {
   setTimeout(() => inp?.focus(), 150);
 }
 function confirmarAperturaPresupuesto() {
+  if(!erpPlanRequire('presupuesto_contable'))return;
   const cfg   = getConfig ? getConfig() : {};
   const clave = document.getElementById('inp-clave-presupuesto')?.value || '';
   const msg   = document.getElementById('msg-clave-presupuesto');
@@ -20137,6 +20232,7 @@ function _tipoNombre(t) {
 // Modal presupuesto
 let _mpcTabActiva = '4';
 function abrirModalPresupuesto() {
+  if(!erpPlanRequire('presupuesto_contable'))return;
   if (_presupuestoBloqueado()) {
     mostrarToast('🔒 El presupuesto está cerrado. Ábralo primero con la contraseña.', 'warning');
     return;
@@ -20235,6 +20331,7 @@ function recalcTotalMPC(cuentaId) {
 }
 
 function guardarPresupuestoContable() {
+  if(!erpPlanRequire('presupuesto_contable'))return;
   if (_presupuestoBloqueado()) { mostrarToast('Presupuesto cerrado. Solicite apertura autorizada.', 'error'); return; }
   const anio   = document.getElementById('mpc-anio')?.value || new Date().getFullYear();
   const cuentas = getCuentas().filter(c => !c.grupo);
@@ -21027,6 +21124,7 @@ function autoNaturaleza() {
 }
 
 function abrirModalCuenta(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   document.getElementById('cuenta-id').value         = '';
   document.getElementById('cuenta-codigo').value     = '';
   document.getElementById('cuenta-nombre').value     = '';
@@ -21110,6 +21208,7 @@ function _inicializarCuentaEnPresupuesto(cuentaId) {
 }
 
 function guardarCuenta() {
+  if(!erpPlanRequire('contabilidad'))return;
   const id      = document.getElementById('cuenta-id').value.trim();
   const codigo  = document.getElementById('cuenta-codigo').value.trim();
   const nombre  = document.getElementById('cuenta-nombre').value.trim();
@@ -21158,6 +21257,7 @@ function guardarCuenta() {
 }
 
 function eliminarCuenta(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   if (!confirm('¿Eliminar esta cuenta del catálogo?\n\nSolo puede eliminarse si no tiene asientos registrados.')) return;
   // TODO: validar que no tenga asientos cuando se implemente el diario
   const cuentas = getCuentas().filter(c => c.id !== id);
@@ -22077,6 +22177,7 @@ function erpCotProyectoPrefill(){
   }catch(e){error.textContent=e.message;document.getElementById('cot-proy-guardar').disabled=true;}
 }
 function erpCotProyectoGuardar(){
+  if(!erpPlanRequire('proyectos'))return;
   const ctx=erpCotProyectoContext;if(!ctx)return;
   const btn=document.getElementById('cot-proy-guardar'),error=document.getElementById('cot-proy-error');if(btn.disabled)return;btn.disabled=true;error.textContent='';
   try{
@@ -22633,6 +22734,7 @@ function siguienteNumeroOC() {
 }
 
 function abrirModalOC(id = null) {
+  if(!erpPlanRequire('compras'))return;
   const oc = id ? getOCs().find(o => o.id === id) : null;
   document.getElementById('modal-oc-titulo').textContent = oc ? `Editar OC ${oc.numero}` : 'Nueva Orden de Compra';
   document.getElementById('oc-id').value          = oc ? oc.id : '';
@@ -22799,6 +22901,7 @@ function calcularTotalesOC() {
 }
 
 function guardarOC() {
+  if(!erpPlanRequire('compras'))return;
   const fecha = document.getElementById('oc-fecha').value;
   const prov  = document.getElementById('oc-proveedor').value;
   if (!fecha) { mostrarToast('Ingrese la fecha de la OC','error'); return; }
@@ -22960,6 +23063,7 @@ function guardarOC() {
 }
 
 function aprobarOC(id) {
+  if(!erpPlanRequire('compras'))return;
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
@@ -22974,6 +23078,7 @@ function aprobarOC(id) {
 }
 
 function marcarRecibidaOC(id, parcial=false) {
+  if(!erpPlanRequire('compras'))return;
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
@@ -23007,6 +23112,7 @@ function marcarRecibidaOC(id, parcial=false) {
 }
 
 function anularOC(id) {
+  if(!erpPlanRequire('compras'))return;
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
@@ -23053,6 +23159,7 @@ function anularOC(id) {
 }
 
 function eliminarOC(id) {
+  if(!erpPlanRequire('compras'))return;
   const ocs = getOCs();
   const oc = ocs.find(o=>o.id===id);
   if (!oc) return;
@@ -23951,6 +24058,7 @@ async function confirmarCierrePeriodo(anio, mes) {
 }
 
 function confirmarReaperturaPeriodo(anio, mes) {
+  if(!erpPlanRequire('contabilidad'))return;
   const nombre = MESES_NOMBRES[mes-1] + ' ' + anio;
   const cfg = getConfig();
   const claveCierre = cfg.claveCierre || '';
@@ -23966,6 +24074,7 @@ function confirmarReaperturaPeriodo(anio, mes) {
 }
 
 function abrirModalClaveCierre(anio, mes, nombre) {
+  if(!erpPlanRequire('contabilidad'))return;
   // Crear modal dinámico si no existe
   let modal = document.getElementById('modal-clave-cierre');
   if (!modal) {
@@ -24282,6 +24391,7 @@ function fmt(n) { return parseFloat(n||0).toLocaleString('es-GT', {minimumFracti
 
 /* ── ABRIR DETALLE ── */
 function abrirDetalleProy(id) {
+  if(!erpPlanRequire('proyectos'))return;
   proyectoActualId = id;
   const p = getProyecto(id);
   if (!p) return;
@@ -24386,6 +24496,7 @@ function abrirModalProyecto() {
 }
 
 function crearNuevoProyecto() {
+  if(!erpPlanRequire('proyectos'))return;
   /* Deshabilitar botón para evitar doble envío */
   const btnCrear = document.querySelector('#modal-proyecto .btn-primary');
   if (btnCrear) { btnCrear.disabled = true; btnCrear.textContent = 'Creando…'; }
@@ -24440,6 +24551,7 @@ function crearNuevoProyecto() {
 
 /* ── GUARDAR FICHA ── */
 function guardarFichaProyecto() {
+  if(!erpPlanRequire('proyectos'))return;
   if (!proyectoActualId) return;
   const lista = getProyectos();
   const idx   = lista.findIndex(p => p.id === proyectoActualId);
@@ -24476,6 +24588,7 @@ function guardarFichaProyecto() {
 }
 
 function confirmarEliminarProyecto() {
+  if(!erpPlanRequire('proyectos'))return;
   if(ERP_PROJECT_DOCS_ACTIVE){mostrarToast('Con documentos privados habilitados, conserve el proyecto y utilice su estado de cierre o cancelación.','warning');return;}
   if (!proyectoActualId) return;
   const p = getProyecto(proyectoActualId);
@@ -24509,6 +24622,7 @@ function confirmarEliminarProyecto() {
 
 /* ── CIERRE / FINALIZACIÓN DE PROYECTO ── */
 function cerrarProyecto() {
+  if(!erpPlanRequire('proyectos'))return;
   if (!proyectoActualId) return;
   const p = getProyecto(proyectoActualId);
   if (!p) return;
@@ -25328,6 +25442,7 @@ function abrirModalCapitulo(capId) {
 }
 
 function guardarCapitulo() {
+  if(!erpPlanRequire('proyectos'))return;
   const nombre = document.getElementById('cap-nombre').value.trim();
   if (!nombre) { mostrarToast('Ingrese el nombre del capítulo', 'error'); return; }
   const capId  = document.getElementById('cap-id').value;
@@ -25357,6 +25472,7 @@ function guardarCapitulo() {
 }
 
 function eliminarCapitulo(capId) {
+  if(!erpPlanRequire('proyectos'))return;
   if (!confirm('¿Eliminar este capítulo y todos sus renglones?')) return;
   const lista = getProyectos();
   const idx   = lista.findIndex(p => p.id === proyectoActualId);
@@ -25391,6 +25507,7 @@ function calcRenglon() {
 }
 
 function guardarRenglon() {
+  if(!erpPlanRequire('proyectos'))return;
   const desc = document.getElementById('ren-descripcion').value.trim();
   if (!desc) { mostrarToast('Ingrese la descripción del renglón', 'error'); return; }
   const capId   = document.getElementById('ren-capId').value;
@@ -25427,6 +25544,7 @@ function guardarRenglon() {
 }
 
 function eliminarRenglon(capId, renId) {
+  if(!erpPlanRequire('proyectos'))return;
   if (!confirm('¿Eliminar este renglón?')) return;
   const lista = getProyectos();
   const idx   = lista.findIndex(p => p.id === proyectoActualId);
@@ -27674,6 +27792,7 @@ function renderTablaEmpleados() {
 
 
 function abrirModalEmpleado(id = null) {
+  if(!erpPlanRequire('rrhh'))return;
   _empEditId = id;
   document.getElementById('modal-empleado-titulo').textContent = id ? 'Editar Empleado' : 'Nuevo Empleado';
   const emp = id ? getEmpleados().find(e => e.id === id) : null;
@@ -27788,6 +27907,7 @@ function nominaJornadaCambio(cambio=''){
 }
 
 function guardarEmpleado() {
+  if(!erpPlanRequire('rrhh'))return;
   const nombre = document.getElementById('emp-nombre').value.trim();
   const salario = document.getElementById('emp-salario').value;
   const ingreso = document.getElementById('emp-ingreso').value;
@@ -27855,6 +27975,7 @@ function guardarEmpleado() {
 }
 
 function eliminarEmpleado(id) {
+  if(!erpPlanRequire('rrhh'))return;
   if(getPlanillas().some(p=>(p.lineas||[]).some(l=>l.empId===id))||getVacaciones().some(v=>v.empId===id)){mostrarToast('El empleado tiene historial. Cambie su estado en lugar de eliminarlo.','error');return;}
   if (!confirm('¿Eliminar este empleado? Esta acción es irreversible.')) return;
   setEmpleados(getEmpleados().filter(e => e.id !== id));
@@ -28093,6 +28214,7 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
 }
 
 function abrirModalPlanilla(idsPreseleccionados) {
+  if(!erpPlanRequire('rrhh'))return;
   // IDs preseleccionados: se muestran todos; se marcan los solicitados para evitar omisiones.
   window._planillaIdsPresel = idsPreseleccionados || null;
   const hoy = new Date();
@@ -28448,6 +28570,7 @@ function calcularTotalesPlanilla(){
 
 // ── Procesar y contabilizar planilla ────────────────────────────────────────
 async function procesarPlanilla() {
+  if(!erpPlanRequire('rrhh'))return;
   if(nominaGuardando)return;
   nominaGuardando=true;nominaActualizarBoton();
   try {
@@ -28937,6 +29060,7 @@ function nominaPrepararPago(id,bancoId,fecha,referencia,firma){
   return {...ctx,b,c,...modo,fecha,referencia};
 }
 function nominaRegistrarPago(id,bancoId,fecha,referencia,firma,actor){
+  if(!erpPlanRequire('rrhh'))return;
   if(!actor)throw Error('Se requiere autorización vigente de nómina.');
   const x=nominaPrepararPago(id,bancoId,fecha,referencia,firma);
   const ahora=new Date().toISOString(),descr='Pago planilla '+x.p.periodo+' '+nominaTipoTexto(x.p.tipo);
@@ -29013,6 +29137,7 @@ async function nominaConfirmarPago(){
   }
 }
 function nominaAnular(id,motivo,actor) {
+  if(!erpPlanRequire('rrhh'))return;
   nomRRHHAcceso();
   const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos(),bloqueo=nominaMotivoNoAnular(p,ps,diario);
   if(bloqueo)throw new Error(bloqueo);
@@ -29048,6 +29173,7 @@ async function solicitarAnulacionNomina(id) {
 }
 
 function eliminarPlanilla(id) {
+  if(!erpPlanRequire('rrhh'))return;
   const p = getPlanillas().find(x => x.id === id);
   if(!p)return;
   if(p.asientoId||p.estado!=='borrador'||getPeriodosCerrados().includes(p.periodo)){mostrarToast('La planilla contabilizada debe conservarse. Se requiere un procedimiento de reversión contable validado.','error');return;}
@@ -29911,6 +30037,7 @@ function renderTablaVacaciones() {
 }
 
 function abrirModalVacaciones(empId = null) {
+  if(!erpPlanRequire('rrhh'))return;
   const sel = document.getElementById('vac-empleado');
   if (sel) {
     const empleados = getEmpleados().filter(e => e.estado === 'activo'&&nomDependencia(e));
@@ -29925,6 +30052,7 @@ function abrirModalVacaciones(empId = null) {
 }
 
 function guardarVacaciones() {
+  if(!erpPlanRequire('rrhh'))return;
   const empId  = document.getElementById('vac-empleado')?.value;
   const inicio = document.getElementById('vac-inicio')?.value;
   const fin    = document.getElementById('vac-fin')?.value;
