@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-cobros-bancos-conciliacion-20261204">
+<meta name="domus-terra-build" content="beta-ingresos-acciones-horizontales-20261205">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -37,6 +37,7 @@
     font-size: 14px;
   }
 
+  .ing-acciones > button { flex: 0 0 auto; white-space: nowrap; min-height: 30px; display:inline-flex; align-items:center; gap:4px; }
   /* SIDEBAR */
   .sidebar-copyright {
     padding: 12px 8px 14px;
@@ -4366,6 +4367,7 @@
           <button class="btn btn-primary" onclick="abrirModalBanco()">+ Crear Banco</button>
         </div>
       </div>
+      <div id="bancos-cobros-pendientes" style="margin-bottom:16px;"></div>
       <!-- Alertas de saldo -->
       <div id="bancos-alertas" style="margin-bottom:16px;display:flex;flex-direction:column;gap:8px;"></div>
       <!-- Tarjetas de bancos -->
@@ -4822,8 +4824,8 @@
     <div id="ing-kpis" style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;"></div>
 
     <!-- Tabla -->
-    <div style="background:#fff;border-radius:8px;overflow:hidden;border:1px solid var(--borde);">
-      <table class="table" style="margin:0;">
+    <div style="background:#fff;border-radius:8px;overflow-x:auto;border:1px solid var(--borde);">
+      <table class="table" style="margin:0;min-width:1250px;">
         <thead>
           <tr>
             <th style="width:110px;">No. Documento</th>
@@ -4834,7 +4836,7 @@
             <th style="width:120px;text-align:right;">IVA</th>
             <th style="width:130px;text-align:right;">Total</th>
             <th style="width:95px;text-align:center;">Estado</th>
-            <th style="width:80px;text-align:center;">Acciones</th>
+            <th style="min-width:400px;text-align:left;white-space:nowrap;">Acciones</th>
           </tr>
         </thead>
         <tbody id="ing-tbody">
@@ -14354,6 +14356,7 @@ function renderBancos() {
   const movimientos = getMovBancos();
   const cardsEl     = document.getElementById('bancos-cards');
   if (!cardsEl) return;
+  renderCobrosPendientesBanco();
 
   if (!bancos.length) {
     cardsEl.innerHTML = `
@@ -16263,6 +16266,31 @@ function cobroCuentaBanco(id) {
   return b&&b.moneda==='GTQ'&&c&&['1102','1103'].includes(c.codigo)?c:null;
 }
 function cobroBancosValidos(){return getBancos().filter(b=>cobroCuentaBanco(b.id));}
+function cobroReciboActivo(r){return !!r&&String(r.tipo||'').toLowerCase()==='recibo'&&!r.anulado&&r.estado!=='anulado';}
+function cobroEstadoVinculo(r,movs=getMovBancos(),bancos=getBancos(),diario=getAsientos()){
+  const asientos=diario.filter(a=>a.ingresoId===r.id&&!a.anulado&&['ingreso','cobro'].includes(a.origen));
+  const ids=new Set(asientos.map(a=>a.id));
+  const relacionados=movs.filter(m=>m.reciboId===r.id||m.id==='mov_cobro_'+r.id||(m.asientoId&&ids.has(m.asientoId)));
+  const vigentes=relacionados.filter(m=>!m.anulado);
+  const mov=vigentes.length===1?vigentes[0]:null,banco=mov?bancos.find(b=>b.id===mov.bancoId):null;
+  if(relacionados.length>1||relacionados.some(m=>m.anulado))return {mov,banco,correcto:false,texto:'Hay movimientos previos o múltiples. Revise el historial.'};
+  if(!mov||!banco)return {mov,banco,correcto:false,texto:'Cobro sin banco vinculado correctamente.'};
+  if(mov.tipo!=='deposito'||mov.fecha!==r.fecha||!Number.isFinite(Number(r.total))||Number(r.total)<=0||!Number.isFinite(Number(mov.monto))||Math.abs(Number(mov.monto)-Number(r.total))>0.005)return {mov,banco,correcto:false,texto:'El movimiento asociado no coincide con la fecha o importe del recibo.'};
+  const c=cobroCuentaBanco(banco.id),a=asientos.length===1?asientos[0]:null;
+  if(!c||!a||_cuentaOperativa(a.debitoId)?.id!==c.id||_cuentaOperativa(a.creditoId)?.codigo!=='1110'||a.fecha!==r.fecha||!Number.isFinite(Number(a.monto))||Math.abs(Number(a.monto)-Number(r.total))>0.005)return {mov,banco,correcto:false,texto:'El banco está asociado, pero requiere revisión de su póliza contable.'};
+  return {mov,banco,correcto:true,texto:'Banco vinculado: '+banco.nombre+' · Ref. '+(mov.referencia||r.numero)};
+}
+function cobroBotonBanco(r,estado){
+  if(!cobroReciboActivo(r))return '';
+  return '<button type="button" class="btn btn-sm '+(estado.correcto?'btn-secondary':'btn-primary')+'" data-cobro-id="'+erpIdentityHtml(r.id)+'" onclick="abrirVinculoCobroHistorico(this.dataset.cobroId)" style="white-space:nowrap;">🏦 '+(estado.correcto?'Revisar banco':'Vincular a banco')+'</button>';
+}
+function renderCobrosPendientesBanco(){
+  const el=document.getElementById('bancos-cobros-pendientes');if(!el)return;
+  const m=getMovBancos(),b=getBancos(),a=getAsientos();
+  const pendientes=getIngresos().filter(cobroReciboActivo).map(r=>({r,e:cobroEstadoVinculo(r,m,b,a)})).filter(x=>!x.e.correcto);
+  el.innerHTML=pendientes.length?'<div style="background:#fffbeb;border:1px solid #f4cc76;border-radius:8px;padding:14px;"><strong>🏦 Cobros pendientes de vincular o revisar ('+pendientes.length+')</strong><div style="font-size:12px;margin:6px 0 10px;">Selecciona el recibo correspondiente. No se generará otra póliza.</div>'+pendientes.map(({r,e})=>'<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid #f4cc76;padding:9px 0;"><div><strong>'+erpIdentityHtml(r.numero||r.id)+'</strong> · '+erpIdentityHtml(r.fecha||'')+' · '+erpIdentityHtml(r.clienteNombre||'')+' · Q '+fmt(Number(r.total)||0)+'<div style="font-size:12px;color:#92400e;">'+erpIdentityHtml(e.texto)+'</div></div>'+cobroBotonBanco(r,e)+'</div>').join('')+'</div>':'<div style="font-size:12px;color:var(--gris);">✓ No hay recibos vigentes pendientes de vincular a un banco.</div>';
+}
+
 function cobroReferenciaDuplicada(bancoId,referencia,excluirId=''){
   return !!referencia&&getMovBancos().some(m=>!m.anulado&&m.id!==excluirId&&m.bancoId===bancoId&&String(m.referencia||'').trim()===referencia);
 }
@@ -16273,7 +16301,7 @@ function cobroMovimiento(r,bancoId,a){
 // Reparación del auxiliar: exige una póliza inequívoca ya contabilizada.
 function cobroPrepararVinculoHistorico(id,bancoId){
   const ingresos=getIngresos(),r=ingresos.find(x=>x.id===id),movs=getMovBancos(),b=getBancos().find(x=>x.id===bancoId),c=cobroCuentaBanco(bancoId);
-  if(!r||r.tipo!=='recibo'||r.estado!=='pagado'||r.anulado)throw Error('Recibo no disponible para vincular.');
+  if(!cobroReciboActivo(r)||r.estado!=='pagado')throw Error('El recibo no está marcado como cobrado. Revise su estado y póliza antes de vincular.');
   if(!b||!c)throw Error('Seleccione un banco en quetzales con cuenta contable válida.');
   const asientos=getAsientos().filter(a=>a.ingresoId===id&&!a.anulado&&['ingreso','cobro'].includes(a.origen));
   if(asientos.length!==1)throw Error('No hay una única póliza vigente de cobro. Revise el Diario antes de conciliar.');
@@ -16292,7 +16320,16 @@ function cobroPrepararVinculoHistorico(id,bancoId){
 }
 function abrirVinculoCobroHistorico(id){
   const bancos=cobroBancosValidos(),r=getIngresos().find(i=>i.id===id);
-  if(!r)return;
+  if(!cobroReciboActivo(r))return;
+  const estado=cobroEstadoVinculo(r);
+  if(estado.correcto){
+    const m=estado.mov,b=estado.banco;
+    if(confirm('El recibo '+r.numero+' ya está vinculado a '+b.nombre+' — '+(b.cuentaNum||'')+'.\nFecha: '+m.fecha+'\nImporte: Q '+fmt(Number(m.monto))+'\nReferencia: '+(m.referencia||r.numero)+'\n\nNo debe registrar otro depósito. ¿Abrir este banco?')){
+      cerrarModal('modal-ver-ingreso');showView('bancos');abrirDetalleBanco(b.id);
+    }
+    return;
+  }
+  if(estado.banco){mostrarToast(estado.texto+' No se creará un duplicado. Revise el movimiento en '+estado.banco.nombre+'.','error');return;}
   if(!bancos.length){mostrarToast('Primero cree un banco en quetzales con cuenta contable válida en Bancos.','error');return;}
   const opcion=prompt('Seleccione el banco donde realmente recibió el dinero:\n'+bancos.map((b,i)=>(i+1)+'. '+b.nombre+' — '+(b.cuentaNum||'')).join('\n'));
   if(opcion===null)return;
@@ -16302,7 +16339,7 @@ function abrirVinculoCobroHistorico(id){
     if(!confirm('¿Vincular '+r.numero+' por Q '+fmt(r.total)+' del '+r.fecha+' a '+b.nombre+'?\n\nSolo si el depósito realmente se recibió allí y NO está incluido en el saldo inicial ni registrado por separado. Se conserva la póliza original y no se vuelve a contabilizar.'))return;
     const actual=cobroPrepararVinculoHistorico(id,b.id);
     setMovBancos(actual.movs);setIngresos(actual.ingresos);
-    verIngreso(id);renderIngresos();mostrarToast('Recibo vinculado al banco sin generar otra póliza. Verifique saldo y sincronización.','success');
+    if(document.getElementById('view-bancos')?.classList.contains('active'))renderBancos();else{renderIngresos();verIngreso(id);}mostrarToast('Recibo vinculado al banco sin generar otra póliza. Verifique saldo y sincronización.','success');
   }catch(e){mostrarToast(e.message,'error');}
 }
 
@@ -16636,6 +16673,7 @@ function renderIngresos() {
   const proyectoMap = {};
   if (getProyectos) getProyectos().forEach(p => { proyectoMap[p.id] = p.nombre || p.id; });
 
+  const cobroMovs=getMovBancos(),cobroBancos=getBancos(),cobroDiario=getAsientos();
   tbody.innerHTML = lista.map(i => {
     const esAnulado = i.estado === 'anulado' || i.anulado;
     const rowStyle  = esAnulado ? 'opacity:0.55;' : '';
@@ -16645,19 +16683,20 @@ function renderIngresos() {
     return `
     <tr style="${rowStyle}">
       <td style="font-weight:600;font-family:monospace;${txtStyle}">${i.numero||''}</td>
-      <td style="${txtStyle}">${i.fecha||''}</td>
+      <td style="white-space:nowrap;${txtStyle}">${i.fecha||''}</td>
       <td style="${txtStyle}">${i.clienteNombre||'—'}</td>
       <td style="color:var(--gris);font-size:12px;${txtStyle}">${descLineas}${proyNombre ? `<div style="margin-top:2px;color:#1e40af;font-size:11px;">📁 ${proyNombre}</div>` : ''}</td>
       <td style="text-align:right;${txtStyle}">${sym} ${(i.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:right;color:var(--gris);${txtStyle}">${sym} ${(i.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:right;font-weight:700;${txtStyle}">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:center;">${badgeEst[i.estado||'pendiente']||''}</td>
-      <td style="text-align:center;">
-        <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">
-          <button onclick="verIngreso('${i.id}')" title="Ver detalle" style="background:none;border:none;cursor:pointer;font-size:15px;">👁</button>
+      <td style="text-align:left;white-space:nowrap;">
+        <div class="ing-acciones" style="display:flex;gap:6px;justify-content:flex-start;align-items:center;flex-wrap:nowrap;">
+          <button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="verIngreso(this.dataset.docId)" title="Ver detalle">👁 Ver</button>
           <button type="button" class="btn btn-secondary btn-sm poliza-action" data-pol-id="${erpIdentityHtml(i.id)}" onclick="erpVerPoliza('ingreso',this.dataset.polId)" title="Ver póliza contable">📒 Póliza</button>
-          ${!esAnulado ? `<button onclick="abrirModalIngreso('${i.id}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:15px;">✏️</button>` : ''}
-          ${!esAnulado ? `<button onclick="anularIngreso('${i.id}')" title="Anular documento" style="background:none;border:none;cursor:pointer;font-size:15px;color:#e53e3e;">⊘</button>` : ''}
+          ${cobroReciboActivo(i)?cobroBotonBanco(i,cobroEstadoVinculo(i,cobroMovs,cobroBancos,cobroDiario)):(!esAnulado&&i.tipo==='factura'&&i.estado==='pagado'?`<button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="verIngreso(this.dataset.docId)">🏦 Revisar cobro</button>`:'')}
+          ${!esAnulado ? `<button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="abrirModalIngreso(this.dataset.docId)" title="Editar">✏️ Editar</button>` : ''}
+          ${!esAnulado ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#b91c1c;" data-doc-id="${erpIdentityHtml(i.id)}" onclick="anularIngreso(this.dataset.docId)" title="Anular documento">⊘ Anular</button>` : ''}
         </div>
       </td>
     </tr>`;
@@ -16718,13 +16757,20 @@ function verIngreso(id) {
     const b = document.getElementById(bid); if (b) b.remove();
   });
   if(footerEl){const btnPol=document.createElement('button');btnPol.type='button';btnPol.id='btn-poliza-ingreso';btnPol.className='btn btn-primary';btnPol.textContent='📒 Ver póliza contable';btnPol.onclick=()=>erpVerPoliza('ingreso',id);footerEl.appendChild(btnPol);}
-  if (ing.tipo==='recibo' && ing.estado!=='anulado' && !ing.anulado) {
-    const vinculos=getMovBancos().filter(m=>m.reciboId===id&&!m.anulado);
-    const b=vinculos.length===1?getBancos().find(b=>b.id===vinculos[0].bancoId):null;
-    const panel=document.createElement('div');panel.style.cssText='padding:10px;margin-bottom:12px;background:#f0f4fa;border-radius:6px;font-size:13px;';
-    panel.textContent=b?'Banco vinculado: '+b.nombre+' · Ref. '+(vinculos[0].referencia||ing.numero):'⚠ Cobro sin banco vinculado correctamente. Revise el depósito antes de conciliar.';
+  if (cobroReciboActivo(ing)) {
+    const estado=cobroEstadoVinculo(ing);
+    const panel=document.createElement('div');panel.style.cssText='padding:12px;margin-bottom:12px;background:'+(estado.correcto?'#f0fdf4':'#fffbeb')+';border:1px solid '+(estado.correcto?'#bbf7d0':'#f4cc76')+';border-radius:6px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;';
+    panel.innerHTML='<div><strong>'+erpIdentityHtml(estado.texto)+'</strong></div>'+cobroBotonBanco(ing,estado);
     document.getElementById('modal-ver-ing-body').prepend(panel);
-    if(!b&&footerEl){const btn=document.createElement('button');btn.type='button';btn.id='btn-vincular-banco';btn.className='btn btn-primary';btn.textContent='🏦 Vincular a banco';btn.onclick=()=>abrirVinculoCobroHistorico(id);footerEl.appendChild(btn);}
+  } else if (ing.tipo==='factura'&&!ing.anulado&&ing.estado!=='anulado') {
+    const recibos=getIngresos().filter(r=>cobroReciboActivo(r)&&r.facturaRef===id);
+    if(recibos.length){
+      const panel=document.createElement('div');panel.style.cssText='padding:12px;margin-bottom:12px;border:1px solid #d1d8e0;border-radius:6px;font-size:13px;';
+      panel.innerHTML='<strong>Recibos vinculados a esta factura</strong>'+recibos.map(r=>'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn btn-secondary btn-sm" data-rec-id="'+erpIdentityHtml(r.id)+'" onclick="verIngreso(this.dataset.recId)">'+erpIdentityHtml(r.numero)+'</button> Q '+fmt(Number(r.total)||0)+' '+cobroBotonBanco(r,cobroEstadoVinculo(r))+'</div>').join('');
+      document.getElementById('modal-ver-ing-body').prepend(panel);
+    }else if(ing.estado==='pagado'){
+      const panel=document.createElement('div');panel.style.cssText='padding:12px;margin-bottom:12px;background:#fffbeb;border:1px solid #f4cc76;border-radius:6px;font-size:13px;';panel.textContent='Factura marcada pagada sin recibo vinculado. Revise la póliza contable antes de registrar otro cobro; no se puede vincular como recibo hasta confirmar su origen.';document.getElementById('modal-ver-ing-body').prepend(panel);
+    }
   }
   if (footerEl && ing.estado !== 'anulado') {
     // Botón Revertir Cobro — solo para recibos no anulados
