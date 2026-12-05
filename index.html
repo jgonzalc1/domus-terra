@@ -871,6 +871,29 @@
 }
 @media (prefers-reduced-motion:reduce){.sidebar{transition:none!important}}
 
+
+/* Gastos: adaptar las columnas al ancho REAL de la ventana, no al ancho del monitor. */
+#modal-gasto .gasto-modal-dialog{width:min(860px,95vw);max-width:min(860px,calc(100vw - 20px));box-sizing:border-box;overflow-x:hidden;scrollbar-gutter:stable;}
+#modal-gasto .modal-body{container-name:gasto-form;container-type:inline-size;min-width:0;width:100%;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;}
+#modal-gasto .gasto-grid{display:grid;gap:14px;margin-bottom:14px;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;max-width:100%;align-items:start;}
+#modal-gasto :is(.gasto-grid,.modal-body)>*{min-width:0;max-width:100%;box-sizing:border-box;}
+#modal-gasto .gasto-grid :is(input,select,textarea),#modal-gasto .modal-body :is(.form-control,.form-input){width:100%;min-width:0;max-width:100%;box-sizing:border-box;}
+#modal-gasto .gasto-grid .form-label{white-space:normal;overflow-wrap:anywhere;display:block;line-height:1.35;}
+#modal-gasto .gasto-grid-montos input{font-variant-numeric:tabular-nums;}
+#modal-gasto .gasto-grid-montos #gasto-total{background:#f0f5ff!important;border-color:#cbdaf5;color:#173b59;}
+#modal-gasto .gasto-grid-pago,#modal-gasto .gasto-grid-activo{margin-bottom:0;}
+#modal-gasto .gasto-grid-activo{gap:10px;}
+#modal-gasto #gasto-hon-acciones>label{flex:1 1 220px;min-width:0;max-width:100%;overflow-wrap:anywhere;}
+#modal-gasto #gasto-hon-acciones>button{max-width:100%;white-space:normal;}
+#modal-gasto #gasto-hon-confirmar{flex-shrink:0;width:16px;}
+#modal-gasto .modal-footer{flex-wrap:wrap;min-width:0;}
+/* Sin soporte para container queries, las dos columnas son el diseño seguro. */
+@media (max-width:460px){#modal-gasto .gasto-grid{grid-template-columns:minmax(0,1fr);gap:10px;}}
+@container gasto-form (max-width:420px){#modal-gasto .gasto-grid{grid-template-columns:minmax(0,1fr);gap:10px;}}
+@container gasto-form (min-width:540px){#modal-gasto .gasto-grid-documento{grid-template-columns:repeat(3,minmax(0,1fr));}#modal-gasto .gasto-grid-proveedor,#modal-gasto .gasto-grid-cuentas{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);}}
+@container gasto-form (min-width:740px){#modal-gasto .gasto-grid-montos{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.15fr);}}
+@media (min-width:761px) and (max-width:1180px){#modal-gasto .gasto-modal-dialog{width:min(860px,calc(100vw - 24px));max-width:min(860px,calc(100vw - 24px))!important;}}
+
 </style>
 <style>
 /* Acceso Domus Terra: diseño corporativo, aislado del resto del ERP */
@@ -5333,7 +5356,7 @@
 
   <!-- Modal Nuevo / Editar Gasto -->
   <div id="modal-gasto" class="modal-overlay">
-    <div class="modal" style="max-width:680px;width:95%;">
+    <div class="modal gasto-modal-dialog">
       <div class="modal-header">
         <div class="modal-title" id="modal-gasto-titulo">Nuevo Gasto</div>
         <button class="modal-close" onclick="cerrarModal('modal-gasto')">✕</button>
@@ -5342,7 +5365,7 @@
         <input type="hidden" id="gasto-id">
 
         <!-- Fila 1: Tipo documento y número -->
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="gasto-grid gasto-grid-documento">
           <div>
             <label class="form-label">Tipo de documento</label>
             <select class="form-input" id="gasto-tipo" onchange="actualizarPrefijoGasto();gastoHonCargar()">
@@ -5363,7 +5386,7 @@
         </div>
 
         <!-- Fila 2: Proveedor y Categoría -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="gasto-grid gasto-grid-proveedor">
           <div>
             <label class="form-label">Proveedor</label>
             <select class="form-input" id="gasto-proveedor" onchange="gastoHonCargar()">
@@ -5395,7 +5418,7 @@
         </div>
 
         <!-- Concepto y Proyecto -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="gasto-grid gasto-grid-concepto">
           <div>
             <label class="form-label">Concepto <span style="color:#e53e3e;">*</span></label>
             <input type="text" class="form-input" id="gasto-concepto" placeholder="Descripción del gasto">
@@ -5415,7 +5438,7 @@
         </div>
 
         <!-- Montos -->
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="gasto-grid gasto-grid-montos">
           <div>
             <label class="form-label">Subtotal (Q)</label>
             <input type="number" class="form-input" id="gasto-subtotal" min="0" step="0.01" placeholder="0.00" oninput="calcularTotalesGasto()">
@@ -5426,7 +5449,7 @@
               <option value="">Verificar según factura</option>
               <option value="12">12%</option>
               <option value="5">5%</option>
-              <option value="0">0% (Sin crédito fiscal / exento)</option>
+              <option value="0">0% · Sin crédito fiscal</option>
             </select>
           </div>
           <div>
@@ -5440,7 +5463,7 @@
         </div>
 
         <!-- Cuenta de Gasto / Costo y Centro de Costo -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="gasto-grid gasto-grid-cuentas">
           <div>
             <label class="form-label">Cuenta de Gasto / Costo (Débito)</label>
             <select class="form-input" id="gasto-cuenta-gasto" onchange="actualizarCentroCosto()"></select>
@@ -5477,7 +5500,7 @@
             <span style="font-size:18px;">✅</span>
             <div style="font-size:13px;font-weight:600;color:#166534;">Pago registrado — se generará movimiento en el banco seleccionado</div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="gasto-grid gasto-grid-pago">
             <div>
               <label class="form-label">Banco / Cuenta bancaria <span style="color:#e53e3e;">*</span></label>
               <select class="form-input" id="gasto-banco-pago" onchange="actualizarCuentaPagoBanco()">
@@ -5518,7 +5541,7 @@
           </label>
           <div id="gasto-activo-panel" style="display:none;margin-top:12px;">
             <div style="font-size:11px;color:#0369a1;margin-bottom:10px;">Complete los datos del activo — se registrará automáticamente en el módulo de Activos Fijos al guardar.</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="gasto-grid gasto-grid-activo">
               <div>
                 <label class="form-label">Categoría del activo *</label>
                 <select class="form-input" id="gasto-activo-cat">
