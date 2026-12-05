@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-sencilla-20261204">
+<meta name="domus-terra-build" content="beta-nomina-tabla-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -644,24 +644,48 @@
   .plan-row-input:focus { outline: none; border-color: var(--azul); }
   .nom-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px 14px;}
   .nom-form-grid label,.nom-plan-fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;min-width:0;}
-  .nom-form-grid small,.nom-step small,.nom-plan-card small{font-size:11px;font-weight:400;color:var(--gris);display:block;line-height:1.4;}
+  .nom-form-grid small,.nom-step small,.nom-plan-row small{font-size:11px;font-weight:400;color:var(--gris);display:block;line-height:1.4;}
   .nom-step{display:flex;align-items:center;gap:10px;margin:18px 0 12px;}
   .nom-step>b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e5edff;color:#1a56db;flex:none;}
   .nom-step strong{font-size:15px;color:#163759;}
   .nom-parameter-bar{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid #dce5f0;border-radius:8px;background:#f5f8fc;font-size:12px;margin-top:10px;}
-  .nom-plan-list{display:grid;gap:12px;}
-  .nom-plan-card{border:1px solid var(--borde);border-radius:10px;background:white;padding:12px;min-width:0;}
-  .nom-plan-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;}
+  .nom-plan-toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0 10px;}
+  .nom-select-all{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;}
+  #plan-buscar{max-width:230px;min-width:145px;flex:1;}
+  #plan-filtro{max-width:200px;min-width:140px;}
+  #plan-contador{flex:1 1 100%;font-size:12px;font-weight:600;color:#163759;}
+  #plan-contador.nom-plan-warning{color:#a15016;}
+  .nom-plan-scroll{max-height:440px;max-width:100%;overflow:auto;border:1px solid #d1dae4;border-radius:8px;background:white;overscroll-behavior:contain;}
+  .nom-plan-table{width:100%;min-width:1510px;border-collapse:separate;border-spacing:0;font-size:12px;table-layout:auto;font-variant-numeric:tabular-nums;}
+  .nom-plan-table th{position:sticky;top:0;z-index:3;vertical-align:middle;text-align:right;white-space:nowrap;background:#173858;color:white;padding:9px 8px;font-size:11px;}
+  .nom-plan-table th small{font-size:10px;opacity:.8;display:block;font-weight:400;}
+  .nom-plan-table th.nom-payroll-col{background:#215343;}
+  .nom-plan-table th.nom-cost-col{background:#294f72;}
+  .nom-plan-table th:first-child,.nom-plan-table tr.nom-main-row>td:first-child{position:sticky;left:0;z-index:2;width:210px;min-width:210px;max-width:210px;text-align:left;box-shadow:2px 0 0 #dfe6ed;}
+  .nom-plan-table th:first-child{z-index:4;background:#173858;}
+  .nom-plan-table td{padding:7px 8px;border-bottom:1px solid #e1e7ee;text-align:right;vertical-align:middle;white-space:nowrap;background:#fff;}
+  .nom-plan-row:nth-of-type(even) tr.nom-main-row td{background:#f7f9fc;}
+  .nom-plan-row[data-state="pendiente"] tr.nom-main-row>td:first-child{background:#fff4dc;}
+  .nom-plan-row[data-state="excluido"] tr.nom-main-row td{color:#6b7280;background:#f1f3f6;}
+  .nom-plan-table tbody[hidden],.nom-plan-table tr[hidden]{display:none!important;}
+  .nom-plan-name{display:flex;align-items:flex-start;gap:6px;white-space:normal;}
+  .nom-plan-name input{flex:none;margin-top:3px;}
+  .nom-plan-name strong{font-size:12px;display:block;overflow-wrap:anywhere;line-height:1.35;}
+  .nom-plan-name small{font-size:10px;display:block;color:#66778b;line-height:1.35;overflow-wrap:anywhere;}
+  .nom-plan-row-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:4px 0 0 19px;}
+  .nom-plan-state{font-size:10px;padding:2px 5px;border-radius:4px;font-weight:600;color:#256248;background:#e5f3eb;}
+  .nom-plan-row[data-state="pendiente"] .nom-plan-state{color:#8a4b0d;background:#ffebc5;}
+  .nom-plan-row[data-state="excluido"] .nom-plan-state{color:#55606b;background:#e2e8f0;}
+  .nom-plan-detail-btn{background:transparent;border:0;color:#1658af;cursor:pointer;font-size:11px;padding:3px;}
+  .nom-plan-net-cell{color:#0e7a3a;font-weight:700;background:#f0faf3!important;}
+  .nom-plan-table .nom-input-cell input{width:75px!important;min-width:0!important;max-width:100px!important;padding:5px 4px;margin:0;text-align:right;font-size:12px;}
+  .nom-plan-table .nom-input-cell input[data-field="otrosIngresos"]{width:88px!important;}
+  .nom-plan-table tr.nom-detail-row>td{text-align:left;white-space:normal;padding:10px 12px;background:#f3f7fc;}
+  .nom-row-detail-content{position:sticky;left:10px;max-width:min(820px,calc(100vw - 66px));}
   .nom-plan-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:10px 0;}
   .nom-plan-fields input{max-width:none!important;min-width:0!important;width:100%!important;}
-  .nom-plan-amounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;}
-  .nom-plan-amounts section{border:1px solid #dce5f0;border-radius:8px;padding:10px;background:#f8fafc;}
-  .nom-plan-amounts strong{font-size:12px;color:#163759;display:block;margin-bottom:8px;}
-  .nom-plan-money{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:12px;margin:5px 0;flex-wrap:wrap;}
-  .nom-plan-money b{white-space:nowrap;font-variant-numeric:tabular-nums;}
-  .nom-plan-net{border-top:1px solid #dce5f0;margin-top:10px;padding-top:8px;color:#0e7a3a;font-weight:700;}
-  .nom-plan-card details{margin-top:10px;border-top:1px solid #dce5f0;padding-top:8px;}
-  .nom-plan-card summary{font-size:12px;color:#1a56db;font-weight:600;cursor:pointer;}
+  .nom-row-detail-content small{display:block;color:var(--gris);font-size:11px;line-height:1.4;}
+  @media(max-width:600px){.nom-plan-table th:first-child,.nom-plan-table tr.nom-main-row>td:first-child{width:145px;min-width:145px;max-width:145px;}.nom-plan-scroll{max-height:55vh;}.nom-plan-toolbar{gap:8px;}#plan-buscar,#plan-filtro{max-width:100%;flex:1 1 42%;}.nom-plan-table{min-width:1450px;}}
   .nom-plan-note{font-size:12px;line-height:1.5;color:#855600;margin-top:8px;overflow-wrap:anywhere;}
   .nom-plan-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:10px 0 14px;}
   .nom-plan-summary>div{padding:9px;border:1px solid #dce5f0;border-radius:8px;background:#f5f8fc;font-size:12px;}
@@ -669,12 +693,7 @@
   .nom-check-review{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-top:12px;}
   .nom-check-review input{flex:none;margin-top:2px;}
   #modal-planilla .modal-body{overflow-x:hidden;}
-  #modal-planilla input[data-field] { width:100%; min-width:88px; max-width:155px; box-sizing:border-box; margin:2px 0; }
-  #modal-planilla td:has(input[data-field]) { min-width:108px; }
-  #modal-planilla td[data-cell] { white-space:nowrap; min-width:98px; }
-  #modal-planilla td:has(input[data-field="igssLaboral"]) { min-width:158px; }
-  #modal-planilla td:has(input[data-field="diasTrabajados"]) { min-width:138px; }
-  #modal-planilla input[data-field="diasLaboradosIgss"], #modal-planilla input[data-field="horasLaboradasIgss"] { min-width:126px; }
+
 
   .kpi-mini { padding:10px 14px; border-radius:8px; min-width:120px; }
   .kpi-mini-label { font-size:11px; color:#666; margin-bottom:4px; }
@@ -6026,7 +6045,7 @@
 
   <!-- Modal: Generar Planilla -->
   <div id="modal-planilla" class="modal-overlay">
-    <div class="modal" style="max-width:1150px;width:97%;">
+    <div class="modal" style="max-width:1720px;width:97%;">
       <div class="modal-header"><h3>📋 Generar Planilla de Sueldos</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-planilla')">✕</button></div>
       <div class="modal-body">
         <div class="nom-step"><b>1</b><div><strong>Período y parámetros</strong><small>Selecciona únicamente el período y el tipo de pago.</small></div></div>
@@ -6037,8 +6056,17 @@
         </div>
         <div class="nom-parameter-bar"><span id="plan-config-status"></span><button type="button" class="btn btn-secondary btn-sm" onclick="nominaIrConfig(true)">⚙ Opciones avanzadas</button></div>
         <div class="nom-step"><b>2</b><div><strong>Empleados y novedades</strong><small>Salario y bonificación vienen de la ficha. Modifica únicamente los días, horas extra u otros ingresos del período.</small></div></div>
-        <label style="display:inline-flex;gap:8px;align-items:center;margin:6px 0 10px;"><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"> Seleccionar todos</label>
-        <div id="plan-tabla-detalle" class="nom-plan-list"></div>
+        <div class="nom-plan-toolbar">
+          <label class="nom-select-all"><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"> Seleccionar todos (también los ocultos por filtro)</label>
+          <input class="form-control" id="plan-buscar" type="search" placeholder="Buscar empleado…" aria-label="Buscar empleado" oninput="nominaFiltrarPlanilla()">
+          <select class="form-control" id="plan-filtro" aria-label="Filtrar empleados" onchange="nominaFiltrarPlanilla()"><option value="todos">Todos los empleados</option><option value="pendiente">Pendientes de revisión</option><option value="excluido">No incluidos</option><option value="incluido">Incluidos</option></select>
+          <div id="plan-contador" aria-live="polite"></div>
+        </div>
+        <div class="nom-plan-scroll" role="region" aria-label="Tabla de nómina; desplazar para ver todas las columnas" tabindex="0">
+          <table id="plan-tabla-detalle" class="nom-plan-table"></table>
+        </div>
+        <p id="plan-sin-resultados" hidden style="padding:10px;color:var(--gris);font-size:12px;">No hay empleados que coincidan con la búsqueda.</p>
+        <p style="margin-top:7px;color:var(--gris);font-size:11px;">Desliza la tabla horizontalmente para consultar las cuotas patronales. El encabezado y el nombre permanecen visibles; los filtros no modifican la selección.</p>
         <div class="nom-step"><b>3</b><div><strong>Revisar y autorizar</strong><small>Verifica los importes preliminares. No se guardará ni contabilizará nada hasta autorizar.</small></div></div>
         <div id="plan-resumen" aria-live="polite" class="nom-plan-summary"></div>
         <p style="font-size:12px;color:var(--gris);margin:8px 0;">La referencia, el usuario y la fecha de autorización se registran automáticamente.</p>
@@ -27041,7 +27069,7 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
 }
 
 function abrirModalPlanilla(idsPreseleccionados) {
-  // idsPreseleccionados: array de IDs → solo esos; null/undefined → todos los activos
+  // IDs preseleccionados: se muestran todos; se marcan los solicitados para evitar omisiones.
   window._planillaIdsPresel = idsPreseleccionados || null;
   const hoy = new Date();
   const mesEl = document.getElementById('plan-mes');
@@ -27053,9 +27081,9 @@ function abrirModalPlanilla(idsPreseleccionados) {
   if (h3) {
     if (idsPreseleccionados && idsPreseleccionados.length === 1) {
       const emp = getEmpleados().find(e => e.id === idsPreseleccionados[0]);
-      h3.textContent = `📋 Planilla individual — ${emp ? emp.nombre : ''}`;
+      h3.textContent = `📋 Generar Planilla — selección inicial: ${emp ? emp.nombre : ''}`;
     } else if (idsPreseleccionados && idsPreseleccionados.length > 1) {
-      h3.textContent = `📋 Planilla — ${idsPreseleccionados.length} empleados seleccionados`;
+      h3.textContent = '📋 Generar Planilla de Sueldos';
     } else {
       h3.textContent = '📋 Generar Planilla de Sueldos';
     }
@@ -27186,35 +27214,52 @@ function nominaAcumulados(planillas,anio,empleadoId=null) {
 function cargarEmpleadosPlanilla() {
   const root=document.getElementById('plan-tabla-detalle'),mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual';
   if(!root)return;nominaDesautorizar();
-
   const fin=tipo==='quincenal1'?mes+'-15':mes+'-31',ids=window._planillaIdsPresel;
-  const emps=getEmpleados().filter(e=>(e.estado==='activo'||!e.estado)&&['indefinido','temporal'].includes(e.tipo)&&(!mes||e.ingreso<=fin)&&(!ids||!ids.length||ids.includes(e.id)));
-  const esc=erpIdentityHtml;
-  const field=(k,label,value='',max='',step='.01',event='nominaAjustePlan(this)')=>`<label>${label}<input class="form-control" type="number" data-field="${k}" value="${esc(value)}" min="0" ${max?'max="'+max+'"':''} step="${step}" oninput="${event}"></label>`;
-  const money=(k,label)=>`<div class="nom-plan-money"><span>${label}</span><b data-money="${k}">—</b></div>`;
-  root.innerHTML=emps.length?emps.map(e=>`<article class="nom-plan-card" data-empid="${esc(e.id)}">
-    <div class="nom-plan-heading"><input type="checkbox" class="plan-chk" checked onchange="nominaCambioPlan()" aria-label="Incluir empleado"><strong>${esc(e.nombre)}</strong><small>${esc(e.departamento||'')} · ${esc(e.puesto||'Relación de dependencia')}</small></div>
-    <small>Ficha mensual: Q ${fmtMoney(e.salario)} de salario y Q ${fmtMoney(e.bonificacion)} de bonificación.</small>
-    <div class="nom-plan-fields">${field('diasTrabajados','Días de salario del período',nominaDiasPorDefecto(e,tipo,mes),tipo==='mensual'?30:15,'1','nominaNovedadPlan(this)')}${field('horasExtra','Horas extraordinarias',0,744,'.01','nominaNovedadPlan(this)')}${field('otrosIngresos','Otros ingresos (Q)',0,'','.01','nominaNovedadPlan(this)')}</div>
-    <div class="nom-plan-amounts">
-      <section><strong>Ingresos</strong>${money('salario','Salario')}${money('bonificacion','Bonificación')}${money('extra','Horas extras')}${money('otros','Otros ingresos')}<div class="nom-plan-net">${money('bruto','Total devengado')}</div></section>
-      <section><strong>Deducciones del empleado</strong>${money('igssLaboral','IGSS laboral')}${money('isr','ISR proyectado')}${money('otrasDeducc','Otras deducciones')}<div class="nom-plan-net">${money('liquido','Líquido a pagar')}</div></section>
-      <section><strong>Costos de la empresa</strong>${money('igssPatronal','IGSS patronal')}${money('irtra','IRTRA')}${money('intecap','INTECAP')}<div class="nom-plan-net">${money('costo','Costo salarial + cuotas')}</div></section>
-    </div>
-    <details><summary>Detalles del IGSS y ajustes excepcionales</summary>
+  const emps=getEmpleados().filter(e=>(e.estado==='activo'||!e.estado)&&['indefinido','temporal'].includes(e.tipo)&&(!mes||e.ingreso<=fin)).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es',{sensitivity:'base'}));
+  const esc=erpIdentityHtml,cols=[['Empleado',''],['Días',''],['Salario','Q'],['Bonificación','Q'],['Horas extra','h'],['Extras','Q'],['Otros ingresos','Q'],['Devengado','Q'],['IGSS laboral','Q'],['ISR','Q'],['Líquido','Q'],['IGSS patronal','Q'],['IRTRA','Q'],['INTECAP','Q'],['Costo empresa','Q']];
+  const header='<thead><tr>'+cols.map(([label,unit],i)=>'<th scope="col" class="'+(i===10?'nom-payroll-col':i>=11?'nom-cost-col':'')+'">'+label+(unit?'<small>'+unit+'</small>':'')+'</th>').join('')+'</tr></thead>';
+  const input=(k,label,value='',max='',step='.01',event='nominaAjustePlan(this)')=>`<input class="form-control" type="number" aria-label="${esc(label)}" data-field="${k}" value="${esc(value)}" min="0" ${max?'max="'+max+'"':''} step="${step}" oninput="${event}">`;
+  const field=(k,label,value='',max='',step='.01')=>`<label>${label}${input(k,label,value,max,step)}</label>`;
+  const cell=(k,cl='')=>`<td class="${cl}"><span data-money="${k}">—</span></td>`;
+  root.innerHTML=header+(emps.length?emps.map(e=>`<tbody class="nom-plan-row" data-empid="${esc(e.id)}" data-search="${esc([e.nombre,e.codigo,e.departamento,e.puesto].filter(Boolean).join(' '))}" data-state="incluido">
+    <tr class="nom-main-row">
+      <td><div class="nom-plan-name"><input type="checkbox" class="plan-chk" ${!ids||!ids.length||ids.includes(e.id)?'checked':''} onchange="nominaCambioPlan()" aria-label="Incluir ${esc(e.nombre)}"><div><strong>${esc(e.nombre)}</strong><small>${esc(e.codigo?e.codigo+' · ':'')}${esc(e.departamento||'')} · ${esc(e.puesto||'Dependencia')}</small></div></div><div class="nom-plan-row-actions"><span class="nom-plan-state" data-row-state>—</span><button type="button" class="nom-plan-detail-btn" aria-expanded="false" onclick="nominaToggleDetalle(this)">Detalle ▾</button></div></td>
+      <td class="nom-input-cell">${input('diasTrabajados','Días de salario de '+e.nombre,nominaDiasPorDefecto(e,tipo,mes),tipo==='mensual'?30:15,'1','nominaNovedadPlan(this)')}</td>
+      ${cell('salario')}${cell('bonificacion')}
+      <td class="nom-input-cell">${input('horasExtra','Horas extra de '+e.nombre,0,744,'.01','nominaNovedadPlan(this)')}</td>
+      ${cell('extra')}
+      <td class="nom-input-cell">${input('otrosIngresos','Otros ingresos de '+e.nombre,0,'','.01','nominaNovedadPlan(this)')}</td>
+      ${cell('bruto')}${cell('igssLaboral')}${cell('isr')}${cell('liquido','nom-plan-net-cell')}${cell('igssPatronal')}${cell('irtra')}${cell('intecap')}${cell('costo')}
+    </tr>
+    <tr class="nom-detail-row" hidden><td colspan="15"><div class="nom-row-detail-content">
+      <strong>Detalles de ${esc(e.nombre)}</strong>
+      <small>Ficha mensual: Q ${fmtMoney(e.salario)} de salario y Q ${fmtMoney(e.bonificacion)} de bonificación. Otras deducciones: <b data-money="otrasDeducc">—</b>.</small>
+      <div class="nom-plan-note" data-note></div>
       <div class="nom-plan-fields">${field('diasLaboradosIgss','Días reales IGSS (opcional)','',31,'1')}${field('horasLaboradasIgss','Horas reales IGSS (opcional)','',744)}</div>
       <label style="display:flex;gap:8px;align-items:center;font-size:12px;"><input type="checkbox" class="plan-manual" onchange="nominaAjustePlan(this)"> Ajustar y revisar importes de forma manual (si hay excepciones)</label>
       <div class="nom-plan-fields plan-manual-fields" hidden>${field('tarifaExtra','Tarifa extraordinaria Q/h')}${field('baseIgss','Base afecta IGSS (sin ajuste mínimo)')}${field('igssLaboral','IGSS laboral (Q)')}${field('igssPatronal','IGSS patronal (Q, incluye ajuste si aplica)')}${field('irtra','IRTRA (Q)')}${field('intecap','INTECAP (Q)')}${field('isr','ISR revisado (Q)')}${field('otrasDeducc','Otras deducciones (Q)',0)}</div>
       <label class="plan-manual-ref" style="display:none;font-size:12px;">Motivo y referencia del ajuste <input class="form-control" data-justificacion maxlength="250" placeholder="Ej. cotejado con planilla IGSS o proyección ISR" oninput="nominaAjustePlan(this)"></label>
       <small>Los ajustes requieren revisión del contador. Otras deducciones distintas de cero requieren definir su cuenta contable antes de guardar. La bonificación legal de hasta Q250 mensual se propone exenta de cuotas; otros ingresos se proponen afectos.</small>
-    </details>
-    <div class="nom-plan-note" data-note aria-live="polite"></div>
-  </article>`).join(''):'<p style="padding:12px;color:var(--gris);">No hay empleados activos en relación de dependencia para este período.</p>';
+    </div></td></tr>
+  </tbody>`).join(''):'<tbody><tr><td colspan="15" style="text-align:left;padding:15px;">No hay empleados activos en relación de dependencia para este período.</td></tr></tbody>');
+  const search=document.getElementById('plan-buscar'),filter=document.getElementById('plan-filtro');if(search)search.value='';if(filter)filter.value='todos';
   calcularTotalesPlanilla();
+}
+function nominaToggleDetalle(btn){
+  const row=btn.closest('.nom-plan-row'),detail=row?.querySelector('.nom-detail-row');if(!detail)return;
+  detail.hidden=!detail.hidden;btn.setAttribute('aria-expanded',String(!detail.hidden));btn.textContent=detail.hidden?'Detalle ▾':'Cerrar ▴';
+}
+function nominaFiltrarPlanilla(){
+  const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const q=normalize(document.getElementById('plan-buscar')?.value).trim(),filter=document.getElementById('plan-filtro')?.value||'todos';
+  const rows=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')];let visible=0,selected=0,pending=0;
+  for(const row of rows){const checked=row.querySelector('.plan-chk').checked;selected+=checked?1:0;pending+=row.dataset.state==='pendiente'?1:0;const match=(!q||normalize(row.dataset.search).includes(q))&&(filter==='todos'||filter==='incluido'&&checked||filter===row.dataset.state);row.hidden=!match;if(match)visible++;}
+  const counter=document.getElementById('plan-contador');if(counter){const excluded=rows.length-selected;counter.textContent=selected+' de '+rows.length+' incluidos · '+excluded+' no incluidos · '+pending+' pendientes de revisión'+(visible!==rows.length?' · '+visible+' por filtro':'');counter.classList.toggle('nom-plan-warning',excluded>0||pending>0);}
+  const msg=document.getElementById('plan-sin-resultados');if(msg)msg.hidden=rows.length===0||visible>0;
 }
 function recalcPlanRow(){nominaCambioPlan();}
 function toggleAllEmpleadosPlan(cb){document.querySelectorAll('#plan-tabla-detalle .plan-chk').forEach(c=>c.checked=cb.checked);nominaCambioPlan();}
-function nominaNovedadPlan(input){const row=input.closest('.nom-plan-card');if(row){row.querySelector('.plan-manual').checked=false;row.querySelector('[data-justificacion]').value='';row.querySelector('[data-field="otrasDeducc"]').value='0';}nominaCambioPlan();}
+function nominaNovedadPlan(input){const row=input.closest('.nom-plan-row');if(row){row.querySelector('.plan-manual').checked=false;row.querySelector('[data-justificacion]').value='';row.querySelector('[data-field="otrasDeducc"]').value='0';}nominaCambioPlan();}
 function nominaAjustePlan(input){nominaCambioPlan();}
 // ── Selección en tabla principal ─────────────────────────────────────────────
 function toggleSeleccionTodos(cb) {
@@ -27278,7 +27323,7 @@ function abrirPlanillaIndividual(empId) {
 
 function nominaRevisionFirma(){
   const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'';
-  const filas=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-card')].map(r=>({id:r.dataset.empid,incluido:r.querySelector('.plan-chk').checked,manual:r.querySelector('.plan-manual').checked,justificacion:r.querySelector('[data-justificacion]').value,v:nominaValoresFila(r)}));
+  const filas=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')].map(r=>({id:r.dataset.empid,incluido:r.querySelector('.plan-chk').checked,manual:r.querySelector('.plan-manual').checked,justificacion:r.querySelector('[data-justificacion]').value,v:nominaValoresFila(r)}));
   const emps=getEmpleados().filter(e=>filas.some(r=>r.id===e.id));return JSON.stringify({mes,tipo,cfg:nominaParametros(mes.slice(0,4)),filas,emps,hist:getPlanillas()});
 }
 function calcularTotalesPlanilla(){
@@ -27286,13 +27331,14 @@ function calcularTotalesPlanilla(){
   const res=document.getElementById('plan-resumen'),status=document.getElementById('plan-config-status');
   if(!res)return;window._nominaListaValidada=false;
   if(status)status.textContent=cfg.vigente?'✓ Cálculo automático '+cfg.year+' · IGSS '+cfg.igssL+'% / '+cfg.igssP+'% · IRTRA '+cfg.irtra+'% · INTECAP '+cfg.intecap+'%':'⚠ Verifica los parámetros del nuevo ejercicio una sola vez en Opciones avanzadas.';
-  const rows=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-card')],emps=getEmpleados(),hist=getPlanillas(),lineas=[],errors=[];
+  const rows=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')],emps=getEmpleados(),hist=getPlanillas(),lineas=[],errors=[];
   let selected=0;
   for(const row of rows){
     const emp=emps.find(e=>e.id===row.dataset.empid),checked=row.querySelector('.plan-chk').checked,manual=row.querySelector('.plan-manual').checked,notes=[],set=(k,v)=>{const el=row.querySelector('[data-money="'+k+'"]');if(el)el.textContent=v==null||v===''?'—':'Q '+fmtMoney(v);};
     const fields=row.querySelector('.plan-manual-fields');fields.hidden=!manual;fields.style.display=manual?'grid':'none';row.querySelector('.plan-manual-ref').style.display=manual?'block':'none';
     for(const k of ['salario','bonificacion','extra','otros','bruto','igssLaboral','isr','otrasDeducc','liquido','igssPatronal','irtra','intecap','costo'])set(k,null);
     if(checked)selected++;
+    const priorErrors=errors.length;
     try{
       if(!emp)throw Error('Empleado inexistente');
       const proposal=nominaProponer(emp,tipo,mes,nominaValoresFila(row),cfg,hist);
@@ -27310,7 +27356,10 @@ function calcularTotalesPlanilla(){
         if(manual){notes.push('Ajustes manuales: confirma los importes y su respaldo antes de autorizar.');if(!row.querySelector('[data-justificacion]').value.trim())errors.push(emp.nombre+': indica el motivo y respaldo del ajuste.');}
       }
     }catch(e){notes.push(e.message);if(checked)errors.push((emp?.nombre||'Empleado')+': '+e.message);}
-    row.querySelector('[data-note]').textContent=notes.join(' · ')||'Cálculo preliminar listo para revisión.';
+    const description=notes.join(' · ')||'Cálculo preliminar listo para revisión.';
+    row.querySelector('[data-note]').textContent=description;
+    const state=!checked?'excluido':errors.length>priorErrors?'pendiente':'incluido';row.dataset.state=state;
+    const badge=row.querySelector('[data-row-state]');if(badge){badge.textContent=state==='excluido'?'No incluido':state==='pendiente'?'Revisar':manual?'Ajustado':'Listo';badge.title=description;}
   }
   const all=document.getElementById('plan-check-all');if(all){all.checked=rows.length>0&&selected===rows.length;all.indeterminate=selected>0&&selected<rows.length;}
   if(!cfg.vigente)errors.unshift('Verifica una sola vez los parámetros del nuevo ejercicio en Opciones avanzadas.');
@@ -27319,7 +27368,11 @@ function calcularTotalesPlanilla(){
   const sum=k=>nominaSumar(lineas,k),cards=lineas.length===selected&&selected>0?[['Devengado',sum('totalDevengado')],['Deducciones',sum('igssLaboral')+sum('isr')+sum('otrasDeducc')],['Líquido a pagar',sum('liquidoPagar')],['Cuotas patronales',sum('igssPatronal')+sum('irtra')+sum('intecap')],['Costo salarial + cuotas',sum('totalDevengado')+sum('igssPatronal')+sum('irtra')+sum('intecap')]]:[];
   res.replaceChildren();
   for(const [name,n] of cards){const box=document.createElement('div');box.textContent=name;const b=document.createElement('b');b.textContent='Q '+fmtMoney(n);box.append(b);res.append(box);}
-  const note=document.createElement('p');note.style.gridColumn='1/-1';note.className='nom-plan-note';note.textContent=errors.length?'Pendiente de revisión: '+errors.join(' | '):'✓ '+selected+' empleado(s). Importes propuestos; revisa y autoriza para contabilizar.';res.append(note);
+  const note=document.createElement('p');note.style.gridColumn='1/-1';note.className='nom-plan-note';
+  const excluded=rows.length-selected;
+  note.textContent=errors.length?'Pendiente de revisión: '+errors.join(' | '):'✓ '+selected+' de '+rows.length+' empleados incluidos. Importes propuestos; revisa y autoriza para contabilizar.';
+  if(excluded)note.textContent+=' Atención: '+excluded+' empleado(s) quedarán fuera de esta planilla.';
+  res.append(note);nominaFiltrarPlanilla();
   window._nominaRevisionFirma=nominaRevisionFirma();nominaDesautorizar();
 }
 
@@ -27341,6 +27394,8 @@ async function procesarPlanilla() {
   if(!erpNominaPermitida||!_sbConnected||!window._nominaListaValidada||!document.getElementById('plan-confirmar')?.checked){mostrarToast('Revisa y autoriza la planilla antes de contabilizar.','error');return;}
   const cfg=nominaParametros(mes.slice(0,4));if(!cfg.vigente){mostrarToast('Verifica parámetros del nuevo ejercicio.','error');return;}
   if(window._nominaRevisionFirma!==nominaRevisionFirma()){nominaCambioPlan();mostrarToast('Los datos cambiaron. Revisa y autoriza de nuevo.','error');return;}
+  const omitidos=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')].filter(r=>!r.querySelector('.plan-chk').checked);
+  if(omitidos.length&&!confirm('Hay '+omitidos.length+' empleado(s) no incluidos en esta planilla. El sistema no permite otra planilla del mismo período y tipo una vez contabilizada. ¿Confirmas que deseas continuar sin incluirlos?'))return;
   const firma=window._nominaRevisionFirma,version=erpAuthGeneration;
   const actor=await erpCloudActor(),perm=await _sbClient.rpc('erp_nomina_acceso');
   if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
