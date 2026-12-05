@@ -7252,6 +7252,7 @@ function erpPlanData(){
  const sc=erpTenantBridge.current(), ctx=erpPlanContext;
  return sc&&ctx&&sc.actor===ctx.actor&&sc.empresa===ctx.empresa&&ctx.version===erpAuthGeneration?ctx.data:null;
 }
+function erpPlanScopeFingerprint(){const d=erpPlanData();return d?JSON.stringify(['lecturas-v2',d.vigente,d.plan,[...d.modulos].sort()]):null;}
 function erpPlanCanModule(mod){
  const d=erpPlanData();return !!(d?.vigente&&Date.parse(d.fin)>Date.now()&&d.modulos.includes(mod));
 }
@@ -7319,16 +7320,20 @@ function erpCambiarEmpresa(){
 async function erpTenantHydrate(actor,version){
  const scope=erpTenantBridge.current();if(!scope||scope.actor!==actor)throw Error('Empresa no autorizada');
  const marker=erpLocalStorage.getItem('dt_stage_hydrated'),owner=erpLocalStorage.getItem('dt_sync_owner');
- if(marker===scope.empresa&&owner===actor)return;
- if(marker||owner||ERP_SYNC_ORDER.some(k=>erpReadLocalStrict(k).length))throw Error('Caché empresarial existente sin conciliación; no se sobrescribirá');
+ const planFingerprint=erpPlanScopeFingerprint();if(!planFingerprint)throw Error('Plan no verificado');
+ const existing=marker===scope.empresa&&owner===actor;
+ if(existing&&erpLocalStorage.getItem('dt_stage_plan_scope')===planFingerprint)return;
+ // Se retira la copia verificada de módulos no contratados sin sobrescribir trabajo pendiente.
+ if(existing&&DB._pendingKeys().length)throw Error('Cambió el acceso de la empresa y existen cambios locales pendientes. Se conservan sin exponerlos; solicite conciliación al administrador.');
+ if(!existing&&(marker||owner||ERP_SYNC_ORDER.some(k=>erpReadLocalStrict(k).length)))throw Error('Caché empresarial existente sin conciliación; no se sobrescribirá');
  const remote=new Map();const assertScope=()=>{const current=erpTenantBridge.current();if(version!==erpAuthGeneration||current?.actor!==actor||current?.empresa!==scope.empresa)throw Error('La sesión cambió');};for(let i=0;i<ERP_SYNC_ORDER.length;i+=4){assertScope();const batch=ERP_SYNC_ORDER.slice(i,i+4);const data=await Promise.all(batch.map(k=>erpReadRemoteAll(k)));assertScope();batch.forEach((k,j)=>remote.set(k,data[j]));}
  const accounts=(remote.get('cuentas')||[]).map(r=>DB._mapFromSupabase('cuentas',r)),writes={},bases={},verified={};
  for(const k of ERP_SYNC_ORDER){const rows=remote.get(k),seen=new Set(),local=rows.map(r=>{if(seen.has(r.id))throw Error('ID duplicado en '+k);seen.add(r.id);return erpRecoveryRow(k,r,accounts);});bases[k]=Object.fromEntries(rows.map(r=>[String(r.id),erpCloudHash(r)]));
-   if(Object.hasOwn(ERP_F4_SNAPSHOTS,k)){if(local.length>1)throw Error('Configuración contable duplicada');if(local.length){if(k==='cierres_contables'){writes.dt_cierres=JSON.stringify(local[0].periodos);writes.dt_periodos_cerrados=JSON.stringify(Object.keys(local[0].periodos).filter(x=>local[0].periodos[x].cerrado).sort());}else{writes.dt_presupuesto_contable=JSON.stringify(local[0].presupuesto);writes.dt_presupuesto_bloqueado=String(local[0].bloqueado);}}}
+   if(Object.hasOwn(ERP_F4_SNAPSHOTS,k)){if(local.length>1)throw Error('Configuración contable duplicada');for(const key of ERP_F4_SNAPSHOTS[k])writes[key]=null;if(local.length){if(k==='cierres_contables'){writes.dt_cierres=JSON.stringify(local[0].periodos);writes.dt_periodos_cerrados=JSON.stringify(Object.keys(local[0].periodos).filter(x=>local[0].periodos[x].cerrado).sort());}else{writes.dt_presupuesto_contable=JSON.stringify(local[0].presupuesto);writes.dt_presupuesto_bloqueado=String(local[0].bloqueado);}}}
    else{writes['dt_'+k]=JSON.stringify(local);if(ERP_LEGACY_KEYS[k])writes[ERP_LEGACY_KEYS[k]]=JSON.stringify(local);}
  }
- const control=['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_stage_hydrated'],previous=Object.fromEntries([...Object.keys(writes),...control].map(k=>[k,erpLocalStorage.getItem(k)]));
- try{if(version!==erpAuthGeneration||await erpCloudActor()!==actor)throw Error('La sesión cambió');for(const [k,v] of Object.entries(writes))erpLocalStorage.setItem(k,v);for(const k of ERP_SYNC_ORDER)verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));erpLocalStorage.setItem('dt_sync_pending','[]');erpLocalStorage.setItem('dt_sync_auto','false');erpLocalStorage.setItem('dt_sync_owner',actor);erpLocalStorage.setItem('dt_stage_hydrated',scope.empresa);}
+ const control=['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_stage_hydrated','dt_stage_plan_scope'],previous=Object.fromEntries([...Object.keys(writes),...control].map(k=>[k,erpLocalStorage.getItem(k)]));
+ try{if(version!==erpAuthGeneration||await erpCloudActor()!==actor)throw Error('La sesión cambió');for(const [k,v] of Object.entries(writes))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);for(const k of ERP_SYNC_ORDER)verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));erpLocalStorage.setItem('dt_sync_pending','[]');erpLocalStorage.setItem('dt_sync_auto','false');erpLocalStorage.setItem('dt_sync_owner',actor);erpLocalStorage.setItem('dt_stage_hydrated',scope.empresa);erpLocalStorage.setItem('dt_stage_plan_scope',planFingerprint);}
  catch(e){if(erpTenantBridge.current())for(const [k,v] of Object.entries(previous))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);throw e;}
 }
 
@@ -7435,7 +7440,11 @@ async function erpActivityPulse(){
   if(!erpPlanData()||Date.now()-erpPlanContext.checked>60000){
    const version=erpAuthGeneration;
    try{await erpPlanLoad(scope.actor,version);}catch(_){const sc=erpTenantBridge.current();if(version===erpAuthGeneration&&sc?.actor===scope.actor&&sc?.empresa===scope.empresa)erpPlanContext=null;}
-   if(version===erpAuthGeneration&&erpTenantBridge.current()?.empresa===scope.empresa){erpPlanRenderNav();const active=document.querySelector('.view.active')?.id?.slice(5);if(active&&!erpPlanCanView(active))showView('dashboard');}
+   if(version===erpAuthGeneration&&erpTenantBridge.current()?.empresa===scope.empresa){
+   if(erpPlanScopeFingerprint()&&erpLocalStorage.getItem('dt_stage_plan_scope')!==erpPlanScopeFingerprint()){
+    _sbConnected=false;erpTenantBridge.lock();authMostrarOverlay(true);location.reload();return;
+   }
+   erpPlanRenderNav();const active=document.querySelector('.view.active')?.id?.slice(5);if(active&&!erpPlanCanView(active))showView('dashboard');}
   }
   await _sbClient.rpc('erp_actividad_ping',{p_empresa:scope.empresa});
  }catch(_){/* La telemetría no impide el ERP. */}finally{erpActivityBusy=false;}
@@ -10595,8 +10604,9 @@ async function erpSafeSyncTable(k,actor){
   return true;
 }
 // A single RPC commits journal, payroll and bank changes together (no partial confirmation).
-async function erpSafeSyncNomina(actor){
-  const keys=['diario','movimientos','planillas'],base=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
+const ERP_FINANCE_ATOMIC_KEYS=['gastos','pagos_cxp','ingresos','cxc','movimientos','diario'];
+async function erpSafeSyncGroup(actor,keys,rpc){
+  const base=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
   for(const k of keys){
     if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
     const local=erpReadLocalStrict(k),remote=await erpReadRemoteAll(k),snap=erpFingerprint(local),known=base[k]||{},next={},changes=[];
@@ -10615,7 +10625,7 @@ async function erpSafeSyncNomina(actor){
   if(await erpCloudActor()!==actor)throw new Error('La sesión cambió.');
   if(keys.some(k=>erpFingerprint(erpReadLocalStrict(k))!==states[k].snap))throw new Error('Datos locales cambiaron antes de la transacción; vuelva a intentar.');
   if(keys.some(k=>states[k].changes.length)){
-    const r=await erpTenantRPC('erp_sync_nomina_cas',{p_actor:actor,p_lotes:lotes});
+    const r=await erpTenantRPC(rpc,{p_actor:actor,p_lotes:lotes});
     if(r.error)throw new Error(r.error.message);
     for(const k of keys){
       const {next,changes}=states[k],rows=r.data?.[TABLE_MAP[k]];
@@ -10630,6 +10640,8 @@ async function erpSafeSyncNomina(actor){
   for(const k of keys)if(erpFingerprint(erpReadLocalStrict(k))===states[k].snap)DB._setPending(k,false);
   return true;
 }
+function erpSafeSyncNomina(actor){return erpSafeSyncGroup(actor,['diario','movimientos','planillas'],'erp_sync_nomina_cas');}
+function erpSafeSyncFinanzas(actor){return erpSafeSyncGroup(actor,ERP_FINANCE_ATOMIC_KEYS,'erp_sync_finanzas_cas');}
 async function erpSafeSyncAll({automatic=false,onProgress}={}){
   if(erpAutoBusy)throw new Error('Ya hay una sincronización en curso.');
   if(!navigator.locks)throw new Error('El navegador no admite el bloqueo de sincronización.');
@@ -10643,13 +10655,18 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
       if(typeof migrarCatalogoCuentas==='function')migrarCatalogoCuentas();
       const pending=DB._pendingKeys();
       if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
-      let grupoContable=false;
+      let grupoContable=false,grupoFinanzas=false;
+      const finanzasAtomicas=!erpPlanCanModule('contabilidad');
       for(const k of ERP_SYNC_ORDER){
         if(!pending.includes(k))continue;
         if(automatic&&erpLocalStorage.getItem('dt_sync_auto')!=='true')break;
         try{
           onProgress?.(k);
-          if(['diario','movimientos','planillas'].includes(k)){
+          if(finanzasAtomicas&&ERP_FINANCE_ATOMIC_KEYS.includes(k)){
+            if(grupoFinanzas)continue;
+            await erpSafeSyncFinanzas(actor);grupoFinanzas=true;
+            ok+=pending.filter(x=>ERP_FINANCE_ATOMIC_KEYS.includes(x)).length;
+          }else if(['diario','movimientos','planillas'].includes(k)){
             if(grupoContable)continue;
             await erpSafeSyncNomina(actor);grupoContable=true;ok+=pending.filter(x=>['diario','movimientos','planillas'].includes(x)).length;
           }else{await erpSafeSyncTable(k,actor);ok++;}
@@ -14209,6 +14226,7 @@ function ppAjustarMontoPorRet() {
 }
 
 async function guardarPagoParcialCxP() {
+  if(!erpPlanRequire('gastos'))return;
   if (!_pagoParcialGastoId) return;
   const gasto  = getGastos().find(g => g.id === _pagoParcialGastoId);
   if (!gasto) return;
@@ -14370,6 +14388,7 @@ async function guardarPagoParcialCxP() {
 
 // ── Reversión de pago parcial CxP ─────────────────────────────────────────
 function revertirPagoParcialCxP(pagoId) {
+  if(!erpPlanRequire('gastos'))return;
   const pagosCxP = DB.get('pagos_cxp') || [];
   const pago = pagosCxP.find(p => p.id === pagoId);
   if (!pago) return;
@@ -24832,6 +24851,7 @@ async function guardarPagoCxC() {
 
 // ── Reversión autorizada de cobro (recibo CxC) ───────────────────────────────
 function revertirPagoCxC(reciboId) {
+  if(!erpPlanRequire('ingresos'))return;
   const ingresos = getIngresos();
   const recibo   = ingresos.find(i => i.id === reciboId);
   if (!recibo) return;
@@ -30248,6 +30268,7 @@ function renderKpisRetenciones(lista) {
 
 let _retEditId = null;
 function abrirModalRetencion(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   id = id || null;
   _retEditId = id;
   document.getElementById('modal-ret-titulo').textContent = id ? 'Editar Retención' : 'Nueva Retención Recibida';
@@ -30344,6 +30365,7 @@ function calcularMontoRetencion() {
 }
 
 function guardarRetencion() {
+  if(!erpPlanRequire('contabilidad'))return;
   const numero       = document.getElementById('ret-numero').value.trim();
   const fecha        = document.getElementById('ret-fecha').value;
   const montoFactura = parseFloat(document.getElementById('ret-monto-factura').value) || 0;
@@ -30410,6 +30432,7 @@ function guardarRetencion() {
 }
 
 function eliminarRetencion(id) {
+  if(!erpPlanRequire('contabilidad'))return;
   if (!confirm('¿Eliminar esta retención? También se eliminarán sus asientos contables.')) return;
   const r = getRetenciones().find(x => x.id === id);
   if (r && r.asientoId) {
