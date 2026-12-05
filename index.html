@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-jornada-20261204">
+<meta name="domus-terra-build" content="beta-nomina-ingresos-salariales-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6066,7 +6066,7 @@
           <div><small style="color:var(--gris);display:block;margin-bottom:5px;">Aportes patronales</small><strong>IRTRA + INTECAP · automáticos</strong></div>
         </div>
         <div class="nom-parameter-bar"><span id="plan-config-status"></span><button type="button" class="btn btn-secondary btn-sm" onclick="nominaIrConfig(true)">⚙ Opciones avanzadas</button></div>
-        <div class="nom-step"><b>2</b><div><strong>Empleados y novedades</strong><small>Salario y bonificación vienen de la ficha. Modifica únicamente los días, horas extra u otros ingresos del período.</small></div></div>
+        <div class="nom-step"><b>2</b><div><strong>Empleados y novedades</strong><small>Salario y bonificación vienen de la ficha. Modifica días, horas extra y otros ingresos salariales (comisiones, bonos afectos). Las excepciones fiscales se revisan en Detalle.</small></div></div>
         <div class="nom-plan-toolbar">
           <label class="nom-select-all"><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"> Seleccionar todos (también los ocultos por filtro)</label>
           <input class="form-control" id="plan-buscar" type="search" placeholder="Buscar empleado…" aria-label="Buscar empleado" oninput="nominaFiltrarPlanilla()">
@@ -27123,7 +27123,7 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
   if(!igss)required.push('Afiliación no confirmada: valide excepción al régimen general.');
   if(Number(v.diasTrabajados)<(tipo==='mensual'?30:15))notes.push('Período parcial: verifica los días de salario y las novedades.');
   if(igss&&cfg.minimo&&(Number(emp.salario)<cfg.minimo||base<cfg.minimo*(tipo==='mensual'?1:.5)))required.push('Salario o período parcial: revise cuotas mínimas y ajuste patronal contra IGSS.');
-  if(otros>0)required.push('Confirme si otros ingresos están afectos a IGSS e ISR.');
+  if(otros>0)notes.push('Otros ingresos salariales Q '+fmtMoney(otros)+': incluidos en la base de cuotas y en la proyección ISR. Si el concepto es exento, revisa el ajuste en Detalle.');
   if(Number(emp.bonificacion)>250)required.push('Revise tratamiento de bonificación adicional.');
   try{const r=nominaISRPreliminar(emp,tipo,mes,(rem.salario+rem.bonificacion)/100+extra+otros,q.igssLaboral,cfg,hist);q.isr=r.estimado;notes.push('ISR proyectado: renta anual Q '+fmtMoney(r.renta)+'; retenido Q '+fmtMoney(r.retenido)+'.');if(r.missing)required.push('ISR: '+r.missing+' período(s) sin historial local, revise ingresos y retenciones anteriores.');if(r.exceso)required.push('ISR: posible exceso retenido, revise liquidación.');}catch(e){required.push(e.message);}
   return {q,notes,required,rem,extra,otros};
@@ -27278,7 +27278,7 @@ function cargarEmpleadosPlanilla() {
   if(!root)return;nominaDesautorizar();
   const fin=tipo==='quincenal1'?mes+'-15':mes+'-31',ids=window._planillaIdsPresel;
   const emps=getEmpleados().filter(e=>(e.estado==='activo'||!e.estado)&&['indefinido','temporal'].includes(e.tipo)&&(!mes||e.ingreso<=fin)).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es',{sensitivity:'base'}));
-  const esc=erpIdentityHtml,cols=[['Empleado',''],['Días',''],['Salario','Q'],['Bonificación','Q'],['Horas extra','h'],['Extras','Q'],['Otros ingresos','Q'],['Devengado','Q'],['IGSS laboral','Q'],['ISR','Q'],['Líquido','Q'],['IGSS patronal','Q'],['IRTRA','Q'],['INTECAP','Q'],['Costo empresa','Q']];
+  const esc=erpIdentityHtml,cols=[['Empleado',''],['Días',''],['Salario','Q'],['Bonificación','Q'],['Horas extra','h'],['Extras','Q'],['Otros ingresos salariales','Q'],['Devengado','Q'],['IGSS laboral','Q'],['ISR','Q'],['Líquido','Q'],['IGSS patronal','Q'],['IRTRA','Q'],['INTECAP','Q'],['Costo empresa','Q']];
   const header='<thead><tr>'+cols.map(([label,unit],i)=>'<th scope="col" class="'+(i===10?'nom-payroll-col':i>=11?'nom-cost-col':'')+'">'+label+(unit?'<small>'+unit+'</small>':'')+'</th>').join('')+'</tr></thead>';
   const input=(k,label,value='',max='',step='.01',event='nominaAjustePlan(this)')=>`<input class="form-control" type="number" aria-label="${esc(label)}" data-field="${k}" value="${esc(value)}" min="0" ${max?'max="'+max+'"':''} step="${step}" oninput="${event}">`;
   const field=(k,label,value='',max='',step='.01')=>`<label>${label}${input(k,label,value,max,step)}</label>`;
@@ -27290,7 +27290,7 @@ function cargarEmpleadosPlanilla() {
       ${cell('salario')}${cell('bonificacion')}
       <td class="nom-input-cell">${input('horasExtra','Horas extra de '+e.nombre,0,744,'.01','nominaNovedadPlan(this)')}</td>
       ${cell('extra')}
-      <td class="nom-input-cell">${input('otrosIngresos','Otros ingresos de '+e.nombre,0,'','.01','nominaNovedadPlan(this)')}</td>
+      <td class="nom-input-cell">${input('otrosIngresos','Otros ingresos salariales (comisiones u otros pagos afectos) de '+e.nombre,0,'','.01','nominaNovedadPlan(this)')}</td>
       ${cell('bruto')}${cell('igssLaboral')}${cell('isr')}${cell('liquido','nom-plan-net-cell')}${cell('igssPatronal')}${cell('irtra')}${cell('intecap')}${cell('costo')}
     </tr>
     <tr class="nom-detail-row" hidden><td colspan="15"><div class="nom-row-detail-content">
@@ -27301,7 +27301,7 @@ function cargarEmpleadosPlanilla() {
       <label style="display:flex;gap:8px;align-items:center;font-size:12px;"><input type="checkbox" class="plan-manual" onchange="nominaAjustePlan(this)"> Ajustar y revisar importes de forma manual (si hay excepciones)</label>
       <div class="nom-plan-fields plan-manual-fields" hidden>${field('tarifaExtra','Tarifa extraordinaria Q/h')}${field('baseIgss','Base afecta IGSS (sin ajuste mínimo)')}${field('igssLaboral','IGSS laboral (Q)')}${field('igssPatronal','IGSS patronal (Q, incluye ajuste si aplica)')}${field('irtra','IRTRA (Q)')}${field('intecap','INTECAP (Q)')}${field('isr','ISR revisado (Q)')}${field('otrasDeducc','Otras deducciones (Q)',0)}</div>
       <label class="plan-manual-ref" style="display:none;font-size:12px;">Motivo y referencia del ajuste <input class="form-control" data-justificacion maxlength="250" placeholder="Ej. cotejado con planilla IGSS o proyección ISR" oninput="nominaAjustePlan(this)"></label>
-      <small>Los ajustes requieren revisión del contador. Otras deducciones distintas de cero requieren definir su cuenta contable antes de guardar. La bonificación legal de hasta Q250 mensual se propone exenta de cuotas; otros ingresos se proponen afectos.</small>
+      <small>Los ajustes requieren revisión del contador. Otras deducciones distintas de cero requieren definir su cuenta contable antes de guardar. La bonificación legal de hasta Q250 mensual se propone exenta de cuotas. Otros ingresos salariales se incluyen en las bases automáticamente; si son exentos o tienen tratamiento especial, revisa y justifica los importes. Los reembolsos no salariales se registran por su circuito contable, no en esta columna.</small>
     </div></td></tr>
   </tbody>`).join(''):'<tbody><tr><td colspan="15" style="text-align:left;padding:15px;">No hay empleados activos en relación de dependencia para este período.</td></tr></tbody>');
   const search=document.getElementById('plan-buscar'),filter=document.getElementById('plan-filtro');if(search)search.value='';if(filter)filter.value='todos';
