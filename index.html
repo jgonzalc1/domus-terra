@@ -7389,7 +7389,12 @@ function erpSecurityPrepareSession(){
   try{const t=Number(sessionStorage.getItem(ERP_SECURITY_ACTIVITY_KEY));if(t>0&&t<=Date.now()&&Date.now()-t<ERP_SECURITY_IDLE_MS)erpSecurityLastActivity=t;
   else{sessionStorage.removeItem(ERP_SECURITY_SESSION_KEY);sessionStorage.removeItem(ERP_SECURITY_ACTIVITY_KEY);}}catch(_){}
 }
-function erpSecurityStopIdle(){if(erpSecurityIdleTimer!==null)clearInterval(erpSecurityIdleTimer);erpSecurityIdleTimer=null;}
+let erpActivityTimer=null,erpActivityBusy=false;
+async function erpActivityPulse(){
+ const scope=erpTenantBridge.current();if(erpActivityBusy||!scope||!_sbConnected||document.body.hasAttribute('data-erp-locked')||document.visibilityState!=='visible'||Date.now()-erpSecurityLastActivity>5*60*1000)return;
+ erpActivityBusy=true;try{await _sbClient.rpc('erp_actividad_ping',{p_empresa:scope.empresa});}catch(_){/* La telemetría no impide el ERP. */}finally{erpActivityBusy=false;}
+}
+function erpSecurityStopIdle(){if(erpSecurityIdleTimer!==null)clearInterval(erpSecurityIdleTimer);erpSecurityIdleTimer=null;if(erpActivityTimer!==null)clearInterval(erpActivityTimer);erpActivityTimer=null;}
 function erpSecurityTouch(){if(_sbConnected&&!document.body.hasAttribute('data-erp-locked'))erpSecurityRecordActivity(Date.now());}
 async function erpSecurityCheckIdle(){
   if(erpSecurityIdleLocking||!_sbConnected||document.body.hasAttribute('data-erp-locked')||Date.now()-erpSecurityLastActivity<ERP_SECURITY_IDLE_MS)return;
@@ -7397,9 +7402,9 @@ async function erpSecurityCheckIdle(){
   try{await authLogout({scope:'local'});}catch(e){_sbConnected=false;authMostrarOverlay(true);console.warn('No se pudo cerrar la sesión remota.',e);}
   finally{erpSecurityIdleLocking=false;authMostrarError('Sesión bloqueada por inactividad. Ingrese nuevamente. Sus cambios locales pendientes se conservan.');}
 }
-function erpSecurityStartIdle(){erpSecurityStopIdle();if(!erpSecurityLastActivity)erpSecurityRecordActivity(Date.now());erpSecurityIdleTimer=setInterval(erpSecurityCheckIdle,15000);}
+function erpSecurityStartIdle(){erpSecurityStopIdle();if(!erpSecurityLastActivity)erpSecurityRecordActivity(Date.now());erpSecurityIdleTimer=setInterval(erpSecurityCheckIdle,15000);erpActivityTimer=setInterval(erpActivityPulse,180000);void erpActivityPulse();}
 for(const type of ['pointerdown','keydown','touchstart'])document.addEventListener(type,erpSecurityTouch,{passive:true,capture:true});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void erpSecurityCheckIdle();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void erpSecurityCheckIdle();void erpActivityPulse();}});
 
 function authMostrarOverlay(visible) {
   const overlay = document.getElementById('auth-overlay');
