@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-visor-polizas-contables-20261204">
+<meta name="domus-terra-build" content="beta-cobros-bancos-conciliacion-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -5695,8 +5695,8 @@
               </div>
               <!-- Selector de Banco — solo visible en Recibo -->
               <div id="ing-banco-row" style="display:none;margin-top:14px;">
-                <label class="form-label">🏦 Banco donde se realiza el depósito</label>
-                <select id="ing-banco-sel" class="form-control">
+                <label class="form-label">🏦 Banco donde se realiza el depósito *</label>
+                <select id="ing-banco-sel" class="form-control" onchange="mostrarPartidaInfo('recibo')">
                   <option value="">— Selecciona banco —</option>
                 </select>
               </div>
@@ -5705,7 +5705,7 @@
                 <label class="form-label">🏦 No. Boleta de Depósito <span style="font-weight:400;color:var(--gris);font-size:11px;">(opcional)</span></label>
                 <input type="text" id="ing-boleta" class="form-control" placeholder="Ej. 00123456" maxlength="40"
                   style="font-family:monospace;letter-spacing:1px;">
-                <div style="font-size:11px;color:var(--gris);margin-top:4px;">Al guardar se registrará automáticamente en Bancos.</div>
+                <div style="font-size:11px;color:var(--gris);margin-top:4px;">Banco obligatorio para cobros vigentes. Se registrará el depósito incluso sin boleta; en ese caso se usará el número de recibo.</div>
               </div>
             </div>
           </div>
@@ -6490,7 +6490,7 @@
             <input type="date" id="pcxc-fecha" class="form-input">
           </div>
           <div>
-            <label class="form-label">Banco / Cuenta</label>
+            <label class="form-label">Banco / Cuenta *</label>
             <select id="pcxc-banco" class="form-input"></select>
           </div>
           <div>
@@ -14130,7 +14130,7 @@ function guardarMovBanco() {
 
   const lista = getMovBancos();
   const previo = lista.find(m=>m.id===editId || m.transferenciaId===editId);
-  if (editId && (previo?.conciliado || previo?.transferenciaId || tipo==='transferencia' || previo?.generadoAuto)) {
+  if (editId && (previo?.conciliado || previo?.transferenciaId || tipo==='transferencia' || previo?.generadoAuto || previo?.reciboId)) {
     mostrarToast('Movimiento vinculado o conciliado: use el flujo de reversión autorizado.', 'error'); return;
   }
   if (mov.referencia && lista.some(m=>!m.anulado&&m.bancoId===bancoId&&m.referencia===mov.referencia&&m.id!==editId)) {
@@ -14266,6 +14266,7 @@ function eliminarMovBanco(id) {
   if (!mov) return;
   if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
   if(mov.planillaId){mostrarToast('Pago de nómina vinculado: requiere reversión bancaria validada','error');return;}
+  if(mov.reciboId){mostrarToast('Cobro vinculado: revierta desde el recibo en Ingresos.','error');return;}
 
   const tieneGasto        = !!mov.referenciaGastoId;
   const esTransferencia   = !!mov.transferenciaId;
@@ -15754,6 +15755,7 @@ function actualizarPrefijo() {
   }
   // Recibo: solo estados Pagado y Anulado
   ajustarOpcionesEstadoIngreso(tipo);
+  mostrarPartidaInfo(tipo);
   calcularTotalesIngreso();
 }
 
@@ -15773,9 +15775,9 @@ function ajustarOpcionesEstadoIngreso(tipo) {
     // Popular select de bancos
     if (bancoSel) {
       const valorActual = bancoSel.value;
-      const bancos = getBancos();
+      const bancos = cobroBancosValidos();
       bancoSel.innerHTML = '<option value="">— Selecciona banco —</option>' +
-        bancos.map(b => `<option value="${b.id}" ${b.id===valorActual?'selected':''}>${b.nombre}${b.numeroCuenta?' — '+b.numeroCuenta:''}</option>`).join('');
+        bancos.map(b => `<option value="${erpIdentityHtml(b.id)}" ${b.id===valorActual?'selected':''}>${erpIdentityHtml(b.nombre)}${b.cuentaNum?' — '+erpIdentityHtml(b.cuentaNum):''}</option>`).join('');
       if (!valorActual && bancos.length === 1) bancoSel.value = bancos[0].id;
     }
   } else {
@@ -15898,10 +15900,11 @@ function cargarFacturasPendientesRecibo() {
 function mostrarPartidaInfo(tipo) {
   const info = document.getElementById('ing-partida-info');
   if (!info) return;
-  const c = CUENTAS_INGRESO[tipo];
+  const banco = tipo==='recibo' ? cobroCuentaBanco(document.getElementById('ing-banco-sel')?.value) : null;
+  const c = banco ? {...CUENTAS_INGRESO.recibo,debito:{cod:banco.codigo,nom:banco.nombre}} : CUENTAS_INGRESO[tipo];
   if (!c) { info.innerHTML = ''; return; }
   const extra = tipo === 'factura'
-    ? '<div style="margin-top:6px;opacity:.8;">Al marcar como <strong>Pagado</strong>: Débito <strong>1102</strong> Bancos C/C → Crédito <strong>1110</strong> Cuentas por Cobrar Clientes</div>'
+    ? '<div style="margin-top:6px;opacity:.8;">Para cobrar, guarde la factura pendiente y use <strong>Registrar cobro</strong> con banco seleccionado.</div>'
     : '';
   info.innerHTML = `<strong>Partida automática:</strong><br>
     Débito &nbsp;<strong>${c.debito.cod}</strong> ${c.debito.nom}<br>
@@ -16131,7 +16134,7 @@ function abrirModalIngreso(id = null) {
     if (boletaEl) boletaEl.value = ing.boletaDeposito || '';
     // Restaurar banco seleccionado en modo edición (ajustarOpcionesEstadoIngreso ya populó el select)
     const bancoSelEl = document.getElementById('ing-banco-sel');
-    if (bancoSelEl && ing.bancoId) bancoSelEl.value = ing.bancoId;
+    if (bancoSelEl) bancoSelEl.value = ing.bancoId || '';
     // Líneas
     document.getElementById('ing-lineas-tbody').innerHTML = '';
     (ing.lineas || []).forEach(l => agregarLineaIngreso(l.desc, l.cant, l.precio));
@@ -16158,6 +16161,7 @@ function abrirModalIngreso(id = null) {
     if (cbVentaActivo) { cbVentaActivo.checked = false; onIngVentaActivoChange(); }
     const boletaElN = document.getElementById('ing-boleta');
     if (boletaElN) boletaElN.value = '';
+    document.getElementById('ing-banco-sel').value = '';
     // Línea vacía por defecto
     document.getElementById('ing-lineas-tbody').innerHTML = '';
     agregarLineaIngreso();
@@ -16252,6 +16256,56 @@ function onIngActivoBajaChange() {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Cobros: misma validación bancaria que el pago de nómina.
+function cobroCuentaBanco(id) {
+  const b=getBancos().find(x=>x.id===id);
+  const c=_cuentaOperativa(b?.cuentaContable||b?.cuentaContableId);
+  return b&&b.moneda==='GTQ'&&c&&['1102','1103'].includes(c.codigo)?c:null;
+}
+function cobroBancosValidos(){return getBancos().filter(b=>cobroCuentaBanco(b.id));}
+function cobroReferenciaDuplicada(bancoId,referencia,excluirId=''){
+  return !!referencia&&getMovBancos().some(m=>!m.anulado&&m.id!==excluirId&&m.bancoId===bancoId&&String(m.referencia||'').trim()===referencia);
+}
+function cobroMovimiento(r,bancoId,a){
+  if(!a?.id)throw Error('No se encontró la póliza del cobro.');
+  return {id:'mov_cobro_'+r.id,fecha:a.fecha,tipo:'deposito',bancoId,descripcion:'Cobro '+r.numero+' — '+(r.clienteNombre||''),referencia:r.boletaDeposito||r.numero,monto:Number(r.total),reciboId:r.id,facturaRef:r.facturaRef||null,clienteId:r.clienteId||null,clienteNombre:r.clienteNombre||'',asientoId:a.id,cuentaContable:a.creditoId,origen:'cobro',generadoAuto:true,anulado:false,conciliado:false,creadoEn:new Date().toISOString()};
+}
+// Reparación del auxiliar: exige una póliza inequívoca ya contabilizada.
+function cobroPrepararVinculoHistorico(id,bancoId){
+  const ingresos=getIngresos(),r=ingresos.find(x=>x.id===id),movs=getMovBancos(),b=getBancos().find(x=>x.id===bancoId),c=cobroCuentaBanco(bancoId);
+  if(!r||r.tipo!=='recibo'||r.estado!=='pagado'||r.anulado)throw Error('Recibo no disponible para vincular.');
+  if(!b||!c)throw Error('Seleccione un banco en quetzales con cuenta contable válida.');
+  const asientos=getAsientos().filter(a=>a.ingresoId===id&&!a.anulado&&['ingreso','cobro'].includes(a.origen));
+  if(asientos.length!==1)throw Error('No hay una única póliza vigente de cobro. Revise el Diario antes de conciliar.');
+  const a=asientos[0],deb=_cuentaOperativa(a.debitoId),cred=_cuentaOperativa(a.creditoId);
+  if(deb?.id!==c.id||cred?.codigo!=='1110'||a.fecha!==r.fecha||!Number.isFinite(Number(r.total))||Number(r.total)<=0||Math.abs(Number(a.monto)-Number(r.total))>0.005||!Number.isFinite(Number(a.monto)))throw Error('La cuenta, fecha o importe de la póliza no coincide con el banco y el recibo. Se requiere revisión contable; no se modificó nada.');
+  if(getPeriodosCerrados().includes(String(a.fecha).slice(0,7)))throw Error('Período cerrado: requiere revisión contable autorizada.');
+  const relacionados=movs.filter(m=>m.reciboId===id||m.asientoId===a.id||m.id==='mov_cobro_'+id);
+  if(relacionados.length>1||relacionados.some(m=>m.anulado||m.conciliado))throw Error('Hay movimientos previos, anulados o conciliados. Revise el historial antes de continuar.');
+  const previo=relacionados[0];
+  if(previo&&getBancos().some(x=>x.id===previo.bancoId))throw Error('El recibo ya tiene un banco vinculado.');
+  if(previo&&(previo.tipo!=='deposito'||previo.fecha!==a.fecha||Math.abs(Number(previo.monto)-Number(r.total))>0.005||!Number.isFinite(Number(previo.monto))))throw Error('El depósito anterior no coincide con la póliza. Revise el historial.');
+  const mov=cobroMovimiento(r,bancoId,a);
+  if(cobroReferenciaDuplicada(bancoId,mov.referencia,previo?.id)||movs.some(m=>!m.anulado&&m.id!==previo?.id&&m.bancoId===bancoId&&m.tipo==='deposito'&&m.fecha===mov.fecha&&Math.abs(Number(m.monto)-mov.monto)<0.005))throw Error('Existe un posible depósito duplicado (referencia o fecha e importe). Revise el banco; no se agregará otro.');
+  const nuevo=previo?{...previo,...mov,id:previo.id,creadoEn:previo.creadoEn||previo.creado||mov.creadoEn}:mov;
+  return {r,b,a,mov:nuevo,ingresos:ingresos.map(i=>i.id===id?{...i,bancoId,bancoNombre:b.nombre,cuentaCobro:c.codigo,bancoVinculadoEn:new Date().toISOString()}:i),movs:previo?movs.map(m=>m.id===previo.id?nuevo:m):[...movs,nuevo]};
+}
+function abrirVinculoCobroHistorico(id){
+  const bancos=cobroBancosValidos(),r=getIngresos().find(i=>i.id===id);
+  if(!r)return;
+  if(!bancos.length){mostrarToast('Primero cree un banco en quetzales con cuenta contable válida en Bancos.','error');return;}
+  const opcion=prompt('Seleccione el banco donde realmente recibió el dinero:\n'+bancos.map((b,i)=>(i+1)+'. '+b.nombre+' — '+(b.cuentaNum||'')).join('\n'));
+  if(opcion===null)return;
+  const b=bancos[Number(opcion)-1];if(!b){mostrarToast('Banco inválido','error');return;}
+  try{
+    const p=cobroPrepararVinculoHistorico(id,b.id);
+    if(!confirm('¿Vincular '+r.numero+' por Q '+fmt(r.total)+' del '+r.fecha+' a '+b.nombre+'?\n\nSolo si el depósito realmente se recibió allí y NO está incluido en el saldo inicial ni registrado por separado. Se conserva la póliza original y no se vuelve a contabilizar.'))return;
+    const actual=cobroPrepararVinculoHistorico(id,b.id);
+    setMovBancos(actual.movs);setIngresos(actual.ingresos);
+    verIngreso(id);renderIngresos();mostrarToast('Recibo vinculado al banco sin generar otra póliza. Verifique saldo y sincronización.','success');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+
 function guardarIngreso() {
   const tipo         = document.getElementById('ing-tipo').value;
   const numero       = document.getElementById('ing-num').value.trim();
@@ -16306,7 +16360,10 @@ function guardarIngreso() {
   const total    = subtotal + iva;
 
   // Cuentas automáticas según tipo
-  const partida = CUENTAS_INGRESO[tipo] || CUENTAS_INGRESO['factura'];
+  const bancoCobro = tipo==='recibo' ? cobroCuentaBanco(bancoSeleccionado) : null;
+  if (tipo==='recibo' && estado!=='anulado' && !_ingresoEditandoId && !bancoCobro) { mostrarToast('Registre y seleccione un banco en quetzales con cuenta contable válida antes de guardar el cobro.', 'error'); return; }
+  if (tipo==='factura' && estado==='pagado' && (!_ingresoEditandoId || getIngresos().find(i=>i.id===_ingresoEditandoId)?.estado!=='pagado')) { mostrarToast('Guarde la factura pendiente y use Registrar cobro para seleccionar banco y generar el recibo.', 'error'); return; }
+  const partida = bancoCobro ? {...CUENTAS_INGRESO.recibo,debito:{cod:bancoCobro.codigo,nom:bancoCobro.nombre}} : (CUENTAS_INGRESO[tipo] || CUENTAS_INGRESO['factura']);
   const cuentaIngreso = partida.credito.cod;
   const cuentaCobro   = partida.debito.cod;
   if (!Number.isFinite(total) || total <= 0 || lineas.some(l=>l.cant<=0 || l.precio<0) || getPeriodosCerrados().includes(fecha.slice(0,7))) {
@@ -16327,6 +16384,8 @@ function guardarIngreso() {
     const idx = lista.findIndex(i => i.id === _ingresoEditandoId);
     if (idx !== -1) {
       const anterior = lista[idx];
+      if((anterior.tipo==='recibo'||tipo==='recibo') && (String(anterior.tipo)!==tipo||anterior.estado!==estado)){mostrarToast('Revierta el cobro desde el detalle del recibo antes de modificar su tipo o estado.','error');return;}
+      if (anterior.tipo==='recibo' && (String(anterior.bancoId||'')!==bancoSeleccionado || String(anterior.boletaDeposito||'')!==boletaDeposito)) { mostrarToast('Para corregir el banco de un recibo existente use Vincular a banco desde su detalle o una reversión autorizada.', 'error'); return; }
       const solicitado=_esVentaActivo?document.getElementById('ing-activo-baja-select')?.value||null:anterior.activoVentaId||null;
       if((anterior.activoVentaId||null)!==solicitado){mostrarToast('No se puede cambiar el activo de un documento existente. Use la conciliación de la baja.','error');return;}
       if (getAsientos().some(a=>a.ingresoId===anterior.id&&!a.anulado) &&
@@ -16357,6 +16416,7 @@ function guardarIngreso() {
       ? (document.getElementById('ing-factura-ref')?.value || '')
       : '';
 
+    if(tipo==='recibo'&&estado!=='anulado'&&facturaRef){const f=lista.find(i=>i.id===facturaRef);if(!f||f.tipo!=='factura'||f.anulado||f.estado==='anulado'||f.clienteId!==clienteId||getAsientos().some(a=>a.ingresoId===f.id&&a.origen==='cobro'&&!a.anulado)||total>_calcularSaldoFactura(f.id,lista)+0.005){mostrarToast('Revise la factura vinculada y el saldo disponible. Para anticipos use el flujo de CxC.','error');return;}}
     // Venta de activo fijo
     const esVentaActivo = document.getElementById('ing-es-venta-activo')?.checked || false;
     const _rawActivoId  = document.getElementById('ing-activo-baja-select')?.value || '';
@@ -16369,6 +16429,7 @@ function guardarIngreso() {
       return;
     }
 
+    if(tipo==='recibo' && estado!=='anulado' && cobroReferenciaDuplicada(bancoSeleccionado,boletaDeposito||numero)) { mostrarToast('Referencia bancaria ya registrada. Revise el movimiento existente.', 'error'); return; }
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre,
       proyectoId: document.getElementById('ing-proyecto')?.value || null,
@@ -16478,33 +16539,14 @@ function guardarIngreso() {
     } else {
       mostrarToast('✅ Documento guardado y asiento contable generado', 'success');
     }
-    // Si tiene boleta de depósito, registrar automáticamente en Bancos
-    if (tipo === 'recibo' && boletaDeposito && estado !== 'anulado') {
-      const bancosList = getBancos();
-      // Usar banco seleccionado en el recibo; si no eligió, tomar el primero disponible
-      const bancoId = bancoSeleccionado || (bancosList.length ? bancosList[0].id : null);
-      const banco   = bancosList.find(b => b.id === bancoId);
-      const movBancos  = getMovBancos();
-      movBancos.push({
-        id: 'bmov_' + Date.now(),
-        fecha,
-        tipo: 'deposito',
-        bancoId,
-        descripcion: `Depósito — ${numero} ${clienteNombre}`,
-        referencia: boletaDeposito,
-        monto: total,
-        reciboId: nuevo.id,
-        clienteId,
-        clienteNombre,
-        creado: new Date().toISOString()
-      });
-      setMovBancos(movBancos);
-      const nomBanco = banco ? banco.nombre : 'Bancos';
-      mostrarToast(`🏦 Boleta ${boletaDeposito} registrada en ${nomBanco}`, 'success');
+    // Todo recibo vigente registra un único depósito, aunque no tenga boleta.
+    if (tipo === 'recibo' && estado !== 'anulado') {
+      const asiento = getAsientos().find(a=>a.ingresoId===nuevo.id&&!a.anulado&&a.origen==='ingreso');
+      setMovBancos([...getMovBancos(), cobroMovimiento(nuevo,bancoSeleccionado,asiento)]);
     }
 
     // Si el Recibo está vinculado a una Factura, revisar si queda saldada
-    if (tipo === 'recibo' && facturaRef) {
+    if (tipo === 'recibo' && facturaRef && estado!=='anulado') {
       const idxFac = lista.findIndex(i => i.id === facturaRef);
       if (idxFac >= 0) {
         const fac = lista[idxFac];
@@ -16512,7 +16554,7 @@ function guardarIngreso() {
         const totalRecibos = lista
           .filter(r => r.tipo === 'recibo' && r.facturaRef === facturaRef && r.estado!=='anulado')
           .reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
-        if (totalRecibos >= totalFac) {
+        if (_calcularSaldoFactura(fac.id,lista)<=0.005) {
           lista[idxFac] = { ...fac, estado: 'pagado' };
           mostrarToast(`✅ Factura ${fac.numero} marcada como Pagada automáticamente`, 'success');
         }
@@ -16667,15 +16709,23 @@ function verIngreso(id) {
     </div>
   `;
   const btnPag = document.getElementById('btn-marcar-pagado');
-  if (btnPag) btnPag.style.display = (ing.estado !== 'pagado' && ing.estado !== 'anulado') ? '' : 'none';
+  if (btnPag) { btnPag.textContent='Registrar cobro'; btnPag.style.display = (ing.tipo==='factura' && ing.estado !== 'pagado' && ing.estado !== 'anulado' && !ing.anulado) ? '' : 'none'; }
 
   // Botones dinámicos en footer (Revertir Cobro + Anular)
   const footerEl = document.querySelector('#modal-ver-ingreso .modal-footer');
   // Limpiar botones previos
-  ['btn-revertir-cobro-cxc','btn-anular-ingreso','btn-poliza-ingreso'].forEach(bid => {
+  ['btn-revertir-cobro-cxc','btn-anular-ingreso','btn-poliza-ingreso','btn-vincular-banco'].forEach(bid => {
     const b = document.getElementById(bid); if (b) b.remove();
   });
   if(footerEl){const btnPol=document.createElement('button');btnPol.type='button';btnPol.id='btn-poliza-ingreso';btnPol.className='btn btn-primary';btnPol.textContent='📒 Ver póliza contable';btnPol.onclick=()=>erpVerPoliza('ingreso',id);footerEl.appendChild(btnPol);}
+  if (ing.tipo==='recibo' && ing.estado!=='anulado' && !ing.anulado) {
+    const vinculos=getMovBancos().filter(m=>m.reciboId===id&&!m.anulado);
+    const b=vinculos.length===1?getBancos().find(b=>b.id===vinculos[0].bancoId):null;
+    const panel=document.createElement('div');panel.style.cssText='padding:10px;margin-bottom:12px;background:#f0f4fa;border-radius:6px;font-size:13px;';
+    panel.textContent=b?'Banco vinculado: '+b.nombre+' · Ref. '+(vinculos[0].referencia||ing.numero):'⚠ Cobro sin banco vinculado correctamente. Revise el depósito antes de conciliar.';
+    document.getElementById('modal-ver-ing-body').prepend(panel);
+    if(!b&&footerEl){const btn=document.createElement('button');btn.type='button';btn.id='btn-vincular-banco';btn.className='btn btn-primary';btn.textContent='🏦 Vincular a banco';btn.onclick=()=>abrirVinculoCobroHistorico(id);footerEl.appendChild(btn);}
+  }
   if (footerEl && ing.estado !== 'anulado') {
     // Botón Revertir Cobro — solo para recibos no anulados
     if (ing.tipo === 'recibo') {
@@ -16708,53 +16758,11 @@ function verIngreso(id) {
 }
 
 function marcarIngresoComoPagado() {
-  if (!_verIngresoId) return;
-  const lista = getIngresos();
-  const idx = lista.findIndex(i => i.id === _verIngresoId);
-  if (idx === -1) return;
-
-  const ing = lista[idx];
-  lista[idx].estado = 'pagado';
-  setIngresos(lista);
-
-  // Segunda partida solo para Facturas pagadas: Débito 1102 Bancos / Crédito 1110 CxC Clientes
-  if (ing.tipo === 'factura') {
-    const cuentas = getCuentas();
-    const cD = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.debito.cod);
-    const cC = cuentas.find(c => c.codigo === CUENTA_COBRO_PAGO.credito.cod);
-    // Dedup: evitar doble asiento de cobro
-    const asientos = getAsientos();
-    const yaHayAsiCobro = asientos.some(a => a.ingresoId === ing.id && a.origen === 'cobro' && !a.anulado);
-    if (!yaHayAsiCobro) {
-      if (!cD || !cC) {
-        mostrarToast('No se pudo generar asiento de cobro: cuentas contables no configuradas.', 'error');
-      } else {
-        const fechaCobro = new Date().toISOString().slice(0,10);
-        const ok = _contabilizarAsientos([{
-          id: 'asi-cobro-' + ing.id,
-          numero: asientos.length + 1,
-          fecha: fechaCobro,
-          descripcion: `Cobro Factura ${ing.numero} — ${ing.clienteNombre}`,
-          debitoId:     cD.id,
-          debitoNombre: `${CUENTA_COBRO_PAGO.debito.cod} ${CUENTA_COBRO_PAGO.debito.nom}`,
-          creditoId:    cC.id,
-          creditoNombre:`${CUENTA_COBRO_PAGO.credito.cod} ${CUENTA_COBRO_PAGO.credito.nom}`,
-          monto: ing.total,
-          referencia: ing.numero,
-          ingresoId: ing.id,
-          creadoEn: new Date().toISOString(),
-          origen: 'cobro'
-        }], 'Ingresos/Cobro', fechaCobro);
-        if (!ok) return;
-      }
-    }
-    // Actualizar CxC vinculada a cobrado
-    _actualizarCxCDesdeIngreso({ ...ing, estado: 'pagado' });
-  }
-
-  mostrarToast('✅ Documento marcado como pagado y asiento de cobro generado', 'success');
+  const ing=getIngresos().find(i=>i.id===_verIngresoId);
+  if(!ing||ing.tipo!=='factura'||ing.estado==='anulado'||ing.anulado||ing.estado==='pagado')return;
+  if(getAsientos().some(a=>a.ingresoId===ing.id&&a.origen==='cobro'&&!a.anulado)){mostrarToast('Ya existe una póliza de cobro directa. Revise su conciliación antes de registrar otro cobro.','error');return;}
   cerrarModal('modal-ver-ingreso');
-  renderIngresos();
+  abrirPagoCxC(ing.id,ing.clienteId,ing.clienteNombre);
 }
 
 /* ── Helper: crear o actualizar registro CxC cuando se emite/edita/cobra una Factura ── */
@@ -16807,6 +16815,7 @@ function _actualizarCxCDesdeIngreso(ing) {
 function anularIngreso(id) {
   const ing = getIngresos().find(i => i.id === id);
   if (!ing) return;
+  if(ing.tipo==='recibo')return revertirPagoCxC(id);
 
   const tipoLabel = { factura:'Factura', recibo:'Recibo de Caja', nota_credito:'Nota de Crédito' };
   const tipo = tipoLabel[ing.tipo] || 'Documento';
@@ -16860,7 +16869,7 @@ function anularIngreso(id) {
   }
 
   // Si era Recibo con boleta de depósito, anular el movimiento bancario vinculado
-  if (ing.tipo === 'recibo' && ing.boletaDeposito) {
+  if (ing.tipo === 'recibo') {
     const movBancos = getMovBancos();
     const mvIdx = movBancos.findIndex(m => m.reciboId === id);
     if (mvIdx >= 0) {
@@ -23820,7 +23829,7 @@ function abrirPagoCxC(facturaId, clienteId, clienteNombre) {
 
   const recibosAsoc = ingresos.filter(r => r.tipo === 'recibo' && r.facturaRef === facturaId && r.estado !== 'anulado');
   const totalPagado = recibosAsoc.reduce((s,r) => s + (parseFloat(r.total)||0), 0);
-  const saldo       = (parseFloat(factura.total)||0) - totalPagado;
+  const saldo       = _calcularSaldoFactura(facturaId,ingresos);
 
   document.getElementById('pcxc-factura-id').value  = facturaId;
   document.getElementById('pcxc-cliente-id').value  = clienteId;
@@ -23837,9 +23846,10 @@ function abrirPagoCxC(facturaId, clienteId, clienteNombre) {
 
   // Poblar bancos
   const selBanco = document.getElementById('pcxc-banco');
-  const bancos   = getBancos ? getBancos() : [];
-  selBanco.innerHTML = '<option value="">— Sin banco —</option>' +
-    bancos.map(b => `<option value="${b.id}">${b.nombre}</option>`).join('');
+  const bancos   = cobroBancosValidos();
+  selBanco.innerHTML = '<option value="">— Seleccione banco —</option>' +
+    bancos.map(b => `<option value="${erpIdentityHtml(b.id)}">${erpIdentityHtml(b.nombre)} — ${erpIdentityHtml(b.cuentaNum||'')}</option>`).join('');
+  if(bancos.length===1)selBanco.value=bancos[0].id;
 
   document.getElementById('modal-pago-cxc').style.display = 'flex';
 }
@@ -23874,12 +23884,14 @@ async function guardarPagoCxC() {
   const notas      = document.getElementById('pcxc-notas').value.trim();
   const esAnticipo = document.getElementById('pcxc-es-anticipo')?.checked || false;
 
-  if (!montoInput || montoInput <= 0) { mostrarToast('Ingrese un monto válido', 'error'); return; }
+  if (!Number.isFinite(montoInput) || montoInput <= 0) { mostrarToast('Ingrese un monto válido', 'error'); return; }
   if (!fecha)                          { mostrarToast('Seleccione la fecha del pago', 'error'); return; }
 
   const ingresos    = getIngresos();
   const factura     = ingresos.find(i => i.id === facturaId);
-  if (!factura) return;
+  if (!factura || factura.tipo!=='factura'||factura.anulado||factura.estado==='anulado') return;
+  if(getAsientos().some(a=>a.ingresoId===facturaId&&a.origen==='cobro'&&!a.anulado)){mostrarToast('Ya existe póliza de cobro directa. Revise antes de registrar otro cobro.','error');return;}
+  if(!cobroCuentaBanco(bancoId)){mostrarToast('Registre y seleccione un banco en quetzales con cuenta contable válida.','error');return;}
 
   // Saldo real: total factura − recibos activos − NC aplicadas
   const saldoActual = _calcularSaldoFactura(facturaId, ingresos);
@@ -23901,7 +23913,7 @@ async function guardarPagoCxC() {
 
   const cliente  = getClientes().find(c => c.id === clienteId);
   const banco    = getBancos ? getBancos().find(b => b.id === bancoId) : null;
-  if (!banco || !_cuentaOperativa(banco.cuentaContable || banco.cuentaContableId) || !_cuentaOperativa('1110') || getPeriodosCerrados().includes(fecha.slice(0,7))) {
+  if (!banco || !cobroCuentaBanco(bancoId) || !_cuentaOperativa('1110') || getPeriodosCerrados().includes(fecha.slice(0,7)) || cobroReferenciaDuplicada(bancoId,boleta||numero)) {
     mostrarToast('Cobro bloqueado: revise banco, cuentas y período contable.', 'error'); return;
   }
   const reciboId = 'ing_' + Date.now();
@@ -23916,6 +23928,8 @@ async function guardarPagoCxC() {
     total:          monto,
     subtotal:       monto,
     iva:            0,
+    aplicaIva:      false,
+    lineas:         [{desc: 'Cobro factura '+factura.numero,cant:1,precio:monto}],
     estado:         'pagado',
     facturaRef:     facturaId,
     bancoId:        bancoId || null,
@@ -23926,69 +23940,18 @@ async function guardarPagoCxC() {
     creadoEn:       new Date().toISOString(),
   };
 
+  // Validar la póliza antes de cambiar documentos o saldos.
+  const ctaBanco=cobroCuentaBanco(bancoId),ctaCxC=_cuentaOperativa('1110'),asientos=getAsientos();
+  const asiento={id:'asi-cobro-'+reciboId,numero:asientos.length+1,fecha,descripcion:'Cobro '+numero+' — '+factura.numero,debitoId:ctaBanco.id,debitoNombre:ctaBanco.codigo+' '+ctaBanco.nombre,creditoId:ctaCxC.id,creditoNombre:ctaCxC.codigo+' '+ctaCxC.nombre,monto,referencia:boleta||numero,ingresoId:reciboId,facturaRef:facturaId,origen:'cobro',creadoEn:new Date().toISOString()};
+  try{_validarPartidaDoble([asiento],'Cobro CxC',fecha);}catch(e){mostrarToast(e.message,'error');return;}
+  const mov=cobroMovimiento(recibo,bancoId,asiento);
+  recibo.cuentaCobro=ctaBanco.codigo;
   ingresos.push(recibo);
-
-  // Actualizar estado de la factura según saldo restante
   const saldoRestante = saldoActual - Math.min(monto, saldoActual);
-  const idxFac = ingresos.findIndex(i => i.id === facturaId);
-  if (idxFac >= 0 && saldoRestante <= 0.005) {
-    ingresos[idxFac] = { ...ingresos[idxFac], estado: 'pagado' };
-  } else if (idxFac >= 0 && ingresos[idxFac].estado !== 'pendiente') {
-    // Reabrir si estaba marcada pagada pero aún tiene saldo
-    ingresos[idxFac] = { ...ingresos[idxFac], estado: 'pendiente' };
-  }
-  setIngresos(ingresos);
-  _actualizarCxCDesdeIngreso(ingresos[idxFac >= 0 ? idxFac : 0]);
-
-  // ── Asiento contable: DR Bancos (1102) / CR CxC Clientes (1110) ──────────
-  const cuentas  = getCuentas ? getCuentas() : [];
-  const ctaBanco = banco
-    ? cuentas.find(c => c.codigo === (banco.cuentaContable || banco.cuentaContableId))
-      || cuentas.find(c => c.codigo === '1102')
-    : cuentas.find(c => c.codigo === '1102');
-  const ctaCxC   = cuentas.find(c => c.codigo === '1110');
-  if (ctaBanco && ctaCxC && getAsientos && setAsientos) {
-    const asientos = getAsientos();
-    asientos.push({
-      id:           'asi-cobro-' + reciboId,
-      numero:       asientos.length + 1,
-      fecha,
-      descripcion:  `Cobro${recibo.esAnticipo?' anticipo':''}: ${numero} — ${factura.numero||''} (${cliente?.nombre||''})`,
-      debitoId:     ctaBanco.id,
-      debitoNombre: `${ctaBanco.codigo} ${ctaBanco.nombre}`,
-      creditoId:    ctaCxC.id,
-      creditoNombre:`${ctaCxC.codigo} ${ctaCxC.nombre}`,
-      monto,
-      referencia:   boleta || numero,
-      ingresoId:    reciboId,
-      facturaRef:   facturaId,
-      origen:       'cobro',
-      creadoEn:     new Date().toISOString(),
-    });
-    setAsientos(asientos);
-  }
-
-  // ── Movimiento bancario (con reciboId para trazabilidad y reversión) ──────
-  if (bancoId) {
-    const movs = getMovBancos();
-    // Evitar duplicado si ya existe movimiento para este recibo
-    if (!movs.find(m => m.reciboId === reciboId)) {
-      movs.push({
-        id:          'mov_cxc_' + reciboId,
-        bancoId,
-        tipo:        'deposito',
-        fecha,
-        descripcion: `Cobro ${factura.numero||''} — ${cliente?.nombre||''} ${boleta ? '| Ref: '+boleta : ''}`,
-        monto,
-        reciboId,
-        facturaRef:  facturaId,
-        categoriaId: '',
-        generadoAuto: true,
-        creadoEn:    new Date().toISOString(),
-      });
-      setMovBancos(movs);
-    }
-  }
+  const idxFac=ingresos.findIndex(i=>i.id===facturaId);
+  ingresos[idxFac]={...ingresos[idxFac],estado:saldoRestante<=0.005?'pagado':'pendiente'};
+  setAsientos([...asientos,asiento]);setMovBancos([...getMovBancos(),mov]);setIngresos(ingresos);
+  _actualizarCxCDesdeIngreso(ingresos[idxFac]);
 
   cerrarModal('modal-pago-cxc');
   const msgExtra = recibo.esAnticipo ? ` — ANTICIPO (excede saldo Q ${fmt(saldoActual)})` : (saldoRestante <= 0.005 ? ' — Factura saldada ✔' : ` — Saldo restante: Q ${fmt(saldoRestante)}`);
@@ -24008,6 +23971,7 @@ function revertirPagoCxC(reciboId) {
   const movBanc = getMovBancos ? getMovBancos().find(m => m.reciboId === reciboId && !m.anulado) : null;
   const banco   = movBanc && getBancos ? getBancos().find(b => b.id === movBanc.bancoId) : null;
 
+  if(getPeriodosCerrados().includes(String(recibo.fecha||'').slice(0,7))||getAsientos().some(a=>a.ingresoId===reciboId&&!a.anulado&&getPeriodosCerrados().includes(String(a.fecha||'').slice(0,7)))||getMovBancos().some(m=>m.reciboId===reciboId&&!m.anulado&&(m.conciliado||getPeriodosCerrados().includes(String(m.fecha||'').slice(0,7))))){mostrarToast('Cobro en período cerrado o conciliado: requiere reversión autorizada.','error');return;}
   const msgBanco = banco ? `\n\nTambién se anulará el movimiento bancario en ${banco.nombre}.` : '';
   if (!confirm(`¿Revertir cobro ${recibo.numero}?\n\nQ ${fmt(recibo.total)} — ${recibo.clienteNombre||''}\nFecha: ${recibo.fecha}${msgBanco}\n\nLa factura vinculada volverá a estado PENDIENTE.`)) return;
 
