@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-boletas-profesionales-20261204">
+<meta name="domus-terra-build" content="beta-nomina-impresion-acceso-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -7554,6 +7554,7 @@ function erpClearCloudViews() {
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   erpCloudViewVersion++;
   erpAuditView=null;
+  if(typeof nominaLimpiarImpresion==='function')nominaLimpiarImpresion();
   for(const id of ['nom-rpt-preview','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
   for(const id of ['modal-nom-reporte','modal-nom-permiso']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
   for(const id of ['nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
@@ -10870,13 +10871,38 @@ function allMateriales() {
 
 // ========== NAVEGACIÓN ==========
 let erpNominaPermitida=false;
+// El token puede renovarse mientras está abierto un detalle. No confíes en la
+// bandera de navegación: revalida el mismo usuario y el permiso real del servidor.
+async function erpVerificarAccesoNomina(){
+  let esperado=erpIdentityActor||erpAutoOwner()||'';
+  const pausa=()=>new Promise(resolve=>setTimeout(resolve,250));
+  for(let intento=0;intento<4;intento++){
+    const version=erpAuthGeneration;
+    if(!_sbConnected||!_sbClient){await pausa();continue;}
+    let actor,r,actual;
+    try{
+      actor=await erpCloudActor();
+      if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
+      if((esperado&&actor!==esperado)||(erpAutoOwner()&&erpAutoOwner()!==actor))throw Error('La cuenta cambió. Inicia sesión con la cuenta autorizada.');
+      esperado=actor;
+      r=await _sbClient.rpc('erp_nomina_acceso');
+      if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
+      actual=await erpCloudActor();
+    }catch(e){
+      if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
+      erpNominaPermitida=false;throw e;
+    }
+    if(actual!==actor){erpNominaPermitida=false;throw Error('La sesión cambió. Abre nuevamente el detalle.');}
+    if(version!==erpAuthGeneration||!_sbConnected){await pausa();continue;}
+    if(r.error){erpNominaPermitida=false;throw Error('No fue posible verificar el permiso de nómina. Comprueba la conexión e inténtalo de nuevo.');}
+    if(r.data!==true){erpNominaPermitida=false;throw Error('No tienes autorización vigente de nómina; se requiere acceso de administrador y MFA verificado.');}
+    erpNominaPermitida=true;return {actor,version};
+  }
+  erpNominaPermitida=false;throw Error('La sesión se está renovando o no está conectada. Espera un momento y vuelve a intentar.');
+}
 async function erpAbrirNomina(){
-  erpNominaPermitida=false;
-  try{
-    const actor=await erpCloudActor(),r=await _sbClient.rpc('erp_nomina_acceso');
-    if(r.error||r.data!==true||await erpCloudActor()!==actor)throw new Error('RRHH requiere acceso del administrador y MFA verificado');
-    erpNominaPermitida=true;showView('nomina');
-  }catch(e){mostrarToast(e.message,'error');}
+  try{await erpVerificarAccesoNomina();showView('nomina');}
+  catch(e){mostrarToast(e.message,'error');}
 }
 function showView(id) {
   if(id==='nomina'&&(!_sbConnected||!erpNominaPermitida)){mostrarToast('Abra Recursos Humanos con autenticación y permiso vigente','error');return;}
@@ -27812,8 +27838,8 @@ function verAsientosNomina(planillaId) {
   }, 300);
 }
 
-function verPlanillaDetalle(id) {
-  try{nomRRHHAcceso();}catch(e){mostrarToast(e.message,'error');return;}
+async function verPlanillaDetalle(id) {
+  try{await erpVerificarAccesoNomina();}catch(e){mostrarToast(e.message,'error');return;}
   const p = getPlanillas().find(x => x.id === id);
   if (!p) return;
   _nominaPlanDetalleId=p.id;_empFichaActual=null;
@@ -27856,6 +27882,12 @@ function verPlanillaDetalle(id) {
 }
 
 let nominaBoletaContexto=null,nominaVistaActiva=false;
+function nominaLimpiarImpresion(){
+  _nominaPlanDetalleId=null;_empFichaActual=null;nominaBoletaContexto=null;nominaVistaActiva=false;
+  for(const id of ['ver-plan-contenido','nom-boletas-lista','nom-boletas-periodo','nom-boletas-contador']){const el=document.getElementById(id);if(el)el.replaceChildren();}
+  const f=document.getElementById('nom-print-frame');if(f)f.srcdoc='';
+  for(const id of ['modal-ver-planilla','modal-nom-boletas','modal-nom-print'])cerrarModal(id);
+}
 function nominaDocumentoPlanilla(id,soloVigente=false){
   nomRRHHAcceso();
   const p=getPlanillas().find(x=>x.id===id);
@@ -27920,10 +27952,17 @@ function nominaAbrirImpresion(titulo,contenido,paisaje=false){
   frame.srcdoc=nominaHtmlImpresion(titulo,contenido,paisaje,false);abrirModal('modal-nom-print');
 }
 function nominaVistaImpresionLista(){const frame=document.getElementById('nom-print-frame'),btn=document.getElementById('nom-print-imprimir');if(btn)btn.disabled=!nominaVistaActiva||!frame?.contentDocument?.querySelector('.sheet');}
-function nominaImprimirVista(){try{nomRRHHAcceso();const frame=document.getElementById('nom-print-frame');if(!nominaVistaActiva||!frame?.contentDocument?.querySelector('.sheet'))throw Error('Espera a que cargue el documento.');frame.contentWindow.focus();frame.contentWindow.print();}catch(e){mostrarToast(e.message,'error');}}
+async function nominaImprimirVista(){
+  const btn=document.getElementById('nom-print-imprimir'),frame=document.getElementById('nom-print-frame'),firma=frame?.srcdoc;
+  if(btn?.disabled)return;if(btn)btn.disabled=true;
+  try{await erpVerificarAccesoNomina();if(!nominaVistaActiva||!frame?.contentDocument?.querySelector('.sheet')||frame.srcdoc!==firma)throw Error('La vista de impresión cambió; ábrela nuevamente.');frame.contentWindow.focus();frame.contentWindow.print();}
+  catch(e){mostrarToast(e.message,'error');}finally{nominaVistaImpresionLista();}
+}
 function nominaCerrarVistaImpresion(){nominaVistaActiva=false;const f=document.getElementById('nom-print-frame');if(f)f.srcdoc='';cerrarModal('modal-nom-print');}
-function nominaImprimirBoletas(id){
+async function nominaImprimirBoletas(id){
   try{
+    await erpVerificarAccesoNomina();
+    if(_nominaPlanDetalleId!==id||!document.getElementById('modal-ver-planilla')?.classList.contains('open'))return;
     const p=nominaDocumentoPlanilla(id,true),esc=erpIdentityHtml,emps=getEmpleados(),root=document.getElementById('nom-boletas-lista');
     if(!root)throw Error('No se encontró el selector de boletas.');
     nominaBoletaContexto={id:p.id,firma:JSON.stringify(p.lineas)};
@@ -27947,17 +27986,28 @@ function nominaFiltrarBoletas(){
 }
 function nominaSeleccionarTodasBoletas(checked){for(const opt of nominaBoletaOpciones())opt.checked=checked;nominaActualizarBoletas();}
 function nominaCerrarBoletas(){nominaBoletaContexto=null;document.getElementById('nom-boletas-lista').replaceChildren();cerrarModal('modal-nom-boletas');document.getElementById('ver-plan-boletas')?.focus();}
-function nominaImprimirSeleccion(){
+async function nominaImprimirSeleccion(){
+  const contexto=nominaBoletaContexto,btn=document.getElementById('nom-boletas-imprimir');
+  if(btn?.disabled)return;if(btn)btn.disabled=true;
   try{
-    if(!nominaBoletaContexto)throw Error('Abre el selector de boletas.');
-    const p=nominaDocumentoPlanilla(nominaBoletaContexto.id,true);if(JSON.stringify(p.lineas)!==nominaBoletaContexto.firma)throw Error('La planilla cambió. Cierra y abre de nuevo el selector.');
+    if(!contexto)throw Error('Abre el selector de boletas.');
+    await erpVerificarAccesoNomina();
+    if(nominaBoletaContexto!==contexto||!document.getElementById('modal-nom-boletas')?.classList.contains('open'))return;
+    const p=nominaDocumentoPlanilla(contexto.id,true);if(JSON.stringify(p.lineas)!==contexto.firma)throw Error('La planilla cambió. Cierra y abre de nuevo el selector.');
     const ids=nominaBoletaOpciones().filter(c=>c.checked).map(c=>Number(c.dataset.index));
     if(!ids.length||ids.some(i=>!Number.isInteger(i)||i<0||i>=p.lineas.length)||new Set(ids).size!==ids.length)throw Error('Selecciona al menos un empleado válido.');
     const docs=nominaDocumentoBoletas(p,ids.map(i=>p.lineas[i]));nominaAbrirImpresion('Boletas individuales — '+p.periodo+' · '+nominaTipoTexto(p.tipo),docs,false);
-  }catch(e){mostrarToast(e.message,'error');}
+  }catch(e){mostrarToast(e.message,'error');}finally{nominaActualizarBoletas();}
 }
-function nominaImprimirGeneral(id){
-  try{const p=nominaDocumentoPlanilla(id);nominaAbrirImpresion('Planilla de sueldos — '+p.periodo+' · '+nominaTipoTexto(p.tipo),nominaDocumentoGeneral(p),true);}catch(e){mostrarToast(e.message,'error');}
+async function nominaImprimirGeneral(id){
+  const btn=document.getElementById('btn-imprimir-ficha');
+  if(btn?.disabled)return;if(btn){btn.disabled=true;btn.textContent='Comprobando permiso…';}
+  try{
+    await erpVerificarAccesoNomina();
+    if(_nominaPlanDetalleId!==id||!document.getElementById('modal-ver-planilla')?.classList.contains('open'))return;
+    const p=nominaDocumentoPlanilla(id);nominaAbrirImpresion('Planilla de sueldos — '+p.periodo+' · '+nominaTipoTexto(p.tipo),nominaDocumentoGeneral(p),true);
+  }catch(e){mostrarToast(e.message,'error');}
+  finally{if(btn){btn.disabled=false;btn.textContent=_nominaPlanDetalleId?'🖨️ Imprimir planilla general':'🖨️ Imprimir';}}
 }
 
 // Registrar un pago YA efectuado. No instruye ni ejecuta transferencias.
@@ -28087,7 +28137,7 @@ function exportarPlanillaCSV() {
   URL.revokeObjectURL(url);
 }
 
-function imprimirPlanilla(){if(_nominaPlanDetalleId)nominaImprimirGeneral(_nominaPlanDetalleId);else window.print();}
+function imprimirPlanilla(){if(_nominaPlanDetalleId)return nominaImprimirGeneral(_nominaPlanDetalleId);else window.print();}
 
 
 const nomIgssCampos=['afiliacion','nombre1','nombre2','apellido1','apellido2','casada','centro','ocupacion','jornada','tipoSalario','ivs'];
