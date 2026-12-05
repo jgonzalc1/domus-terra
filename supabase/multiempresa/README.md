@@ -7,6 +7,10 @@ Fecha: 2026-12-05.
 - `02_pruebas_aislamiento_ficticio.sql` reproduce la estructura contra dos empresas activas ficticias y una inactiva, en una transacción que se revierte. No utiliza registros de empresas reales. Resultado en PostgreSQL 17: 25/25 aserciones. Se verificó al finalizar que no quedaron esquemas de ensayo y que las cantidades de control en producción permanecieron iguales.
 - `src/multiempresa/tenant-context.mjs` es un módulo de desarrollo para seleccionar empresa, validar una respuesta de autorización, separar caché por usuario y empresa, filtrar las lecturas y descartar respuestas de contextos anteriores. No está integrado con el ERP ni habilita escrituras. Resultado: 13/13 pruebas de Node (`node --test tests/multiempresa/tenant-context.test.mjs`).
 
+- `03_contabilidad_prototipo.sql`: 9 funciones y 14 disparadores adaptados, cuenta de cada partida del diario referenciada por empresa, bloqueos contables por empresa. `04_pruebas_contabilidad_ficticia.sql`: 20/20 aserciones.
+- `05_rpc_prototipo.sql`: guardado CAS y lote contable con actor y empresa explícitos, respaldo empresarial formato 3, sin preferencias personales. `06_pruebas_rpc_ficticias.sql`: 21/21 aserciones.
+- Las tres suites SQL son pruebas transaccionales alternativas; cada una crea y revierte su propio esquema de ensayo. No ejecutar en una base con un esquema de ensayo existente.
+
 ## Restricciones
 No ejecutar el prototipo en producción ni añadirlo al directorio de migraciones automáticas. No conectar clientes reales ni exponer el esquema en PostgREST. No copy/paste de credenciales, no migración de filas actuales, no eliminación de tablas. El módulo de cliente no sustituye RLS y la separación de claves de caché no equivale a cifrado.
 
@@ -29,12 +33,12 @@ La composición de tablas usa el esquema actual como plantilla sin copiar filas.
    - `movimientos_bancarios.pago_id` → `pagos_cxp.id`
    - `movimientos_inventario.oc_id` → `ordenes_compra.id`
    - `movimientos_inventario.proyecto_id` → `proyectos.id`
-   - `planillas.asiento_id` → `diario_contable.id`
+   - `planillas.asiento_id`: agrupación lógica de nómina (no crear FK a diario_contable.id).
    - `proyectos.cotizacion_id` → `cotizaciones.id`
    - `retenciones.asiento_id` → `diario_contable.id`
-   - Revisar `diario_partidas.cuenta_codigo` frente al catálogo contable por empresa, referencias polimórficas y otros identificadores embebidos.
-2. Adaptar los disparadores de cierre de períodos, diario, normalización de nómina, validaciones diferidas y bloqueos de concurrencia para incluir empresa en cada consulta y clave de bloqueo. Verificar nuevamente integridad contable y auditoría con registros ficticios.
-3. Reescribir el RPC de sincronización CAS, sincronización de nómina y respaldo para tomar una empresa explícita, verificar pertenencia activa y filtrar cada lectura/escritura. Revisar permisos que se deben conservar por tabla.
+   - `diario_partidas.cuenta_codigo`: FK compuesta implementada en el prototipo contable. Revisar referencias polimórficas y otros identificadores embebidos.
+2. Prototipo de disparadores, cierre, diario y nómina desarrollado y probado. Revisar cobertura de validaciones de detalle, concurrencia en sesiones reales y privilegios antes de habilitar el acceso. El campo planillas.asiento_id es actualmente un identificador lógico de agrupación, no una FK al diario; se conserva esa semántica.
+3. Prototipo RPC y respaldo empresarial desarrollado y probado. Falta integrar los contratos en el ERP, verificar el formato cifrado y su restauración, ajustar las concesiones mínimas y el alcance de las preferencias personales.
 4. Integrar selección de empresa y ámbito de lectura, escritura, sincronización, respaldos, impresión y caché. Evitar que la información se renderice o envíe antes de validar la empresa. Revisar preferencias del dashboard y las operaciones asíncronas al cambiar de empresa.
 5. Probar dos cuentas de prueba reales con MFA en un entorno aislado mediante toda la interfaz, y todos los módulos. Verificar reingreso, cambio, sesiones caducadas, respaldo/restauración y que la empresa ajena no aparece ni en reportes ni en exportaciones. No habilitar roles nuevos antes de probar su matriz de permisos.
 6. Preparar migración conservadora con inventario de registros, conciliación de saldos y respaldo cifrado verificado. Copiar solo a la empresa autorizada, comprobar equivalencia y obtener aprobación específica antes del cambio de producción. Dejar una ruta de reversión.
