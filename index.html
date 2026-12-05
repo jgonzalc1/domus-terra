@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-segunda-quincena-20261204">
+<meta name="domus-terra-build" content="beta-nomina-anulacion-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -693,6 +693,11 @@
   .nom-check-review{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-top:12px;}
   .nom-check-review input{flex:none;margin-top:2px;}
   #modal-planilla .modal-body{overflow-x:hidden;}
+  #modal-planilla .modal-footer{flex-wrap:wrap;}
+  #modal-planilla .modal-footer .btn:disabled{background:#e2e7ee!important;color:#687588!important;border:1px solid #cbd5e1!important;opacity:1;cursor:not-allowed;box-shadow:none;}
+  #modal-planilla #plan-anular{background:#b91c1c;color:white;border:1px solid #b91c1c;}
+  #modal-planilla #plan-anular[hidden]{display:none!important;}
+  #modal-planilla #plan-historial-status.nom-plan-registrada{background:#fff4e5;border-color:#e8c999;color:#79500c;}
 
 
   .kpi-mini { padding:10px 14px; border-radius:8px; min-width:120px; }
@@ -6087,6 +6092,7 @@
       <div class="modal-footer" style="flex-wrap:wrap;">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-planilla')">Cancelar</button>
         <button class="btn btn-secondary" onclick="calcularTotalesPlanilla()">🔄 Recalcular</button>
+        <button type="button" class="btn btn-danger" id="plan-anular" onclick="nominaSolicitarAnulacionPeriodo()" hidden disabled>✕ Anular planilla</button>
         <button class="btn btn-primary" id="plan-contabilizar" onclick="procesarPlanilla()" disabled>✅ Contabilizar y guardar</button>
       </div>
     </div>
@@ -27085,7 +27091,21 @@ function nominaIrConfig(fromPlan=false){
 }
 function nominaDesautorizar(){const el=document.getElementById('plan-confirmar');if(el)el.checked=false;nominaActualizarBoton();}
 let nominaGuardando=false;
-function nominaActualizarBoton(){const btn=document.getElementById('plan-contabilizar');if(btn)btn.disabled=!!nominaGuardando||!(window._nominaListaValidada&&document.getElementById('plan-confirmar')?.checked);}
+function nominaActualizarBoton(){
+  const btn=document.getElementById('plan-contabilizar'),ann=document.getElementById('plan-anular'),confirmar=document.getElementById('plan-confirmar');
+  if(!btn)return;
+  const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual',hist=getPlanillas(),superpuestas=nominaPlanillasSuperpuestas(hist,mes,tipo),registrada=superpuestas.length>0;
+  btn.disabled=!!nominaGuardando||registrada||!(window._nominaListaValidada&&confirmar?.checked);
+  btn.textContent=registrada?'🔒 Contabilizar y guardar':'✅ Contabilizar y guardar';
+  btn.title=registrada?'Este período ya tiene una planilla; no se permite contabilizar nuevamente.':'';
+  if(confirmar){confirmar.disabled=registrada||nominaGuardando;if(registrada)confirmar.checked=false;}
+  if(ann){
+    ann.hidden=!registrada;const disponibles=superpuestas.filter(p=>!nominaMotivoNoAnular(p,hist));
+    ann.disabled=!!nominaGuardando||!disponibles.length;
+    ann.textContent=superpuestas.length>1?'✕ Anular una planilla…':'✕ Anular planilla';
+    ann.title=disponibles.length?'Anular una planilla no pagada y conservar el historial.':superpuestas.map(p=>nominaTipoTexto(p.tipo)+': '+nominaMotivoNoAnular(p,hist)).join(' | ');
+  }
+}
 function nominaCambioPlan(){nominaDesautorizar();calcularTotalesPlanilla();}
 function nominaDiasPorDefecto(emp,tipo,mes){
   const max=tipo==='mensual'?30:15,inicio=mes+(tipo==='quincenal2'?'-16':'-01');
@@ -27401,7 +27421,30 @@ function nominaRevisionFirma(){
   const filas=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-row')].map(r=>({id:r.dataset.empid,incluido:r.querySelector('.plan-chk').checked,manual:r.querySelector('.plan-manual').checked,justificacion:r.querySelector('[data-justificacion]').value,v:nominaValoresFila(r)}));
   const emps=getEmpleados().filter(e=>filas.some(r=>r.id===e.id));return JSON.stringify({mes,tipo,cfg:nominaParametros(mes.slice(0,4)),filas,emps,hist:getPlanillas()});
 }
-function nominaPlanillaSuperpuesta(hist,mes,tipo){return hist.find(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));}
+function nominaTipoTexto(tipo){return ({mensual:'Mensual',quincenal1:'Primera quincena',quincenal2:'Segunda quincena'})[tipo]||String(tipo||'Tipo no definido');}
+function nominaPlanillasSuperpuestas(hist,mes,tipo){return hist.filter(p=>!p.anulada&&p.estado!=='anulada'&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual'));}
+function nominaPlanillaSuperpuesta(hist,mes,tipo){return nominaPlanillasSuperpuestas(hist,mes,tipo)[0];}
+function nominaMotivoNoAnular(p,hist=getPlanillas(),diario=getAsientos(),movs=getMovBancos(),cerrados=getPeriodosCerrados()){
+  if(!p||p.anulada||p.estado==='anulada')return 'La planilla ya está anulada o no existe.';
+  if(p.estado!=='contabilizada'||p.pagoNomina||movs.some(m=>m.planillaId===p.id)||diario.some(a=>a.id===p.id+'-PAGO'))return 'La planilla está pagada, tiene pagos vinculados o no está contabilizada.';
+  if(cerrados.includes(p.periodo))return 'El período contable está cerrado.';
+  // Una liquidación posterior puede haber utilizado los acumulados de ISR de esta planilla.
+  const empleados=new Set((p.lineas||[]).map(l=>l.empId)),posteriores=hist.filter(x=>x.id!==p.id&&!x.anulada&&['contabilizada','pagada'].includes(x.estado)&&String(x.periodo||'').slice(0,4)===String(p.periodo||'').slice(0,4)&&(x.periodo>p.periodo||(x.periodo===p.periodo&&p.tipo==='quincenal1'&&x.tipo==='quincenal2'))&&(x.lineas||[]).some(l=>empleados.has(l.empId)));
+  if(posteriores.length)return 'Hay planillas posteriores que utilizan estos acumulados de ISR. Revisa primero '+posteriores.map(x=>x.periodo+' '+nominaTipoTexto(x.tipo)).join(', ')+'.';
+  return '';
+}
+function nominaSolicitarAnulacionPeriodo(){
+  if(nominaGuardando)return;
+  const hist=getPlanillas(),mes=document.getElementById('plan-mes')?.value,tipo=document.getElementById('plan-tipo')?.value;
+  const lista=nominaPlanillasSuperpuestas(hist,mes,tipo).filter(p=>!nominaMotivoNoAnular(p,hist));
+  if(!lista.length){mostrarToast('No hay planillas disponibles para anular en este período.','error');return;}
+  let p=lista[0];
+  if(lista.length>1){
+    const elegido=prompt('Selecciona la planilla exacta que deseas anular (solo una):\n'+lista.map((x,i)=>(i+1)+'. '+x.periodo+' · '+nominaTipoTexto(x.tipo)+' · Líquido Q '+fmtMoney(x.totales?.liquidoPagar||0)).join('\n'));
+    if(elegido===null)return;p=lista[Number(elegido)-1];if(!p){mostrarToast('Selección inválida','error');return;}
+  }
+  return solicitarAnulacionNomina(p.id);
+}
 function nominaIrPrimeraQuincena(){
   const tipo=document.getElementById('plan-tipo');if(!tipo||tipo.value!=='quincenal2')return;
   if(!confirm('Cambiar a la primera quincena reinicia las novedades de esta vista preliminar. ¿Continuar?'))return;
@@ -27448,7 +27491,8 @@ function calcularTotalesPlanilla(){
   const hs=document.getElementById('plan-historial-status'),hm=document.getElementById('plan-historial-msg'),hb=document.getElementById('plan-ir-quincena1');
   if(hs&&hm&&hb){
     hs.style.display=bloqueada||tipo==='quincenal2'?'flex':'none';hb.style.display='none';
-    if(bloqueada){hm.textContent='Ya hay una planilla registrada que cubre este período. No se puede duplicar ni reemplazar.';}
+    hs.classList.toggle('nom-plan-registrada',!!bloqueada);
+    if(bloqueada){const lista=nominaPlanillasSuperpuestas(hist,mes,tipo);hm.textContent='🔒 Ya registrada: '+lista.map(p=>nominaTipoTexto(p.tipo)+' ('+p.estado+')').join(' · ')+'. Los importes de abajo son una vista preliminar, no modifican el registro. '+lista.map(p=>{const motivo=nominaMotivoNoAnular(p,hist);return motivo?nominaTipoTexto(p.tipo)+': '+motivo:'Para corregirla, utiliza Anular planilla y vuelve a generarla.';}).join(' ');}
     else if(tipo==='quincenal2'){
       const existePrimera=hist.some(p=>!p.anulada&&p.periodo===mes&&p.tipo==='quincenal1');
       if(primeraPendiente){hm.textContent=existePrimera?'Primera quincena registrada, pero '+primeraPendiente+' empleado(s) sin historial confirmado de ese pago. Revisa Detalle.':'Falta la primera quincena de '+mes+' para '+primeraPendiente+' empleado(s). Si aún no la registraste, empieza por esa quincena. Si ya la pagaste externamente, revisa y documenta el ISR en Detalle.';if(!existePrimera)hb.style.display='inline-flex';}
@@ -27464,7 +27508,7 @@ function calcularTotalesPlanilla(){
   for(const [name,n] of cards){const box=document.createElement('div');box.textContent=name;const b=document.createElement('b');b.textContent='Q '+fmtMoney(n);box.append(b);res.append(box);}
   const note=document.createElement('p');note.style.gridColumn='1/-1';note.className='nom-plan-note';
   const excluded=rows.length-selected;
-  note.textContent=errors.length?'Pendiente de revisión: '+errors.join(' | '):'✓ '+selected+' de '+rows.length+' empleados incluidos. Importes propuestos; revisa y autoriza para contabilizar.';
+  note.textContent=bloqueada?'🔒 Contabilización bloqueada: ya existe una planilla registrada para este período.':errors.length?'Pendiente de revisión: '+errors.join(' | '):'✓ '+selected+' de '+rows.length+' empleados incluidos. Importes propuestos; revisa y autoriza para contabilizar.';
   if(excluded)note.textContent+=' Atención: '+excluded+' empleado(s) quedarán fuera de esta planilla.';
   res.append(note);nominaFiltrarPlanilla();
   window._nominaRevisionFirma=nominaRevisionFirma();nominaDesautorizar();
@@ -27712,10 +27756,10 @@ function renderTablaPlanillas() {
           style="font-size:11px;padding:3px 8px;background:#e3f2fd;border:1px solid #90caf9;color:#1565c0;"
           onclick="verAsientosNomina('${p.asientoId}')">📒 Conta</button>` : '—'}
       </td>
-      <td><span class="badge" style="background:#e8f5e9;color:#1b5e20;">${p.estado||'—'}</span></td>
+      <td><span class="badge" style="${p.anulada||p.estado==='anulada'?'background:#fee2e2;color:#991b1b;':'background:#e8f5e9;color:#1b5e20;'}">${erpIdentityHtml(p.anulada?'anulada':p.estado||'—')}</span></td>
       <td>
         <button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px;" onclick="verPlanillaDetalle('${p.id}')">👁️</button>
-        ${p.estado==='contabilizada'&&!p.anulada? `<button class="btn btn-primary btn-sm" onclick="abrirPagoNomina('${p.id}')">Registrar pago</button><button class="btn btn-secondary btn-sm" onclick="solicitarAnulacionNomina('${p.id}')">Anular</button>`:''}
+        ${p.estado==='contabilizada'&&!p.anulada? `<button class="btn btn-primary btn-sm" onclick="abrirPagoNomina('${p.id}')">Registrar pago</button><button class="btn btn-secondary btn-sm" onclick="solicitarAnulacionNomina('${p.id}')" ${nominaMotivoNoAnular(p)?'disabled title="'+erpIdentityHtml(nominaMotivoNoAnular(p))+'" style="opacity:.55;cursor:not-allowed;"':''}>Anular</button>`:''}
       </td>
     </tr>`;
   }).join('');
@@ -27768,6 +27812,7 @@ function verPlanillaDetalle(id) {
     </div>
     ${p.autorizacion?'<div style="margin-top:10px;color:var(--gris);font-size:12px;">Autorizado por '+erpIdentityHtml(p.autorizacion.email||p.autorizacion.usuarioId||'')+' · '+erpIdentityHtml(new Date(p.autorizacion.fecha).toLocaleString('es-GT',{timeZone:'America/Guatemala'}))+'<br>Referencia: '+erpIdentityHtml(p.respaldoCalculo||'')+'</div>':''}
     ${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<div style="margin-top:12px;"><button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button></div>':''}
+    ${p.anulada||p.estado==='anulada'?'<div style="margin-top:12px;padding:10px;background:#fee2e2;color:#991b1b;border-radius:6px;"><b>Planilla anulada</b> · '+erpIdentityHtml(p.fechaAnulacion||'')+' · Motivo: '+erpIdentityHtml(p.motivoAnulacion||'No registrado')+'</div>':''}
     <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${p.asientoId||'—'}</div>
   `;
   abrirModal('modal-ver-planilla');
@@ -27839,19 +27884,39 @@ function abrirPagoNomina(id) {
   if(!confirm('¿Confirmar registro contable del pago YA realizado? No se transferirá dinero.'))return;
   try{nominaRegistrarPago(id,banco.id,fecha,ref,monto);renderTablaPlanillas();mostrarToast('Pago registrado; confirme sincronización de planilla, diario y banco','success');}catch(e){mostrarToast(e.message,'error');}
 }
-function nominaAnular(id,motivo) {
-  const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos();
-  if(!p||p.estado!=='contabilizada'||p.anulada||p.pagoNomina||getMovBancos().some(m=>m.planillaId===id)||diario.some(a=>a.id===id+'-PAGO'))throw new Error('No puede anularse una planilla pagada, anulada o con pago vinculado');
-  if(getPeriodosCerrados().includes(p.periodo))throw new Error('Período cerrado; no se altera');
-  motivo=String(motivo||'').trim();if(!motivo)throw new Error('Indique motivo de anulación');
-  const {a}=nominaVinculos(p,diario),ids=new Set(a.map(x=>x.id)),ahora=new Date().toISOString();
-  setAsientos(diario.map(x=>ids.has(x.id)?{...x,anulado:true,fechaAnulacion:ahora,motivoAnulacion:motivo}:x));
-  setPlanillas(ps.map(x=>x.id===id?{...x,estado:'anulada',anulada:true,motivoAnulacion:motivo,fechaAnulacion:ahora}:x));
+function nominaAnular(id,motivo,actor) {
+  nomRRHHAcceso();
+  const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos(),bloqueo=nominaMotivoNoAnular(p,ps,diario);
+  if(bloqueo)throw new Error(bloqueo);
+  motivo=String(motivo||'').trim();if(!motivo||motivo.length>250)throw new Error('Indique un motivo de anulación (máximo 250 caracteres).');
+  if(!actor)throw Error('Se requiere autorización de nómina.');
+  const {a}=nominaVinculos(p,diario),ids=new Set(a.map(x=>x.id)),ahora=new Date().toISOString(),auditoria={fechaAnulacion:ahora,motivoAnulacion:motivo,anuladoPor:actor};
+  const nuevosAsientos=diario.map(x=>ids.has(x.id)?{...x,anulado:true,...auditoria}:x),nuevasPlanillas=ps.map(x=>x.id===id?{...x,estado:'anulada',anulada:true,...auditoria}:x);
+  // El sincronizador contable confirma ambos conjuntos en una sola transacción CAS.
+  // Si falla la escritura local de cualquiera, restituir ambas copias antes de sincronizar.
+  try{setAsientos(nuevosAsientos);setPlanillas(nuevasPlanillas);}
+  catch(e){try{setAsientos(diario);setPlanillas(ps);}catch(restore){throw Error('No se pudo restaurar la caché de nómina; no sincronices hasta conciliar Diario y Planillas.');}throw e;}
 }
-function solicitarAnulacionNomina(id) {
-  const motivo=prompt('Motivo documentado de la anulación de planilla no pagada');if(!motivo)return;
-  if(!confirm('¿Anular la planilla completa y sus asientos sin borrar el historial?'))return;
-  try{nominaAnular(id,motivo);renderTablaPlanillas();mostrarToast('Planilla y asientos anulados, historial conservado','success');}catch(e){mostrarToast(e.message,'error');}
+async function solicitarAnulacionNomina(id) {
+  if(nominaGuardando)return;
+  let confirmada=false;
+  try{
+    nomRRHHAcceso();const p=getPlanillas().find(x=>x.id===id),bloqueo=nominaMotivoNoAnular(p);if(bloqueo)throw Error(bloqueo);
+    const vinculados=nominaVinculos(p,getAsientos()),firma=JSON.stringify({planilla:p,asientos:vinculados.a});
+    const etiqueta=p.periodo+' · '+nominaTipoTexto(p.tipo),motivo=prompt('Motivo documentado para anular '+etiqueta+' (máximo 250 caracteres)');if(motivo===null)return;
+    if(!motivo.trim()||motivo.trim().length>250)throw Error('Indique un motivo de anulación válido.');
+    if(!confirm('¿Anular '+etiqueta+' (líquido Q '+fmtMoney(p.totales?.liquidoPagar||0)+')? Se anularán sus asientos, se conservará el historial y se habilitará una nueva planilla. No se deshace ningún pago bancario.'))return;
+    confirmada=true;nominaGuardando=true;nominaActualizarBoton();
+    const version=erpAuthGeneration,actor=await erpCloudActor(),perm=await _sbClient.rpc('erp_nomina_acceso');
+    if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
+    if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling)throw Error('Hay una sincronización en curso; espera a que finalice y vuelve a intentar.');
+    const actual=getPlanillas().find(x=>x.id===id);if(JSON.stringify({planilla:actual,asientos:nominaVinculos(actual,getAsientos()).a})!==firma)throw Error('La planilla cambió desde la confirmación; revísala e inténtalo de nuevo.');
+    nominaAnular(id,motivo,actor);
+    renderTablaPlanillas();
+    if(document.getElementById('modal-planilla')?.classList.contains('open'))cargarEmpleadosPlanilla();
+    mostrarToast('Planilla y asientos anulados; historial conservado. Confirma la sincronización en la nube.','success');
+  }catch(e){mostrarToast(e.message,'error');}
+  finally{if(confirmada){nominaGuardando=false;nominaActualizarBoton();}}
 }
 
 function eliminarPlanilla(id) {
