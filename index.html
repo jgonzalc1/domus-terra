@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-tabla-20261204">
+<meta name="domus-terra-build" content="beta-nomina-jornada-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -3372,7 +3372,7 @@
     <div id="cfg-tab-nomina" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:920px;">
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">📋 Parámetros de nómina por ejercicio</div>
-        <p class="cfg-profile-note">Los parámetros generales de 2026 ya vienen incluidos. No necesitas guardar nada para generar una planilla normal. Configura aquí solo la jornada para horas extras o los valores de un nuevo ejercicio fiscal.</p>
+        <p class="cfg-profile-note">Los parámetros generales de 2026 ya vienen incluidos. No necesitas guardar nada para generar una planilla normal. Configura aquí solo el recargo general de horas extras o los valores de un nuevo ejercicio fiscal. La jornada se define por empleado.</p>
         <div class="nom-form-grid" style="margin-top:14px;">
           <label>Ejercicio fiscal <input class="form-control" id="cfg-nom-year" type="number" min="2026" max="2100" step="1" onchange="nominaConfigRender()"></label>
           <div><strong>IRTRA e INTECAP</strong><p class="cfg-profile-note">Ambos aplican siempre en la nómina laboral de este sistema.</p></div>
@@ -3382,7 +3382,7 @@
           <label>INTECAP (%) <input class="form-control" id="cfg-nom-intecap" type="number" min="0" max="100" step=".01"></label>
           <label>Umbral de revisión mensual IGSS (Q) <input class="form-control" id="cfg-nom-minimo" type="number" min=".01" step=".01" placeholder="Verificar actividad y ejercicio"><small>En 2026 se utiliza el mayor salario mínimo publicado como umbral conservador; no se modifica automáticamente la base afecta. Los casos inferiores requieren revisión. <a href="https://www.igssgt.org/patronos/requisitos-de-inscripcion/" target="_blank" rel="noopener noreferrer">Consultar tabla oficial IGSS</a>.</small></label>
           <label>Deducción personal anual ISR (Q) <input class="form-control" id="cfg-nom-deduccion" type="number" min=".01" step=".01"><small>2026: Q51,024. Desde 2027 verificar monto vigente.</small></label>
-          <label>Horas ordinarias divisor mensual <input class="form-control" id="cfg-nom-divisor" type="number" min="1" max="744" step=".01" placeholder="Según jornada validada"><small>Opcional; se puede revisar la tarifa por empleado.</small></label>
+          <div><strong>Jornada laboral</strong><p class="cfg-profile-note">Se registra en la ficha de cada empleado. No necesitas configurar un divisor mensual.</p></div>
           <label>Hora extra (%) <input class="form-control" id="cfg-nom-extra" type="number" min="150" max="1000" step=".01"><small>Mínimo general 150% de hora ordinaria.</small></label>
           
         </div>
@@ -5964,7 +5964,7 @@
           </div>
           <div>
             <label>Salario Base (Q) *</label>
-            <input type="number" id="emp-salario" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion()">
+            <input type="number" id="emp-salario" placeholder="0.00" min="0" step="0.01" style="width:100%;padding:8px;border:1px solid var(--borde);border-radius:6px;font-size:13px;" oninput="calcularPrevisualizacion();nominaJornadaCambio()">
           </div>
           <div>
             <label>Bonificación Incentivo (Q)</label>
@@ -5976,6 +5976,17 @@
               <option value="si">Sí (relación de dependencia)</option>
               <option value="no">No (honorarios / servicios)</option>
             </select>
+          </div>
+          <div id="emp-jornada-box" style="grid-column:1/-1;border:1px solid var(--borde);border-radius:8px;padding:12px;background:#f8fafc;">
+            <strong style="font-size:13px;color:#163759;">🕒 Jornada laboral y horas extras</strong>
+            <p style="font-size:11px;color:var(--gris);margin:5px 0 10px;">Selecciona el horario ordinario pactado. El sistema propone la tarifa de horas extras sin que tengas que ingresar un divisor.</p>
+            <div class="nom-form-grid">
+              <label>Jornada <select class="form-control" id="emp-jornada" onchange="nominaJornadaCambio('tipo')"><option value="">Sin definir</option><option value="diurna">Diurna</option><option value="nocturna">Nocturna</option><option value="mixta">Mixta</option><option value="especial">Especial / variable</option></select></label>
+              <label>Modalidad <select class="form-control" id="emp-jornada-modalidad" onchange="nominaJornadaCambio('modalidad')"><option value="completa">Completa</option><option value="parcial">Parcial</option></select></label>
+              <label>Horas ordinarias al día <input class="form-control" id="emp-jornada-horas" type="number" min=".01" max="8" step=".01" placeholder="Horas pactadas" oninput="nominaJornadaCambio()"></label>
+            </div>
+            <div id="emp-jornada-nota" style="margin-top:8px;font-size:12px;color:#163759;" aria-live="polite"></div>
+            <small style="display:block;color:var(--gris);font-size:11px;margin-top:5px;">Para salario mensual fijo y jornada regular remunerada, se utiliza el salario diario (salario mensual ÷ 30) entre las horas ordinarias pactadas. Si la jornada o la remuneración varía, utiliza Especial / variable y revisa la tarifa en la planilla.</small>
           </div>
           <!-- Régimen tributario: solo visible para honorarios -->
           <div id="emp-regimen-row" style="grid-column:1/-1;display:none;">
@@ -26606,6 +26617,7 @@ function onEmpIgssChange() {
   if(document.getElementById('emp-tipo')?.value==='honorarios'&&igss==='si')document.getElementById('emp-igss').value='no';
   if (regimenRow) regimenRow.style.display = document.getElementById('emp-tipo')?.value==='honorarios' ? 'block' : 'none';
   const igssBox=document.getElementById('emp-igss-datos');if(igssBox)igssBox.style.display=document.getElementById('emp-tipo')?.value==='honorarios'?'none':'block';
+  nominaJornadaCambio();
   calcularPrevisualizacion();
 }
 
@@ -26750,6 +26762,10 @@ function abrirModalEmpleado(id = null) {
   document.getElementById('emp-estado').value       = emp ? emp.estado||'activo' : 'activo';
   const igssDatos=emp?.igssDatos||{};for(const k of nomIgssCampos)document.getElementById('emp-igss-'+k).value=igssDatos[k]||'';
   document.getElementById('emp-nit').value=emp?.nit||'';
+  const jornada=emp?.jornadaLaboral||{};
+  document.getElementById('emp-jornada').value=jornada.tipo||'';
+  document.getElementById('emp-jornada-modalidad').value=jornada.modalidad||'completa';
+  document.getElementById('emp-jornada-horas').value=jornada.horasDiarias??'';
   onEmpIgssChange();
   abrirModal('modal-empleado');
 }
@@ -26791,6 +26807,48 @@ function calcularPrevisualizacion() {
   `;
 }
 
+const NOMINA_JORNADAS={diurna:8,nocturna:6,mixta:7};
+function nominaJornadaValida(j){
+  return !!j&&['completa','parcial'].includes(j.modalidad)&&(j.tipo==='especial'?j.horasDiarias===null:Object.hasOwn(NOMINA_JORNADAS,j.tipo)&&typeof j.horasDiarias==='number'&&Number.isFinite(j.horasDiarias)&&j.horasDiarias>0&&j.horasDiarias<=NOMINA_JORNADAS[j.tipo]);
+}
+function nominaJornadaFicha(){
+  const tipo=document.getElementById('emp-jornada')?.value||'';
+  if(!tipo)return null;
+  const modalidad=document.getElementById('emp-jornada-modalidad')?.value||'',raw=document.getElementById('emp-jornada-horas')?.value;
+  return {tipo,modalidad,horasDiarias:tipo==='especial'?null:raw===''?null:Number(raw)};
+}
+function nominaJornadaTexto(j){
+  if(!nominaJornadaValida(j))return 'Sin definir';
+  const labels={diurna:'Diurna',nocturna:'Nocturna',mixta:'Mixta',especial:'Especial / variable'};
+  return labels[j.tipo]+' · '+(j.modalidad==='parcial'?'Parcial':'Completa')+(j.horasDiarias?' · '+j.horasDiarias+' h/día':' · tarifa revisada');
+}
+function nominaTarifaEmpleado(emp,porcentaje=150){
+  if(!emp||!['indefinido','temporal'].includes(emp.tipo)||!nominaJornadaValida(emp.jornadaLaboral)||emp.jornadaLaboral.tipo==='especial')return null;
+  const sal=nominaCentavos(emp.salario,'Salario mensual'),h=emp.jornadaLaboral.horasDiarias,pc=Number(porcentaje);
+  if(!sal||!Number.isFinite(pc)||pc<150)throw Error('Salario o recargo extraordinario inválido');
+  // Salario mensual fijo: día remunerado de 30 días, jornada ordinaria diaria pactada.
+  const ordinaria=sal/(30*h*100);
+  const cents=Math.ceil(sal/(30*h)*pc/100-1e-8);
+  if(!Number.isSafeInteger(cents)||cents<=0)throw Error('Tarifa de hora extraordinaria inválida');
+  return {ordinaria,tarifa:cents/100,porcentaje:pc};
+}
+function nominaJornadaCambio(cambio=''){
+  const box=document.getElementById('emp-jornada-box'),tipo=document.getElementById('emp-jornada'),modo=document.getElementById('emp-jornada-modalidad'),hours=document.getElementById('emp-jornada-horas'),nota=document.getElementById('emp-jornada-nota');
+  if(!box||!tipo||!modo||!hours||!nota)return;
+  const depende=['indefinido','temporal'].includes(document.getElementById('emp-tipo')?.value);box.style.display=depende?'block':'none';
+  if(!depende)return;
+  const lim=NOMINA_JORNADAS[tipo.value];hours.disabled=!lim;modo.disabled=!tipo.value;
+  if(lim){hours.max=String(lim);if(cambio==='tipo'||cambio==='modalidad')hours.value=modo.value==='completa'?String(lim):'';}
+  else if(cambio==='tipo')hours.value='';
+  if(!tipo.value){nota.textContent='Sin jornada definida. Puedes guardar la ficha, pero si registras horas extra habrá que definirla o revisar una tarifa excepcional.';return;}
+  if(tipo.value==='especial'){nota.textContent='Horario o salario variable: la tarifa extraordinaria deberá revisarse en el detalle de la planilla.';return;}
+  const j=nominaJornadaFicha();if(!nominaJornadaValida(j)){nota.textContent='Indica las horas ordinarias pactadas (máximo general '+lim+' h/día; condiciones especiales se revisan aparte).';return;}
+  try{
+    const rate=nominaTarifaEmpleado({tipo:document.getElementById('emp-tipo').value,salario:document.getElementById('emp-salario').value,jornadaLaboral:j},nominaParametros(new Date().getFullYear()).extra);
+    nota.textContent=rate?'Hora ordinaria aprox. Q '+fmtMoney(rate.ordinaria)+' · Hora extra ('+rate.porcentaje+'%) Q '+fmtMoney(rate.tarifa)+'.':'Completa el salario para calcular la tarifa.';
+  }catch{nota.textContent='Completa el salario para calcular la tarifa.';}
+}
+
 function guardarEmpleado() {
   const nombre = document.getElementById('emp-nombre').value.trim();
   const salario = document.getElementById('emp-salario').value;
@@ -26808,6 +26866,8 @@ function guardarEmpleado() {
   if(tipoContrato==='honorarios'&&afiliacion==='si'){mostrarToast('Revise contrato y afiliación; honorarios no son nómina laboral','error');return;}
   const igssDatos=Object.fromEntries(nomIgssCampos.map(k=>[k,document.getElementById('emp-igss-'+k).value.trim()]));
   const nit=document.getElementById('emp-nit').value.trim();
+  const jornadaLaboral=tipoContrato==='honorarios'?null:nominaJornadaFicha();
+  if(jornadaLaboral&&!nominaJornadaValida(jornadaLaboral)){mostrarToast('Revisa el tipo de jornada y las horas ordinarias pactadas.','error');return;}
   if(tipoContrato!=='honorarios'&&((igssDatos.centro&&!/^\d{1,5}$/.test(igssDatos.centro))||(igssDatos.ocupacion&&!/^\d{1,4}$/.test(igssDatos.ocupacion)))){mostrarToast('Los códigos IGSS de centro y ocupación deben ser numéricos','error');return;}
   if (_empEditId) {
     const idx = lista.findIndex(e => e.id === _empEditId);
@@ -26819,7 +26879,7 @@ function guardarEmpleado() {
         departamento: document.getElementById('emp-departamento').value,
         tipo: document.getElementById('emp-tipo').value,
         ingreso, salario: parseFloat(salario),
-        bonificacion,
+        bonificacion, jornadaLaboral,
         igss: document.getElementById('emp-igss').value,
         regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
         tel: document.getElementById('emp-tel').value.trim(),
@@ -26839,7 +26899,7 @@ function guardarEmpleado() {
       departamento: document.getElementById('emp-departamento').value,
       tipo: document.getElementById('emp-tipo').value,
       ingreso, salario: parseFloat(salario),
-      bonificacion,
+      bonificacion, jornadaLaboral,
       igss: document.getElementById('emp-igss').value,
       regimen: document.getElementById('emp-igss').value === 'no' ? (document.getElementById('emp-regimen')?.value || 'pequeno_contribuyente') : null,
       tel: document.getElementById('emp-tel').value.trim(),
@@ -26886,6 +26946,7 @@ function verEmpleado(id) {
       <div><b>Puesto:</b> ${e.puesto||'—'}</div>
       <div><b>Departamento:</b> ${deptoLabel[e.departamento]||e.departamento||'—'}</div>
       <div><b>Tipo contrato:</b> ${e.tipo||'—'}</div>
+      ${e.tipo!=='honorarios'?'<div><b>Jornada:</b> '+erpIdentityHtml(nominaJornadaTexto(e.jornadaLaboral))+'</div>':''}
       <div><b>Fecha ingreso:</b> ${e.ingreso||'—'}</div>
       <div><b>Estado:</b> <span style="font-weight:600;color:${e.estado==='activo'?'var(--verde)':e.estado==='baja'?'var(--rojo)':'var(--gris)'}">${(e.estado||'activo').toUpperCase()}</span></div>
       <div><b>Salario Base:</b> Q ${fmtMoney(e.salario)}</div>
@@ -26992,19 +27053,19 @@ function nominaConfigRender(){
   const year=document.getElementById('cfg-nom-year'),status=document.getElementById('cfg-nom-status');if(!year)return;
   if(!year.value)year.value=String(new Date().getFullYear());
   const c=nominaParametros(year.value),can=erpMailCanEdit(),general=String(year.value)==='2026';
-  for(const k of ['igssL','igssP','irtra','intecap','minimo','deduccion','divisor','extra']){
-    const el=document.getElementById('cfg-nom-'+k);el.value=c[k]??'';el.disabled=!can||(general&&!['divisor','extra'].includes(k));
+  for(const k of ['igssL','igssP','irtra','intecap','minimo','deduccion','extra']){
+    const el=document.getElementById('cfg-nom-'+k);el.value=c[k]??'';el.disabled=!can||(general&&k!=='extra');
   }
   document.getElementById('cfg-nom-save').disabled=!can||erpIdentitySaving;
-  status.textContent=!can?'Para guardar opciones adicionales necesitas acceso de administrador con MFA; la planilla de 2026 funciona sin guardar.':general?'Parámetros generales 2026 activos automáticamente. Solo guarda si deseas configurar horas extras.':c.vigente?'Opciones guardadas para '+year.value+'.':'Verifica los parámetros oficiales del nuevo ejercicio y guarda.';
+  status.textContent=!can?'Para guardar opciones adicionales necesitas acceso de administrador con MFA; la planilla de 2026 funciona sin guardar.':general?'Parámetros generales 2026 activos automáticamente. Solo guarda si deseas cambiar el recargo general de horas extras.':c.vigente?'Opciones guardadas para '+year.value+'.':'Verifica los parámetros oficiales del nuevo ejercicio y guarda.';
 }
 async function nominaConfigSave(){
   const out=document.getElementById('cfg-nom-status'),btn=document.getElementById('cfg-nom-save');
   if(erpIdentitySaving||!erpMailCanEdit()){out.textContent='No se puede guardar: requiere conexión y administrador con MFA.';return;}
   const val=k=>document.getElementById('cfg-nom-'+k).value.trim(),num=k=>val(k)===''?null:Number(val(k)),year=num('year');
   const current=nominaParametros(year);
-  const c={year,aportes:'si',igssL:year===2026?current.igssL:num('igssL'),igssP:year===2026?current.igssP:num('igssP'),irtra:year===2026?1:num('irtra'),intecap:year===2026?1:num('intecap'),minimo:year===2026?4002.28:num('minimo'),deduccion:year===2026?51024:num('deduccion'),divisor:num('divisor'),extra:num('extra'),ref:'Parámetros del ejercicio '+year};
-  if(!nominaConfigValida(c,year)){out.textContent='Verifica el año, jornada y recargo; para un ejercicio nuevo completa las tasas, umbral y deducción anual.';mostrarToast(out.textContent,'error');return;}
+  const c={year,aportes:'si',igssL:year===2026?current.igssL:num('igssL'),igssP:year===2026?current.igssP:num('igssP'),irtra:year===2026?1:num('irtra'),intecap:year===2026?1:num('intecap'),minimo:year===2026?4002.28:num('minimo'),deduccion:year===2026?51024:num('deduccion'),divisor:current.divisor,extra:num('extra'),ref:'Parámetros del ejercicio '+year};
+  if(!nominaConfigValida(c,year)){out.textContent='Verifica el año y recargo; para un ejercicio nuevo completa las tasas, umbral y deducción anual.';mostrarToast(out.textContent,'error');return;}
   const row=erpIdentityRow,actor=erpIdentityActor,version=erpAuthGeneration;
   erpIdentitySaving=true;btn.disabled=true;out.textContent='Guardando…';
   try{
@@ -27053,7 +27114,7 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
   const rem=nominaRemuneracionPeriodo(emp,tipo,v.diasTrabajados),notes=[],required=[];
   const h=Number(v.horasExtra);if(v.horasExtra===''||!Number.isFinite(h)||h<0||h>744)throw Error('Horas extra inválidas');
   const otros=nominaCentavos(v.otrosIngresos,'Otros ingresos')/100;
-  let tarifa=0;if(h){if(cfg.divisor)tarifa=nominaTarifaExtra(Number(emp.salario)/cfg.divisor,cfg.extra);else required.push('Configure jornada o ingrese tarifa de horas extra en ajustes.');}
+  let tarifa=0;if(h){const rate=nominaTarifaEmpleado(emp,cfg.extra);if(rate){tarifa=rate.tarifa;notes.push('Hora extra según ficha: Q '+fmtMoney(tarifa)+' ('+nominaJornadaTexto(emp.jornadaLaboral)+').');}else required.push('Define la jornada en Empleados → Editar empleado o revisa la tarifa excepcional en Detalle.');}
   const extra=Math.round(h*tarifa*100)/100,bonoExento=Math.min(rem.bonificacion,Math.round(25000*Number(v.diasTrabajados)/30));
   const base=Math.round((rem.salario+rem.bonificacion-bonoExento)+100*(extra+otros))/100,igss=emp.igss==='si',calc=r=>Math.round(base*r)/100;
   const q={tarifaExtra:tarifa,baseIgss:igss?base:0,igssLaboral:igss?calc(cfg.igssL):0,igssPatronal:igss?calc(cfg.igssP):0,irtra:calc(cfg.irtra),intecap:calc(cfg.intecap),isr:''};
@@ -27174,6 +27235,7 @@ function nominaLinea(emp,tipo,mes,v) {
   if(String(v.horasExtra).trim()===''||!Number.isFinite(horas)||horas<0||horas>744)throw new Error('Horas extraordinarias inválidas');
   const tarifa=horas?nominaCentavos(v.tarifaExtra,'Tarifa extraordinaria aprobada'):0;
   if(horas&&!tarifa)throw new Error('Falta tarifa extraordinaria aprobada');
+  if(horas){const minima=nominaTarifaEmpleado(emp,150);if(minima&&tarifa<Math.round(minima.tarifa*100))throw Error('La tarifa extraordinaria es inferior al mínimo calculado para la jornada de la ficha.');}
   const extra=Math.round(horas*tarifa),otros=nominaCentavos(v.otrosIngresos,'Otros ingresos');
   const igss=nominaCentavos(v.igssLaboral,'IGSS laboral'),isr=nominaCentavos(v.isr,'ISR'),patronal=nominaCentavos(v.igssPatronal,'IGSS patronal'),otras=nominaCentavos(v.otrasDeducc,'Otras deducciones');
   if(emp.igss==='no'&&(igss||patronal))throw new Error('Afiliación e importes IGSS incoherentes');
@@ -27186,7 +27248,7 @@ function nominaLinea(emp,tipo,mes,v) {
   const baseIgss=v.baseIgss==null||String(v.baseIgss).trim()===''?null:nominaCentavos(v.baseIgss,'Base IGSS revisada')/100;
   const optional=(raw,label,max,integer=false)=>{if(raw==null||String(raw).trim()==='')return null;const n=Number(raw);if(!Number.isFinite(n)||n<0||n>max||(integer&&!Number.isInteger(n)))throw Error(label+' inválido');return n;};
   const diasLaboradosIgss=optional(v.diasLaboradosIgss,'Días IGSS',31,true),horasLaboradasIgss=optional(v.horasLaboradasIgss,'Horas IGSS',744);
-  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,baseIgss,diasLaboradosIgss,horasLaboradasIgss,igssFicha:{...(emp.igssDatos||{}),nit:emp.nit||'',dpi:emp.dpi||'',ingreso:emp.ingreso||'',fechaBaja:emp.fechaBaja||'',tipo:emp.tipo,igss:emp.igss,puesto:emp.puesto||''},diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
+  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,baseIgss,diasLaboradosIgss,horasLaboradasIgss,igssFicha:{...(emp.igssDatos||{}),nit:emp.nit||'',dpi:emp.dpi||'',ingreso:emp.ingreso||'',fechaBaja:emp.fechaBaja||'',tipo:emp.tipo,igss:emp.igss,puesto:emp.puesto||''},diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,jornadaFicha:emp.jornadaLaboral?{...emp.jornadaLaboral}:null,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
 }
 function nominaValoresFila(tr) {
   const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap','baseIgss','diasLaboradosIgss','horasLaboradasIgss'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
@@ -27233,7 +27295,7 @@ function cargarEmpleadosPlanilla() {
     </tr>
     <tr class="nom-detail-row" hidden><td colspan="15"><div class="nom-row-detail-content">
       <strong>Detalles de ${esc(e.nombre)}</strong>
-      <small>Ficha mensual: Q ${fmtMoney(e.salario)} de salario y Q ${fmtMoney(e.bonificacion)} de bonificación. Otras deducciones: <b data-money="otrasDeducc">—</b>.</small>
+      <small>Jornada: ${esc(nominaJornadaTexto(e.jornadaLaboral))}. Ficha mensual: Q ${fmtMoney(e.salario)} de salario y Q ${fmtMoney(e.bonificacion)} de bonificación. Otras deducciones: <b data-money="otrasDeducc">—</b>.</small>
       <div class="nom-plan-note" data-note></div>
       <div class="nom-plan-fields">${field('diasLaboradosIgss','Días reales IGSS (opcional)','',31,'1')}${field('horasLaboradasIgss','Horas reales IGSS (opcional)','',744)}</div>
       <label style="display:flex;gap:8px;align-items:center;font-size:12px;"><input type="checkbox" class="plan-manual" onchange="nominaAjustePlan(this)"> Ajustar y revisar importes de forma manual (si hay excepciones)</label>
