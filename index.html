@@ -7239,7 +7239,7 @@ const ERP_TENANT_SELECTION='domus-stage-selected-company-v1';
 let erpTenantChoices=[],erpTenantPickerActor='';
 function erpTenantStageReady(){
  const cfg=window.DOMUS_TERRA_STAGE;
- try{const u=new URL(SUPABASE_URL);return cfg?.enabled===true&&u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)&&u.hostname!=='fzbevtsxdqzskqfqanyi.supabase.co'&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash&&typeof SUPABASE_KEY==='string'&&SUPABASE_KEY.length>20;}catch(_){return false;}
+ try{const u=new URL(SUPABASE_URL);return cfg?.enabled===true&&u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)&&u.hostname==='yiulhfouvwdlmtpfckhs.supabase.co'&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash&&typeof SUPABASE_KEY==='string'&&SUPABASE_KEY.length>20;}catch(_){return false;}
 }
 function erpTenantFrom(table){return erpTenantBridge.from(_sbClient,table);}
 function erpTenantRPC(name,args={}){return erpTenantBridge.rpc(_sbClient,name,args);}
