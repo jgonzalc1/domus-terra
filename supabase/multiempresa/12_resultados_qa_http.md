@@ -13,3 +13,6 @@ Solo proyecto aislado `yiulhfouvwdlmtpfckhs`. No publicar ni aplicar a producci�
 
 ## Estado
 La navegación integral de todos los módulos todavía está en validación. Las suites HTTP y SDK no certifican por sí solas la presentación visual de informes, impresiones o la recuperación de todas las tablas.
+
+## Incidencias de la primera prueba Chromium
+El inicio de sesión, el reto TOTP y la selección de Alfa se ejecutaron en el ERP completo local, conectado mediante HTTPS al proyecto QA. La hidratación se bloqueó correctamente por incompatibilidad de recuperación. Se identificó que el presupuesto NULL de clientes se transformaba en cero y que el fixture SQL del diario no incluía las partidas en `datos_app` tal como las genera el ERP. Se corrigió el mapeo de clientes (commit `5ab5030`), se completaron exclusivamente los dos asientos ficticios por RPC de versión sin alterar importes, y se actualizó la semilla de prueba. Se añadieron 6 regresiones sobre NULL, vacío, cero e importes, todas satisfactorias. La lectura de hidratación se ejecuta ahora en lotes de cuatro comprobando actor, empresa y generación antes y después de cada lote (`a0a7fbc`). La validación estricta no se relajó.
