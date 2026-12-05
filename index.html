@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-ingresos-acciones-horizontales-20261205">
+<meta name="domus-terra-build" content="beta-nomina-pago-modal-fecha-20261205">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -6126,6 +6126,37 @@
         <button type="button" class="btn btn-danger" id="plan-anular" onclick="nominaSolicitarAnulacionPeriodo()" hidden disabled>✕ Anular planilla</button>
         <button class="btn btn-primary" id="plan-contabilizar" onclick="procesarPlanilla()" disabled>✅ Contabilizar y guardar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar pago completo de planilla -->
+  <div id="modal-pago-nomina" class="modal-overlay">
+    <div class="modal" style="max-width:640px;width:95%;">
+      <div class="modal-header"><h3>💳 Registrar pago de planilla</h3><button type="button" class="btn-cerrar-modal" id="nom-pago-cerrar" onclick="cerrarModal('modal-pago-nomina')" aria-label="Cerrar">✕</button></div>
+      <form onsubmit="event.preventDefault();nominaConfirmarPago();">
+        <div class="modal-body" style="display:grid;gap:14px;">
+          <div style="background:#f0f5ff;border:1px solid #cbdaf5;border-radius:8px;padding:14px;">
+            <div id="nom-pago-periodo" style="font-weight:600;font-size:14px;"></div>
+            <div id="nom-pago-devengo" style="font-size:12px;color:#475569;margin-top:4px;"></div>
+            <div style="font-size:12px;color:#475569;margin-top:12px;">Líquido total a pagar · calculado de la planilla contabilizada</div>
+            <div id="nom-pago-neto" style="font-size:28px;font-weight:700;color:#166534;font-variant-numeric:tabular-nums;" aria-live="polite"></div>
+            <div style="font-size:11px;color:#475569;">Importe fijo, no editable. No incluye cuotas patronales.</div>
+          </div>
+          <label style="display:block;">Cuenta bancaria *</label>
+          <select class="form-control" id="nom-pago-banco" required onchange="nominaActualizarPago()"></select>
+          <div class="nom-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
+            <label>Fecha real del pago *<input type="date" id="nom-pago-fecha" class="form-control" required onchange="nominaActualizarPago()"></label>
+            <label>No. boleta / referencia bancaria *<input type="text" id="nom-pago-ref" class="form-control" maxlength="100" required placeholder="Comprobante del pago" oninput="nominaActualizarPago()"></label>
+          </div>
+          <div id="nom-pago-fecha-info" style="padding:10px;border-radius:6px;background:#f0f4fa;font-size:12px;" role="status" aria-live="polite"></div>
+          <label class="nom-check-review" style="align-items:flex-start;"><input type="checkbox" id="nom-pago-confirmar" onchange="nominaActualizarPago()"> Confirmo que el pago completo ya fue realizado por el importe indicado, en el banco y fecha seleccionados. No se ejecutará ninguna transferencia.</label>
+          <div id="nom-pago-error" style="color:#b91c1c;font-size:12px;" role="alert" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" id="nom-pago-cancelar" onclick="cerrarModal('modal-pago-nomina')">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="nom-pago-guardar" disabled>✓ Registrar pago</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -18450,7 +18481,7 @@ function erpPolizaVinculos(tipo,doc,diario,ingresos=[],pagos=[]){
       const planId=String(doc.asientoId||id),aid=String(a.id||'');
       const vinc=eq(a.planillaId,id)||eq(a.planillaId,planId);
       const bases=[...new Set([id,planId])],legacy=!a.planillaId&&a.origen==='nomina'&&bases.some(root=>aid===root||aid.startsWith(root+'-')&&/^(?:D\d+|IGSSL|ISR|IGSSPE\d+|irtra-(?:ADM|DIS|OBR|VTA)|intecap-(?:ADM|DIS|OBR|VTA)|PAGO)$/.test(aid.slice(root.length+1)));
-      if(vinc||legacy){relacionado=aid===id+'-PAGO'||aid===planId+'-PAGO'||eq(doc.pagoNomina?.asientoId,aid);directo=!relacionado;}
+      if(vinc||legacy){relacionado=aid===id+'-PAGO'||aid===planId+'-PAGO'||aid===id+'-PAGO-APLICACION'||eq(doc.pagoNomina?.asientoId,aid)||eq(doc.pagoNomina?.asientoAplicacionId,aid);directo=!relacionado;}
     }else if(tipo==='ingreso'){
       const aid=String(a.id||''),vinc=eq(a.ingresoId,id),legacy=!a.ingresoId&&((['ingreso','cobro','aplicacion-nc'].includes(a.origen)&&(idsIngreso.has(aid)||(doc.facturaRef&&aid==='asi-nc-'+id+'-'+doc.facturaRef)))||(Array.isArray(doc.asientosVentaIds)&&doc.asientosVentaIds.some(x=>eq(x,aid))));
       if(vinc||legacy){relacionado=doc.tipo==='factura'&&a.origen==='cobro';directo=!relacionado;}
@@ -27645,7 +27676,7 @@ function nominaPlanillasSuperpuestas(hist,mes,tipo){return hist.filter(p=>!p.anu
 function nominaPlanillaSuperpuesta(hist,mes,tipo){return nominaPlanillasSuperpuestas(hist,mes,tipo)[0];}
 function nominaMotivoNoAnular(p,hist=getPlanillas(),diario=getAsientos(),movs=getMovBancos(),cerrados=getPeriodosCerrados()){
   if(!p||p.anulada||p.estado==='anulada')return 'La planilla ya está anulada o no existe.';
-  if(p.estado!=='contabilizada'||p.pagoNomina||movs.some(m=>m.planillaId===p.id)||diario.some(a=>a.id===p.id+'-PAGO'))return 'La planilla está pagada, tiene pagos vinculados o no está contabilizada.';
+  if(p.estado!=='contabilizada'||p.pagoNomina||movs.some(m=>m.planillaId===p.id)||diario.some(a=>a.id===p.id+'-PAGO'||a.id===p.id+'-PAGO-APLICACION'))return 'La planilla está pagada, tiene pagos vinculados o no está contabilizada.';
   if(cerrados.includes(p.periodo))return 'El período contable está cerrado.';
   // Una liquidación posterior puede haber utilizado los acumulados de ISR de esta planilla.
   const empleados=new Set((p.lineas||[]).map(l=>l.empId)),posteriores=hist.filter(x=>x.id!==p.id&&!x.anulada&&['contabilizada','pagada'].includes(x.estado)&&String(x.periodo||'').slice(0,4)===String(p.periodo||'').slice(0,4)&&(x.periodo>p.periodo||(x.periodo===p.periodo&&p.tipo==='quincenal1'&&x.tipo==='quincenal2'))&&(x.lineas||[]).some(l=>empleados.has(l.empId)));
@@ -28022,6 +28053,7 @@ async function verPlanillaDetalle(id) {
     </div>
     ${p.autorizacion?'<div style="margin-top:10px;color:var(--gris);font-size:12px;">Autorizado por '+erpIdentityHtml(p.autorizacion.email||p.autorizacion.usuarioId||'')+' · '+erpIdentityHtml(new Date(p.autorizacion.fecha).toLocaleString('es-GT',{timeZone:'America/Guatemala'}))+'<br>Referencia: '+erpIdentityHtml(p.respaldoCalculo||'')+'</div>':''}
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-sm" id="ver-plan-poliza">📒 Ver póliza contable</button>${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button>':''}</div>
+    ${p.estado==='pagada'&&p.pagoNomina?'<div style="margin-top:12px;padding:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;font-size:12px;"><b>Pago registrado</b> · Q '+fmtMoney(p.pagoNomina.monto)+' · '+erpIdentityHtml(p.fechaPago||'')+'<br>Banco: '+erpIdentityHtml(getBancos().find(b=>b.id===p.pagoNomina.bancoId)?.nombre||p.pagoNomina.bancoId)+' · Referencia: '+erpIdentityHtml(p.pagoNomina.referencia||'')+(p.pagoNomina.anticipado?'<br>Pago anticipado aplicado a la planilla con fecha contable '+erpIdentityHtml(p.pagoNomina.fechaAplicacion||''):'')+'</div>':''}
     ${p.anulada||p.estado==='anulada'?'<div style="margin-top:12px;padding:10px;background:#fee2e2;color:#991b1b;border-radius:6px;"><b>Planilla anulada</b> · '+erpIdentityHtml(p.fechaAnulacion||'')+' · Motivo: '+erpIdentityHtml(p.motivoAnulacion||'No registrado')+'</div>':''}
     <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${erpIdentityHtml(p.asientoId||'—')}</div>
   `;
@@ -28035,7 +28067,10 @@ function nominaLimpiarImpresion(){
   _nominaPlanDetalleId=null;_empFichaActual=null;nominaBoletaContexto=null;nominaVistaActiva=false;
   for(const id of ['ver-plan-contenido','nom-boletas-lista','nom-boletas-periodo','nom-boletas-contador']){const el=document.getElementById(id);if(el)el.replaceChildren();}
   const f=document.getElementById('nom-print-frame');if(f)f.srcdoc='';
-  for(const id of ['modal-ver-planilla','modal-nom-boletas','modal-nom-print'])cerrarModal(id);
+  for(const id of ['modal-ver-planilla','modal-nom-boletas','modal-nom-print','modal-pago-nomina'])cerrarModal(id);
+  for(const k of ['periodo','devengo','neto','fecha-info','error']){const el=document.getElementById('nom-pago-'+k);if(el)el.textContent='';}
+  for(const k of ['banco','fecha','ref']){const el=document.getElementById('nom-pago-'+k);if(el)el.value='';}
+  const confirmPago=document.getElementById('nom-pago-confirmar');if(confirmPago)confirmPago.checked=false;
 }
 function nominaDocumentoPlanilla(id,soloVigente=false){
   nomRRHHAcceso();
@@ -28182,38 +28217,118 @@ function nominaVinculos(p,diario) {
   _validarPartidaDoble(a.map(x=>({...x})),'Nómina');
   return {a,sueldos};
 }
-function nominaRegistrarPago(id,bancoId,fecha,referencia,monto) {
+// El neto se toma exclusivamente del detalle contabilizado; nunca del formulario.
+function nominaPagoContexto(id){
   const ps=getPlanillas(),p=ps.find(x=>x.id===id),diario=getAsientos(),movs=getMovBancos();
-  if(!p||p.estado!=='contabilizada'||p.anulada||p.pagoNomina||diario.some(x=>x.id===id+'-PAGO')||movs.some(x=>x.id===id+'-PAGO-MOV'))throw new Error('Planilla no disponible para pago o pago previo detectado');
-  const b=getBancos().find(x=>x.id===bancoId),c=_cuentaOperativa(b?.cuentaContable||b?.cuentaContableId);
-  if(!b||b.moneda!=='GTQ'||!c||!['1102','1103'].includes(c.codigo))throw new Error('Seleccione banco en quetzales con cuenta corriente o ahorro válida');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||Number.isNaN(Date.parse(fecha))||new Date(fecha+'T00:00:00Z').toISOString().slice(0,10)!==fecha||fecha>new Date().toISOString().slice(0,10)||fecha.slice(0,7)<p.periodo||getPeriodosCerrados().includes(fecha.slice(0,7)))throw new Error('Fecha de pago inválida o período cerrado');
-  referencia=String(referencia||'').trim();
-  if(!referencia||movs.some(m=>!m.anulado&&m.bancoId===bancoId&&m.referencia===referencia))throw new Error('Referencia bancaria requerida y no repetida');
-  const neto=nominaSumar(p.lineas,'liquidoPagar');
-  if(!neto||nominaCentavos(monto,'Pago')!==nominaCentavos(neto,'Neto'))throw new Error('El importe confirmado debe coincidir con el líquido completo');
+  if(!p||p.estado!=='contabilizada'||p.anulada||p.pagoNomina||diario.some(x=>x.id===id+'-PAGO'||x.id===id+'-PAGO-APLICACION')||movs.some(x=>x.id===id+'-PAGO-MOV'||x.planillaId===id))throw Error('Planilla no disponible para pago o pago previo detectado.');
   const {a,sueldos}=nominaVinculos(p,diario);
-  if(a.some(x=>x.fecha>fecha))throw new Error('El pago no puede preceder al devengo; anticipos requieren tratamiento separado');
-  const asiento={id:id+'-PAGO',numero:diario.length+1,fecha,descripcion:'Pago planilla '+p.periodo+' '+p.tipo,debitoId:sueldos,creditoId:c.id,monto:neto,referencia,origen:'nomina',planillaId:id,creadoEn:new Date().toISOString()};
+  const neto=nominaSumar(p.lineas,'liquidoPagar');
+  if(neto<=0||nominaCentavos(p.totales?.liquidoPagar,'Líquido contabilizado')!==nominaCentavos(neto,'Líquido calculado'))throw Error('El líquido de la planilla no concilia con el detalle; revise antes de pagar.');
+  const devengo=a.map(x=>x.fecha).sort().at(-1);
+  if(!nominaFechaValida(devengo))throw Error('La póliza no tiene fecha de devengo válida.');
+  return {ps,p,diario,movs,a,sueldos,neto,devengo,firma:JSON.stringify({p,a})};
+}
+function nominaFechaValida(f){return /^\d{4}-\d{2}-\d{2}$/.test(String(f||''))&&!Number.isNaN(Date.parse(f))&&new Date(f+'T00:00:00Z').toISOString().slice(0,10)===f;}
+function nominaPagoHoy(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Guatemala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function nominaPagoBanco(b){const c=_cuentaOperativa(b?.cuentaContable||b?.cuentaContableId);return b?.moneda==='GTQ'&&c&&['1102','1103'].includes(c.codigo)?c:null;}
+function nominaPagoValidarFecha(ctx,fecha){
+  if(!nominaFechaValida(fecha)||fecha>nominaPagoHoy())throw Error('Ingrese la fecha real del pago realizado, no una fecha futura.');
+  if(fecha.slice(0,7)<ctx.p.periodo)throw Error('La fecha de pago es anterior al período '+ctx.p.periodo+'. Los anticipos de meses anteriores requieren revisión contable.');
+  if(getPeriodosCerrados().includes(fecha.slice(0,7)))throw Error('El período de la fecha de pago está cerrado.');
+  if(fecha>=ctx.devengo)return {anticipado:false};
+  // El pago antes del devengo se registra como activo anticipado y se aplica a
+  // la obligación en la misma fecha del asiento original. Una sola salida bancaria.
+  if(getPeriodosCerrados().includes(ctx.devengo.slice(0,7)))throw Error('El período del devengo está cerrado; no es posible aplicar el pago anticipado.');
+  const anticipo=_cuentaOperativa('1140');
+  if(!anticipo||String(anticipo.tipo)!=='1'||anticipo.naturaleza!=='deudora'||!/(anticipad|anticipo)/i.test(anticipo.nombre||'')||anticipo.id===ctx.sueldos)throw Error('Para pagar antes del devengo configure la cuenta operativa 1140 Gastos Pagados por Anticipado (activo deudor); no se registró ningún pago.');
+  return {anticipado:true,anticipo};
+}
+function nominaPrepararPago(id,bancoId,fecha,referencia,firma){
+  const ctx=nominaPagoContexto(id);
+  if(firma&&ctx.firma!==firma)throw Error('La planilla cambió desde que abriste la ventana. Ciérrala y revisa nuevamente.');
+  const b=getBancos().find(x=>x.id===bancoId),c=nominaPagoBanco(b);
+  if(!b||!c)throw Error('Seleccione un banco en quetzales con cuenta corriente o ahorro válida.');
+  const modo=nominaPagoValidarFecha(ctx,fecha);
+  referencia=String(referencia||'').trim();
+  if(!referencia||referencia.length>100)throw Error('Ingrese la referencia del comprobante bancario (máximo 100 caracteres).');
+  if(ctx.movs.some(m=>!m.anulado&&m.bancoId===bancoId&&String(m.referencia||'').trim()===referencia))throw Error('La referencia bancaria ya está registrada en esta cuenta.');
+  return {...ctx,b,c,...modo,fecha,referencia};
+}
+function nominaRegistrarPago(id,bancoId,fecha,referencia,firma,actor){
+  if(!actor)throw Error('Se requiere autorización vigente de nómina.');
+  const x=nominaPrepararPago(id,bancoId,fecha,referencia,firma);
+  const ahora=new Date().toISOString(),descr='Pago planilla '+x.p.periodo+' '+nominaTipoTexto(x.p.tipo);
+  const asiento={id:id+'-PAGO',numero:x.diario.length+1,fecha,descripcion:x.anticipado?'Pago anticipado — '+descr:descr,debitoId:x.anticipado?x.anticipo.id:x.sueldos,creditoId:x.c.id,monto:x.neto,referencia:x.referencia,origen:'nomina',planillaId:id,creadoEn:ahora};
+  const adicionales=x.anticipado?[{id:id+'-PAGO-APLICACION',numero:x.diario.length+2,fecha:x.devengo,descripcion:'Aplicación de pago anticipado — '+descr,debitoId:x.sueldos,creditoId:x.anticipo.id,monto:x.neto,referencia:x.referencia,origen:'nomina',planillaId:id,creadoEn:ahora}]:[];
   _validarPartidaDoble([asiento],'Pago nómina',fecha);
-  const mov={id:id+'-PAGO-MOV',bancoId,fecha,tipo:'egreso',descripcion:asiento.descripcion,monto:neto,referencia,cuentaContable:sueldos,asientoId:asiento.id,origen:'nomina',planillaId:id,generadoAuto:true,anulado:false,conciliado:false,creadoEn:asiento.creadoEn};
-  // Deterministic IDs prevent duplicate payout if a previous attempt was interrupted.
-  setAsientos([...diario,asiento]);setMovBancos([...movs,mov]);setPlanillas(ps.map(x=>x.id===id?{...x,estado:'pagada',fechaPago:fecha,pagoNomina:{bancoId,referencia,monto:neto,asientoId:asiento.id,movimientoId:mov.id}}:x));
+  if(adicionales.length)_validarPartidaDoble(adicionales,'Aplicación pago anticipado',x.devengo);
+  const mov={id:id+'-PAGO-MOV',bancoId,fecha,tipo:'egreso',descripcion:asiento.descripcion,monto:x.neto,referencia:x.referencia,cuentaContable:asiento.debitoId,asientoId:asiento.id,origen:'nomina',planillaId:id,generadoAuto:true,anulado:false,conciliado:false,creadoEn:ahora};
+  const pago={bancoId,referencia:x.referencia,monto:x.neto,asientoId:asiento.id,movimientoId:mov.id,anticipado:x.anticipado,autorizadoPor:actor,registradoEn:ahora,...(x.anticipado?{asientoAplicacionId:adicionales[0].id,fechaAplicacion:x.devengo,cuentaAnticipoId:x.anticipo.id}:{})};
+  // Los tres conjuntos se sincronizan por el RPC contable CAS ya existente.
+  try{setAsientos([...x.diario,asiento,...adicionales]);setMovBancos([...x.movs,mov]);setPlanillas(x.ps.map(p=>p.id===id?{...p,estado:'pagada',fechaPago:fecha,pagoNomina:pago}:p));}
+  catch(e){try{setAsientos(x.diario);setMovBancos(x.movs);setPlanillas(x.ps);}catch(restore){throw Error('No se pudo restaurar la caché. No sincronice hasta conciliar Diario, Bancos y Planillas.');}throw e;}
   return asiento;
 }
-function abrirPagoNomina(id) {
-  const p=getPlanillas().find(x=>x.id===id);
-  if(!p)return;
-  const bs=getBancos().filter(b=>b.moneda==='GTQ'&&['1102','1103'].includes(_cuentaOperativa(b.cuentaContable||b.cuentaContableId)?.codigo));
-  if(!bs.length){mostrarToast('Registre un banco en quetzales con cuenta contable válida','error');return;}
-  const elegido=prompt('Seleccione número de banco para registrar un pago ya realizado:\n'+bs.map((b,i)=>(i+1)+'. '+b.nombre).join('\n'));
-  if(elegido===null)return;
-  const banco=bs[Number(elegido)-1];if(!banco){mostrarToast('Banco inválido','error');return;}
-  const fecha=prompt('Fecha del pago confirmado (AAAA-MM-DD)',new Date().toISOString().slice(0,10));if(!fecha)return;
-  const ref=prompt('Referencia del comprobante bancario real');if(!ref)return;
-  const monto=prompt('Importe del comprobante bancario (Q). Líquido esperado: '+fmtMoney(p.totales?.liquidoPagar||0));if(monto===null)return;
-  if(!confirm('¿Confirmar registro contable del pago YA realizado? No se transferirá dinero.'))return;
-  try{nominaRegistrarPago(id,banco.id,fecha,ref,monto);renderTablaPlanillas();mostrarToast('Pago registrado; confirme sincronización de planilla, diario y banco','success');}catch(e){mostrarToast(e.message,'error');}
+let nominaPagoActual=null,nominaPagoGuardando=false;
+function nominaPagoElement(k){return document.getElementById('nom-pago-'+k);}
+function nominaActualizarPago(){
+  const guardar=nominaPagoElement('guardar'),info=nominaPagoElement('fecha-info'),err=nominaPagoElement('error');
+  if(!guardar||!info||!err)return;
+  guardar.disabled=true;err.textContent='';
+  if(!nominaPagoActual)return;
+  try{
+    const ctx=nominaPagoContexto(nominaPagoActual.id);
+    if(ctx.firma!==nominaPagoActual.firma)throw Error('La planilla cambió; cierra esta ventana y vuelve a abrirla.');
+    const fecha=nominaPagoElement('fecha').value;
+    const modo=nominaPagoValidarFecha(ctx,fecha);
+    info.style.background=modo.anticipado?'#fff4e5':'#f0fdf4';
+    info.textContent=modo.anticipado?'Pago antes de la fecha contable '+ctx.devengo+'. Se registrará la salida bancaria el '+fecha+' y la aplicación a la planilla el '+ctx.devengo+' (cuenta 1140). No necesitas otro registro.':'Pago ordinario: la salida bancaria y la cancelación de sueldos por pagar se registrarán el '+fecha+'.';
+    const banco=nominaPagoElement('banco').value,ref=nominaPagoElement('ref').value.trim();
+    if(!banco){err.textContent='Selecciona una cuenta bancaria válida.';return;}
+    if(!ref)return;
+    nominaPrepararPago(ctx.p.id,banco,fecha,ref,nominaPagoActual.firma);
+    guardar.disabled=nominaPagoGuardando||nominaGuardando||!nominaPagoElement('confirmar').checked;
+  }catch(e){info.style.background='#fff4e5';info.textContent='Verifica la fecha y las cuentas antes de registrar el pago.';err.textContent=e.message;}
+}
+async function abrirPagoNomina(id){
+  if(nominaPagoGuardando||nominaGuardando)return;
+  try{
+    await erpVerificarAccesoNomina();
+    if(nominaPagoGuardando||nominaGuardando)return;
+    const ctx=nominaPagoContexto(id),bs=getBancos().filter(b=>nominaPagoBanco(b));
+    nominaPagoActual={id,firma:ctx.firma};
+    nominaPagoElement('periodo').textContent=nominaTipoTexto(ctx.p.tipo)+' · '+ctx.p.periodo+' · '+ctx.p.lineas.length+' empleado(s)';
+    nominaPagoElement('devengo').textContent='Fecha contable de devengo: '+ctx.devengo;
+    nominaPagoElement('neto').textContent='Q '+fmtMoney(ctx.neto);
+    const sel=nominaPagoElement('banco');sel.innerHTML='<option value="">— Selecciona banco —</option>'+bs.map(b=>'<option value="'+erpIdentityHtml(b.id)+'">'+erpIdentityHtml(b.nombre)+' — '+erpIdentityHtml(b.cuentaNum||'')+'</option>').join('');
+    if(bs.length===1)sel.value=bs[0].id;
+    const hoy=nominaPagoHoy(),fecha=nominaPagoElement('fecha');fecha.value=hoy;fecha.max=hoy;fecha.min=ctx.p.periodo+'-01';
+    nominaPagoElement('ref').value='';nominaPagoElement('confirmar').checked=false;
+    ['banco','fecha','ref','confirmar','cancelar','cerrar'].forEach(k=>nominaPagoElement(k).disabled=false);
+    abrirModal('modal-pago-nomina');nominaActualizarPago();
+    if(!bs.length)nominaPagoElement('error').textContent='Primero registra un banco en quetzales con cuenta contable 1102 o 1103 en Bancos.';
+  }catch(e){mostrarToast(e.message,'error');}
+}
+async function nominaConfirmarPago(){
+  if(nominaPagoGuardando||nominaGuardando||!nominaPagoActual||!nominaPagoElement('confirmar').checked)return;
+  const actual=nominaPagoActual,id=actual.id,bancoId=nominaPagoElement('banco').value,fecha=nominaPagoElement('fecha').value,ref=nominaPagoElement('ref').value.trim();
+  try{nominaPrepararPago(id,bancoId,fecha,ref,actual.firma);}catch(e){nominaPagoElement('error').textContent=e.message;return;}
+  const err=nominaPagoElement('error'),btn=nominaPagoElement('guardar');
+  nominaPagoGuardando=true;nominaGuardando=true;btn.disabled=true;btn.textContent='Registrando…';err.textContent='';
+  ['banco','fecha','ref','confirmar','cancelar','cerrar'].forEach(k=>nominaPagoElement(k).disabled=true);
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(nominaPagoActual!==actual||!document.getElementById('modal-pago-nomina')?.classList.contains('open'))throw Error('El pago no fue registrado porque se cerró o cambió la ventana.');
+    if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling)throw Error('Hay una sincronización en curso. Espera a que finalice y vuelve a intentar.');
+    if(permiso.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión cambió. Vuelve a autorizar el pago.');
+    nominaRegistrarPago(id,bancoId,fecha,ref,actual.firma,permiso.actor);
+    nominaPagoActual=null;cerrarModal('modal-pago-nomina');renderTablaPlanillas();mostrarToast('Pago registrado. Confirma sincronización de Planilla, Diario y Bancos.','success');
+  }catch(e){err.textContent=e.message;mostrarToast(e.message,'error');}
+  finally{
+    nominaPagoGuardando=false;nominaGuardando=false;btn.textContent='✓ Registrar pago';
+    ['banco','fecha','ref','confirmar','cancelar','cerrar'].forEach(k=>nominaPagoElement(k).disabled=false);
+    const mensaje=err.textContent;nominaActualizarPago();if(mensaje)err.textContent=mensaje;
+  }
 }
 function nominaAnular(id,motivo,actor) {
   nomRRHHAcceso();
