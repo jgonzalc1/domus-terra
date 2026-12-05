@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-impresion-acceso-20261204">
+<meta name="domus-terra-build" content="beta-visor-polizas-contables-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -693,6 +693,27 @@
   .nom-check-review{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-top:12px;}
   .nom-check-review input{flex:none;margin-top:2px;}
   #modal-planilla .modal-body{overflow-x:hidden;}
+  #modal-poliza-contable{z-index:230;} #modal-poliza-contable .modal{width:96%;max-width:1160px;} #modal-poliza-contable .modal-footer{flex-wrap:wrap;}
+  .poliza-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin-bottom:16px;}
+  .poliza-meta>div,.poliza-totales>div{background:#f5f8fc;border:1px solid #dce5ef;border-radius:7px;padding:10px;min-width:0;overflow-wrap:anywhere;}
+  .poliza-meta small,.poliza-totales small{display:block;color:#64748b;font-size:11px;margin-bottom:4px;}
+  .poliza-meta strong,.poliza-totales strong{font-size:13px;}
+  .poliza-grupo{margin:18px 0 12px;border:1px solid #dce5ef;border-radius:8px;overflow:hidden;}
+  .poliza-grupo-titulo{background:#f1f5f9;padding:12px 14px;color:#173551;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+  .poliza-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;}
+  .poliza-table{width:100%;min-width:780px;border-collapse:collapse;font-size:12px;}
+  .poliza-table th{background:#173551;color:white;text-align:left;padding:9px 10px;white-space:nowrap;}
+  .poliza-table td{padding:8px 10px;border-bottom:1px solid #e1e7ef;vertical-align:top;}
+  .poliza-table tr.poliza-start td{border-top:2px solid #dce5ef;}
+  .poliza-table .poliza-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .poliza-table .poliza-detail{max-width:260px;overflow-wrap:anywhere;} .poliza-table td[rowspan]:first-child{max-width:170px;overflow-wrap:anywhere;}
+  .poliza-table small{color:#64748b;display:block;font-size:10px;margin-top:3px;overflow-wrap:anywhere;}
+  .poliza-table .poliza-void{background:#fff7f7;color:#9b4141;} .poliza-table .poliza-void small{color:#9b4141;}
+  .poliza-status{display:inline-block;padding:3px 6px;border-radius:4px;background:#e4f5ea;color:#17613a;font-size:10px;font-weight:700;white-space:nowrap;}
+  .poliza-status.void{background:#fee2e2;color:#991b1b;} .poliza-status.warn{background:#fff1d6;color:#855600;}
+  .poliza-totales{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:7px;padding:10px;background:#fafbfc;}
+  .poliza-warning{background:#fff7e8;color:#854d0e;border:1px solid #efd3a3;border-radius:7px;padding:12px 14px;font-size:12px;margin:10px 0;overflow-wrap:anywhere;}
+  .poliza-action{white-space:nowrap;font-size:11px;padding:4px 8px;}
   #modal-nom-boletas{z-index:210;} #modal-nom-print{z-index:220;}
   #modal-nom-boletas .modal-footer,#modal-nom-print .modal-footer{flex-wrap:wrap;}
   #nom-boletas-lista{max-height:45vh;overflow:auto;border:1px solid #dce5f0;border-radius:8px;}
@@ -5838,7 +5859,7 @@
               <th>Total Deducciones</th>
               <th>Líquido a Pagar</th>
               <th>IGSS Patronal</th>
-              <th>Asiento</th>
+              <th>Póliza</th>
               <th>Estado</th>
               <th>Acciones</th>
             </tr>
@@ -6161,6 +6182,15 @@
         <button id="btn-correo-empleado" class="btn btn-primary" onclick="enviarCorreoEmpleado()" style="display:none;background:#1565c0;">✉️ Enviar por correo</button>
         <button id="btn-imprimir-ficha" class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Visor de pólizas: solo lectura, conserva el documento de origen abierto. -->
+  <div id="modal-poliza-contable" class="modal-overlay" onclick="if(event.target===this)erpCerrarPoliza()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="poliza-titulo">
+      <div class="modal-header"><h3 id="poliza-titulo">Póliza contable</h3><button class="btn-cerrar-modal" type="button" aria-label="Cerrar póliza" onclick="erpCerrarPoliza()">✕</button></div>
+      <div class="modal-body" id="poliza-contenido" aria-live="polite"></div>
+      <div class="modal-footer"><span style="font-size:12px;color:var(--gris);margin-right:auto;align-self:center;">Consulta del Diario General · solo lectura</span><button class="btn btn-secondary" type="button" onclick="erpCerrarPoliza()">Cerrar</button></div>
     </div>
   </div>
 
@@ -7555,6 +7585,7 @@ function erpClearCloudViews() {
   erpCloudViewVersion++;
   erpAuditView=null;
   if(typeof nominaLimpiarImpresion==='function')nominaLimpiarImpresion();
+  if(typeof erpCerrarPoliza==='function')erpCerrarPoliza();
   for(const id of ['nom-rpt-preview','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
   for(const id of ['modal-nom-reporte','modal-nom-permiso']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
   for(const id of ['nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
@@ -11996,7 +12027,7 @@ function verGasto(id) {
     </div>` : ''}
     ${g.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;font-size:13px;"><strong>Notas:</strong> ${g.notas}</div>` : ''}`;
 
-  let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')">Cerrar</button>`;
+  let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')">Cerrar</button> <button type="button" class="btn btn-primary" data-pol-id="${erpIdentityHtml(g.id)}" onclick="erpVerPoliza('gasto',this.dataset.polId)">📒 Ver póliza contable</button>`;
   if (g.estado === 'pendiente') {
     bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${g.id}')">✏️ Editar</button>`;
     bts += ` <button class="btn btn-primary" onclick="cerrarModal('modal-gasto-ver');marcarGastoComoPagado('${g.id}')">✔ Marcar Pagado</button>`;
@@ -12111,8 +12142,9 @@ function renderGastos() {
       <td style="font-size:11px;color:#1A56DB;">${g.ocId ? (getOCs().find(o=>o.id===g.ocId)?.numero||'—') : '—'}</td>
       <td style="text-align:right;font-weight:600;${textStyle}">${fmtQ(g.total||0)}</td>
       <td>${badge}</td>
-      <td style="display:flex;gap:4px;">
+      <td style="display:flex;gap:4px;flex-wrap:wrap;">
         <button class="btn btn-sm btn-secondary" onclick="verGasto('${g.id}')" title="Ver detalle">👁</button>
+        <button type="button" class="btn btn-sm btn-secondary poliza-action" data-pol-id="${erpIdentityHtml(g.id)}" onclick="erpVerPoliza('gasto',this.dataset.polId)" title="Ver póliza contable">📒 Póliza</button>
         ${pagarBtn}
         ${!esAnulado ? `<button class="btn btn-sm btn-secondary" onclick="abrirModalGasto('${g.id}')" title="Editar">✏️</button>` : ''}
         ${anularBtn}
@@ -16579,8 +16611,9 @@ function renderIngresos() {
       <td style="text-align:right;font-weight:700;${txtStyle}">${sym} ${(i.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td style="text-align:center;">${badgeEst[i.estado||'pendiente']||''}</td>
       <td style="text-align:center;">
-        <div style="display:flex;gap:4px;justify-content:center;">
+        <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">
           <button onclick="verIngreso('${i.id}')" title="Ver detalle" style="background:none;border:none;cursor:pointer;font-size:15px;">👁</button>
+          <button type="button" class="btn btn-secondary btn-sm poliza-action" data-pol-id="${erpIdentityHtml(i.id)}" onclick="erpVerPoliza('ingreso',this.dataset.polId)" title="Ver póliza contable">📒 Póliza</button>
           ${!esAnulado ? `<button onclick="abrirModalIngreso('${i.id}')" title="Editar" style="background:none;border:none;cursor:pointer;font-size:15px;">✏️</button>` : ''}
           ${!esAnulado ? `<button onclick="anularIngreso('${i.id}')" title="Anular documento" style="background:none;border:none;cursor:pointer;font-size:15px;color:#e53e3e;">⊘</button>` : ''}
         </div>
@@ -16639,9 +16672,10 @@ function verIngreso(id) {
   // Botones dinámicos en footer (Revertir Cobro + Anular)
   const footerEl = document.querySelector('#modal-ver-ingreso .modal-footer');
   // Limpiar botones previos
-  ['btn-revertir-cobro-cxc','btn-anular-ingreso'].forEach(bid => {
+  ['btn-revertir-cobro-cxc','btn-anular-ingreso','btn-poliza-ingreso'].forEach(bid => {
     const b = document.getElementById(bid); if (b) b.remove();
   });
+  if(footerEl){const btnPol=document.createElement('button');btnPol.type='button';btnPol.id='btn-poliza-ingreso';btnPol.className='btn btn-primary';btnPol.textContent='📒 Ver póliza contable';btnPol.onclick=()=>erpVerPoliza('ingreso',id);footerEl.appendChild(btnPol);}
   if (footerEl && ing.estado !== 'anulado') {
     // Botón Revertir Cobro — solo para recibos no anulados
     if (ing.tipo === 'recibo') {
@@ -18345,6 +18379,123 @@ function getAsientos() {
   try { return JSON.parse(localStorage.getItem(DIARIO_KEY) || '[]'); } catch(e) { return []; }
 }
 // Retorna solo asientos activos (no anulados) — usar en Mayor, Estados, Libros, KPIs
+// Trazabilidad contable de documentos, sin generar, editar ni conciliar asientos.
+let erpPolizaVersion=0;
+function erpPolizaIgual(a,b){return a!==null&&a!==undefined&&a!==''&&b!==null&&b!==undefined&&b!==''&&String(a)===String(b);}
+function erpPolizaVinculos(tipo,doc,diario,ingresos=[],pagos=[]){
+  const id=String(doc.id),eq=erpPolizaIgual,base=[],rel=[];
+  const documentos=new Set(ingresos.filter(d=>eq(d.facturaRef,id)).map(d=>String(d.id))),pagoIds=new Set(pagos.filter(p=>eq(p.gastoRef,id)).map(p=>String(p.id)));
+  const idsIngreso=new Set(['asi-ing-'+id,'asi-ing-iva-'+id,'asi-cobro-'+id]);
+  const idsGasto=new Set(['asi-gasto-'+id,'asi-gasto-iva-'+id]);
+  for(const pid of pagoIds)for(const pref of ['asi-ppago-','asi-ppago-retiva-','asi-ppago-retisr-','asi-pago-'])idsGasto.add(pref+pid);
+  for(const a of diario){
+    if(!a||typeof a!=='object')continue;
+    let directo=false,relacionado=false;
+    if(tipo==='nomina'){
+      const planId=String(doc.asientoId||id),aid=String(a.id||'');
+      const vinc=eq(a.planillaId,id)||eq(a.planillaId,planId);
+      const bases=[...new Set([id,planId])],legacy=!a.planillaId&&a.origen==='nomina'&&bases.some(root=>aid===root||aid.startsWith(root+'-')&&/^(?:D\d+|IGSSL|ISR|IGSSPE\d+|irtra-(?:ADM|DIS|OBR|VTA)|intecap-(?:ADM|DIS|OBR|VTA)|PAGO)$/.test(aid.slice(root.length+1)));
+      if(vinc||legacy){relacionado=aid===id+'-PAGO'||aid===planId+'-PAGO'||eq(doc.pagoNomina?.asientoId,aid);directo=!relacionado;}
+    }else if(tipo==='ingreso'){
+      const aid=String(a.id||''),vinc=eq(a.ingresoId,id),legacy=!a.ingresoId&&((['ingreso','cobro','aplicacion-nc'].includes(a.origen)&&(idsIngreso.has(aid)||(doc.facturaRef&&aid==='asi-nc-'+id+'-'+doc.facturaRef)))||(Array.isArray(doc.asientosVentaIds)&&doc.asientosVentaIds.some(x=>eq(x,aid))));
+      if(vinc||legacy){relacionado=doc.tipo==='factura'&&a.origen==='cobro';directo=!relacionado;}
+      else if(doc.tipo==='factura'&&(eq(a.facturaRef,id)||(a.ingresoId&&documentos.has(String(a.ingresoId)))||(!a.ingresoId&&['cobro','ingreso','aplicacion-nc'].includes(a.origen)&&[...documentos].some(did=>aid==='asi-cobro-'+did||aid==='asi-ing-'+did||aid==='asi-ing-iva-'+did||aid==='asi-nc-'+did+'-'+id))))relacionado=true;
+    }else if(tipo==='gasto'){
+      const vinc=(eq(a.gastoId,id)&&(!a.referenciaGastoId||eq(a.referenciaGastoId,id)))||(eq(a.referenciaGastoId,id)&&(!a.gastoId||eq(a.gastoId,id)));
+      const porPago=!a.gastoId&&!a.referenciaGastoId&&a.pagoId&&pagoIds.has(String(a.pagoId));
+      const legacy=!a.gastoId&&!a.referenciaGastoId&&['gastos','pago-parcial-cxp','pago-facturas'].includes(a.origen)&&idsGasto.has(String(a.id||''));
+      if(vinc||porPago||legacy){relacionado=!!a.pagoId||porPago||['pago-parcial-cxp','pago-facturas'].includes(a.origen);directo=!relacionado;}
+    }
+    if(directo)base.push(a);else if(relacionado)rel.push(a);
+  }
+  const orden=(a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||''))||(Number(a.numero)||0)-(Number(b.numero)||0)||String(a.id||'').localeCompare(String(b.id||''));
+  return [{titulo:tipo==='nomina'?'Contabilización de la planilla':'Póliza del documento de origen',asientos:base.sort(orden)},{titulo:tipo==='ingreso'?'Cobros y notas de crédito vinculados':tipo==='gasto'?'Pagos y retenciones vinculados':'Pago de la planilla',asientos:rel.sort(orden)}];
+}
+function erpPolizaCuenta(ref,nombre,cuentas){
+  const matches=cuentas.filter(c=>erpPolizaIgual(c.id,ref)||erpPolizaIgual(c.codigo,ref));
+  if(matches.length===1){const c=matches[0];return {codigo:c.codigo||ref,nombre:c.nombre||nombre||'Cuenta sin nombre',ok:true};}
+  return {codigo:ref||'—',nombre:nombre||'Cuenta no localizada en catálogo',ok:false};
+}
+function erpPolizaPartidas(a,cuentas){
+  let pp;
+  if(Array.isArray(a.partidas)&&a.partidas.length)pp=a.partidas.map(p=>({tipo:p?.tipo,ref:p?.cuenta||p?.cuenta_codigo||p?.cuentaId,nombre:p?.cuentaNombre,descripcion:p?.descripcion,monto:p?.monto}));
+  else if(a.debitoId&&a.creditoId&&a.monto!=null)pp=[{tipo:'D',ref:a.debitoId,nombre:a.debitoNombre,monto:a.monto},{tipo:'C',ref:a.creditoId,nombre:a.creditoNombre,monto:a.monto}];
+  else if(Array.isArray(a.partidas_sync)&&a.partidas_sync.length)pp=a.partidas_sync.map(p=>({tipo:p?.tipo,ref:p?.cuenta_codigo||p?.cuenta,nombre:p?.cuentaNombre,descripcion:p?.descripcion,monto:p?.monto}));
+  else pp=[{tipo:'D',ref:a.debitoId,nombre:a.debitoNombre,monto:a.monto},{tipo:'C',ref:a.creditoId,nombre:a.creditoNombre,monto:a.monto}];
+  let debe=0,haber=0,invalidas=0;
+  const partidas=pp.map(p=>{
+    const n=Number(p.monto),centavos=p.monto!=null&&String(p.monto).trim()!==''&&Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null;
+    const cuenta=erpPolizaCuenta(p.ref,p.nombre,cuentas),valida=['D','C'].includes(p.tipo)&&centavos!==null&&centavos>0;
+    if(!valida||!cuenta.ok)invalidas++;
+    if(valida){if(p.tipo==='D')debe+=centavos;else haber+=centavos;}
+    return {...p,cuenta,centavos,valida};
+  });
+  return {partidas,debe,haber,invalidas,cuadra:invalidas===0&&debe===haber&&debe>0};
+}
+function erpPolizaModelo(tipo,doc,diario,cuentas,ingresos=[],pagos=[]){
+  const grupos=erpPolizaVinculos(tipo,doc,diario,ingresos,pagos).map(g=>{
+    const tot={debe:0,haber:0,anDebe:0,anHaber:0,activos:0,anulados:0,revisar:0};
+    const registros=g.asientos.map(a=>{
+      const m=erpPolizaPartidas(a,cuentas),anulado=!!a.anulado||a.estado==='anulado';
+      if(anulado){tot.anulados++;tot.anDebe+=m.debe;tot.anHaber+=m.haber;}
+      else{tot.activos++;tot.debe+=m.debe;tot.haber+=m.haber;}
+      if(!m.cuadra)tot.revisar++;
+      return {a,...m,anulado};
+    });
+    return {titulo:g.titulo,registros,tot};
+  });
+  const ids=grupos.flatMap(g=>g.registros.map(r=>String(r.a.id||''))),duplicados=ids.length!==new Set(ids).size||ids.includes('');
+  return {grupos,total:ids.length,duplicados};
+}
+function erpPolizaHtml(tipo,doc,modelo,contraparte=''){
+  const esc=erpIdentityHtml,money=n=>'Q '+fmtMoney(n/100),docMonto=tipo==='nomina'?doc.totales?.totalDevengado:doc.total,anulado=doc.anulada||doc.anulado||['anulada','anulado'].includes(doc.estado);
+  const campos=[['Documento',tipo==='nomina'?doc.periodo+' · '+nominaTipoTexto(doc.tipo):doc.numero||doc.num||'—'],['Fecha / período',tipo==='nomina'?doc.periodo:doc.fecha||'—'],...(contraparte?[[tipo==='ingreso'?'Cliente':'Proveedor',contraparte]]:[]),['Estado',anulado?'Anulado':doc.estado||'—'],[tipo==='nomina'?'Devengado de planilla':'Importe del documento',docMonto==null?'—':'Q '+fmtMoney(docMonto)],['Asientos vinculados',modelo.total]];
+  const meta='<div class="poliza-meta">'+campos.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
+  if(!modelo.total)return meta+'<div class="poliza-warning"><strong>No se encontraron asientos vinculados por identificador en el Diario local.</strong><br>Verifica la sincronización y conciliación contable. No se buscan coincidencias por fecha o número de factura porque pueden corresponder a otro documento.</div>';
+  const groups=modelo.grupos.filter(g=>g.registros.length).map(g=>{
+    const rows=g.registros.map(r=>{
+      const a=r.a,cls=r.anulado?'poliza-void':'',badge=r.anulado?'<span class="poliza-status void">Anulado</span>':r.cuadra?'<span class="poliza-status">Vigente</span>':'<span class="poliza-status warn">Revisar</span>',span=r.partidas.length;
+      return r.partidas.map((p,i)=>'<tr class="'+cls+(i===0?' poliza-start':'')+'">'+(i===0?'<td rowspan="'+span+'"><strong>'+esc(a.numero!=null?'Asiento '+a.numero:'Asiento')+'</strong><small>'+esc(a.fecha||'Sin fecha')+'</small><small title="'+esc(a.id||'')+'">'+esc(a.id||'Sin ID')+'</small></td><td class="poliza-detail" rowspan="'+span+'">'+esc(a.descripcion||'—')+(a.referencia?'<small>Ref. '+esc(a.referencia)+'</small>':'')+(a.anulado&&a.motivoAnulacion?'<small>Motivo: '+esc(a.motivoAnulacion)+'</small>':'')+'</td>':'')+'<td><strong>'+esc(p.cuenta.codigo)+'</strong> · '+esc(p.cuenta.nombre)+(p.descripcion&&p.descripcion!==a.descripcion?'<small>'+esc(p.descripcion)+'</small>':'')+(!p.cuenta.ok?'<small>Cuenta por verificar</small>':'')+'</td><td class="poliza-num">'+(p.valida&&p.tipo==='D'?esc(money(p.centavos)):p.tipo==='D'&&!p.valida?'Inválido':'—')+'</td><td class="poliza-num">'+(p.valida&&p.tipo==='C'?esc(money(p.centavos)):p.tipo==='C'&&!p.valida?'Inválido':'—')+'</td>'+(i===0?'<td rowspan="'+span+'">'+badge+(!r.cuadra?'<small>Partidas por revisar</small>':'')+'</td>':'')+'</tr>').join('');
+    }).join('');
+    const t=g.tot,cuadra=t.revisar===0&&t.debe===t.haber,totales=[['Debe vigente',money(t.debe)],['Haber vigente',money(t.haber)],['Diferencia vigente',money(Math.abs(t.debe-t.haber))],...(t.anulados?[['Debe anulado (histórico)',money(t.anDebe)],['Haber anulado (histórico)',money(t.anHaber)]]:[])];
+    return '<section class="poliza-grupo"><div class="poliza-grupo-titulo"><strong>'+esc(g.titulo)+'</strong><span>'+t.activos+' vigente(s) · '+t.anulados+' anulado(s)'+(t.revisar?' · '+t.revisar+' por revisar':'')+'</span></div><div class="poliza-scroll" tabindex="0" aria-label="Partidas contables"><table class="poliza-table"><thead><tr><th>Asiento / fecha</th><th>Concepto / referencia</th><th>Cuenta contable</th><th class="poliza-num">Debe</th><th class="poliza-num">Haber</th><th>Estado</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="poliza-totales">'+totales.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'<div><small>Control de partida doble</small><strong style="color:'+(cuadra?'#166534':'#991b1b')+';">'+(cuadra?(t.activos?'Cuadrado':'Sin asientos vigentes'):'Revisar partidas')+'</strong></div></div></section>';
+  }).join('');
+  const faltante=!modelo.grupos[0].registros.length?'<div class="poliza-warning">No se encontró la contabilización de origen; solo hay movimientos posteriores vinculados. Revisa la conciliación.</div>':'';
+  return meta+(modelo.duplicados?'<div class="poliza-warning">Se detectaron identificadores de asiento repetidos o ausentes. Revisa los registros antes de usar los totales.</div>':'')+faltante+groups+'<p style="font-size:12px;color:var(--gris);margin-top:12px;">Los importes corresponden a las partidas registradas, incluidas reclasificaciones. Los asientos anulados se conservan para consulta y no se suman a los vigentes.</p>';
+}
+function erpCerrarPoliza(){erpPolizaVersion++;const body=document.getElementById('poliza-contenido');if(body)body.replaceChildren();cerrarModal('modal-poliza-contable');}
+async function erpPolizaAccesoGeneral(){
+  let esperado=erpIdentityActor||erpAutoOwner()||'';
+  for(let i=0;i<4;i++){
+    const version=erpAuthGeneration;
+    if(_sbConnected){
+      let actor;try{actor=await erpCloudActor();}catch(e){if(version===erpAuthGeneration&&_sbConnected)throw e;}
+      if(actor&&version===erpAuthGeneration&&_sbConnected){if((esperado&&esperado!==actor)||(erpAutoOwner()&&erpAutoOwner()!==actor))throw Error('La cuenta cambió. Verifica la sesión autorizada.');return;}
+      if(actor){if(esperado&&esperado!==actor)throw Error('La cuenta cambió.');esperado=actor;}
+    }
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw Error('La sesión no está conectada o se está renovando. Vuelve a intentar la consulta.');
+}
+async function erpVerPoliza(tipo,id){
+  const version=++erpPolizaVersion,body=document.getElementById('poliza-contenido'),titulo=document.getElementById('poliza-titulo');
+  if(!body||!titulo)return;
+  if(!['nomina','ingreso','gasto'].includes(tipo))return;
+  titulo.textContent='Póliza contable';body.textContent='Consultando registros vinculados…';abrirModal('modal-poliza-contable');
+  try{
+    if(tipo==='nomina')await erpVerificarAccesoNomina();
+    else await erpPolizaAccesoGeneral();
+    if(version!==erpPolizaVersion)return;
+    const docs=tipo==='nomina'?getPlanillas():tipo==='ingreso'?getIngresos():getGastos(),coincidencias=docs.filter(d=>erpPolizaIgual(d.id,id));
+    if(coincidencias.length!==1)throw Error('No se encontró un documento único con ese identificador. Revisa la conciliación.');
+    const doc=coincidencias[0];if(tipo==='nomina'&&doc.asientoId&&docs.some(d=>d!==doc&&erpPolizaIgual(d.asientoId,doc.asientoId)))throw Error('Más de una planilla comparte referencia contable. Revisa la conciliación.');
+    const modelo=erpPolizaModelo(tipo,doc,getAsientos(),getCuentas(),tipo==='ingreso'?docs:[],tipo==='gasto'?DB.get('pagos_cxp')||[]:[]);
+    const contraparte=tipo==='ingreso'?doc.clienteNombre||'':tipo==='gasto'?getProveedores().find(p=>erpPolizaIgual(p.id,doc.proveedor))?.nombre||'':'';
+    titulo.textContent='Póliza contable — '+(tipo==='nomina'?'Planilla '+doc.periodo+' · '+nominaTipoTexto(doc.tipo):doc.numero||doc.num||'Documento');
+    body.innerHTML=erpPolizaHtml(tipo,doc,modelo,contraparte);
+  }catch(e){if(version===erpPolizaVersion){body.textContent='No se pudo consultar: '+e.message;mostrarToast(e.message,'error');}}
+}
+
 function getAsientosActivos() { return getAsientos().filter(a => !a.anulado); }
 function setAsientos(arr) { DB.setLegacy('diario',arr); }
 
@@ -27810,9 +27961,9 @@ function renderTablaPlanillas() {
       <td style="text-align:right;font-weight:700;color:#1b5e20;">Q ${fmtMoney(t.liquidoPagar||0)}</td>
       <td style="text-align:right;color:#666;">Q ${fmtMoney(t.igssPatronal||0)}</td>
       <td style="text-align:center;">
-        ${p.asientoId ? `<button class="btn btn-secondary btn-sm" title="Ver en Contabilidad"
-          style="font-size:11px;padding:3px 8px;background:#e3f2fd;border:1px solid #90caf9;color:#1565c0;"
-          onclick="verAsientosNomina('${p.asientoId}')">📒 Conta</button>` : '—'}
+        <button type="button" class="btn btn-secondary btn-sm poliza-action" title="Ver póliza contable de esta planilla"
+          style="background:#e3f2fd;border:1px solid #90caf9;color:#1565c0;"
+          data-pol-id="${erpIdentityHtml(p.id)}" onclick="verAsientosNomina(this.dataset.polId)">📒 Póliza</button>
       </td>
       <td><span class="badge" style="${p.anulada||p.estado==='anulada'?'background:#fee2e2;color:#991b1b;':'background:#e8f5e9;color:#1b5e20;'}">${erpIdentityHtml(p.anulada?'anulada':p.estado||'—')}</span></td>
       <td>
@@ -27823,20 +27974,7 @@ function renderTablaPlanillas() {
   }).join('');
 }
 
-function verAsientosNomina(planillaId) {
-  // Navegar al módulo de Contabilidad → Diario, filtrando por el período de la planilla
-  const p = getPlanillas().find(x => x.id === planillaId);
-  if (!p) return;
-  // Cambiar a módulo de Contabilidad
-  showView('contabilidad');
-  // Esperar render y filtrar por mes
-  setTimeout(() => {
-    const mesFilt = document.getElementById('diario-mes');
-    if (mesFilt) { mesFilt.value = p.periodo; renderDiario(); }
-    // Resaltar los asientos de esta planilla brevemente
-    mostrarToast(`📒 Mostrando asientos de Planilla ${p.periodo}`, 'info');
-  }, 300);
-}
+function verAsientosNomina(planillaId){return erpVerPoliza('nomina',planillaId);}
 
 async function verPlanillaDetalle(id) {
   try{await erpVerificarAccesoNomina();}catch(e){mostrarToast(e.message,'error');return;}
@@ -27873,11 +28011,12 @@ async function verPlanillaDetalle(id) {
       </table>
     </div>
     ${p.autorizacion?'<div style="margin-top:10px;color:var(--gris);font-size:12px;">Autorizado por '+erpIdentityHtml(p.autorizacion.email||p.autorizacion.usuarioId||'')+' · '+erpIdentityHtml(new Date(p.autorizacion.fecha).toLocaleString('es-GT',{timeZone:'America/Guatemala'}))+'<br>Referencia: '+erpIdentityHtml(p.respaldoCalculo||'')+'</div>':''}
-    ${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<div style="margin-top:12px;"><button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button></div>':''}
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-sm" id="ver-plan-poliza">📒 Ver póliza contable</button>${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button>':''}</div>
     ${p.anulada||p.estado==='anulada'?'<div style="margin-top:12px;padding:10px;background:#fee2e2;color:#991b1b;border-radius:6px;"><b>Planilla anulada</b> · '+erpIdentityHtml(p.fechaAnulacion||'')+' · Motivo: '+erpIdentityHtml(p.motivoAnulacion||'No registrado')+'</div>':''}
     <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${erpIdentityHtml(p.asientoId||'—')}</div>
   `;
   const boletas=document.getElementById('ver-plan-boletas');if(boletas)boletas.onclick=()=>nominaImprimirBoletas(p.id);
+  const poliza=document.getElementById('ver-plan-poliza');if(poliza)poliza.onclick=()=>verAsientosNomina(p.id);
   abrirModal('modal-ver-planilla');
 }
 
