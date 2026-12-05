@@ -3704,6 +3704,7 @@
       </div>
       <div style="display:flex;gap:10px;align-items:center;">
         <button class="btn btn-primary" onclick="showContaTab('diario'); abrirModalAsiento()">+ Nuevo Asiento</button>
+        <button id="conta-imprimir-diario" class="btn btn-secondary" style="display:none;" onclick="imprimirDiarioGeneral()">🖨 Imprimir Diario</button>
       </div>
     </div>
 
@@ -17490,6 +17491,8 @@ function cdPreviousMonths(months){const [y,m]=months[0].split('-').map(Number);r
 function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
 
 function showContaTab(tab) {
+  const imprimirDiarioBtn=document.getElementById('conta-imprimir-diario');
+  if(imprimirDiarioBtn) imprimirDiarioBtn.style.display=tab==='diario'?'':'none';
   CONTA_TABS.forEach(t => {
     const panel = document.getElementById('conta-panel-' + t);
     const btn   = document.getElementById('conta-tab-' + t);
@@ -19299,6 +19302,47 @@ function renderDiario() {
       </td>
     </tr>`;
   }).join('');
+}
+
+// Impresión del Diario General: coincide con el período y búsqueda visibles.
+function diarioPrintModelo(asientos,mes,buscar){
+  const txt=v=>String(v??''),q=txt(buscar).toLowerCase();
+  const filas=asientos.map((a,i)=>({a,numero:i+1})).filter(({a})=>
+    (!mes||txt(a.fecha).startsWith(mes))&&(!q||[a.descripcion,a.debitoNombre,a.creditoNombre,a.referencia].some(v=>txt(v).toLowerCase().includes(q)))
+  ).sort((x,y)=>txt(y.a.fecha).localeCompare(txt(x.a.fecha))).map(({a,numero})=>{
+    const monto=Number(a.monto);
+    if(!Number.isFinite(monto))throw Error('Existe un asiento con un monto inválido. Revise los registros del Diario General.');
+    return {numero,fecha:txt(a.fecha),descripcion:txt(a.descripcion),referencia:txt(a.referencia),debito:txt(a.debitoNombre),credito:txt(a.creditoNombre),anulado:!!a.anulado,monto};
+  });
+  const vigentes=filas.filter(f=>!f.anulado),total=vigentes.reduce((s,f)=>s+Math.round(f.monto*100),0)/100;
+  return {filas,total,vigentes:vigentes.length,anulados:filas.length-vigentes.length,mes,buscar:txt(buscar)};
+}
+function diarioPrintHTML(m,e){
+  const esc=erpIdentityHtml, dinero=n=>'Q '+fmt(n);
+  const fecha=new Intl.DateTimeFormat('es-GT',{timeZone:'America/Guatemala',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
+  const contacto=[['Dirección',e.direccion],['Teléfono',e.telefono],['Correo',e.email],['Sitio web',e.web]].filter(x=>x[1]).map(([k,v])=>'<span><b>'+esc(k)+':</b> '+esc(v)+'</span>').join('');
+  const filas=m.filas.map(f=>'<tr'+(f.anulado?' class="anulado"':'')+'><td class="num">'+f.numero+'</td><td class="fecha">'+esc(formatearFechaCorta(f.fecha))+'</td><td><div>'+esc(f.descripcion)+'</div>'+(f.referencia?'<div class="ref">Ref.: '+esc(f.referencia)+'</div>':'')+'</td><td>'+esc(f.debito)+'</td><td>'+esc(f.credito)+'</td><td class="monto">'+esc(dinero(f.monto))+'</td><td class="monto">'+esc(dinero(f.monto))+'</td><td class="estado">'+(f.anulado?'Anulado':'Vigente')+'</td></tr>').join('');
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diario General — '+esc(e.empresa)+'</title><style>'+
+    '@page{size:letter landscape;margin:12mm 12mm 15mm;@bottom-right{content:"Página " counter(page);font:8pt Arial;color:#64748b}}'+
+    '*{box-sizing:border-box}body{margin:0;background:#e9edf2;color:#17243a;font:10pt Arial,Helvetica,sans-serif}.toolbar{position:sticky;top:0;display:flex;justify-content:center;gap:10px;background:#f8fafc;padding:12px;border-bottom:1px solid #cbd5e1;z-index:2}.toolbar button{background:#173b59;color:#fff;font:600 10pt Arial;padding:9px 15px;border:1px solid #173b59;border-radius:5px;cursor:pointer}.toolbar .sec{background:white;color:#173b59}.hoja{width:279.4mm;max-width:100%;margin:16px auto;padding:12mm;background:white;box-shadow:0 2px 12px #c4cbd6}.empresa{display:flex;align-items:center;gap:14px;border-bottom:2px solid #173b59;padding-bottom:10px;break-inside:avoid}.logo{width:75px;height:75px;object-fit:contain;flex:none}.identidad{flex:1;min-width:0;overflow-wrap:anywhere}.marca{font-size:18pt;color:#173b59;font-weight:bold}.razon{font-weight:600;margin-top:3px}.lema,.ref{font-size:8pt;color:#475569;margin-top:4px}.datos{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:8.5pt}.titulo{text-align:center;margin:15px 0;break-inside:avoid}.sobre{font-size:8pt;letter-spacing:1.5px;font-weight:bold;color:#64748b}h1{font-size:20pt;color:#173b59;margin:5px 0}.periodo{font-weight:bold}.meta{font-size:9pt;color:#475569;margin-top:5px;overflow-wrap:anywhere}.resumen{display:flex;flex-wrap:wrap;gap:18px;padding:9px 12px;background:#eef3f7;border:1px solid #cbd5e1;margin-bottom:12px;break-inside:avoid}.resumen b{color:#173b59}.tabla{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.5pt}.tabla th,.tabla td{padding:6px 5px;text-align:left;vertical-align:top;border-bottom:1px solid #dbe3ec;overflow-wrap:anywhere;line-height:1.3}.tabla thead{display:table-header-group}.tabla thead th{background:#eaf0f5;color:#173b59;border-block:1.5px solid #173b59}.tabla tr{break-inside:avoid;page-break-inside:avoid}.tabla .monto{text-align:right;font-variant-numeric:tabular-nums}.tabla .num,.tabla .estado{text-align:center}.tabla .fecha{font-size:8pt}.tabla .anulado td{color:#64748b;background:#f8fafc}.tabla .anulado .estado{color:#8b2525;font-weight:bold}.tabla tr.total td{font-weight:bold;background:#eaf0f5;color:#173b59;border-top:2px solid #173b59;border-bottom:2px double #173b59}.nota{font-size:8pt;color:#475569;margin:8px 0;line-height:1.4}.firmas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:28px 0 12px;padding-top:16px;break-inside:avoid}.firmas div{border-top:1px solid #64748b;text-align:center;padding-top:5px;font-size:9pt}footer{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #cbd5e1;padding-top:8px;color:#64748b;font-size:8pt;break-inside:avoid}@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}.toolbar{display:none}.hoja{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}}'+
+    '</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir / Guardar PDF</button><button class="sec" onclick="window.close()">Cerrar</button></div><main class="hoja"><header class="empresa">'+
+    (e.logo?'<img class="logo" alt="Logo de la empresa" src="'+esc(e.logo)+'">':'')+'<div class="identidad"><div class="marca">'+esc(e.empresa)+'</div>'+
+    (e.razon&&e.razon!==e.empresa?'<div class="razon">'+esc(e.razon)+'</div>':'')+(e.lema?'<div class="lema">'+esc(e.lema)+'</div>':'')+
+    '<div class="datos"><span><b>NIT:</b> '+esc(e.nit||'No configurado')+'</span>'+contacto+'</div></div></header>'+
+    '<div class="titulo"><div class="sobre">CONTABILIDAD</div><h1>Diario General</h1><div class="periodo">Período: '+esc(m.mes?estadoPrintMes(m.mes):'Todos los períodos')+'</div><div class="meta">Expresado en quetzales (GTQ) · Emisión: '+esc(fecha)+(m.buscar?' · Filtro de búsqueda: '+esc(m.buscar):'')+'</div></div>'+
+    '<div class="resumen"><span>Asientos vigentes: <b>'+m.vigentes+'</b></span><span>Anulados: <b>'+m.anulados+'</b></span><span>Total movido (vigente): <b>'+esc(dinero(m.total))+'</b></span></div>'+
+    '<table class="tabla"><colgroup><col style="width:4%"><col style="width:9%"><col style="width:24%"><col style="width:16%"><col style="width:16%"><col style="width:11%"><col style="width:11%"><col style="width:9%"></colgroup><thead><tr><th class="num">No.</th><th>Fecha</th><th>Descripción / referencia</th><th>Cuenta débito</th><th>Cuenta crédito</th><th class="monto">Debe</th><th class="monto">Haber</th><th class="estado">Estado</th></tr></thead><tbody>'+
+    (filas||'<tr><td colspan="8">No hay asientos para el período y filtros seleccionados.</td></tr>')+'<tr class="total"><td colspan="5">TOTALES VIGENTES</td><td class="monto">'+esc(dinero(m.total))+'</td><td class="monto">'+esc(dinero(m.total))+'</td><td></td></tr></tbody></table>'+
+    '<p class="nota">Los asientos anulados se muestran únicamente para trazabilidad y se excluyen de los totales. El informe corresponde a los filtros seleccionados del Diario General.</p><div class="firmas"><div>Elaborado por</div><div>Revisado por</div><div>Autorizado por</div></div><footer><span>'+esc(e.empresa)+' · Diario General</span><span>Documento generado desde los registros contables.</span></footer></main>'+
+    '<script>window.addEventListener("load",()=>{setTimeout(()=>window.print(),200)},{once:true});<\/script></body></html>';
+}
+function imprimirDiarioGeneral(){
+  try{
+    const m=diarioPrintModelo(getAsientos(),document.getElementById('diario-mes')?.value||'',document.getElementById('diario-buscar')?.value||'');
+    const html=diarioPrintHTML(m,estadoPrintEmpresa()),win=window.open('','_blank','width=1150,height=850');
+    if(!win)throw Error('Permita las ventanas emergentes para imprimir el Diario General.');
+    win.document.write(html);win.document.close();win.focus();
+  }catch(e){mostrarToast(e.message,'error');}
 }
 
 // --- Mayor Contable ---
