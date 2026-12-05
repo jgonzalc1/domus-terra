@@ -5949,9 +5949,10 @@
         </div>
         <div id="nom-rpt-igss-pago" style="display:none;"></div>
         <div id="nom-rpt-isr-pago" style="display:none;"></div>
+        <div id="nom-rpt-hon-pago" style="display:none;"></div>
         <div id="nom-rpt-preview"></div>
       </div>
-      <div class="modal-footer" style="flex-wrap:wrap;"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-reporte')">Cerrar</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-igss" style="display:none;" onclick="nomIgssAbrirPago()">💳 Gestionar pago IGSS</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-isr" style="display:none;" onclick="nomIsrAbrirPago()">💳 Pagar ISR retenido</button><button class="btn btn-secondary" onclick="nomReporteExportar('csv')">⬇️ CSV</button><button class="btn btn-primary" onclick="nomReporteExportar('pdf')">🖨 Imprimir / PDF</button></div>
+      <div class="modal-footer" style="flex-wrap:wrap;"><button class="btn btn-secondary" onclick="cerrarModal('modal-nom-reporte')">Cerrar</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-igss" style="display:none;" onclick="nomIgssAbrirPago()">💳 Gestionar pago IGSS</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-isr" style="display:none;" onclick="nomIsrAbrirPago()">💳 Pagar ISR retenido</button><button class="btn btn-primary" type="button" id="nom-rpt-pagar-hon" style="display:none;" onclick="nomHonAbrirPago()">💳 Gestionar pago de honorarios</button><button class="btn btn-secondary" onclick="nomReporteExportar('csv')">⬇️ CSV</button><button class="btn btn-primary" onclick="nomReporteExportar('pdf')">🖨 Imprimir / PDF</button></div>
     </div>
   </div>
 
@@ -6001,6 +6002,37 @@
           <div id="isr-pago-error" style="color:#b91c1c;font-size:12px;" role="alert" aria-live="polite"></div>
         </div>
         <div class="modal-footer" style="flex-wrap:wrap;"><button type="button" class="btn btn-secondary" id="isr-pago-cancelar" onclick="cerrarModal('modal-pago-isr')">Cerrar</button><button type="submit" class="btn btn-primary" id="isr-pago-guardar" disabled>✓ Contabilizar pago</button></div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- Pago de honorarios con factura de proveedor -->
+  <div id="modal-pago-hon" class="modal-overlay" style="z-index:230;">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="hon-pago-titulo" style="width:95%;max-width:720px;">
+      <div class="modal-header"><h3 id="hon-pago-titulo">💳 Gestionar pago de honorarios</h3><button type="button" id="hon-pago-cerrar" class="btn-cerrar-modal" onclick="cerrarModal('modal-pago-hon')" aria-label="Cerrar">✕</button></div>
+      <form onsubmit="event.preventDefault();nomHonConfirmarPago();">
+        <div class="modal-body" style="display:grid;gap:12px;">
+          <label>Prestador de servicios<select id="hon-pago-persona" class="form-control" onchange="nomHonCargarFacturas()"></select></label>
+          <div id="hon-pago-proveedor" style="font-size:12px;color:#475569;"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="hon-pago-alta" class="btn btn-secondary" onclick="nomHonRegistrarDocumento()">Registrar proveedor / factura</button>
+            <button type="button" id="hon-pago-ver" class="btn btn-secondary" onclick="nomHonVerDocumento()" disabled>📄 Ver documento y póliza</button>
+          </div>
+          <label>Factura del período<select id="hon-pago-factura" class="form-control" onchange="nomHonElegirFactura()"></select></label>
+          <div id="hon-pago-resumen"></div>
+          <div id="hon-pago-campos" style="display:grid;gap:12px;">
+            <label>Banco *<select id="hon-pago-banco" class="form-control" onchange="nomHonActualizarPago()"></select></label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+              <label>Fecha real del pago *<input type="date" id="hon-pago-fecha" class="form-control" onchange="nomHonActualizarPago()"></label>
+              <label>No. boleta / transacción bancaria *<input id="hon-pago-ref" class="form-control" maxlength="100" oninput="nomHonActualizarPago()"></label>
+            </div>
+            <label class="nom-check-review"><input type="checkbox" id="hon-pago-confirmar" onchange="nomHonActualizarPago()"> Confirmo que la transferencia ya se realizó por el saldo completo mostrado, sin retenciones adicionales, diferencias ni anticipos.</label>
+            <small>Si la transferencia tiene retenciones de ISR/IVA, descuentos o ajustes no registrados, no confirme este pago. Requiere revisión y contabilización específica. No se efectuará ninguna transferencia bancaria.</small>
+          </div>
+          <div id="hon-pago-error" role="alert" aria-live="polite" style="color:#b91c1c;font-size:12px;"></div>
+        </div>
+        <div class="modal-footer" style="flex-wrap:wrap;"><button class="btn btn-secondary" type="button" id="hon-pago-cancelar" onclick="cerrarModal('modal-pago-hon')">Cerrar</button><button id="hon-pago-guardar" class="btn btn-primary" type="submit" disabled>✓ Contabilizar pago</button></div>
       </form>
     </div>
   </div>
@@ -7673,9 +7705,9 @@ function erpClearCloudViews() {
   erpAuditView=null;
   if(typeof nominaLimpiarImpresion==='function')nominaLimpiarImpresion();
   if(typeof erpCerrarPoliza==='function')erpCerrarPoliza();
-  for(const id of ['nom-rpt-preview','nom-rpt-igss-pago','igss-pago-resumen','igss-pago-error','nom-rpt-isr-pago','isr-pago-resumen','isr-pago-error','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
-  for(const id of ['modal-nom-reporte','modal-nom-permiso','modal-pago-igss','modal-pago-isr']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
-  for(const id of ['igss-pago-banco','igss-pago-fecha','igss-pago-ref','igss-pago-recibo','isr-pago-banco','isr-pago-fecha','isr-pago-ref','isr-pago-recibo','nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
+  for(const id of ['nom-rpt-preview','nom-rpt-igss-pago','igss-pago-resumen','igss-pago-error','nom-rpt-isr-pago','isr-pago-resumen','isr-pago-error','nom-rpt-hon-pago','hon-pago-resumen','hon-pago-error','hon-pago-proveedor','nom-tabla-permisos','nom-perm-resumen']){const el=document.getElementById(id);if(el)el.textContent='';}
+  for(const id of ['modal-nom-reporte','modal-nom-permiso','modal-pago-igss','modal-pago-isr','modal-pago-hon']){const el=document.getElementById(id);if(el){el.classList.remove('open');el.style.display='none';}}
+  for(const id of ['igss-pago-banco','igss-pago-fecha','igss-pago-ref','igss-pago-recibo','isr-pago-banco','isr-pago-fecha','isr-pago-ref','isr-pago-recibo','hon-pago-persona','hon-pago-factura','hon-pago-banco','hon-pago-fecha','hon-pago-ref','nom-rpt-patrono','nom-rpt-actividad','nom-rpt-centro','nom-rpt-depto','nom-rpt-planilla','perm-obs','perm-inicio','perm-fin','perm-dias','perm-error']){const el=document.getElementById(id);if(el){if('value' in el)el.value='';else el.textContent='';}}
   for(const id of ['cfg-audit-result','cfg-recovery-result']){
     const el=document.getElementById(id);if(el)el.textContent='';
   }
@@ -11534,6 +11566,7 @@ function actualizarCentroCosto() {
 }
 
 function abrirModalGasto(id = null) {
+  delete document.getElementById('modal-gasto').dataset.honProveedor;delete document.getElementById('modal-gasto').dataset.honMes;
   initCuentasIfEmpty(); // Garantiza que el catálogo contable exista antes de cargar selects
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
@@ -11661,6 +11694,8 @@ function guardarGasto() {
   const fecha    = document.getElementById('gasto-fecha').value;
   if (!concepto) { mostrarToast('El concepto es obligatorio', 'error'); return; }
   if (!fecha)    { mostrarToast('La fecha es obligatoria', 'error'); return; }
+  const honModal=document.getElementById('modal-gasto').dataset;
+  if(honModal.honProveedor&&(!document.getElementById('gasto-num').value.trim()||!nominaFechaValida(fecha)||fecha.slice(0,7)!==honModal.honMes||fecha>nominaPagoHoy()||document.getElementById('gasto-tipo').value!=='factura'||document.getElementById('gasto-proveedor').value!==honModal.honProveedor||document.getElementById('gasto-estado').value!=='pendiente'||!/^6102-(ADM|DIS|OBR|VTA)$/.test(document.getElementById('gasto-cuenta-gasto').value)||document.getElementById('gasto-iva-pct').value==='')){mostrarToast('Honorarios: ingrese documento, fecha del mes, IVA real, proveedor y cuenta 6102; guarde como pendiente.','error');return;}
 
   /* ── Anti-doble registro: validar que la OC seleccionada no esté ya operada ── */
   const ocIdSel = document.getElementById('gasto-oc')?.value;
@@ -11745,6 +11780,7 @@ function guardarGasto() {
   // Partida doble automática — SOLO para documentos nuevos (no ediciones) o si aún no existe asiento
   const yaHayAsiento = getAsientos().some(a => a.gastoId === id && !a.anulado);
   const anterior = getGastos().find(g=>g.id===id);
+  if(isEdicion&&(DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===id&&p.honPagoId&&p.estado!=='anulado')){mostrarToast('Factura con pago de honorarios vinculado: revierta el pago en Cuentas por pagar antes de editarla.','error');return;}
   if (isEdicion && yaHayAsiento && anterior && ['fecha','num','tipo','total','subtotal','iva','cuentaGasto','cuentaPago','bancoId','estado'].some(k=>String(anterior[k]??'')!==String(gasto[k]??''))) {
     mostrarToast('Gasto contabilizado: utilice el flujo de pago, anulación o reversión antes de modificar importes, estado o cuentas.', 'error'); return;
   }
@@ -11951,6 +11987,7 @@ function _calcularSaldoGasto(gastoId, gastosList) {
 
 // ── Reversión autorizada de pago de gasto ──────────────────────────────────
 function revertirPagoGasto(id) {
+  if((DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===id&&p.honPagoId&&p.estado!=='anulado')){mostrarToast('Revierta el pago de honorarios desde Cuentas por pagar para conservar la trazabilidad.','error');return;}
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
   if (g.estado !== 'pagado') { mostrarToast('Solo se pueden revertir gastos en estado PAGADO', 'info'); return; }
@@ -13887,6 +13924,7 @@ function revertirPagoParcialCxP(pagoId) {
   const pago = pagosCxP.find(p => p.id === pagoId);
   if (!pago) return;
   if (pago.estado === 'anulado') { mostrarToast('Este pago ya está anulado', 'info'); return; }
+  if(pago.honPagoId&&(getPeriodosCerrados().includes(String(pago.fecha||'').slice(0,7))||getMovBancos().some(m=>m.pagoId===pago.id&&!m.anulado&&m.conciliado))){mostrarToast('No se puede revertir el pago de honorarios: período cerrado o movimiento bancario conciliado.','error');return;}
 
   const gasto = getGastos().find(g => g.id === pago.gastoRef);
   if (!confirm(`¿Revertir pago de Q ${(pago.monto||0).toFixed(2)} del ${pago.fecha}?\n\nLa factura volverá a estado PENDIENTE.`)) return;
@@ -14071,6 +14109,7 @@ function cargarBancosSelectMov(selectId, valorActual) {
 }
 
 function abrirModalMovBanco(id = null) {
+  if(id&&getMovBancos().some(m=>m.id===id&&m.honPagoId)){mostrarToast('Pago de honorarios vinculado: no se puede editar directamente.','error');return;}
   const hoy = new Date().toISOString().split('T')[0];
   // Cargar selects de banco
   cargarBancosSelectMov('mb-banco', bancoPanelActualId || '');
@@ -14181,6 +14220,7 @@ function guardarMovBanco() {
   if (monto<=0) { mostrarToast('El monto debe ser mayor a 0', 'error'); return; }
 
   const editId          = document.getElementById('modal-mov-banco').dataset.editId;
+  if(editId&&getMovBancos().some(m=>m.id===editId&&m.honPagoId)){mostrarToast('Pago de honorarios vinculado: no se puede editar directamente.','error');return;}
   const bancoDestinoId  = tipo === 'transferencia' ? document.getElementById('mb-banco-destino').value : null;
   if (tipo === 'transferencia' && (!bancoDestinoId || bancoDestinoId === bancoId || !getBancos().some(b=>b.id===bancoDestinoId))) {
     mostrarToast('Seleccione un banco destino distinto y válido.', 'error'); return;
@@ -14352,6 +14392,7 @@ function eliminarMovBanco(id) {
   const mov = movs.find(m => m.id === id);
   if (!mov) return;
   if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
+  if(mov.honPagoId){mostrarToast('Pago de honorarios vinculado: utilice la reversión del pago en Cuentas por pagar.','error');return;}
   if(mov.isrPagoId){mostrarToast('Pago ISR laboral vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.igssPagoId){mostrarToast('Pago IGSS vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.planillaId){mostrarToast('Pago de nómina vinculado: requiere reversión bancaria validada','error');return;}
@@ -15096,6 +15137,8 @@ function renderDetalleBanco() {
       : esTransferencia ? '<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:8px;">Transf</span>' : '—';
     const acciones = anulado
       ? `<span style="font-size:10px;background:#fee2e2;color:#dc2626;padding:2px 7px;border-radius:8px;font-weight:600;">ANULADO</span>`
+      : m.honPagoId
+      ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago honorarios vinculado</span>'
       : m.isrPagoId
       ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago ISR laboral vinculado</span>'
       : m.igssPagoId
@@ -18803,7 +18846,7 @@ function reabrirPeriodoEspecifico(mes) {
 }
 
 function abrirModalAsiento(id) {
-  if(id&&getAsientos().some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: las partidas no son editables por separado.','error');return;}
+  if(id&&getAsientos().some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId||a.honPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: las partidas no son editables por separado.','error');return;}
   poblarSelectsCuentas();
   const hoy = new Date().toISOString().split('T')[0];
   document.getElementById('asiento-id').value          = '';
@@ -18864,7 +18907,7 @@ function guardarAsiento() {
   const cC = cuentas.find(x => x.id === creditoId);
 
   const asientos = getAsientos();
-  if(id&&asientos.some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: no se permite editar la partida por separado.','error');return;}
+  if(id&&asientos.some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId||a.honPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: no se permite editar la partida por separado.','error');return;}
   if (id) {
     const idx = asientos.findIndex(a => a.id === id);
     if (idx !== -1) {
@@ -18896,6 +18939,7 @@ function anularAsiento(id) {
   const a = asientos.find(x => x.id === id);
   if (!a) return;
   if (a.anulado) { mostrarToast('Este asiento ya está anulado', 'info'); return; }
+  if(a.honPagoId){mostrarToast('Pago de honorarios vinculado: revierta el pago completo desde Cuentas por pagar.','error');return;}
   if(a.isrPagoId){mostrarToast('Pago ISR laboral vinculado: no anule su partida por separado. Requiere reversión autorizada.','error');return;}
   if(a.igssPagoId){mostrarToast('Pago IGSS vinculado: no anule sus partidas por separado. Requiere reversión autorizada.','error');return;}
   if(a.planillaId){mostrarToast('Use el flujo de planilla; no anule asientos individuales de nómina','error');return;}
@@ -18983,10 +19027,11 @@ function renderDiario() {
       <td style="font-size:12px;color:#166534;${txtStyle}">${a.creditoNombre}</td>
       <td style="text-align:right;font-weight:600;${txtStyle}">Q ${fmt(a.monto)}</td>
       <td style="text-align:center;white-space:nowrap;">
+        ${!esAnulado&&a.honPagoId ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago honorarios vinculado</span>' : ''}
         ${!esAnulado&&a.isrPagoId ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago ISR laboral vinculado</span>' : ''}
         ${!esAnulado&&a.igssPagoId ? '<span style="font-size:11px;font-weight:600;color:#1565c0;">Pago IGSS vinculado</span>' : ''}
-        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>` : ''}
-        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId ? `<button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="anularAsiento('${a.id}')" title="Anular asiento">⊘</button>` : ''}
+        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId&&!a.honPagoId ? `<button class="btn btn-secondary btn-sm" onclick="abrirModalAsiento('${a.id}')" title="Editar">✏</button>` : ''}
+        ${!esAnulado&&!a.igssPagoId&&!a.isrPagoId&&!a.honPagoId ? `<button class="btn btn-sm" style="background:none;border:none;color:var(--rojo);cursor:pointer;" onclick="anularAsiento('${a.id}')" title="Anular asiento">⊘</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -28756,7 +28801,7 @@ function nomIsrReporteActual(mes,empresa){
   return m;
 }
 
-function nomReporteActual(){const mes=document.getElementById('nom-rpt-mes').value,empresa=nomReporteEmpresa();return nomReporteTipo==='retenciones'?nomIsrReporteActual(mes,empresa):nomReporteTipo==='financiero'?nomFinModelo(mes,empresa,getPlanillas(),getMovBancos(),getBancos()):nomReporteModelo(nomReporteTipo,mes,empresa,getEmpleados(),getPlanillas(),getVacaciones());}
+function nomReporteActual(){const mes=document.getElementById('nom-rpt-mes').value,empresa=nomReporteEmpresa();return nomReporteTipo==='honorarios'?nomHonReporteActual(mes,empresa):nomReporteTipo==='retenciones'?nomIsrReporteActual(mes,empresa):nomReporteTipo==='financiero'?nomFinModelo(mes,empresa,getPlanillas(),getMovBancos(),getBancos()):nomReporteModelo(nomReporteTipo,mes,empresa,getEmpleados(),getPlanillas(),getVacaciones());}
 function nomReporteHTML(model){
   if(model.tipo==='financiero')return nomFinHTML(model);
   const esc=erpIdentityHtml,box=(k,v)=>'<span><strong>'+esc(k)+': </strong>'+esc(v||'Por completar')+'</span>';
@@ -29060,10 +29105,186 @@ async function nomIsrConfirmarPago(){
   finally{nomIsrGuardando=false;nominaGuardando=false;btn.textContent='✓ Contabilizar pago';['banco','fecha','ref','recibo','confirmar','cerrar','cancelar'].forEach(k=>nomIsrEl(k).disabled=false);const msg=err.textContent;nomIsrActualizarPago();if(msg)err.textContent=msg;}
 }
 
-function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}nomIgssReportePanel();nomIsrReportePanel();}
+
+/** Honorarios: documento real de proveedor, nunca convertir honorario pactado en una obligación. */
+function nomHonNit(s){const n=String(s||'').toUpperCase().replace(/[\s-]/g,'');return /^(?:[0-9]+[0-9K])$/.test(n)?n:'';}
+function nomHonPersonas(mes,emps=getEmpleados(),provs=getProveedores(),gastos=getGastos()){
+  const periodo=nomPeriodo(mes),personas=emps.filter(e=>e.tipo==='honorarios'&&nomReporteVigente(e,periodo)),all=[];
+  for(const e of personas){
+    const nit=nomHonNit(e.nit),coinc=nit?provs.filter(p=>nomHonNit(p.nit)===nit):[],duplicado=nit&&personas.filter(p=>nomHonNit(p.nit)===nit).length!==1;
+    const prov=coinc.length===1&&!duplicado?coinc[0]:null;
+    const docs=prov?gastos.filter(g=>g.proveedor===prov.id&&String(g.fecha||'').slice(0,7)===mes&&g.estado!=='anulado'&&['factura','gasto',''].includes(g.tipo||'')&&/^6102-(ADM|DIS|OBR|VTA)$/.test(String(_cuentaOperativa(g.cuentaGasto)?.codigo||g.cuentaGasto||''))):[];
+    const motivo=!nit?'Complete el NIT en la ficha del prestador.':duplicado||coinc.length>1?'NIT duplicado; revise las fichas antes de pagar.':!prov?'Sin proveedor vinculado por NIT.':!docs.length?'Sin factura de honorarios del período.':'';
+    all.push({e,prov,docs,motivo,duplicado,coinc});
+  }
+  return all;
+}
+function nomHonSaldo(g,gastos,pagos){
+  const bruto=nominaCentavos(g.total,'Total factura'),aplicados=pagos.filter(p=>p.gastoRef===g.id&&p.estado!=='anulado');
+  const abonos=aplicados.reduce((s,p)=>s+nominaCentavos(p.monto,'Abono'),0);
+  const ajustes=gastos.filter(x=>x.gastoRef===g.id&&x.estado!=='anulado'&&['nc_proveedor','anticipo_proveedor'].includes(x.tipo));
+  const descuento=ajustes.reduce((s,x)=>s+nominaCentavos(x.total,'Ajuste'),0);
+  if(bruto<=0||abonos+descuento>bruto)throw Error('El saldo de la factura no concilia.');
+  return {bruto,abonos,descuento,saldo:bruto-abonos-descuento,aplicados,ajustes};
+}
+function nomHonEstado(g,gastos,pagos){
+  try{const x=nomHonSaldo(g,gastos,pagos);
+    if(g.estado==='pagado')return {...x,saldo:0,estado:'Marcado pagado'};
+    if(g.estado!=='pendiente'||x.saldo<=0)return {...x,estado:'Revisar estado'};
+    return {...x,estado:x.abonos||x.descuento?'Pendiente parcial':'Pendiente'};
+  }catch(e){return {estado:'Por conciliar',saldo:null,bruto:null};}
+}
+function nomHonReporteActual(mes,empresa){
+  const emps=getEmpleados(),gastos=getGastos(),pagos=DB.get('pagos_cxp')||[],m=nomReporteModelo('honorarios',mes,empresa,emps,getPlanillas(),getVacaciones()),personas=nomHonPersonas(mes,emps,getProveedores(),gastos);
+  const money=n=>n==null?'Revisar':'Q '+fmtMoney(n/100),filas=[],total={facturas:0,pendiente:0,pagado:0,revision:0};
+  for(const p of personas){
+    if(!p.docs.length){filas.push([p.e.nombre,p.e.nit||'',p.prov?.nombre||'—','—','—','—','—',p.motivo]);continue;}
+    for(const g of p.docs){const x=nomHonEstado(g,gastos,pagos);
+      filas.push([p.e.nombre,p.e.nit||'',p.prov.nombre,g.num||g.id,g.fecha,money(x.bruto),money(x.saldo),x.estado]);
+      if(x.bruto!=null)total.facturas+=x.bruto;
+      if(x.estado==='Marcado pagado')total.pagado+=x.bruto||0;
+      else if(x.estado.startsWith('Pendiente'))total.pendiente+=x.saldo;
+      else total.revision++;
+    }
+  }
+  m.sections.splice(2,0,{titulo:'Facturas de honorarios y estado de pago — Gastos / CxP',headers:['Prestador','NIT','Proveedor','Documento','Fecha','Total factura (GTQ)','Saldo pendiente (GTQ)','Estado'],rows:filas},{titulo:'Totales de documentos identificados',headers:['Facturado (GTQ)','Facturas marcadas pagadas (GTQ)','Saldo pendiente (GTQ)','Documentos por revisar'],rows:[[money(total.facturas),money(total.pagado),money(total.pendiente),total.revision]]});
+  m.warnings.push('Solo facturas de honorarios contabilizadas en 6102 por departamento, vinculadas al proveedor por NIT, del mes seleccionado. El honorario pactado no se contabiliza ni paga automáticamente. El saldo se obtiene de CxP.');
+  return m;
+}
+function nomHonPagoContexto(mes,empId,gastoId){
+  const gastos=getGastos(),pagos=DB.get('pagos_cxp')||[],diario=getAsientos(),movs=getMovBancos(),p=nomHonPersonas(mes, getEmpleados(),getProveedores(),gastos).find(x=>x.e.id===empId),g=p?.docs.find(x=>x.id===gastoId);
+  if(!g||!p?.prov)throw Error('Seleccione una factura de honorarios vinculada a un proveedor mediante NIT.');
+  if(g.estado!=='pendiente')throw Error('El documento ya está pagado o no está pendiente.');
+  if(!nominaFechaValida(g.fecha))throw Error('Fecha de factura inválida.');
+  const x=nomHonSaldo(g,gastos,pagos),cxp=_cuentaOperativa('2101'),cg=_cuentaOperativa(g.cuentaGasto);
+  if(!cxp||String(cxp.tipo)!=='2'||cxp.naturaleza!=='acreedora'||!cg||!/^6102-(ADM|DIS|OBR|VTA)$/.test(cg.codigo)||x.saldo<=0)throw Error('Revise las cuentas contables o el saldo pendiente.');
+  if(x.ajustes.length)throw Error('Hay notas de crédito o anticipos aplicados; concilie el documento antes de pagar desde este reporte.');
+  const rel=diario.filter(a=>!a.anulado&&a.estado!=='anulado'&&(a.gastoId===g.id||a.referenciaGastoId===g.id));
+  const ac=(id,c)=>id===c.id||id===c.codigo;
+  const cred=rel.filter(a=>ac(a.creditoId,cxp)).reduce((s,a)=>s+nominaCentavos(a.monto,'Crédito CxP'),0);
+  const deb=rel.filter(a=>ac(a.debitoId,cxp)).reduce((s,a)=>s+nominaCentavos(a.monto,'Débito CxP'),0);
+  const gastosDebe=rel.filter(a=>ac(a.debitoId,cg)&&ac(a.creditoId,cxp)).reduce((s,a)=>s+nominaCentavos(a.monto,'Devengo honorarios'),0);
+  if(cred!==x.bruto||deb!==x.abonos||cred-deb!==x.saldo||gastosDebe!==nominaCentavos(g.subtotal,'Subtotal factura'))throw Error('El saldo CxP no concilia con la póliza del gasto. Revise el documento antes de pagar.');
+  const activos=movs.filter(m=>!m.anulado&&m.referenciaGastoId===g.id);
+  if(activos.some(m=>!x.aplicados.some(a=>a.id===m.pagoId))||x.aplicados.some(a=>{
+    const ms=activos.filter(m=>m.pagoId===a.id);const as=rel.filter(j=>j.pagoId===a.id&&ac(j.debitoId,cxp));
+    return ms.length!==1||!as.length||nominaCentavos(ms[0].monto,'Pago previo')!==nominaCentavos(a.monto,'Abono previo')-nominaCentavos(a.totalRet??0,'Retenciones previas')||as.reduce((s,j)=>s+nominaCentavos(j.monto,'Asiento previo'),0)!==nominaCentavos(a.monto,'Abono previo');
+  }))throw Error('Hay pagos previos no conciliados entre CxP, Diario y Bancos. No se duplicará el pago.');
+  return {...x,g,p,cxp,gastos,pagos,diario,movs,firma:JSON.stringify({g,rel,aplicados:x.aplicados,activos,prov:p.prov.id,empId})};
+}
+function nomHonPrepararPago(mes,empId,gastoId,bancoId,fecha,ref,firma){
+  const x=nomHonPagoContexto(mes,empId,gastoId),b=getBancos().find(b=>b.id===bancoId),c=nominaPagoBanco(b);
+  if(!firma||x.firma!==firma)throw Error('El documento cambió. Vuelva a seleccionarlo.');
+  if(!c)throw Error('Seleccione un banco en quetzales con cuenta contable válida.');
+  if(!nominaFechaValida(fecha)||fecha<x.g.fecha||fecha>nominaPagoHoy())throw Error('Ingrese la fecha real del pago, a partir de la fecha de factura y no futura.');
+  if(getPeriodosCerrados().includes(fecha.slice(0,7)))throw Error('El período contable del pago está cerrado.');
+  ref=String(ref||'').trim();
+  if(!ref||ref.length>100)throw Error('Ingrese una referencia bancaria válida.');
+  if(x.movs.some(m=>!m.anulado&&m.bancoId===bancoId&&String(m.referencia||'').trim()===ref)||x.pagos.some(p=>p.estado!=='anulado'&&p.bancoId===bancoId&&String(p.referencia||'').trim()===ref))throw Error('La referencia bancaria ya fue registrada. Revise antes de pagar nuevamente.');
+  return {...x,b,c,fecha,ref};
+}
+function nomHonContabilizarPago(mes,empId,gastoId,bancoId,fecha,ref,firma,actor){
+  if(!actor)throw Error('Se requiere autorización vigente.');
+  const x=nomHonPrepararPago(mes,empId,gastoId,bancoId,fecha,ref,firma),id='pcxp_hon_'+gastoId+'_'+Date.now(),ahora=new Date().toISOString(),monto=x.saldo/100;
+  if(x.pagos.some(p=>p.id===id))throw Error('Pago previo detectado.');
+  const pago={id,gastoRef:gastoId,bancoId,monto,retIVA:0,retISR:0,totalRet:0,fecha,referencia:x.ref,estado:'aplicado',creadoEn:ahora,honPagoId:id,autorizadoPor:actor};
+  const a={id:'asi-pago-'+id,numero:x.diario.length+1,fecha,descripcion:'Pago honorarios: '+(x.g.num||gastoId)+' — '+x.g.concepto,debitoId:x.cxp.id,debitoNombre:x.cxp.codigo+' '+x.cxp.nombre,creditoId:x.c.id,creditoNombre:x.c.codigo+' '+x.c.nombre,monto,referencia:x.ref,gastoId,referenciaGastoId:gastoId,pagoId:id,honPagoId:id,origen:'pago-parcial-cxp',creadoEn:ahora,autorizadoPor:actor};
+  _validarPartidaDoble([a],'Honorarios',fecha);
+  const mov={id:'mov_ppago_'+id,bancoId,tipo:'egreso',fecha,descripcion:'Pago honorarios: '+(x.g.num||gastoId)+' — '+x.g.concepto,monto,referencia:x.ref,referenciaGastoId:gastoId,pagoId:id,honPagoId:id,asientoId:a.id,generadoAuto:true,anulado:false,conciliado:false,creadoEn:ahora};
+  const gs=x.gastos.map(g=>g.id===gastoId?{...g,estado:'pagado',bancoId,fechaPago:fecha}:g);
+  try{setAsientos([...x.diario,a]);setMovBancos([...x.movs,mov]);DB.set('pagos_cxp',[...x.pagos,pago]);setGastos(gs);}
+  catch(e){try{setAsientos(x.diario);setMovBancos(x.movs);DB.set('pagos_cxp',x.pagos);setGastos(x.gastos);}catch(restore){throw Error('No se pudo restaurar la caché. No sincronice hasta conciliar los registros.');}throw e;}
+  return pago;
+}
+function nomHonReportePanel(){
+  const panel=document.getElementById('nom-rpt-hon-pago'),btn=document.getElementById('nom-rpt-pagar-hon');if(!panel||!btn)return;
+  const visible=nomReporteTipo==='honorarios';panel.style.display=visible?'block':'none';btn.style.display=visible?'':'none';btn.disabled=true;panel.textContent='';
+  if(!visible)return;
+  try{const ps=nomHonPersonas(document.getElementById('nom-rpt-mes').value);btn.disabled=!ps.length;panel.innerHTML='<div style="padding:12px;background:#f0f5ff;border:1px solid #cbdaf5;border-radius:8px;"><b>Gestión de pago de honorarios</b><p style="margin:5px 0;font-size:12px;">Seleccione un prestador y una factura real del mes. El importe es el saldo de Cuentas por pagar; si aún no existe factura, puede iniciar su registro desde esta ventana.</p></div>';}catch(e){panel.textContent=e.message;}
+}
+let nomHonActual=null,nomHonGuardando=false;
+function nomHonEl(k){return document.getElementById('hon-pago-'+k);}
+function nomHonCargarFacturas(){
+  if(!nomHonActual)return;const p=nomHonPersonas(nomHonActual.mes).find(p=>p.e.id===nomHonEl('persona').value),esc=erpIdentityHtml;
+  nomHonEl('proveedor').textContent=p?(p.prov?'Proveedor: '+p.prov.nombre+' · NIT '+p.e.nit:p.motivo):'Seleccione prestador.';
+  nomHonEl('alta').disabled=!p||!!p.duplicado||p.coinc.length>1||!nomHonNit(p.e.nit)||(p.prov&&p.prov.estado!=='activo');
+  nomHonEl('alta').textContent=p?.prov?'Registrar factura de honorarios':'Registrar proveedor';
+  const sel=nomHonEl('factura'),gs=getGastos(),pagos=DB.get('pagos_cxp')||[];
+  sel.innerHTML='<option value="">— Seleccione factura —</option>'+(p?.docs||[]).map(g=>{const x=nomHonEstado(g,gs,pagos);return '<option value="'+esc(g.id)+'">'+esc((g.num||g.id)+' — '+g.fecha+' · '+x.estado+' · '+(x.saldo==null?'Revisar':'Q '+fmtMoney(x.saldo/100)))+'</option>';}).join('');
+  if(p?.docs.length===1)sel.value=p.docs[0].id;
+  nomHonElegirFactura();
+}
+function nomHonElegirFactura(){
+  const campos=nomHonEl('campos'),res=nomHonEl('resumen'),id=nomHonEl('factura').value,emp=nomHonEl('persona').value,esc=erpIdentityHtml;
+  nomHonActual.firma=null;nomHonEl('confirmar').checked=false;nomHonEl('ver').disabled=!id;nomHonEl('guardar').disabled=true;campos.style.display='none';res.textContent='';nomHonEl('error').textContent='';
+  if(!id)return;
+  const g=getGastos().find(g=>g.id===id);if(!g)return;
+  if(g.estado==='pagado'){res.innerHTML='<div style="padding:12px;background:#f0fdf4;border-radius:8px;"><b>✓ Factura marcada como pagada</b><div>'+esc(g.num||g.id)+' · Q '+esc(fmtMoney(g.total))+'</div><small>Consulte el documento, sus pagos y póliza para verificar la conciliación.</small></div>';return;}
+  try{
+    const x=nomHonPagoContexto(nomHonActual.mes,emp,id);nomHonActual.firma=x.firma;campos.style.display='grid';
+    res.innerHTML='<div style="padding:12px;border:1px solid #cbdaf5;border-radius:8px;background:#f0f5ff;"><b>'+esc(g.num||g.id)+' — '+esc(g.concepto)+'</b><div>Total factura: Q '+esc(fmtMoney(x.bruto/100))+'</div><div>Pagos previos: Q '+esc(fmtMoney(x.abonos/100))+'</div><div style="display:flex;justify-content:space-between;margin-top:10px;"><b>Saldo a pagar</b><strong style="font-size:24px;color:#166534;">Q '+esc(fmtMoney(x.saldo/100))+'</strong></div><small>Calculado automáticamente, no editable.</small></div>';
+    nomHonEl('fecha').min=g.fecha;nomHonEl('fecha').max=nominaPagoHoy();nomHonActualizarPago();
+  }catch(e){res.textContent=e.message;}
+}
+function nomHonActualizarPago(){
+  const btn=nomHonEl('guardar'),err=nomHonEl('error');btn.disabled=true;err.textContent='';
+  if(!nomHonActual?.firma||nomHonGuardando||nominaGuardando)return;
+  try{nomHonPrepararPago(nomHonActual.mes,nomHonEl('persona').value,nomHonEl('factura').value,nomHonEl('banco').value,nomHonEl('fecha').value,nomHonEl('ref').value,nomHonActual.firma);btn.disabled=!nomHonEl('confirmar').checked;}catch(e){err.textContent=e.message;}
+}
+async function nomHonAbrirPago(){
+  if(nomHonGuardando||nominaGuardando||nomReporteTipo!=='honorarios')return;
+  try{
+    const mes=document.getElementById('nom-rpt-mes').value;await erpVerificarAccesoNomina();
+    if(nomReporteTipo!=='honorarios'||document.getElementById('nom-rpt-mes').value!==mes||!document.getElementById('modal-nom-reporte').classList.contains('open'))return;
+    const ps=nomHonPersonas(mes),bs=getBancos().filter(b=>nominaPagoBanco(b)),esc=erpIdentityHtml;
+    if(!ps.length)throw Error('No hay prestadores vigentes del período.');
+    nomHonActual={mes,firma:null};nomHonEl('persona').innerHTML='<option value="">— Seleccione prestador —</option>'+ps.map(p=>'<option value="'+esc(p.e.id)+'">'+esc(p.e.nombre+' · '+(p.e.nit||'Sin NIT'))+'</option>').join('');
+    if(ps.length===1)nomHonEl('persona').value=ps[0].e.id;
+    nomHonEl('banco').innerHTML='<option value="">— Seleccione banco —</option>'+bs.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.nombre+' — '+(b.cuentaNum||''))+'</option>').join('');
+    if(bs.length===1)nomHonEl('banco').value=bs[0].id;
+    nomHonEl('fecha').value=nominaPagoHoy();nomHonEl('ref').value='';nomHonCargarFacturas();abrirModal('modal-pago-hon');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+async function nomHonRegistrarDocumento(){
+  if(!nomHonActual||nomHonGuardando)return;
+  try{const actual=nomHonActual,emp=nomHonEl('persona').value;await erpVerificarAccesoNomina();
+    if(nomHonActual!==actual||!document.getElementById('modal-pago-hon').classList.contains('open')||nomHonEl('persona').value!==emp)return;
+    const p=nomHonPersonas(actual.mes).find(x=>x.e.id===emp);if(!p||!nomHonNit(p.e.nit)||p.duplicado||p.coinc.length>1)throw Error('Revise NIT y duplicados en ficha de prestador.');
+    if(p.prov&&p.prov.estado!=='activo')throw Error('El proveedor no está activo.');
+    cerrarModal('modal-pago-hon');cerrarModal('modal-nom-reporte');
+    if(!p.prov){abrirModalProveedor();document.getElementById('prov-nombre').value=p.e.nombre;document.getElementById('prov-nit').value=p.e.nit;document.getElementById('prov-categoria').value='servicios';mostrarToast('Guarde el proveedor y vuelva al reporte para registrar la factura.','info');return;}
+    abrirModalGasto();document.getElementById('gasto-proveedor').value=p.prov.id;document.getElementById('gasto-categoria').value='servicios';document.getElementById('gasto-concepto').value='Honorarios profesionales — '+actual.mes;document.getElementById('gasto-num').value='';document.getElementById('gasto-fecha').value='';document.getElementById('gasto-iva-pct').value='';document.getElementById('modal-gasto').dataset.honProveedor=p.prov.id;document.getElementById('modal-gasto').dataset.honMes=actual.mes;document.getElementById('gasto-cuenta-gasto').value=_cuentaOperativa('6102-'+p.e.departamento)?.codigo||'';document.getElementById('gasto-centro-costo').value=p.e.departamento||'';calcularTotalesGasto();
+    mostrarToast('Ingrese el número, fecha, base e IVA según la factura real; guárdela pendiente y vuelva al reporte.','info');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+async function nomHonVerDocumento(){
+  if(!nomHonActual)return;
+  try{const actual=nomHonActual,emp=nomHonEl('persona').value,id=nomHonEl('factura').value;await erpVerificarAccesoNomina();
+    if(actual!==nomHonActual||!document.getElementById('modal-pago-hon').classList.contains('open')||!nomHonPersonas(actual.mes).find(p=>p.e.id===emp)?.docs.some(g=>g.id===id))return;
+    cerrarModal('modal-pago-hon');cerrarModal('modal-nom-reporte');verGasto(id);
+  }catch(e){mostrarToast(e.message,'error');}
+}
+async function nomHonConfirmarPago(){
+  if(nomHonGuardando||nominaGuardando||!nomHonActual?.firma||!nomHonEl('confirmar').checked)return;
+  const actual=nomHonActual,emp=nomHonEl('persona').value,id=nomHonEl('factura').value,b=nomHonEl('banco').value,f=nomHonEl('fecha').value,ref=nomHonEl('ref').value,btn=nomHonEl('guardar'),err=nomHonEl('error');
+  try{nomHonPrepararPago(actual.mes,emp,id,b,f,ref,actual.firma);}catch(e){err.textContent=e.message;return;}
+  nomHonGuardando=true;nominaGuardando=true;btn.disabled=true;btn.textContent='Registrando…';
+  const campos=['persona','factura','banco','fecha','ref','confirmar','alta','ver','cerrar','cancelar'];campos.forEach(k=>nomHonEl(k).disabled=true);
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(nomHonActual!==actual||!document.getElementById('modal-pago-hon').classList.contains('open')||nomReporteTipo!=='honorarios'||document.getElementById('nom-rpt-mes').value!==actual.mes)throw Error('La ventana o el período cambió. No se registró el pago.');
+    if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling)throw Error('Hay una sincronización en curso. Espere a que finalice.');
+    if(permiso.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La autorización cambió. Vuelva a abrir el pago.');
+    nomHonContabilizarPago(actual.mes,emp,id,b,f,ref,actual.firma,permiso.actor);
+    nomHonActual=null;cerrarModal('modal-pago-hon');nomReporteRender();renderCxP();renderFacturasPendientes();mostrarToast('Pago de honorarios registrado. Verifique la sincronización de Gastos, CxP, Diario y Bancos.','success');
+  }catch(e){err.textContent=e.message;mostrarToast(e.message,'error');}
+  finally{nomHonGuardando=false;nominaGuardando=false;btn.textContent='✓ Contabilizar pago';campos.forEach(k=>nomHonEl(k).disabled=false);const msg=err.textContent;nomHonActualizarPago();if(msg)err.textContent=msg;}
+}
+
+function nomReporteRender(){const out=document.getElementById('nom-rpt-preview');if(!out)return;try{out.innerHTML=nomReporteHTML(nomReporteActual());}catch(e){out.textContent=e.message;}nomIgssReportePanel();nomIsrReportePanel();nomHonReportePanel();}
 async function nomReporteExportar(formato){
   let pre=null;
-  try{if(nomReporteTipo==='retenciones'){const mes=document.getElementById('nom-rpt-mes').value;if(formato!=='csv'){pre=window.open('','_blank');if(!pre)throw Error('Permita ventanas emergentes para imprimir.');}await erpVerificarAccesoNomina();if(nomReporteTipo!=='retenciones'||document.getElementById('nom-rpt-mes').value!==mes||!document.getElementById('modal-nom-reporte').classList.contains('open'))throw Error('El reporte cambió; vuelva a imprimir.');}else nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':m.tipo==='financiero'?'Reporte financiero de nómina':m.tipo==='retenciones'?'Reporte de retenciones ISR — relación de dependencia':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':m.tipo==='financiero'?'Nomina_Financiera_':m.tipo==='retenciones'?'Retenciones_ISR_':'Honorarios_')+m.mes;
+  try{if(['retenciones','honorarios'].includes(nomReporteTipo)){const tipo=nomReporteTipo,mes=document.getElementById('nom-rpt-mes').value;if(formato!=='csv'){pre=window.open('','_blank');if(!pre)throw Error('Permita ventanas emergentes para imprimir.');}await erpVerificarAccesoNomina();if(nomReporteTipo!==tipo||document.getElementById('nom-rpt-mes').value!==mes||!document.getElementById('modal-nom-reporte').classList.contains('open'))throw Error('El reporte cambió; vuelva a imprimir.');}else nomRRHHAcceso();const m=nomReporteActual(),title=m.tipo==='dependencia'?'Reporte de dependencia — soporte IGSS':m.tipo==='financiero'?'Reporte financiero de nómina':m.tipo==='retenciones'?'Reporte de retenciones ISR — relación de dependencia':'Reporte general de honorarios',filename=(m.tipo==='dependencia'?'Dependencia_IGSS_':m.tipo==='financiero'?'Nomina_Financiera_':m.tipo==='retenciones'?'Retenciones_ISR_':'Honorarios_')+m.mes;
     if(formato==='csv'){
       const rows=[[title],['Período',m.mes],...Object.entries(m.empresa).filter(([k])=>m.tipo==='dependencia'||!['patrono','actividad','centro','depto','planilla'].includes(k)),[],['Revisión'],...m.warnings.map(w=>[w])];
       for(const sec of m.sections)rows.push([], [sec.titulo],sec.headers,...sec.rows,...(sec.totalRow?[sec.totalRow]:[]));
