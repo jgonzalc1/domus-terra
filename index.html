@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-planilla-asistida-20261204">
+<meta name="domus-terra-build" content="beta-nomina-sencilla-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -3353,22 +3353,22 @@
     <div id="cfg-tab-nomina" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:920px;">
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">📋 Parámetros de nómina por ejercicio</div>
-        <p class="cfg-profile-note">Configura una vez al año los parámetros autorizados de la empresa. Los cálculos se proponen automáticamente en la planilla, sin contabilizar hasta su revisión. Las tasas indicadas son para el régimen general de Guatemala; confirma las que correspondan a tu empresa.</p>
+        <p class="cfg-profile-note">Los parámetros generales de 2026 ya vienen incluidos. No necesitas guardar nada para generar una planilla normal. Configura aquí solo la jornada para horas extras o los valores de un nuevo ejercicio fiscal.</p>
         <div class="nom-form-grid" style="margin-top:14px;">
           <label>Ejercicio fiscal <input class="form-control" id="cfg-nom-year" type="number" min="2026" max="2100" step="1" onchange="nominaConfigRender()"></label>
-          <label>Aplicabilidad IRTRA / INTECAP <select class="form-control" id="cfg-nom-aportes"><option value="">Seleccione</option><option value="si">Ambos aplican</option><option value="irtra">Solo IRTRA</option><option value="intecap">Solo INTECAP</option><option value="no">No aplican (verificado)</option></select></label>
+          <div><strong>IRTRA e INTECAP</strong><p class="cfg-profile-note">Ambos aplican siempre en la nómina laboral de este sistema.</p></div>
           <label>IGSS laboral (%) <input class="form-control" id="cfg-nom-igssL" type="number" min="0" max="100" step=".01"></label>
           <label>IGSS patronal (%) <input class="form-control" id="cfg-nom-igssP" type="number" min="0" max="100" step=".01"></label>
           <label>IRTRA (%) <input class="form-control" id="cfg-nom-irtra" type="number" min="0" max="100" step=".01"></label>
           <label>INTECAP (%) <input class="form-control" id="cfg-nom-intecap" type="number" min="0" max="100" step=".01"></label>
-          <label>Base mínima mensual IGSS aplicable (Q) <input class="form-control" id="cfg-nom-minimo" type="number" min=".01" step=".01" placeholder="Verificar actividad y ejercicio"><small>Casos debajo del mínimo se revisan contra la planilla electrónica. <a href="https://www.igssgt.org/patronos/requisitos-de-inscripcion/" target="_blank" rel="noopener noreferrer">Consultar tabla oficial IGSS</a>.</small></label>
+          <label>Umbral de revisión mensual IGSS (Q) <input class="form-control" id="cfg-nom-minimo" type="number" min=".01" step=".01" placeholder="Verificar actividad y ejercicio"><small>En 2026 se utiliza el mayor salario mínimo publicado como umbral conservador; no se modifica automáticamente la base afecta. Los casos inferiores requieren revisión. <a href="https://www.igssgt.org/patronos/requisitos-de-inscripcion/" target="_blank" rel="noopener noreferrer">Consultar tabla oficial IGSS</a>.</small></label>
           <label>Deducción personal anual ISR (Q) <input class="form-control" id="cfg-nom-deduccion" type="number" min=".01" step=".01"><small>2026: Q51,024. Desde 2027 verificar monto vigente.</small></label>
           <label>Horas ordinarias divisor mensual <input class="form-control" id="cfg-nom-divisor" type="number" min="1" max="744" step=".01" placeholder="Según jornada validada"><small>Opcional; se puede revisar la tarifa por empleado.</small></label>
           <label>Hora extra (%) <input class="form-control" id="cfg-nom-extra" type="number" min="150" max="1000" step=".01"><small>Mínimo general 150% de hora ordinaria.</small></label>
-          <label style="grid-column:1/-1">Referencia de revisión de parámetros <input class="form-control" id="cfg-nom-ref" maxlength="250" placeholder="Ej. revisión del contador y normativa del ejercicio"></label>
+          
         </div>
         <p id="cfg-nom-status" class="cfg-profile-note" role="status" style="margin:12px 0;"></p>
-        <button class="btn btn-primary" id="cfg-nom-save" onclick="nominaConfigSave()">💾 Guardar parámetros</button>
+        <button class="btn btn-primary" id="cfg-nom-save" onclick="nominaConfigSave()">💾 Guardar opciones</button>
       </div>
     </div>
 
@@ -6029,21 +6029,20 @@
     <div class="modal" style="max-width:1150px;width:97%;">
       <div class="modal-header"><h3>📋 Generar Planilla de Sueldos</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-planilla')">✕</button></div>
       <div class="modal-body">
-        <div class="nom-step"><b>1</b><div><strong>Período y parámetros</strong><small>Selecciona el período de pago y confirma la configuración de tu empresa.</small></div></div>
+        <div class="nom-step"><b>1</b><div><strong>Período y parámetros</strong><small>Selecciona únicamente el período y el tipo de pago.</small></div></div>
         <div class="nom-form-grid">
           <label>Período <input type="month" class="form-control" id="plan-mes" onchange="cargarEmpleadosPlanilla()"></label>
           <label>Tipo de pago <select class="form-control" id="plan-tipo" onchange="cargarEmpleadosPlanilla()"><option value="mensual">Mensual</option><option value="quincenal1">Quincena 1 (1–15)</option><option value="quincenal2">Quincena 2 (16–fin)</option></select></label>
-          <label>IRTRA / INTECAP <select class="form-control" id="plan-aportes" onchange="nominaCambiarAportes()"><option value="">Seleccione</option><option value="no">No aplican (verificado)</option><option value="si">Ambos aplican</option><option value="irtra">Solo IRTRA</option><option value="intecap">Solo INTECAP</option></select></label>
+          <div><small style="color:var(--gris);display:block;margin-bottom:5px;">Aportes patronales</small><strong>IRTRA + INTECAP · automáticos</strong></div>
         </div>
-        <div class="nom-parameter-bar"><span id="plan-config-status"></span><button type="button" class="btn btn-secondary btn-sm" onclick="nominaIrConfig(true)">⚙ Configurar nómina</button></div>
+        <div class="nom-parameter-bar"><span id="plan-config-status"></span><button type="button" class="btn btn-secondary btn-sm" onclick="nominaIrConfig(true)">⚙ Opciones avanzadas</button></div>
         <div class="nom-step"><b>2</b><div><strong>Empleados y novedades</strong><small>Salario y bonificación vienen de la ficha. Modifica únicamente los días, horas extra u otros ingresos del período.</small></div></div>
         <label style="display:inline-flex;gap:8px;align-items:center;margin:6px 0 10px;"><input type="checkbox" id="plan-check-all" onclick="toggleAllEmpleadosPlan(this)"> Seleccionar todos</label>
         <div id="plan-tabla-detalle" class="nom-plan-list"></div>
         <div class="nom-step"><b>3</b><div><strong>Revisar y autorizar</strong><small>Verifica los importes preliminares. No se guardará ni contabilizará nada hasta autorizar.</small></div></div>
         <div id="plan-resumen" aria-live="polite" class="nom-plan-summary"></div>
-        <label class="form-label" for="plan-respaldo">Referencia de revisión (documento o cálculo autorizado)</label>
-        <input class="form-control" id="plan-respaldo" placeholder="Ej. planilla revisada / respaldo del contador" oninput="nominaDesautorizar()">
-        <label class="nom-check-review"><input type="checkbox" id="plan-confirmar" onchange="nominaActualizarBoton()"> Confirmo las bases, días, cuotas y retenciones del período, incluyendo ingresos y retenciones de otros empleadores cuando correspondan. Autorizo los importes mostrados.</label>
+        <p style="font-size:12px;color:var(--gris);margin:8px 0;">La referencia, el usuario y la fecha de autorización se registran automáticamente.</p>
+        <label class="nom-check-review"><input type="checkbox" id="plan-confirmar" onchange="nominaActualizarBoton()"> He revisado y autorizo la contabilización de la planilla.</label>
       </div>
       <div class="modal-footer" style="flex-wrap:wrap;">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-planilla')">Cancelar</button>
@@ -26951,37 +26950,41 @@ function enviarCorreoEmpleado() {
 
 // ── Modal Planilla ───────────────────────────────────────────────────────────
 function nominaConfigValida(c,y){
-  return !!c&&Number.isInteger(c.year)&&c.year>=2026&&c.year<=2100&&String(c.year)===String(y)&&['si','no','irtra','intecap'].includes(c.aportes)&&['igssL','igssP','irtra','intecap'].every(k=>typeof c[k]==='number'&&Number.isFinite(c[k])&&c[k]>=0&&c[k]<=100)&&typeof c.minimo==='number'&&c.minimo>0&&Number.isFinite(c.minimo)&&typeof c.deduccion==='number'&&c.deduccion>0&&Number.isFinite(c.deduccion)&&(c.year!==2026||c.deduccion===51024)&&(c.divisor===null||(Number.isFinite(c.divisor)&&c.divisor>=1&&c.divisor<=744))&&Number.isFinite(c.extra)&&c.extra>=150&&c.extra<=1000&&typeof c.ref==='string'&&c.ref.trim().length>0&&c.ref.length<=250;
+  return !!c&&Number.isInteger(c.year)&&c.year>=2026&&c.year<=2100&&String(c.year)===String(y)&&c.aportes==='si'&&['igssL','igssP','irtra','intecap'].every(k=>typeof c[k]==='number'&&Number.isFinite(c[k])&&c[k]>0&&c[k]<=100)&&typeof c.minimo==='number'&&c.minimo>0&&Number.isFinite(c.minimo)&&typeof c.deduccion==='number'&&c.deduccion>0&&Number.isFinite(c.deduccion)&&(c.year!==2026||c.deduccion===51024)&&(c.divisor===null||(Number.isFinite(c.divisor)&&c.divisor>=1&&c.divisor<=744))&&Number.isFinite(c.extra)&&c.extra>=150&&c.extra<=1000;
 }
 function nominaParametros(year){
   const y=String(year),raw=erpIdentityRow?.datos?.nominaConfig?.[y];
-  const defaults={year:Number(y),aportes:'',igssL:4.83,igssP:10.67,irtra:1,intecap:1,minimo:null,deduccion:y==='2026'?51024:null,divisor:null,extra:150,ref:''};
-  return raw&&nominaConfigValida(raw,y)?{...raw,guardado:true}:{...defaults,guardado:false};
+  const divisor=raw&&Number.isFinite(raw.divisor)&&raw.divisor>=1&&raw.divisor<=744?raw.divisor:null,extra=raw&&Number.isFinite(raw.extra)&&raw.extra>=150&&raw.extra<=1000?raw.extra:150;
+  const defaults={year:Number(y),aportes:'si',igssL:4.83,igssP:10.67,irtra:1,intecap:1,minimo:y==='2026'?4002.28:null,deduccion:y==='2026'?51024:null,divisor,extra,ref:y==='2026'?'Parámetros generales Guatemala 2026':'',guardado:!!raw,vigente:y==='2026'};
+  if(y==='2026')return defaults;
+  const adjusted=raw?{...raw,aportes:'si',divisor,extra}:null;
+  return adjusted&&nominaConfigValida(adjusted,y)?{...adjusted,guardado:true,vigente:true}:defaults;
 }
 function nominaConfigRender(){
   const year=document.getElementById('cfg-nom-year'),status=document.getElementById('cfg-nom-status');if(!year)return;
   if(!year.value)year.value=String(new Date().getFullYear());
-  const c=nominaParametros(year.value),can=erpMailCanEdit();
-  for(const k of ['aportes','igssL','igssP','irtra','intecap','minimo','deduccion','divisor','extra','ref']){
-    const el=document.getElementById('cfg-nom-'+k);el.value=c[k]??'';el.disabled=!can||(k==='deduccion'&&String(year.value)==='2026');
+  const c=nominaParametros(year.value),can=erpMailCanEdit(),general=String(year.value)==='2026';
+  for(const k of ['igssL','igssP','irtra','intecap','minimo','deduccion','divisor','extra']){
+    const el=document.getElementById('cfg-nom-'+k);el.value=c[k]??'';el.disabled=!can||(general&&!['divisor','extra'].includes(k));
   }
   document.getElementById('cfg-nom-save').disabled=!can||erpIdentitySaving;
-  status.textContent=!can?'Se requiere administrador con MFA y conexión vigente.':c.guardado?'Parámetros guardados para '+year.value+'.':'Ejercicio sin configurar: verifica los datos y guarda los parámetros.';
+  status.textContent=!can?'Para guardar opciones adicionales necesitas acceso de administrador con MFA; la planilla de 2026 funciona sin guardar.':general?'Parámetros generales 2026 activos automáticamente. Solo guarda si deseas configurar horas extras.':c.vigente?'Opciones guardadas para '+year.value+'.':'Verifica los parámetros oficiales del nuevo ejercicio y guarda.';
 }
 async function nominaConfigSave(){
-  if(erpIdentitySaving||!erpMailCanEdit())return;
-  const val=k=>document.getElementById('cfg-nom-'+k).value.trim(),num=k=>val(k)===''?null:Number(val(k));
-  const c={year:num('year'),aportes:val('aportes'),igssL:num('igssL'),igssP:num('igssP'),irtra:num('irtra'),intecap:num('intecap'),minimo:num('minimo'),deduccion:num('deduccion'),divisor:num('divisor'),extra:num('extra'),ref:val('ref')};
   const out=document.getElementById('cfg-nom-status'),btn=document.getElementById('cfg-nom-save');
-  if(!nominaConfigValida(c,c.year)){out.textContent='Completa tasas, base mínima, deducción anual y referencia.';return;}
+  if(erpIdentitySaving||!erpMailCanEdit()){out.textContent='No se puede guardar: requiere conexión y administrador con MFA.';return;}
+  const val=k=>document.getElementById('cfg-nom-'+k).value.trim(),num=k=>val(k)===''?null:Number(val(k)),year=num('year');
+  const current=nominaParametros(year);
+  const c={year,aportes:'si',igssL:year===2026?current.igssL:num('igssL'),igssP:year===2026?current.igssP:num('igssP'),irtra:year===2026?1:num('irtra'),intecap:year===2026?1:num('intecap'),minimo:year===2026?4002.28:num('minimo'),deduccion:year===2026?51024:num('deduccion'),divisor:num('divisor'),extra:num('extra'),ref:'Parámetros del ejercicio '+year};
+  if(!nominaConfigValida(c,year)){out.textContent='Verifica el año, jornada y recargo; para un ejercicio nuevo completa las tasas, umbral y deducción anual.';mostrarToast(out.textContent,'error');return;}
   const row=erpIdentityRow,actor=erpIdentityActor,version=erpAuthGeneration;
   erpIdentitySaving=true;btn.disabled=true;out.textContent='Guardando…';
   try{
     if(await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpMailCanEdit())throw Error('La sesión cambió.');
     const result=await _sbClient.from('identidad_empresa').update({datos:{...row.datos,nominaConfig:{...(row.datos.nominaConfig||{}),[c.year]:c}},updated_at:new Date().toISOString()}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
-    if(result.error||!result.data)throw Error('No se confirmó el guardado. Recarga la configuración y reintenta.');
+    if(result.error||!result.data)throw Error('No se confirmó el guardado en la nube. Recarga Configuración y vuelve a intentar.');
     if(version!==erpAuthGeneration||erpIdentityActor!==actor)throw Error('La sesión cambió.');
-    erpIdentityRow=result.data;out.textContent='Parámetros de '+c.year+' guardados en la nube.';mostrarToast('Parámetros de nómina guardados','success');
+    erpIdentityRow=result.data;out.textContent='Opciones de '+c.year+' guardadas en la nube.';mostrarToast('Opciones de nómina guardadas','success');
   }catch(e){out.textContent=e.message;mostrarToast(e.message,'error');}
   finally{erpIdentitySaving=false;btn.disabled=!erpMailCanEdit();}
 }
@@ -26991,9 +26994,9 @@ function nominaIrConfig(fromPlan=false){
   if(fromPlan)cerrarModal('modal-planilla');showView('configuracion');document.getElementById('cfg-nom-year').value=year;showCfgTab('nomina');
 }
 function nominaDesautorizar(){const el=document.getElementById('plan-confirmar');if(el)el.checked=false;nominaActualizarBoton();}
-function nominaActualizarBoton(){const btn=document.getElementById('plan-contabilizar');if(btn)btn.disabled=!(window._nominaListaValidada&&document.getElementById('plan-confirmar')?.checked&&document.getElementById('plan-respaldo')?.value.trim());}
+let nominaGuardando=false;
+function nominaActualizarBoton(){const btn=document.getElementById('plan-contabilizar');if(btn)btn.disabled=!!nominaGuardando||!(window._nominaListaValidada&&document.getElementById('plan-confirmar')?.checked);}
 function nominaCambioPlan(){nominaDesautorizar();calcularTotalesPlanilla();}
-function nominaCambiarAportes(){document.querySelectorAll('#plan-tabla-detalle .nom-plan-card').forEach(r=>{r.querySelector('.plan-manual').checked=false;r.querySelector('[data-justificacion]').value='';});nominaCambioPlan();}
 function nominaDiasPorDefecto(emp,tipo,mes){
   const max=tipo==='mensual'?30:15,inicio=mes+(tipo==='quincenal2'?'-16':'-01');
   const fin=tipo==='quincenal1'?mes+'-15':mes+'-'+new Date(Number(mes.slice(0,4)),Number(mes.slice(5)),0).getDate();
@@ -27025,11 +27028,9 @@ function nominaProponer(emp,tipo,mes,v,cfg,hist){
   let tarifa=0;if(h){if(cfg.divisor)tarifa=nominaTarifaExtra(Number(emp.salario)/cfg.divisor,cfg.extra);else required.push('Configure jornada o ingrese tarifa de horas extra en ajustes.');}
   const extra=Math.round(h*tarifa*100)/100,bonoExento=Math.min(rem.bonificacion,Math.round(25000*Number(v.diasTrabajados)/30));
   const base=Math.round((rem.salario+rem.bonificacion-bonoExento)+100*(extra+otros))/100,igss=emp.igss==='si',calc=r=>Math.round(base*r)/100;
-  const ap=v.aportes,apValido=['si','no','irtra','intecap'].includes(ap);
-  const q={tarifaExtra:tarifa,baseIgss:igss?base:0,igssLaboral:igss?calc(cfg.igssL):0,igssPatronal:igss?calc(cfg.igssP):0,irtra:apValido?(['si','irtra'].includes(ap)?calc(cfg.irtra):0):'',intecap:apValido?(['si','intecap'].includes(ap)?calc(cfg.intecap):0):'',isr:''};
-  if(!cfg.guardado)notes.push('Parámetros sin guardar: importes preliminares.');
+  const q={tarifaExtra:tarifa,baseIgss:igss?base:0,igssLaboral:igss?calc(cfg.igssL):0,igssPatronal:igss?calc(cfg.igssP):0,irtra:calc(cfg.irtra),intecap:calc(cfg.intecap),isr:''};
+  if(!cfg.vigente)notes.push('Ejercicio sin verificar: importes preliminares.');
   if(emp.ingreso?.startsWith(mes.slice(0,4)+'-'))notes.push('Ingreso durante el ejercicio: verifica ingresos o retenciones de empleos anteriores.');
-  if(!apValido)notes.push('Seleccione IRTRA / INTECAP.');
   if(!igss)required.push('Afiliación no confirmada: valide excepción al régimen general.');
   if(Number(v.diasTrabajados)<(tipo==='mensual'?30:15))notes.push('Período parcial: verifica los días de salario y las novedades.');
   if(igss&&cfg.minimo&&(Number(emp.salario)<cfg.minimo||base<cfg.minimo*(tipo==='mensual'?1:.5)))required.push('Salario o período parcial: revise cuotas mínimas y ajuste patronal contra IGSS.');
@@ -27059,7 +27060,7 @@ function abrirModalPlanilla(idsPreseleccionados) {
       h3.textContent = '📋 Generar Planilla de Sueldos';
     }
   }
-  const respaldo=document.getElementById('plan-respaldo');if(respaldo)respaldo.value='';window._nominaConfigYear='';nominaDesautorizar();
+  nominaDesautorizar();
   cargarEmpleadosPlanilla();
   abrirModal('modal-planilla');
 }
@@ -27095,7 +27096,7 @@ function nominaAsistenteFila(btn){
   try{
     const opcion=read('1 = cuotas patronales/laborales; 2 = proyección ISR; 3 = hora extraordinaria','1');
     if(opcion==='1'){
-      const ap=document.getElementById('plan-aportes').value;
+      const ap='si';
       if(!['no','si','irtra','intecap'].includes(ap))throw new Error('Seleccione aplicabilidad de IRTRA/INTECAP primero');
       const bases={igss:emp.igss==='si'?read('Base IGSS del período validada con planilla electrónica (incluya remuneraciones afectas y ajustes mínimos)'):0,irtra:['si','irtra'].includes(ap)?read('Base IRTRA de este período, revisada'):0,intecap:['si','intecap'].includes(ap)?read('Base INTECAP de este período, revisada'):0};
       const q=nominaCuotasAprobadas(bases,ap,emp.igss==='si');
@@ -27161,7 +27162,7 @@ function nominaLinea(emp,tipo,mes,v) {
 }
 function nominaValoresFila(tr) {
   const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap','baseIgss','diasLaboradosIgss','horasLaboradasIgss'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
-  v.aportes=document.getElementById('plan-aportes')?.value||'';
+  v.aportes='si';
   return v;
 }
 function nominaLeerFilas(mes,tipo) {
@@ -27185,8 +27186,7 @@ function nominaAcumulados(planillas,anio,empleadoId=null) {
 function cargarEmpleadosPlanilla() {
   const root=document.getElementById('plan-tabla-detalle'),mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual';
   if(!root)return;nominaDesautorizar();
-  const cfg=nominaParametros(mes.slice(0,4)),ap=document.getElementById('plan-aportes'),ref=document.getElementById('plan-respaldo');
-  if(window._nominaConfigYear!==mes.slice(0,4)){ap.value=cfg.aportes;ref.value=cfg.ref;window._nominaConfigYear=mes.slice(0,4);}
+
   const fin=tipo==='quincenal1'?mes+'-15':mes+'-31',ids=window._planillaIdsPresel;
   const emps=getEmpleados().filter(e=>(e.estado==='activo'||!e.estado)&&['indefinido','temporal'].includes(e.tipo)&&(!mes||e.ingreso<=fin)&&(!ids||!ids.length||ids.includes(e.id)));
   const esc=erpIdentityHtml;
@@ -27282,10 +27282,10 @@ function nominaRevisionFirma(){
   const emps=getEmpleados().filter(e=>filas.some(r=>r.id===e.id));return JSON.stringify({mes,tipo,cfg:nominaParametros(mes.slice(0,4)),filas,emps,hist:getPlanillas()});
 }
 function calcularTotalesPlanilla(){
-  const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual',cfg=nominaParametros(mes.slice(0,4)),ap=document.getElementById('plan-aportes')?.value;
+  const mes=document.getElementById('plan-mes')?.value||'',tipo=document.getElementById('plan-tipo')?.value||'mensual',cfg=nominaParametros(mes.slice(0,4));
   const res=document.getElementById('plan-resumen'),status=document.getElementById('plan-config-status');
   if(!res)return;window._nominaListaValidada=false;
-  if(status)status.textContent=cfg.guardado?'✓ Parámetros '+cfg.year+' guardados · IGSS '+cfg.igssL+'% / '+cfg.igssP+'%':'⚠ Sin parámetros guardados para el ejercicio. Puedes revisar estimaciones; configura antes de contabilizar.';
+  if(status)status.textContent=cfg.vigente?'✓ Cálculo automático '+cfg.year+' · IGSS '+cfg.igssL+'% / '+cfg.igssP+'% · IRTRA '+cfg.irtra+'% · INTECAP '+cfg.intecap+'%':'⚠ Verifica los parámetros del nuevo ejercicio una sola vez en Opciones avanzadas.';
   const rows=[...document.querySelectorAll('#plan-tabla-detalle .nom-plan-card')],emps=getEmpleados(),hist=getPlanillas(),lineas=[],errors=[];
   let selected=0;
   for(const row of rows){
@@ -27313,8 +27313,7 @@ function calcularTotalesPlanilla(){
     row.querySelector('[data-note]').textContent=notes.join(' · ')||'Cálculo preliminar listo para revisión.';
   }
   const all=document.getElementById('plan-check-all');if(all){all.checked=rows.length>0&&selected===rows.length;all.indeterminate=selected>0&&selected<rows.length;}
-  if(!cfg.guardado)errors.unshift('Guarda los parámetros del ejercicio en Configuración → Nómina y Planilla.');
-  if(!['si','no','irtra','intecap'].includes(ap))errors.unshift('Selecciona aplicabilidad IRTRA / INTECAP.');
+  if(!cfg.vigente)errors.unshift('Verifica una sola vez los parámetros del nuevo ejercicio en Opciones avanzadas.');
   if(!selected)errors.push('Selecciona al menos un empleado.');
   window._nominaListaValidada=selected>0&&lineas.length===selected&&!errors.length;
   const sum=k=>nominaSumar(lineas,k),cards=lineas.length===selected&&selected>0?[['Devengado',sum('totalDevengado')],['Deducciones',sum('igssLaboral')+sum('isr')+sum('otrasDeducc')],['Líquido a pagar',sum('liquidoPagar')],['Cuotas patronales',sum('igssPatronal')+sum('irtra')+sum('intecap')],['Costo salarial + cuotas',sum('totalDevengado')+sum('igssPatronal')+sum('irtra')+sum('intecap')]]:[];
@@ -27325,7 +27324,10 @@ function calcularTotalesPlanilla(){
 }
 
 // ── Procesar y contabilizar planilla ────────────────────────────────────────
-function procesarPlanilla() {
+async function procesarPlanilla() {
+  if(nominaGuardando)return;
+  nominaGuardando=true;nominaActualizarBoton();
+  try {
   const mes  = document.getElementById('plan-mes')?.value;
   const tipo = document.getElementById('plan-tipo')?.value || 'mensual';
   if (!mes) { mostrarToast('⚠️ Seleccione el período', 'error'); return; }
@@ -27337,11 +27339,17 @@ function procesarPlanilla() {
   if(existing){mostrarToast('Ya existe una planilla contabilizada que cubre ese período. No se reemplazó.','error');return;}
 
   if(!erpNominaPermitida||!_sbConnected||!window._nominaListaValidada||!document.getElementById('plan-confirmar')?.checked){mostrarToast('Revisa y autoriza la planilla antes de contabilizar.','error');return;}
-  const cfg=nominaParametros(mes.slice(0,4));if(!cfg.guardado){mostrarToast('Configura los parámetros del ejercicio.','error');return;}
+  const cfg=nominaParametros(mes.slice(0,4));if(!cfg.vigente){mostrarToast('Verifica parámetros del nuevo ejercicio.','error');return;}
   if(window._nominaRevisionFirma!==nominaRevisionFirma()){nominaCambioPlan();mostrarToast('Los datos cambiaron. Revisa y autoriza de nuevo.','error');return;}
+  const firma=window._nominaRevisionFirma,version=erpAuthGeneration;
+  const actor=await erpCloudActor(),perm=await _sbClient.rpc('erp_nomina_acceso');
+  if(perm.error||perm.data!==true||await erpCloudActor()!==actor||version!==erpAuthGeneration||!erpNominaPermitida)throw Error('La sesión o el permiso de nómina cambió. Vuelve a ingresar.');
+  if(firma!==nominaRevisionFirma()||!document.getElementById('plan-confirmar')?.checked||!document.getElementById('modal-planilla')?.classList.contains('open')){nominaCambioPlan();throw Error('Los datos cambiaron. Revisa y autoriza de nuevo.');}
+  if(getPeriodosCerrados().includes(mes))throw Error('El período contable está cerrado');
+  if(getPlanillas().some(p=>!p.anulada&&p.periodo===mes&&(p.tipo===tipo||tipo==='mensual'||p.tipo==='mensual')))throw Error('Ya existe una planilla contabilizada que cubre ese período.');
+  const autorizadoEn=new Date().toISOString(),aportes='si';
+  const autorizacion={usuarioId:actor,email:erpIdentityUser?.id===actor?erpIdentityUser.email||'':'',fecha:autorizadoEn};
   let lineas;
-  const respaldo=(document.getElementById('plan-respaldo')?.value||'').trim(),aportes=document.getElementById('plan-aportes')?.value;
-  if(!respaldo||!['no','si','irtra','intecap'].includes(aportes)){mostrarToast('Confirme respaldo y aplicabilidad de IRTRA/INTECAP.','error');return;}
   try{lineas=nominaLeerFilas(mes,tipo);if(!lineas.length)throw new Error('No hay empleados seleccionados');}catch(e){mostrarToast(e.message,'error');return;}
   const totSal=nominaSumar(lineas,'salario'),totBon=nominaSumar(lineas,'bonificacion'),totIgss=nominaSumar(lineas,'igssLaboral'),totIsr=nominaSumar(lineas,'isr'),totOtrasD=0,totLiq=nominaSumar(lineas,'liquidoPagar'),totPatronal=nominaSumar(lineas,'igssPatronal');
 
@@ -27396,6 +27404,7 @@ function procesarPlanilla() {
   };
 
   const idAsiento1 = 'NOM-' + crypto.randomUUID();
+  const respaldo='Planilla '+mes+' · '+tipo+' · '+idAsiento1;
   const asientosExistentes = getAsientos().slice();
   const inicial=asientosExistentes.length;
 
@@ -27505,7 +27514,7 @@ function procesarPlanilla() {
   const planillas = getPlanillas().slice();
   planillas.push({
     id: idAsiento1, periodo: mes, tipo, lineas,
-    respaldoCalculo:respaldo, aportesAdicionales:aportes, parametrosNomina:{...cfg},
+    respaldoCalculo:respaldo, autorizacion, aportesAdicionales:aportes, parametrosNomina:{...cfg},
     totales: { totalDevengado: nominaSumar(lineas,'totalDevengado'), igssLaboral: totIgss, isr: totIsr,
                otrasDeducc: totOtrasD, liquidoPagar: totLiq, igssPatronal: totPatronal,irtra:nominaSumar(lineas,"irtra"),intecap:nominaSumar(lineas,"intecap") },
     asientoId: idAsiento1, estado: 'contabilizada',
@@ -27516,6 +27525,8 @@ function procesarPlanilla() {
   cerrarModal('modal-planilla');
   renderTablaPlanillas();
   mostrarToast('✅ Planilla contabilizada y guardada', 'success');
+  }catch(e){mostrarToast(e.message||'No se pudo contabilizar la planilla','error');}
+  finally{nominaGuardando=false;nominaActualizarBoton();}
 }
 
 // ── Tabla planillas históricas ───────────────────────────────────────────────
@@ -27606,6 +27617,7 @@ function verPlanillaDetalle(id) {
         </tr></tfoot>
       </table>
     </div>
+    ${p.autorizacion?'<div style="margin-top:10px;color:var(--gris);font-size:12px;">Autorizado por '+erpIdentityHtml(p.autorizacion.email||p.autorizacion.usuarioId||'')+' · '+erpIdentityHtml(new Date(p.autorizacion.fecha).toLocaleString('es-GT',{timeZone:'America/Guatemala'}))+'<br>Referencia: '+erpIdentityHtml(p.respaldoCalculo||'')+'</div>':''}
     ${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<div style="margin-top:12px;"><button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button></div>':''}
     <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${p.asientoId||'—'}</div>
   `;
