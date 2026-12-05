@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="domus-terra-build" content="beta-nomina-anulacion-20261204">
+<meta name="domus-terra-build" content="beta-nomina-boletas-profesionales-20261204">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="shortcut icon" href="favicon.ico">
@@ -693,6 +693,14 @@
   .nom-check-review{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-top:12px;}
   .nom-check-review input{flex:none;margin-top:2px;}
   #modal-planilla .modal-body{overflow-x:hidden;}
+  #modal-nom-boletas{z-index:210;} #modal-nom-print{z-index:220;}
+  #modal-nom-boletas .modal-footer,#modal-nom-print .modal-footer{flex-wrap:wrap;}
+  #nom-boletas-lista{max-height:45vh;overflow:auto;border:1px solid #dce5f0;border-radius:8px;}
+  .nom-boleta-choice{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid #e1e7ef;cursor:pointer;}
+  .nom-boleta-choice:last-child{border-bottom:0;} .nom-boleta-choice[hidden]{display:none!important;}
+  .nom-boleta-choice input{flex:none;width:18px;height:18px;} .nom-boleta-choice span{min-width:0;overflow-wrap:anywhere;} .nom-boleta-choice small{display:block;color:var(--gris);margin-top:4px;}
+  #nom-boletas-imprimir:disabled,#nom-print-imprimir:disabled{background:#e2e7ee!important;color:#687588!important;cursor:not-allowed;}
+  #nom-print-frame{width:100%;height:min(65vh,760px);border:1px solid #dce5f0;border-radius:6px;background:white;}
   #modal-planilla .modal-footer{flex-wrap:wrap;}
   #modal-planilla .modal-footer .btn:disabled{background:#e2e7ee!important;color:#687588!important;border:1px solid #cbd5e1!important;opacity:1;cursor:not-allowed;box-shadow:none;}
   #modal-planilla #plan-anular{background:#b91c1c;color:white;border:1px solid #b91c1c;}
@@ -6153,6 +6161,31 @@
         <button id="btn-correo-empleado" class="btn btn-primary" onclick="enviarCorreoEmpleado()" style="display:none;background:#1565c0;">✉️ Enviar por correo</button>
         <button id="btn-imprimir-ficha" class="btn btn-primary" onclick="imprimirPlanilla()">🖨️ Imprimir</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Selección explícita de boletas de una sola planilla histórica. -->
+  <div id="modal-nom-boletas" class="modal-overlay" onclick="if(event.target===this)nominaCerrarBoletas()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nom-boletas-titulo" style="max-width:620px;width:96%;">
+      <div class="modal-header"><h3 id="nom-boletas-titulo">Seleccionar boletas individuales</h3><button type="button" class="btn-cerrar-modal" aria-label="Cerrar" onclick="nominaCerrarBoletas()">✕</button></div>
+      <div class="modal-body">
+        <p id="nom-boletas-periodo" style="font-weight:600;margin-bottom:10px;"></p>
+        <p style="color:var(--gris);font-size:13px;margin-bottom:14px;">Marca únicamente a las personas cuyas boletas deseas imprimir. Se generará una boleta por página, con los datos de la planilla registrada.</p>
+        <input type="search" id="nom-boletas-buscar" class="form-control" placeholder="Buscar empleado…" aria-label="Buscar empleado" oninput="nominaFiltrarBoletas()" style="margin-bottom:10px;">
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><input type="checkbox" id="nom-boletas-todos" onchange="nominaSeleccionarTodasBoletas(this.checked)"> Seleccionar todos (incluye los ocultos por búsqueda)</label>
+        <div id="nom-boletas-lista"></div>
+        <p id="nom-boletas-vacio" hidden style="padding:12px 0;color:var(--gris);">No hay coincidencias.</p>
+        <p id="nom-boletas-contador" role="status" style="font-weight:600;margin-top:12px;"></p>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="nominaCerrarBoletas()">Cancelar</button><button type="button" class="btn btn-primary" id="nom-boletas-imprimir" onclick="nominaImprimirSeleccion()" disabled>🖨 Vista previa / imprimir</button></div>
+    </div>
+  </div>
+  <!-- Alternativa de impresión cuando el navegador bloquea ventanas emergentes. -->
+  <div id="modal-nom-print" class="modal-overlay" onclick="if(event.target===this)nominaCerrarVistaImpresion()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nom-print-titulo" style="width:96%;max-width:1150px;">
+      <div class="modal-header"><h3 id="nom-print-titulo">Vista previa de impresión</h3><button type="button" class="btn-cerrar-modal" aria-label="Cerrar" onclick="nominaCerrarVistaImpresion()">✕</button></div>
+      <div class="modal-body"><iframe id="nom-print-frame" title="Documento de nómina listo para imprimir" onload="nominaVistaImpresionLista()"></iframe></div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="nominaCerrarVistaImpresion()">Cerrar</button><button type="button" class="btn btn-primary" id="nom-print-imprimir" onclick="nominaImprimirVista()" disabled>🖨 Imprimir / guardar PDF</button></div>
     </div>
   </div>
 
@@ -26932,11 +26965,12 @@ function eliminarEmpleado(id) {
 }
 
 let _empFichaActual = null; // empleado actualmente en modal de ficha
+let _nominaPlanDetalleId=null;
 
 function verEmpleado(id) {
   const e = getEmpleados().find(x => x.id === id);
   if (!e) return;
-  _empFichaActual = e;
+  _empFichaActual = e;_nominaPlanDetalleId=null;
   const ded = calcularDeducciones(e.salario, e.bonificacion, e.igss, e.regimen, e.tipo);
   const deptoLabel = {ADM:'Administración', OBR:'Obra/Proyectos', DIS:'Diseño', VTA:'Ventas'};
   const regimenLabel = {
@@ -26991,9 +27025,7 @@ function verEmpleado(id) {
   }
   // Mostrar botón imprimir con función correcta
   const btnImprimir = document.getElementById('btn-imprimir-ficha');
-  if (btnImprimir) btnImprimir.style.display = '';
-
-  const boletas=document.getElementById('ver-plan-boletas');if(boletas)boletas.onclick=()=>nominaImprimirBoletas(p.id);
+  if (btnImprimir){btnImprimir.style.display='';btnImprimir.textContent='🖨️ Imprimir';}
   abrirModal('modal-ver-planilla');
 }
 
@@ -27281,7 +27313,7 @@ function nominaLinea(emp,tipo,mes,v) {
   const baseIgss=v.baseIgss==null||String(v.baseIgss).trim()===''?null:nominaCentavos(v.baseIgss,'Base IGSS revisada')/100;
   const optional=(raw,label,max,integer=false)=>{if(raw==null||String(raw).trim()==='')return null;const n=Number(raw);if(!Number.isFinite(n)||n<0||n>max||(integer&&!Number.isInteger(n)))throw Error(label+' inválido');return n;};
   const diasLaboradosIgss=optional(v.diasLaboradosIgss,'Días IGSS',31,true),horasLaboradasIgss=optional(v.horasLaboradasIgss,'Horas IGSS',744);
-  return {empId:emp.id,nombre:emp.nombre,departamento:emp.departamento,baseIgss,diasLaboradosIgss,horasLaboradasIgss,igssFicha:{...(emp.igssDatos||{}),nit:emp.nit||'',dpi:emp.dpi||'',ingreso:emp.ingreso||'',fechaBaja:emp.fechaBaja||'',tipo:emp.tipo,igss:emp.igss,puesto:emp.puesto||''},diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,jornadaFicha:emp.jornadaLaboral?{...emp.jornadaLaboral}:null,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
+  return {empId:emp.id,codigoEmpleado:emp.codigo||'',nombre:emp.nombre,departamento:emp.departamento,baseIgss,diasLaboradosIgss,horasLaboradasIgss,igssFicha:{...(emp.igssDatos||{}),nit:emp.nit||'',dpi:emp.dpi||'',ingreso:emp.ingreso||'',fechaBaja:emp.fechaBaja||'',tipo:emp.tipo,igss:emp.igss,puesto:emp.puesto||''},diasTrabajados:dias,cantidadHorasExtra:horas,tarifaHoraExtra:tarifa/100,jornadaFicha:emp.jornadaLaboral?{...emp.jornadaLaboral}:null,salario:salario/100,bonificacion:bonificacion/100,horasExtra:extra/100,otrosIngresos:otros/100,totalDevengado:bruto/100,igssLaboral:igss/100,isr:isr/100,otrasDeducc:otras/100,liquidoPagar:neto/100,igssPatronal:patronal/100,irtra:irtra/100,intecap:intecap/100};
 }
 function nominaValoresFila(tr) {
   const v=Object.fromEntries(['diasTrabajados','horasExtra','tarifaExtra','otrosIngresos','igssLaboral','igssPatronal','isr','otrasDeducc','irtra','intecap','baseIgss','diasLaboradosIgss','horasLaboradasIgss'].map(k=>[k,tr.querySelector('[data-field="'+k+'"]')?.value]));
@@ -27781,14 +27813,18 @@ function verAsientosNomina(planillaId) {
 }
 
 function verPlanillaDetalle(id) {
+  try{nomRRHHAcceso();}catch(e){mostrarToast(e.message,'error');return;}
   const p = getPlanillas().find(x => x.id === id);
   if (!p) return;
+  _nominaPlanDetalleId=p.id;_empFichaActual=null;
+  const correo=document.getElementById('btn-correo-empleado');if(correo){correo.style.display='none';correo.title='';}
+  const imprimir=document.getElementById('btn-imprimir-ficha');if(imprimir){imprimir.style.display='';imprimir.textContent='🖨️ Imprimir planilla general';}
   const t = p.totales || {};
   const filas = (p.lineas||[]).map(l => `<tr>
-    <td>${l.nombre}</td><td>${l.departamento}</td>
+    <td>${erpIdentityHtml(l.nombre)}</td><td>${erpIdentityHtml(l.departamento)}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.salario)}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.bonificacion)}</td>
-    <td style="text-align:right;">${l.cantidadHorasExtra??"—"} h / Q ${fmtMoney(l.horasExtra||0)}</td><td style="text-align:right;">Q ${fmtMoney(l.otrosIngresos||0)}</td>
+    <td style="text-align:right;">${erpIdentityHtml(l.cantidadHorasExtra??"—")} h / Q ${fmtMoney(l.horasExtra||0)}</td><td style="text-align:right;">Q ${fmtMoney(l.otrosIngresos||0)}</td>
     <td style="text-align:right;">Q ${fmtMoney(l.totalDevengado)}</td>
     <td style="text-align:right;color:#c62828;">Q ${fmtMoney(l.igssLaboral)}</td>
     <td style="text-align:right;color:#c62828;">Q ${fmtMoney(l.isr)}</td>
@@ -27813,19 +27849,115 @@ function verPlanillaDetalle(id) {
     ${p.autorizacion?'<div style="margin-top:10px;color:var(--gris);font-size:12px;">Autorizado por '+erpIdentityHtml(p.autorizacion.email||p.autorizacion.usuarioId||'')+' · '+erpIdentityHtml(new Date(p.autorizacion.fecha).toLocaleString('es-GT',{timeZone:'America/Guatemala'}))+'<br>Referencia: '+erpIdentityHtml(p.respaldoCalculo||'')+'</div>':''}
     ${!p.anulada&&['contabilizada','pagada'].includes(p.estado)?'<div style="margin-top:12px;"><button class="btn btn-primary btn-sm" id="ver-plan-boletas">🖨 Imprimir boletas individuales</button></div>':''}
     ${p.anulada||p.estado==='anulada'?'<div style="margin-top:12px;padding:10px;background:#fee2e2;color:#991b1b;border-radius:6px;"><b>Planilla anulada</b> · '+erpIdentityHtml(p.fechaAnulacion||'')+' · Motivo: '+erpIdentityHtml(p.motivoAnulacion||'No registrado')+'</div>':''}
-    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${p.asientoId||'—'}</div>
+    <div style="margin-top:12px;font-size:12px;color:var(--gris);">IGSS patronal contabilizado: <b>Q ${fmtMoney(t.igssPatronal||0)}</b> | IRTRA: Q ${fmtMoney(t.irtra||0)} | INTECAP: Q ${fmtMoney(t.intecap||0)} | Asiento: ${erpIdentityHtml(p.asientoId||'—')}</div>
   `;
+  const boletas=document.getElementById('ver-plan-boletas');if(boletas)boletas.onclick=()=>nominaImprimirBoletas(p.id);
   abrirModal('modal-ver-planilla');
 }
 
+let nominaBoletaContexto=null,nominaVistaActiva=false;
+function nominaDocumentoPlanilla(id,soloVigente=false){
+  nomRRHHAcceso();
+  const p=getPlanillas().find(x=>x.id===id);
+  if(!p||!Array.isArray(p.lineas)||!p.lineas.length||!['mensual','quincenal1','quincenal2'].includes(p.tipo)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.periodo))throw Error('No se encontró una planilla con detalle válido.');
+  if(soloVigente&&(p.anulada||!['contabilizada','pagada'].includes(p.estado)))throw Error('Las boletas solo se emiten para planillas vigentes contabilizadas o pagadas.');
+  return p;
+}
+function nominaPrintCodigo(l,emps){return l.codigoEmpleado||emps.find(e=>e.id===l.empId)?.codigo||'';}
+function nominaPrintDepartamento(d){return ({ADM:'Administración',OBR:'Obra / Proyectos',DIS:'Diseño',VTA:'Ventas'})[d]||d||'—';}
+function nominaPrintRango(p){
+  const fin=p.tipo==='quincenal1'?'15':String(new Date(Date.UTC(Number(p.periodo.slice(0,4)),Number(p.periodo.slice(5)),0)).getUTCDate()).padStart(2,'0'),inicio=p.tipo==='quincenal2'?'16':'01';
+  const mes=new Intl.DateTimeFormat('es-GT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(p.periodo+'-01T00:00:00Z'));
+  return inicio+' al '+fin+' de '+mes;
+}
+function nominaPrintEstado(p){return p.anulada||p.estado==='anulada'?'ANULADA':p.estado==='pagada'?'PAGADA':p.estado==='contabilizada'?'CONTABILIZADA':String(p.estado||'NO DEFINIDO').toUpperCase();}
+function nominaPrintFecha(s){const d=s?new Date(/^\d{4}-\d{2}-\d{2}$/.test(s)?s+'T12:00:00Z':s):new Date();return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('es-GT',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'America/Guatemala'}).format(d):'—';}
+function nominaPrintMoney(n){return 'Q '+fmtMoney(n??0);}
+function nominaPrintEncabezado(p,titulo,cfg=getConfig()){
+  const esc=erpIdentityHtml,empresa=cfg.nombreEmpresa||'Empresa',razon=cfg.razonSocial&&cfg.razonSocial!==empresa?cfg.razonSocial:'',contacto=[cfg.telefono?'Tel. '+cfg.telefono:'',cfg.email,cfg.sitioWeb].filter(Boolean);
+  return '<header class="doc-head"><div class="brand">'+erpDocumentLogo(64)+'<div class="brand-info"><h1>'+esc(empresa)+'</h1>'+(razon?'<div class="legal">'+esc(razon)+'</div>':'')+(cfg.lema?'<div class="tagline">'+esc(cfg.lema)+'</div>':'')+(cfg.nit?'<div>NIT: '+esc(cfg.nit)+'</div>':'')+(cfg.direccion?'<div>'+esc(cfg.direccion)+'</div>':'')+(contacto.length?'<div>'+contacto.map(esc).join(' · ')+'</div>':'')+'</div></div><div class="doc-type"><h2>'+esc(titulo)+'</h2><div class="doc-period">'+esc(nominaTipoTexto(p.tipo))+'</div><div>'+esc(nominaPrintRango(p))+'</div><span class="state '+(p.anulada||p.estado==='anulada'?'void':p.estado==='pagada'?'paid':'')+'">'+esc(nominaPrintEstado(p))+'</span></div></header>';
+}
+function nominaPrintFirmas(p,cfg,nombre=''){
+  const esc=erpIdentityHtml;
+  return '<div class="signatures"><div><strong>Autorizado por</strong><span>'+esc(cfg.nombreEmpresa||'Empresa')+'</span></div><div><strong>'+(nombre?'Recibido por':'Revisado por')+'</strong><span>'+esc(nombre||'Nombre y firma')+'</span></div></div>';
+}
+function nominaPrintPie(p){
+  const esc=erpIdentityHtml;
+  return '<footer class="doc-foot"><div>Referencia: '+esc(p.asientoId||p.id||'—')+'</div><div>Emisión: '+esc(nominaPrintFecha())+' · Moneda: GTQ · Documento confidencial</div></footer>';
+}
+function nominaDocumentoBoletas(p,lineas,cfg=getConfig(),emps=getEmpleados()){
+  const esc=erpIdentityHtml,money=nominaPrintMoney;
+  const monto=(k,t,l,info='')=>'<tr><td>'+esc(t)+(info?'<small>'+esc(info)+'</small>':'')+'</td><td class="num">'+esc(money(l[k]))+'</td></tr>';
+  const resumen=(t,v,cl='')=>'<tr class="'+cl+'"><th>'+esc(t)+'</th><th class="num">'+esc(money(v))+'</th></tr>';
+  return lineas.map(l=>{
+    const ficha=l.igssFicha||{},ded=nominaSumar([l],'igssLaboral')+nominaSumar([l],'isr')+nominaSumar([l],'otrasDeducc'),hora=l.cantidadHorasExtra==null?'':l.cantidadHorasExtra+' h'+(l.tarifaHoraExtra>0?' × '+money(l.tarifaHoraExtra)+'/h':'');
+    const campos=[['Empleado',l.nombre||'—'],['Código',nominaPrintCodigo(l,emps)||'—'],['Departamento',nominaPrintDepartamento(l.departamento)],['Puesto',ficha.puesto||'—'],['Días de salario',l.diasTrabajados??'—'],...(ficha.nit?[['NIT del empleado',ficha.nit]]:[]),...(ficha.afiliacion?[['Afiliación IGSS',ficha.afiliacion]]:[])];
+    const nota=p.estado==='pagada'?'Pago registrado en el sistema'+(p.fechaPago?' · '+esc(nominaPrintFecha(p.fechaPago)):'')+'.':'Planilla contabilizada. Esta boleta no acredita que el pago haya sido efectuado.';
+    return '<article class="sheet slip">'+nominaPrintEncabezado(p,'Boleta de pago',cfg)+'<section class="employee"><h3>Información del empleado</h3><div class="fields">'+campos.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('')+'</div></section><div class="slip-columns"><section><h3 class="section-title">Ingresos / devengado</h3><table class="detail"><tbody>'+monto('salario','Salario del período',l)+monto('bonificacion','Bonificación',l)+monto('horasExtra','Horas extraordinarias',l,hora)+monto('otrosIngresos','Otros ingresos salariales',l)+resumen('Total devengado',l.totalDevengado,'subtotal')+'</tbody></table></section><section><h3 class="section-title">Deducciones</h3><table class="detail"><tbody>'+monto('igssLaboral','IGSS laboral',l)+monto('isr','ISR retenido',l)+monto('otrasDeducc','Otras deducciones',l)+resumen('Total deducciones',ded,'subtotal')+'</tbody></table></section></div><div class="net-pay"><div><span>LÍQUIDO A PAGAR</span><small>Total devengado menos deducciones</small></div><strong>'+esc(money(l.liquidoPagar))+'</strong></div><p class="notice">'+nota+'</p>'+nominaPrintFirmas(p,cfg,l.nombre||'')+nominaPrintPie(p)+'</article>';
+  }).join('');
+}
+function nominaDocumentoGeneral(p,cfg=getConfig(),emps=getEmpleados()){
+  const esc=erpIdentityHtml,money=nominaPrintMoney,ls=p.lineas,keys=['salario','bonificacion','horasExtra','otrosIngresos','totalDevengado','igssLaboral','isr','otrasDeducc','liquidoPagar'],sum=k=>nominaSumar(ls,k);
+  const rows=ls.map(l=>'<tr><td class="person">'+esc(l.nombre||'—')+'<small>'+esc(nominaPrintCodigo(l,emps))+'</small></td><td>'+esc(l.departamento||'—')+'</td><td class="num">'+esc(l.diasTrabajados??'—')+'</td>'+keys.map(k=>'<td class="num '+(k==='liquidoPagar'?'net-col':'')+'">'+esc(money(l[k]))+'</td>').join('')+'</tr>').join('');
+  const total=keys.map(k=>'<th class="num '+(k==='liquidoPagar'?'net-col':'')+'">'+esc(money(sum(k)))+'</th>').join('');
+  const ded=sum('igssLaboral')+sum('isr')+sum('otrasDeducc'),pat=sum('igssPatronal')+sum('irtra')+sum('intecap');
+  const cards=[['Total devengado',sum('totalDevengado')],['Deducciones',ded],['Líquido a pagar',sum('liquidoPagar')],['Cuotas patronales',pat],['Costo empresa',sum('totalDevengado')+pat]];
+  const totales='<section class="summary">'+cards.map(([t,v])=>'<div><span>'+esc(t)+'</span><strong>'+esc(money(v))+'</strong></div>').join('')+'</section>';
+  const nota=p.anulada||p.estado==='anulada'?'<p class="notice void">PLANILLA ANULADA · No válida para pago. Motivo: '+esc(p.motivoAnulacion||'No registrado')+'</p>':p.estado==='pagada'?'<p class="notice">Pago registrado en el sistema'+(p.fechaPago?' · '+esc(nominaPrintFecha(p.fechaPago)):'')+'.</p>':'<p class="notice">Detalle histórico de planilla. No acredita el pago bancario.</p>';
+  return '<article class="sheet general">'+nominaPrintEncabezado(p,'Planilla de sueldos',cfg)+'<div class="general-meta"><span>Empleados incluidos: <b>'+ls.length+'</b></span><span>Moneda: <b>Quetzales (GTQ)</b></span></div><table class="general-table"><thead><tr><th>Empleado</th><th>Depto.</th><th>Días</th><th>Salario</th><th>Bonif.</th><th>Extras</th><th>Otros ing.</th><th>Devengado</th><th>IGSS lab.</th><th>ISR</th><th>Otras ded.</th><th>Líquido</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><th colspan="3">TOTALES</th>'+total+'</tr></tfoot></table>'+ '<div class="after-table">'+totales+'<div class="employer-cost"><b>Aportes a cargo de la empresa:</b> IGSS patronal '+esc(money(sum('igssPatronal')))+' · IRTRA '+esc(money(sum('irtra')))+' · INTECAP '+esc(money(sum('intecap')))+'</div>'+nota+nominaPrintFirmas(p,cfg)+nominaPrintPie(p)+'</div></article>';
+}
+function nominaHtmlImpresion(titulo,contenido,paisaje=false,toolbar=true){
+  const css='*{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#eef1f5;font:12px/1.45 Arial,Helvetica,sans-serif;color:#172a3c}h1,h2,h3,p{margin:0}.toolbar{position:sticky;top:0;z-index:5;background:#173551;color:#fff;padding:12px 18px;display:flex;justify-content:space-between;gap:10px;align-items:center}.toolbar button{border:0;border-radius:6px;background:#fff;color:#173551;padding:10px 16px;font-weight:bold;cursor:pointer}.sheet{background:#fff;margin:24px auto;padding:28px 32px;box-shadow:0 3px 18px #17355118;border:1px solid #dbe2ea;max-width:816px}.sheet.general{max-width:1120px}.doc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;padding-bottom:16px;border-bottom:3px solid #173551;margin-bottom:18px}.brand{display:flex;align-items:flex-start;gap:14px;min-width:0;flex:1}.brand img{flex:none}.brand-info{min-width:0;font-size:10.5px;line-height:1.5;overflow-wrap:anywhere}.brand h1{font-size:23px;line-height:1.15;color:#173551;margin-bottom:5px;letter-spacing:.2px}.brand .legal{font-size:12px;font-weight:bold}.brand .tagline{color:#64748b;font-size:10px;letter-spacing:.5px;margin:2px 0 5px}.doc-type{text-align:right;flex:0 0 33%;font-size:11px;overflow-wrap:anywhere}.doc-type h2{color:#173551;font-size:19px;line-height:1.2;margin-bottom:4px}.doc-period{font-weight:bold;font-size:12px}.state{display:inline-block;color:#78500d;background:#fff5de;border:1px solid #e8ce96;font-size:9px;letter-spacing:.6px;font-weight:bold;margin-top:8px;padding:3px 8px;border-radius:4px}.state.paid{color:#176144;background:#e8f5ee;border-color:#a7d9bb}.state.void,.notice.void{color:#a21c1c;background:#fef0f0;border-color:#e9b1b1}.employee{border:1px solid #d9e2ec;border-radius:7px;padding:13px 15px;margin-bottom:18px;break-inside:avoid}.employee h3{font-size:11px;color:#496078;text-transform:uppercase;letter-spacing:.8px;margin-bottom:11px}.fields{display:grid;grid-template-columns:1.5fr 1fr;gap:10px 18px}.fields div{min-width:0;overflow-wrap:anywhere}.fields span{color:#64748b;font-size:10px;display:block}.fields strong{font-size:12px}.slip-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.slip-columns section{border:1px solid #d9e2ec;border-radius:6px;overflow:hidden;break-inside:avoid}.section-title{padding:10px 12px;background:#173551;color:white;font-size:11px;text-transform:uppercase;letter-spacing:.6px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.detail td,.detail th{padding:10px 12px;border-bottom:1px solid #e3e9ee;text-align:left}.detail td small,.person small{display:block;font-size:9px;color:#64748b;margin-top:3px}.num{text-align:right!important;white-space:nowrap}.subtotal th{background:#f1f5f9;border-bottom:0;color:#173551;font-size:11px}.net-pay{display:flex;align-items:center;justify-content:space-between;background:#eaf5ef;color:#185c40;border:1px solid #b8d8c6;border-radius:7px;margin-top:16px;padding:16px;gap:10px;break-inside:avoid}.net-pay span{font-size:12px;letter-spacing:.8px;font-weight:bold}.net-pay small{display:block;font-size:10px;margin-top:3px}.net-pay>strong{font-size:23px;white-space:nowrap}.notice{padding:9px 12px;border:1px solid #e1e6eb;background:#f8fafc;color:#475569;border-radius:4px;font-size:10.5px;margin:14px 0}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:45px 0 20px;break-inside:avoid}.signatures>div{border-top:1px solid #65768a;text-align:center;padding-top:9px;min-width:0;overflow-wrap:anywhere}.signatures strong{font-size:10px;text-transform:uppercase;letter-spacing:.6px;display:block}.signatures span{font-size:11px;color:#475569;display:block;margin-top:2px}.doc-foot{border-top:1px solid #d8e2eb;padding-top:8px;display:flex;justify-content:space-between;gap:10px;font-size:9px;color:#64748b;overflow-wrap:anywhere}.general-meta{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px;font-size:11px;color:#475569}.general-table{font-size:10px}.general-table th,.general-table td{padding:7px 5px;border-bottom:1px solid #dfe6ed;vertical-align:middle}.general-table thead th{color:white;background:#173551;text-align:left;white-space:nowrap;font-size:9px}.general-table tbody tr:nth-child(even){background:#f7f9fc}.general-table tbody td.person{font-weight:bold;min-width:100px;overflow-wrap:anywhere}.general-table .net-col{font-weight:bold;background:#eaf5ef;color:#185c40}.general-table tfoot th{background:#e8eef5;color:#173551;text-align:left}.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0 8px;break-inside:avoid}.summary>div{padding:9px;background:#f1f5f9;border:1px solid #dbe3ec;border-radius:5px;min-width:0}.summary span{color:#475569;font-size:10px;display:block}.summary strong{font-size:14px;color:#173551;display:block;white-space:nowrap}.employer-cost{padding:10px 12px;background:#f8fafc;border:1px solid #dce5ef;color:#475569;font-size:10px}.after-table{break-inside:avoid}.slip{break-after:page;page-break-after:always}.slip:last-child{break-after:auto;page-break-after:auto}@page{size:letter '+(paisaje?'landscape':'portrait')+';margin:12mm} @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:white;margin:0;font-size:11px}.toolbar{display:none!important}.sheet,.sheet.general{margin:0;padding:0;max-width:none;border:0;box-shadow:none}.general-table{font-size:9px}.general-table th,.general-table td{padding:6px 4px}.general-table thead{display:table-header-group}.general-table tfoot{display:table-row-group}tr{break-inside:avoid}.doc-head{break-inside:avoid}.slip{break-inside:avoid;page-break-inside:avoid}}@media screen and (max-width:650px){.sheet{margin:8px;padding:14px;min-width:0}.sheet.general{min-width:970px}.slip .doc-head{flex-wrap:wrap;gap:12px}.slip .doc-type{flex-basis:100%;text-align:left}.slip-columns{grid-template-columns:1fr}.slip .fields{grid-template-columns:1fr 1fr}.slip .doc-foot{flex-wrap:wrap}.slip .net-pay>strong{font-size:19px}.slip .signatures{gap:16px}.toolbar{min-width:100%;flex-wrap:wrap}}';
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+erpIdentityHtml(titulo)+'</title><style>'+css+'</style></head><body>'+(toolbar?'<div class="toolbar"><span>'+erpIdentityHtml(titulo)+'</span><button type="button" onclick="window.print()">🖨 Imprimir / guardar PDF</button></div>':'')+contenido+'</body></html>';
+}
+function nominaAbrirImpresion(titulo,contenido,paisaje=false){
+  nomRRHHAcceso();
+  const html=nominaHtmlImpresion(titulo,contenido,paisaje,true);let w=null;
+  try{w=window.open('','_blank');if(w){w.opener=null;w.document.open();w.document.write(html);w.document.close();return;}}catch(e){try{w?.close();}catch(_){}}
+  const frame=document.getElementById('nom-print-frame'),btn=document.getElementById('nom-print-imprimir');
+  if(!frame||!btn)throw Error('No fue posible abrir la vista de impresión.');
+  document.getElementById('nom-print-titulo').textContent=titulo;btn.disabled=true;nominaVistaActiva=true;
+  frame.srcdoc=nominaHtmlImpresion(titulo,contenido,paisaje,false);abrirModal('modal-nom-print');
+}
+function nominaVistaImpresionLista(){const frame=document.getElementById('nom-print-frame'),btn=document.getElementById('nom-print-imprimir');if(btn)btn.disabled=!nominaVistaActiva||!frame?.contentDocument?.querySelector('.sheet');}
+function nominaImprimirVista(){try{nomRRHHAcceso();const frame=document.getElementById('nom-print-frame');if(!nominaVistaActiva||!frame?.contentDocument?.querySelector('.sheet'))throw Error('Espera a que cargue el documento.');frame.contentWindow.focus();frame.contentWindow.print();}catch(e){mostrarToast(e.message,'error');}}
+function nominaCerrarVistaImpresion(){nominaVistaActiva=false;const f=document.getElementById('nom-print-frame');if(f)f.srcdoc='';cerrarModal('modal-nom-print');}
 function nominaImprimirBoletas(id){
-  if(!erpNominaPermitida||!_sbConnected){mostrarToast('Abre Nómina con acceso autorizado','error');return;}
-  const p=getPlanillas().find(x=>x.id===id);if(!p||p.anulada||!['contabilizada','pagada'].includes(p.estado))return;
-  const cfg=getConfig(),esc=erpIdentityHtml,logo=erpDocumentLogo(60),money=n=>'Q '+fmtMoney(n??0);
-  const row=(n,v)=>'<tr><td>'+esc(n)+'</td><td class="num">'+esc(v)+'</td></tr>';
-  const docs=(p.lineas||[]).map(l=>'<article><header>'+logo+'<div><h2>'+esc(cfg.nombreEmpresa||'Empresa')+'</h2><p>'+esc(cfg.razonSocial||'')+' · NIT '+esc(cfg.nit||'No registrado')+'</p></div></header><h3>Boleta individual de nómina</h3><p>Período: '+esc(p.periodo+' · '+p.tipo)+' · Estado: '+esc(p.estado)+'</p><p>Empleado: <b>'+esc(l.nombre)+'</b> · '+esc(l.departamento||'')+'</p><p>Días de salario: '+esc(l.diasTrabajados??'—')+'</p><table>'+row('Salario',money(l.salario))+row('Bonificación',money(l.bonificacion))+row('Horas extras',money(l.horasExtra))+row('Otros ingresos',money(l.otrosIngresos))+row('Total devengado',money(l.totalDevengado))+row('IGSS laboral','− '+money(l.igssLaboral))+row('ISR','− '+money(l.isr))+row('Otras deducciones','− '+money(l.otrasDeducc))+row('LÍQUIDO A PAGAR',money(l.liquidoPagar))+'</table><p class="notice">'+(p.estado==='pagada'?'Planilla registrada como pagada en el sistema.':'Planilla contabilizada. Esta boleta no acredita que se haya efectuado el pago.')+'</p><footer>Autorizado por ____________________ &nbsp;&nbsp; Recibido por ____________________</footer></article>').join('');
-  const w=window.open('','_blank');if(!w){mostrarToast('Permite ventanas emergentes para imprimir','error');return;}
-  w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Boletas de nómina</title><style>body{font:13px Arial;color:#172d44;margin:16px}article{border:1px solid #d1dae4;padding:24px;max-width:760px;margin:0 auto 16px;break-inside:avoid;page-break-after:always}article:last-child{page-break-after:auto}header{display:flex;gap:16px;align-items:center}h2,h3{margin:8px 0}p{margin:8px 0}table{width:100%;border-collapse:collapse;margin:16px 0}td{padding:8px;border-bottom:1px solid #ddd}.num{text-align:right}tr:last-child{font-weight:bold;background:#e9f3ec}.notice{font-size:11px;color:#555}footer{margin-top:45px;text-align:center}@page{size:A4;margin:14mm}@media print{article{border:none;padding:0}body{margin:0}.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir / guardar PDF</button></div>'+docs+'</body></html>');w.document.close();
+  try{
+    const p=nominaDocumentoPlanilla(id,true),esc=erpIdentityHtml,emps=getEmpleados(),root=document.getElementById('nom-boletas-lista');
+    if(!root)throw Error('No se encontró el selector de boletas.');
+    nominaBoletaContexto={id:p.id,firma:JSON.stringify(p.lineas)};
+    document.getElementById('nom-boletas-periodo').textContent=nominaTipoTexto(p.tipo)+' · '+nominaPrintRango(p);
+    document.getElementById('nom-boletas-buscar').value='';
+    root.innerHTML=p.lineas.map((l,i)=>'<label class="nom-boleta-choice" data-search="'+esc([l.nombre,nominaPrintCodigo(l,emps),nominaPrintDepartamento(l.departamento),l.igssFicha?.puesto].filter(Boolean).join(' '))+'"><input type="checkbox" data-index="'+i+'" onchange="nominaActualizarBoletas()"><span><b>'+esc(l.nombre||'Empleado')+'</b><small>'+esc([nominaPrintCodigo(l,emps),nominaPrintDepartamento(l.departamento),l.igssFicha?.puesto].filter(Boolean).join(' · '))+'</small></span></label>').join('');
+    nominaFiltrarBoletas();abrirModal('modal-nom-boletas');document.getElementById('nom-boletas-buscar').focus();
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function nominaBoletaOpciones(){return [...document.querySelectorAll('#nom-boletas-lista input[data-index]')];}
+function nominaActualizarBoletas(){
+  const opts=nominaBoletaOpciones(),n=opts.filter(c=>c.checked).length,all=document.getElementById('nom-boletas-todos');
+  all.checked=opts.length>0&&n===opts.length;all.indeterminate=n>0&&n<opts.length;
+  document.getElementById('nom-boletas-contador').textContent=n+' de '+opts.length+' empleados seleccionados';
+  document.getElementById('nom-boletas-imprimir').disabled=!n;
+}
+function nominaFiltrarBoletas(){
+  const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),q=norm(document.getElementById('nom-boletas-buscar').value).trim();
+  let visibles=0;for(const opt of nominaBoletaOpciones()){const row=opt.closest('label');row.hidden=!norm(row.dataset.search).includes(q);if(!row.hidden)visibles++;}
+  document.getElementById('nom-boletas-vacio').hidden=visibles>0;nominaActualizarBoletas();
+}
+function nominaSeleccionarTodasBoletas(checked){for(const opt of nominaBoletaOpciones())opt.checked=checked;nominaActualizarBoletas();}
+function nominaCerrarBoletas(){nominaBoletaContexto=null;document.getElementById('nom-boletas-lista').replaceChildren();cerrarModal('modal-nom-boletas');document.getElementById('ver-plan-boletas')?.focus();}
+function nominaImprimirSeleccion(){
+  try{
+    if(!nominaBoletaContexto)throw Error('Abre el selector de boletas.');
+    const p=nominaDocumentoPlanilla(nominaBoletaContexto.id,true);if(JSON.stringify(p.lineas)!==nominaBoletaContexto.firma)throw Error('La planilla cambió. Cierra y abre de nuevo el selector.');
+    const ids=nominaBoletaOpciones().filter(c=>c.checked).map(c=>Number(c.dataset.index));
+    if(!ids.length||ids.some(i=>!Number.isInteger(i)||i<0||i>=p.lineas.length)||new Set(ids).size!==ids.length)throw Error('Selecciona al menos un empleado válido.');
+    const docs=nominaDocumentoBoletas(p,ids.map(i=>p.lineas[i]));nominaAbrirImpresion('Boletas individuales — '+p.periodo+' · '+nominaTipoTexto(p.tipo),docs,false);
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function nominaImprimirGeneral(id){
+  try{const p=nominaDocumentoPlanilla(id);nominaAbrirImpresion('Planilla de sueldos — '+p.periodo+' · '+nominaTipoTexto(p.tipo),nominaDocumentoGeneral(p),true);}catch(e){mostrarToast(e.message,'error');}
 }
 
 // Registrar un pago YA efectuado. No instruye ni ejecuta transferencias.
@@ -27955,7 +28087,7 @@ function exportarPlanillaCSV() {
   URL.revokeObjectURL(url);
 }
 
-function imprimirPlanilla() { window.print(); }
+function imprimirPlanilla(){if(_nominaPlanDetalleId)nominaImprimirGeneral(_nominaPlanDetalleId);else window.print();}
 
 
 const nomIgssCampos=['afiliacion','nombre1','nombre2','apellido1','apellido2','casada','centro','ocupacion','jornada','tipoSalario','ivs'];
