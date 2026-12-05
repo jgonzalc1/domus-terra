@@ -2,7 +2,7 @@
 'use strict';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const operational=new Set(["activos_fijos","articulos_inv","bitacora_obra","centros_costo","cierres_contables","clientes","contactos","cotizaciones","crm_leads","cuentas_bancarias","cuentas_contables","cxc","cxp","diario_contable","diario_partidas","empleados","fianzas","gastos","horas_maquina","ingresos","licencias_proyecto","mantenimientos","materiales","movimientos_bancarios","movimientos_inventario","ordenes_cambio","ordenes_compra","pagos_cxp","pendientes_entrega","planilla_empleados","planillas","presupuesto_contable","presupuesto_items","presupuestos","proveedores","proyectos","retenciones","seguimiento","traslados","vacaciones","auditoria_operaciones"]),prefs=new Set(['dashboard_preferencias','dashboard_contable_preferencias']);
-const RPC=new Set(['erp_sync_cas','erp_sync_nomina_cas','erp_backup_snapshot','erp_mi_contexto_rol','erp_nomina_acceso']);
+const RPC=new Set(['erp_sync_cas','erp_sync_nomina_cas','erp_sync_finanzas_cas','erp_backup_snapshot','erp_mi_contexto_rol','erp_nomina_acceso']);
 function uid(v){if(typeof v!=='string'||!UUID.test(v))throw new Error('Identificador inválido');return v.toLowerCase();}
 function create(native){
  let bound=null,locked=true;
@@ -39,7 +39,7 @@ function create(native){
     upsert(v,opts={}){if(identity||table==='auditoria_operaciones')throw new Error('Upsert no autorizado');if(profile&&Object.hasOwn(v,'user_id')&&v.user_id!==actor)throw new Error('Usuario inválido');return guard(req().upsert(row(v),{...opts,onConflict:profile?'user_id':isPref?'empresa_id,user_id':'empresa_id,id'}));}
    });
   },
-  async rpc(client,name,args={}){const x=scope();if(!RPC.has(name))throw new Error('RPC sin contrato de empresa');if(Object.hasOwn(args,'p_actor')&&args.p_actor!==x.actor)throw new Error('Actor incorrecto');if(Object.hasOwn(args,'p_empresa')&&args.p_empresa!==x.empresa)throw new Error('Empresa incorrecta');const requested={...args,p_empresa:x.empresa};if(['erp_sync_cas','erp_sync_nomina_cas','erp_backup_snapshot'].includes(name))requested.p_actor=x.actor;const r=await client.schema('erp_multi').rpc(name,requested);if(locked)throw new Error('La sesión se cerró');return r;}
+  async rpc(client,name,args={}){const x=scope();if(!RPC.has(name))throw new Error('RPC sin contrato de empresa');if(Object.hasOwn(args,'p_actor')&&args.p_actor!==x.actor)throw new Error('Actor incorrecto');if(Object.hasOwn(args,'p_empresa')&&args.p_empresa!==x.empresa)throw new Error('Empresa incorrecta');const requested={...args,p_empresa:x.empresa};if(['erp_sync_cas','erp_sync_nomina_cas','erp_sync_finanzas_cas','erp_backup_snapshot'].includes(name))requested.p_actor=x.actor;const r=await client.schema('erp_multi').rpc(name,requested);if(locked)throw new Error('La sesión se cerró');return r;}
  });
 }
 const api=Object.freeze({create});if(typeof module==='object'&&module.exports)module.exports=api;else root.DomusMultiBridge=api;
