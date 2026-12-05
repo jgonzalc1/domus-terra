@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://fzbevtsxdqzskqfqanyi.supabase.co wss://fzbevtsxdqzskqfqanyi.supabase.co https://challenges.cloudflare.com;">
 <meta name="domus-terra-build" content="beta-nomina-pago-igss-20261205">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -3639,14 +3640,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         </div>
         <section id="cfg-audit-result" aria-live="polite" style="font-size:12px;overflow:auto;"></section>
         <hr style="border:0;border-top:1px solid #cbd5e1;margin:20px 0;">
-        <div class="cfg-card-title" style="color:#1e3a5f;">Copia local de compatibilidad (sin cifrar)</div>
+        <div class="cfg-card-title" style="color:#1e3a5f;">Importación local de compatibilidad</div>
         <p style="font-size:13px;color:#475569;margin:0 0 20px 0;">
-          Herramienta heredada de migración. No sustituye el respaldo cifrado ni contiene necesariamente todos los datos en la nube.
+          Herramienta heredada para importar copias antiguas. Para crear nuevas copias, utilice el respaldo cifrado de la sección anterior.
         </p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="exportarRespaldo()" style="background:#1e3a5f;border-color:#1e3a5f;">
-            ⬇️ Exportar respaldo (.json)
-          </button>
           <button class="btn btn-secondary" onclick="document.getElementById('cfg-import-file').click()">
             ⬆️ Importar respaldo
           </button>
@@ -22511,31 +22509,27 @@ function actualizarBannerRegimen() {
 
 // ─── RESPALDO DE DATOS ────────────────────────────────────────────────────────
 function exportarRespaldo() {
-  const datos = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && k.startsWith('dt_')) datos[k] = localStorage.getItem(k);
-  }
-  const payload = JSON.stringify({ version: 1, fecha: new Date().toISOString(), datos }, null, 2);
-  const blob = new Blob([payload], { type: 'application/json' });
-  const a    = document.createElement('a');
-  a.href     = URL.createObjectURL(blob);
-  a.download = `domus-terra-respaldo-${new Date().toISOString().split('T')[0]}.json`;
-  a.click();
-  localStorage.setItem('dt_ultimo_respaldo', new Date().toISOString());
-  actualizarEstadoRespaldo();
-  actualizarBannerRespaldo();
-  mostrarToast('✅ Respaldo exportado correctamente', 'success');
+  mostrarToast('Utilice la copia cifrada de Supabase con su contraseña de respaldo.', 'info');
 }
 
-function importarRespaldo(input) {
+async function importarRespaldo(input) {
   const file = input.files[0];
   if (!file) return;
+  const verifyAdmin=async()=>{
+    const actor=await erpCloudActor();
+    const level=await _sbClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(level.error||level.data?.currentLevel!=='aal2'||erpProfileRole?.rol!=='admin'||erpProfileRole?.habilitado!==true)throw new Error('Se requiere administrador autenticado con MFA.');
+    return actor;
+  };
+  let actor;
+  try{actor=await verifyAdmin();if(file.size>20*1024*1024)throw new Error('El respaldo supera 20 MB.');}
+  catch(e){mostrarToast(e.message,'error');input.value='';return;}
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
     try {
       const obj   = JSON.parse(e.target.result);
       const datos = obj.datos || obj;
+      if(!datos||typeof datos!=='object'||Array.isArray(datos)||await verifyAdmin()!==actor)throw new Error('Formato o sesión inválidos');
       const cant  = Object.keys(datos).filter(k => k.startsWith('dt_')).length;
       if (!confirm(`⚠️ Esto reemplazará TODOS los datos actuales con el respaldo (${cant} registros encontrados).\n\n¿Desea continuar?`)) {
         input.value = '';
@@ -22545,7 +22539,7 @@ function importarRespaldo(input) {
       if(Object.entries(datos).some(([k,v])=>k.startsWith('dt_')&&typeof v!=='string'))throw new Error('Formato de respaldo inválido');
       // Una importación no certifica equivalencia con la nube ni cambia el propietario de la caché.
       localStorage.setItem('dt_sync_auto','false');
-      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')&&!['dt_sync_owner','dt_sync_auto','dt_sync_verified','dt_sync_remote','dt_sync_pending'].includes(k)) localStorage.setItem(k, v); });
+      Object.entries(datos).forEach(([k, v]) => { if (k.startsWith('dt_')&&!['dt_sync_owner','dt_sync_auto','dt_sync_verified','dt_sync_remote','dt_sync_pending'].includes(k)&&!k.startsWith('dt_cloud_backup_')) localStorage.setItem(k, v); });
       mostrarToast('✅ Respaldo restaurado correctamente. Recargando...', 'success');
       setTimeout(() => location.reload(), 1500);
     } catch (err) {
