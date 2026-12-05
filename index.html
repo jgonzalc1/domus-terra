@@ -5345,7 +5345,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
             <label class="form-label">Tipo de documento</label>
-            <select class="form-input" id="gasto-tipo" onchange="actualizarPrefijoGasto()">
+            <select class="form-input" id="gasto-tipo" onchange="actualizarPrefijoGasto();gastoHonCargar()">
               <option value="factura">Factura</option>
               <option value="recibo">Recibo</option>
               <option value="nota_debito">Nota de Débito</option>
@@ -5358,7 +5358,7 @@
           </div>
           <div>
             <label class="form-label">Fecha <span style="color:#e53e3e;">*</span></label>
-            <input type="date" class="form-input" id="gasto-fecha">
+            <input type="date" class="form-input" id="gasto-fecha" onchange="gastoHonFechaCambio()">
           </div>
         </div>
 
@@ -5366,7 +5366,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
           <div>
             <label class="form-label">Proveedor</label>
-            <select class="form-input" id="gasto-proveedor">
+            <select class="form-input" id="gasto-proveedor" onchange="gastoHonCargar()">
               <option value="">Seleccionar proveedor...</option>
             </select>
           </div>
@@ -5382,6 +5382,15 @@
               <option value="tecnologia">Tecnología</option>
               <option value="otro">Otro</option>
             </select>
+          </div>
+        </div>
+
+        <div id="gasto-hon-panel" style="display:none;margin-bottom:14px;padding:12px;border:1px solid #cbdaf5;border-radius:8px;background:#f0f5ff;">
+          <strong>Prestador de servicios — Recursos Humanos</strong>
+          <div id="gasto-hon-info" style="font-size:12px;white-space:pre-line;margin:6px 0;" aria-live="polite"></div>
+          <div id="gasto-hon-acciones" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="gastoHonCargar(true)">Aplicar datos de honorarios</button>
+            <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="gasto-hon-confirmar"> Confirmo que el importe y régimen coinciden con la factura real.</label>
           </div>
         </div>
 
@@ -5414,9 +5423,10 @@
           <div>
             <label class="form-label">IVA (%)</label>
             <select class="form-input" id="gasto-iva-pct" onchange="calcularTotalesGasto()">
+              <option value="">Verificar según factura</option>
               <option value="12">12%</option>
               <option value="5">5%</option>
-              <option value="0">0% (Exento)</option>
+              <option value="0">0% (Sin crédito fiscal / exento)</option>
             </select>
           </div>
           <div>
@@ -7712,6 +7722,7 @@ function erpResetCaptcha(){erpCaptchaToken='';if(erpCaptchaWidget!==null)window.
 
 let erpCloudViewVersion=0,erpAuditView=null;
 function erpClearCloudViews() {
+  if(typeof gastoHonRestablecer==='function')gastoHonRestablecer(true,true);
   if(typeof provHonRestablecer==='function')provHonRestablecer(true);
   if(typeof erpProjectDocsReset==='function')erpProjectDocsReset();
   erpCloudViewVersion++;
@@ -11490,10 +11501,11 @@ function actualizarPrefijoGasto() {
 }
 
 function calcularTotalesGasto() {
+  if(gastoHonEl('hon-confirmar'))gastoHonEl('hon-confirmar').checked=false;
   const sub = parseFloat(document.getElementById('gasto-subtotal')?.value) || 0;
   const pct = parseFloat(document.getElementById('gasto-iva-pct')?.value) || 0;
-  const iva = sub * pct / 100;
-  const total = sub + iva;
+  const iva = Math.round((sub * pct / 100 + Number.EPSILON)*100)/100;
+  const total = Math.round((sub + iva + Number.EPSILON)*100)/100;
   const fmtQ = v => 'Q ' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
   const ivaEl = document.getElementById('gasto-iva-monto');
   const totEl = document.getElementById('gasto-total');
@@ -11578,13 +11590,123 @@ function actualizarCentroCosto() {
   if (match) cc.value = match[1];
 }
 
+
+/** Sugerencias de factura de un proveedor vinculado por NIT a un prestador de RRHH.
+ * No crea obligaciones, no liquida impuestos ni toma valores de nómina sin permiso.
+ */
+let gastoHonVersion=0,gastoHonActual=null,gastoHonCargando=false,gastoHonAplicados=null;
+const gastoHonEl=k=>document.getElementById('gasto-'+k);
+const gastoHonCampos=['categoria','concepto','subtotal','iva-pct','cuenta-gasto','centro-costo'];
+function gastoHonRegimen(emp,prov){
+  const rh=emp.regimen||'',pr=prov.regimen||'';
+  const labels={pequeno_contribuyente:'Pequeño contribuyente',rsu:'RSU – sobre utilidades',rosig:'ROSIG – opcional simplificado',rosig_resolucion:'ROSIG con resolución de pago directo'};
+  const provLabels={general:'General (IVA 12%)',pequeno:'Pequeño contribuyente',opcional:'Opcional simplificado (ISR)',exento:'Exento',otro:'Otro'};
+  const pequeno=rh==='pequeno_contribuyente'||pr==='pequeno';
+  // No usar el 5% de pequeño contribuyente como IVA crédito fiscal. ISR y régimen IVA no son equivalentes.
+  const conflicto=(rh==='pequeno_contribuyente'&&['general','opcional','exento'].includes(pr))||(['rsu','rosig','rosig_resolucion'].includes(rh)&&pr==='pequeno')||(rh==='rsu'&&pr==='opcional');
+  const iva=conflicto?'':pequeno?'0':pr==='general'?'12':pr==='exento'?'0':'';
+  const notas=[];
+  if(conflicto)notas.push('Los regímenes de Recursos Humanos y del proveedor no coinciden. Revise ambas fichas antes de guardar.');
+  else if(pequeno)notas.push('Pequeño contribuyente: registre el valor completo de la factura sin crédito fiscal de IVA. Si corresponde IVA retenido por un agente, se revisa al pagar; no se suma 5% al gasto.');
+  else if(iva==='')notas.push('El régimen de ISR no determina por sí solo el IVA. Seleccione el IVA indicado en la factura.');
+  else if(iva==='12')notas.push('IVA general sugerido: 12% sobre subtotal. Si el honorario pactado ya incluye IVA, ajuste el subtotal conforme a la factura.');
+  else notas.push('Sin crédito fiscal según régimen registrado. Verifique el documento.');
+  if(rh==='rosig')notas.push('Revise la retención de ISR aplicable al pagar; no se descuenta automáticamente de la factura.');
+  else if(rh==='rosig_resolucion')notas.push('Verifique la resolución de pago directo y la leyenda de la factura antes del pago.');
+  return {rh,pr,rhLabel:labels[rh]||'Sin confirmar',prLabel:provLabels[pr]||'Sin confirmar',pequeno,conflicto,iva,notas};
+}
+function gastoHonBuscar(provId,mes,emps=getEmpleados(),provs=getProveedores()){
+  const p=provs.find(x=>x.id===provId),nit=nomHonNit(p?.nit);if(!p||!nit)return null;
+  const periodo=nomPeriodo(mes),coinc=emps.filter(e=>e.tipo==='honorarios'&&nomHonNit(e.nit)===nit&&nomReporteVigente(e,periodo));
+  if(!coinc.length)return null;
+  if(coinc.length!==1||provs.filter(x=>nomHonNit(x.nit)===nit).length!==1)return {error:'Hay más de una ficha con este NIT. Revise los duplicados antes de registrar honorarios.'};
+  const e=coinc[0],importe=Number(e.salario);
+  return {e,p,reg:gastoHonRegimen(e,p),importe:()=>Number.isFinite(importe)&&importe>0?Math.round(importe*100)/100:null};
+}
+function gastoHonRestablecer(restaurar=false,privado=false){
+  gastoHonVersion++;const old=gastoHonAplicados,had=!!gastoHonActual;gastoHonActual=null;gastoHonCargando=false;gastoHonAplicados=null;
+  if(restaurar&&old)for(const k of gastoHonCampos){const el=gastoHonEl(k);if(el&&String(el.value)===String(old.puestos[k]??'__'))el.value=old.antes[k]??'';}
+  const panel=gastoHonEl('hon-panel'),info=gastoHonEl('hon-info'),chk=gastoHonEl('hon-confirmar');
+  if(panel)panel.style.display='none';if(info)info.textContent='';if(chk)chk.checked=false;
+  if(restaurar&&old)calcularTotalesGasto();
+  if(privado&&had){for(const k of gastoHonCampos)if(gastoHonEl(k))gastoHonEl(k).value='';calcularTotalesGasto();cerrarModal('modal-gasto');}
+}
+function gastoHonPanelTexto(s,acciones=false){
+  gastoHonEl('hon-panel').style.display='block';gastoHonEl('hon-info').textContent=s;gastoHonEl('hon-acciones').style.display=acciones?'flex':'none';
+}
+function gastoHonAplicar(ctx,forzar,antes){
+  const e=ctx.e,p=ctx.p,reg=ctx.reg,monto=ctx.importe(),cuenta=_cuentaOperativa('6102-'+e.departamento),mes=ctx.mes;
+  const valores={categoria:'servicios',concepto:'Honorarios profesionales — '+mes,subtotal:monto===null?'':monto.toFixed(2),'iva-pct':reg.iva,'cuenta-gasto':cuenta?.codigo||'','centro-costo':cuenta?e.departamento||'':''};
+  const previo=gastoHonAplicados,puestos={...(previo?.puestos||{})},orig={...(previo?.antes||{})};
+  for(const k of gastoHonCampos){
+    const el=gastoHonEl(k);if(!el)continue;
+    // Si el usuario modificó el formulario durante la consulta, no sobrescribir.
+    if(String(el.value)!==String(antes[k]))continue;
+    // Conservar importes y concepto previamente ingresados salvo solicitud expresa.
+    if(!forzar&&['subtotal','concepto'].includes(k)&&String(el.value).trim()!=='')continue;
+    if(!forzar&&previo&&Object.hasOwn(previo.puestos,k)&&String(el.value)!==String(previo.puestos[k]))continue;
+    if(!Object.hasOwn(orig,k))orig[k]=el.value;el.value=valores[k];puestos[k]=el.value;
+  }
+  gastoHonAplicados={antes:orig,puestos};calcularTotalesGasto();
+  const imp=monto===null?'Sin importe pactado válido':'Q '+fmtMoney(monto);
+  const lineas=[e.nombre+' · NIT '+p.nit,'Honorario pactado: '+imp+' (referencia de la ficha; confirme el subtotal y total de la factura).','Régimen RH: '+reg.rhLabel+' · Proveedor: '+reg.prLabel,...reg.notas];
+  if(!cuenta)lineas.push('Seleccione la cuenta de honorarios 6102 del departamento correcto.');
+  gastoHonPanelTexto(lineas.join('\n'),true);
+}
+async function gastoHonCargar(forzar=false){
+  const modal=document.getElementById('modal-gasto'),proveedor=gastoHonEl('proveedor')?.value,prev=gastoHonActual;
+  if(!modal?.classList.contains('open'))return;
+  if(gastoHonEl('id').value||gastoHonEl('tipo').value!=='factura'||gastoHonEl('oc')?.value){gastoHonRestablecer(!gastoHonEl('id').value);return;}
+  const mismo=prev?.provId===proveedor;
+  if(!mismo)gastoHonRestablecer(true);else{gastoHonActual=null;gastoHonCargando=false;gastoHonEl('hon-confirmar').checked=false;}
+  if(!proveedor)return;
+  const p=getProveedores().find(p=>p.id===proveedor);if(!p||!nomHonNit(p.nit))return;
+  const fecha=gastoHonEl('fecha').value,mes=modal.dataset.honMes||(nominaFechaValida(fecha)?fecha.slice(0,7):nominaPagoHoy().slice(0,7));
+  const antes=Object.fromEntries(gastoHonCampos.map(k=>[k,gastoHonEl(k).value])),token=++gastoHonVersion;gastoHonCargando=true;
+  try{
+    const permiso=await erpVerificarAccesoNomina();
+    if(token!==gastoHonVersion||!modal.classList.contains('open')||gastoHonEl('proveedor').value!==proveedor||gastoHonEl('id').value||gastoHonEl('tipo').value!=='factura'||gastoHonEl('oc')?.value)return;
+    if(permiso.version!==erpAuthGeneration||!erpNominaPermitida)return;
+    const ctx=gastoHonBuscar(proveedor,mes);if(!ctx){gastoHonRestablecer(false);return;}
+    if(ctx.error){gastoHonActual={provId:proveedor,mes,error:ctx.error,version:permiso.version};gastoHonPanelTexto(ctx.error,false);return;}
+    gastoHonActual={...ctx,provId:proveedor,mes,version:permiso.version};
+    gastoHonAplicar(gastoHonActual,forzar,antes);
+  }catch(e){
+    if(token===gastoHonVersion){gastoHonRestablecer(false);if(modal.dataset.honProveedor)gastoHonPanelTexto('No se pudo verificar el permiso de Recursos Humanos. Vuelva a aplicar los datos antes de guardar.',true);}
+  }finally{if(token===gastoHonVersion)gastoHonCargando=false;}
+}
+function gastoHonFechaCambio(){
+  const x=gastoHonActual,f=gastoHonEl('fecha').value,m=document.getElementById('modal-gasto');
+  if(gastoHonEl('id').value||m.dataset.honMes)return;
+  if(x&&nominaFechaValida(f)&&f.slice(0,7)===x.mes){gastoHonEl('hon-confirmar').checked=false;return;}
+  if(gastoHonEl('proveedor').value)gastoHonCargar();
+}
+function gastoHonValidar(){
+  if(gastoHonCargando)throw Error('Espere a que se verifique el proveedor.');
+  const modal=document.getElementById('modal-gasto'),x=gastoHonActual;
+  if(!x){if(modal.dataset.honProveedor)throw Error('Verifique los datos de honorarios antes de guardar.');return;}
+  if(gastoHonEl('proveedor').value!==x.provId||gastoHonEl('tipo').value!=='factura'||gastoHonEl('oc')?.value)throw Error('La factura o el proveedor cambió. Vuelva a seleccionar el prestador.');
+  if(x.error)throw Error(x.error);
+  if(x.version!==erpAuthGeneration||!erpNominaPermitida)throw Error('El permiso de Recursos Humanos cambió. Actualice los datos.');
+  const actual=gastoHonBuscar(x.provId,x.mes);if(!actual||actual.error||actual.e.id!==x.e.id||actual.reg.rh!==x.reg.rh||actual.reg.pr!==x.reg.pr||actual.importe()!==x.importe())throw Error('La ficha del prestador cambió. Actualice los datos de honorarios.');
+  if(x.reg.conflicto)throw Error('Revise la diferencia entre los regímenes del proveedor y de Recursos Humanos.');
+  const pct=gastoHonEl('iva-pct').value;
+  if(x.reg.pequeno&&pct!=='0')throw Error('Pequeño contribuyente: la factura no genera crédito fiscal. Use 0% de IVA contable.');
+  if(!['0','12'].includes(pct))throw Error('Seleccione el IVA de la factura (0% sin crédito fiscal o 12% general). No use 5% como crédito fiscal.');
+  if(!gastoHonEl('hon-confirmar').checked)throw Error('Confirme que los valores y el régimen coinciden con la factura real.');
+  if(!/^6102-(ADM|DIS|OBR|VTA)$/.test(gastoHonEl('cuenta-gasto').value)||gastoHonEl('categoria').value!=='servicios')throw Error('Seleccione Servicios y la cuenta 6102 de honorarios correspondiente.');
+  if(gastoHonEl('estado').value!=='pendiente')throw Error('Registre la factura de honorarios pendiente y gestione su pago desde el reporte.');
+  if(!gastoHonEl('num').value.trim()||!nominaFechaValida(gastoHonEl('fecha').value)||gastoHonEl('fecha').value.slice(0,7)!==x.mes||gastoHonEl('fecha').value>nominaPagoHoy())throw Error('Verifique número de factura y fecha real del período; actualice los datos si cambió de mes.');
+}
+
 function abrirModalGasto(id = null) {
+  gastoHonRestablecer(false);
   delete document.getElementById('modal-gasto').dataset.honProveedor;delete document.getElementById('modal-gasto').dataset.honMes;
   initCuentasIfEmpty(); // Garantiza que el catálogo contable exista antes de cargar selects
   cargarProveedoresSelectGasto();
   cargarCuentasSelectGasto();
   cargarSelectCentroCosto();
-  const hoy = new Date().toISOString().slice(0,10);
+  const hoy = nominaPagoHoy();
   if (id) {
     const g = getGastos().find(x => x.id === id);
     if (!g) return;
@@ -11599,7 +11721,7 @@ function abrirModalGasto(id = null) {
       const el = document.getElementById('gasto-' + c);
       if (el) el.value = g[c] || '';
     });
-    document.getElementById('gasto-iva-pct').value = g.ivaPct || '12';
+    document.getElementById('gasto-iva-pct').value = String(g.ivaPct ?? '12');
     document.getElementById('gasto-cuenta-gasto').value = g.cuentaGasto || '';
     document.getElementById('gasto-centro-costo').value = g.centroCosto || '';
     poblarSelectProyectosOC('gasto-proyecto', g.proyectoId || '');
@@ -11647,6 +11769,8 @@ function abrirModalGasto(id = null) {
     document.getElementById('gasto-iva-monto').value = 'Q 0.00';
     document.getElementById('gasto-total').value    = 'Q 0.00';
     document.getElementById('gasto-estado').value        = 'pendiente';
+    document.getElementById('gasto-proveedor').value='';
+    document.getElementById('gasto-cuenta-gasto').value='';
     document.getElementById('gasto-categoria').value      = 'materiales';
     document.getElementById('gasto-centro-costo').value   = '';
     const refEl = document.getElementById('gasto-referencia');
@@ -11703,6 +11827,7 @@ function toggleActivoFijoGasto() {
 }
 
 function guardarGasto() {
+  if(!gastoHonEl('id').value){try{gastoHonValidar();if(gastoHonEl('iva-pct').value==='')throw Error('Seleccione el IVA indicado en la factura.');}catch(e){mostrarToast(e.message,'error');return;}}
   const concepto = document.getElementById('gasto-concepto').value.trim();
   const fecha    = document.getElementById('gasto-fecha').value;
   if (!concepto) { mostrarToast('El concepto es obligatorio', 'error'); return; }
@@ -11731,11 +11856,11 @@ function guardarGasto() {
   }
 
   const isEdicion = !!document.getElementById('gasto-id').value;
-  const id      = document.getElementById('gasto-id').value || 'gasto-' + Date.now();
+  const id      = document.getElementById('gasto-id').value || 'gasto-' + Date.now()+'-'+Math.random().toString(36).slice(2,10);
   const sub     = parseFloat(document.getElementById('gasto-subtotal').value) || 0;
   const ivaPct  = parseFloat(document.getElementById('gasto-iva-pct').value) || 0;
-  const iva     = sub * ivaPct / 100;
-  const total   = sub + iva;
+  const iva     = Math.round((sub * ivaPct / 100 + Number.EPSILON)*100)/100;
+  const total   = Math.round((sub + iva + Number.EPSILON)*100)/100;
 
   // Validar cuenta contable obligatoria
   const cuentaGastoSel = document.getElementById('gasto-cuenta-gasto').value;
@@ -11793,8 +11918,10 @@ function guardarGasto() {
   // Partida doble automática — SOLO para documentos nuevos (no ediciones) o si aún no existe asiento
   const yaHayAsiento = getAsientos().some(a => a.gastoId === id && !a.anulado);
   const anterior = getGastos().find(g=>g.id===id);
+  if(!isEdicion&&gastoHonActual&&!gastoHonActual.error){const x=gastoHonActual;gasto.honorarioFiscal={regimenRH:x.reg.rh,regimenProveedor:x.reg.pr,tipo:x.reg.pequeno?'pequeno':ivaPct===12?'general':'sin_credito',nit:x.p.nit};}
+  if(isEdicion&&anterior?.honorarioFiscal)gasto.honorarioFiscal={...anterior.honorarioFiscal};
   if(isEdicion&&(DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===id&&p.honPagoId&&p.estado!=='anulado')){mostrarToast('Factura con pago de honorarios vinculado: revierta el pago en Cuentas por pagar antes de editarla.','error');return;}
-  if (isEdicion && yaHayAsiento && anterior && ['fecha','num','tipo','total','subtotal','iva','cuentaGasto','cuentaPago','bancoId','estado'].some(k=>String(anterior[k]??'')!==String(gasto[k]??''))) {
+  if (isEdicion && yaHayAsiento && anterior && ['fecha','num','tipo','total','subtotal','iva','cuentaGasto','cuentaPago','bancoId','estado',...(anterior.honorarioFiscal?['proveedor']:[])].some(k=>String(anterior[k]??'')!==String(gasto[k]??''))) {
     mostrarToast('Gasto contabilizado: utilice el flujo de pago, anulación o reversión antes de modificar importes, estado o cuentas.', 'error'); return;
   }
   const cuentaCF=iva>0 ? erpCuentaCreditoFiscal(getCuentas()) : null;
@@ -20730,6 +20857,7 @@ function abrirModal(id) {
   el.classList.add('open');
 }
 function cerrarModal(id) {
+  if(id==='modal-gasto'&&typeof gastoHonRestablecer==='function')gastoHonRestablecer(true);
   if(id==='modal-proveedor'&&typeof provHonRestablecer==='function')provHonRestablecer(false);
   const el = document.getElementById(id);
   if (!el) return;
@@ -20740,6 +20868,7 @@ function cerrarModal(id) {
 document.querySelectorAll('.modal-overlay').forEach(m => {
   m.addEventListener('click', e => {
     if (e.target === m) {
+      if(m.id==='modal-gasto'&&typeof gastoHonRestablecer==='function')gastoHonRestablecer(true);
       if(m.id==='modal-proveedor'&&typeof provHonRestablecer==='function')provHonRestablecer(false);
       m.classList.remove('open');
       m.style.display = 'none';
@@ -23020,13 +23149,14 @@ function poblarSelectOCEnGasto(proveedorId='') {
 }
 
 function importarLineasOCEnGasto() {
+  gastoHonRestablecer(true);
   const ocId     = document.getElementById('gasto-oc')?.value;
   const selProy  = document.getElementById('gasto-proyecto');
 
   // Si se limpió la OC → rehabilitar el select de proyecto
   if (!ocId) {
     if (selProy) { selProy.disabled = false; selProy.style.opacity = ''; selProy.title = ''; }
-    return;
+    gastoHonCargar();return;
   }
 
   const oc = getOCs().find(o => o.id === ocId);
@@ -23151,7 +23281,8 @@ function renderLibroCompras(mesFiltro) {
     const total  = parseFloat(g.total)||0;
     const ivaPct = parseFloat(g.ivaPct)||0;
     let base=0, iva=0, exento=0, peq=0;
-    if (ivaPct===12) {
+    if (g.honorarioFiscal?.tipo==='pequeno'&&ivaPct===0) {peq=total;}
+    else if (ivaPct===12) {
       base = total / 1.12;
       iva  = total - base;
     } else if (ivaPct===5) {
@@ -23161,12 +23292,12 @@ function renderLibroCompras(mesFiltro) {
     }
     totBase+=base; totIva+=iva; totExento+=exento; totPeq+=peq; totTotal+=total;
     const provs = getProveedores ? getProveedores() : [];
-    const prov  = provs.find(p=>p.id===g.proveedorId);
+    const prov  = provs.find(p=>p.id===(g.proveedorId||g.proveedor));
     return `<tr>
       <td>${g.fecha||''}</td>
       <td style="font-size:11px;">${g.tipo==='factura'?'Factura':g.tipo==='recibo'?'Recibo':g.tipo||'—'}</td>
-      <td>${g.numero||''}</td>
-      <td style="font-size:11px;">${prov?.nit||'—'}</td>
+      <td>${g.num||g.numero||''}</td>
+      <td style="font-size:11px;">${g.honorarioFiscal?.nit||prov?.nit||'—'}</td>
       <td>${prov?.nombre||g.proveedor||'—'}</td>
       <td style="text-align:right;">${base>0?'Q '+fmt(base):''}</td>
       <td style="text-align:right;">${iva>0?'Q '+fmt(iva):''}</td>
@@ -23235,16 +23366,17 @@ function exportarLibroCSV() {
     gastos.sort((a,b)=>a.fecha>b.fecha?1:-1);
     const provs = getProveedores ? getProveedores() : [];
     filas = gastos.map(g => {
-      const prov  = provs.find(p=>p.id===g.proveedorId);
+      const prov  = provs.find(p=>p.id===(g.proveedorId||g.proveedor));
       const total = parseFloat(g.total)||0;
       const ivaPct = parseFloat(g.ivaPct)||0;
       let base=0, iva=0, exento=0, peq=0;
-      if (ivaPct===12) { base=total/1.12; iva=total-base; }
+      if(g.honorarioFiscal?.tipo==='pequeno'&&ivaPct===0){peq=total;}
+      else if (ivaPct===12) { base=total/1.12; iva=total-base; }
       else if (ivaPct===5) { peq=total; }
       else { exento=total; }
       return [
         g.fecha||'', csvEsc(g.tipo||'Factura'), csvEsc(g.num||g.numero||''),
-        csvEsc(prov?.nit||'—'), csvEsc(prov?.nombre||g.proveedor||'—'),
+        csvEsc(g.honorarioFiscal?.nit||prov?.nit||'—'), csvEsc(prov?.nombre||g.proveedor||'—'),
         fmtNum(base), fmtNum(iva), fmtNum(exento), fmtNum(peq), fmtNum(total)
       ].join(',');
     });
@@ -29371,7 +29503,7 @@ async function nomHonRegistrarDocumento(){
     cerrarModal('modal-pago-hon');cerrarModal('modal-nom-reporte');
     if(!p.prov){abrirModalProveedor(null,p.e.id);mostrarToast('Guarde el proveedor y vuelva al reporte para registrar la factura.','info');return;}
     abrirModalGasto();document.getElementById('gasto-proveedor').value=p.prov.id;document.getElementById('gasto-categoria').value='servicios';document.getElementById('gasto-concepto').value='Honorarios profesionales — '+actual.mes;document.getElementById('gasto-num').value='';document.getElementById('gasto-fecha').value='';document.getElementById('gasto-iva-pct').value='';document.getElementById('modal-gasto').dataset.honProveedor=p.prov.id;document.getElementById('modal-gasto').dataset.honMes=actual.mes;document.getElementById('gasto-cuenta-gasto').value=_cuentaOperativa('6102-'+p.e.departamento)?.codigo||'';document.getElementById('gasto-centro-costo').value=p.e.departamento||'';calcularTotalesGasto();
-    mostrarToast('Ingrese el número, fecha, base e IVA según la factura real; guárdela pendiente y vuelva al reporte.','info');
+    await gastoHonCargar(true);mostrarToast('Verifique el número, fecha, valores e IVA según la factura real; guárdela pendiente y vuelva al reporte.','info');
   }catch(e){mostrarToast(e.message,'error');}
 }
 async function nomHonVerDocumento(){
