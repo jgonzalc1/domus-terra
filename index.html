@@ -14,7 +14,7 @@
   <script src="vendor/erp-qrcode.js?v=1"></script>
   <script src="assets/project-docs.js?v=1"></script>
   <script src="assets/tenant-production-config.js"></script>
-  <script src="assets/legacy-tenant-bridge.js"></script>
+  <script src="assets/legacy-tenant-bridge.js?v=inv-20261205"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -9879,7 +9879,7 @@ function erpCanonical(v) {
 function erpCompareMapped(remote,mapped) {
   const account=typeof remote.codigo==='string'&&['1','2','3','4','5','6'].includes(String(remote.tipo))&&['deudora','acreedora'].includes(remote.naturaleza)&&Object.hasOwn(remote,'grupo')&&Object.hasOwn(remote,'datos_app');
   if(account&&Object.hasOwn(mapped,'grupo')&&[null,false].includes(remote.grupo)&&[null,false].includes(mapped.grupo)){mapped={...mapped};delete mapped.grupo;}
-  return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+  return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en|anulado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
 }
 function erpCompareRows(k,local,remote) {
   const result={key:k,table:TABLE_MAP[k],local:local.length,remote:remote.length,onlyLocal:0,onlyRemote:0,equal:0,different:0,error:null,fields:{}};
@@ -10388,7 +10388,7 @@ const DB = {
         const known=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}')[k]||{};
         const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x);
         const hash=v=>erpFingerprint(stable(v));
-        const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+        const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en|anulado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
         for(let offset=0;;offset+=500){
           const {data:remote,error:readError}=await erpTenantFrom(table).select('*').order('id').range(offset,offset+499);
           if(readError)throw new Error('No se pudo conciliar IDs: '+readError.message);
@@ -10459,7 +10459,24 @@ const DB = {
     const tablas=ERP_SYNC_ORDER.filter(k=>TABLE_MAP[k]);
     let ok = 0, err = 0;
     const fallos = [];
+    const pendientes=DB._pendingKeys();
+    const clavesInv=pendientes.includes('inv_movimientos')&&pendientes.includes('diario')?['inv_movimientos',...(erpPlanCanModule('contabilidad')?['diario','movimientos','planillas']:ERP_FINANCE_ATOMIC_KEYS)]:[];
+    let grupoInv=false;
     for (const k of tablas) {
+      if(clavesInv.includes(k)){
+        if(grupoInv)continue;
+        try{
+          if(!navigator.locks)throw new Error('Se requiere bloqueo seguro de sincronización.');
+          onProgress?.(k);
+          const actor=await erpCloudActor();
+          await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
+            if(!lock)throw new Error('Otra pestaña está sincronizando.');
+            await erpSafeSyncGroup(actor,clavesInv,'erp_sync_inventario_cas');
+          });
+          grupoInv=true;ok+=clavesInv.length;
+        }catch(e){err++;fallos.push('Inventario y diario: '+e.message);break;}
+        continue;
+      }
       let data;
       try { data=erpReadLocalStrict(k); } catch(e) { err++; fallos.push(k+': '+e.message); continue; }
       if (data.length > 0 || DB._pendingKeys().includes(k)) {
@@ -10680,14 +10697,22 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
       if(typeof migrarCatalogoCuentas==='function')migrarCatalogoCuentas();
       const pending=DB._pendingKeys();
       if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
-      let grupoContable=false,grupoFinanzas=false;
+      let grupoContable=false,grupoFinanzas=false,grupoInventario=false;
       const finanzasAtomicas=!erpPlanCanModule('contabilidad');
+      const inventarioContable=pending.includes('inv_movimientos')&&pending.includes('diario');
+      const clavesInv=inventarioContable?['inv_movimientos',...(finanzasAtomicas?ERP_FINANCE_ATOMIC_KEYS:['diario','movimientos','planillas'])]:[];
       for(const k of ERP_SYNC_ORDER){
         if(!pending.includes(k))continue;
         if(automatic&&erpLocalStorage.getItem('dt_sync_auto')!=='true')break;
         try{
           onProgress?.(k);
-          if(finanzasAtomicas&&ERP_FINANCE_ATOMIC_KEYS.includes(k)){
+          if(inventarioContable&&clavesInv.includes(k)){
+            if(grupoInventario)continue;
+            await erpSafeSyncGroup(actor,clavesInv,'erp_sync_inventario_cas');
+            grupoInventario=true;
+            if(finanzasAtomicas)grupoFinanzas=true;else grupoContable=true;
+            ok+=pending.filter(x=>clavesInv.includes(x)).length;
+          }else if(finanzasAtomicas&&ERP_FINANCE_ATOMIC_KEYS.includes(k)){
             if(grupoFinanzas)continue;
             await erpSafeSyncFinanzas(actor);grupoFinanzas=true;
             ok+=pending.filter(x=>ERP_FINANCE_ATOMIC_KEYS.includes(x)).length;
@@ -13394,36 +13419,33 @@ function getMovsInv()            { return DB.get('inv_movimientos') || []; }
 function setMovsInv(arr)         { DB.set('inv_movimientos', arr); }
 
 /* ── Calcula el stock y costo promedio de un artículo dado su historial ── */
+function erpInvAuditOnly(m) { return !!m._reverso || m.tipo==='reverso_pendiente'; }
+function erpInvSorted(artId) {
+  return getMovsInv().filter(m=>m.articuloId===artId).sort((a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||''))||String(a.creadoEn||'').localeCompare(String(b.creadoEn||'')));
+}
+function erpInvStep(state,m) {
+  if(m.anulado||erpInvAuditOnly(m))return null;
+  const esEntrada=['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo);
+  const esSalida=['salida','ajuste_menos','devolucion','traslado'].includes(m.tipo);
+  if(!esEntrada&&!esSalida)return null;
+  const qty=parseFloat(m.cantidad)||0,cu=parseFloat(m.costoUnit)||state.costoPromedio;
+  if(esEntrada){
+    const valor=state.stock*state.costoPromedio+qty*cu;
+    state.stock+=qty;
+    state.costoPromedio=state.stock>0?valor/state.stock:cu;
+  }else state.stock-=qty;
+  return {qty,cu,esEntrada};
+}
 function calcStockArticulo(artId) {
-  const movs = getMovsInv().filter(m => m.articuloId === artId && m.tipo !== 'reverso_pendiente');
-  let stock = 0, valorAcum = 0, costoPromedio = 0;
-  movs.sort((a,b) => a.fecha.localeCompare(b.fecha) || a.creadoEn.localeCompare(b.creadoEn));
-  for (const m of movs) {
-    if (m.anulado || m._reverso) continue; // espejo solo de auditoría
-    const qty = parseFloat(m.cantidad) || 0;
-    const cu  = parseFloat(m.costoUnit) || costoPromedio;
-    if (m.tipo === 'entrada' || m.tipo === 'ajuste_mas' || m.tipo === 'devolucion_recepcion') {
-      // Recalcular costo promedio ponderado
-      const valorNuevo  = qty * cu;
-      const valorActual = stock * costoPromedio;
-      stock        += qty;
-      valorAcum     = valorActual + valorNuevo;
-      costoPromedio = stock > 0 ? valorAcum / stock : cu;
-    } else if (m.tipo === 'salida' || m.tipo === 'ajuste_menos' || m.tipo === 'devolucion') {
-      stock        -= qty;
-      valorAcum     = Math.max(0, stock * costoPromedio);
-    } else if (m.tipo === 'traslado') {
-      stock        -= qty; // la bodega origen pierde
-      valorAcum     = Math.max(0, stock * costoPromedio);
-    }
-  }
-  return { stock: Math.round(stock * 10000) / 10000, costoPromedio: Math.round(costoPromedio * 100) / 100, valorTotal: Math.round(stock * costoPromedio * 100) / 100 };
+  const state={stock:0,costoPromedio:0};
+  for(const m of erpInvSorted(artId))erpInvStep(state,m);
+  return {stock:Math.round(state.stock*10000)/10000,costoPromedio:Math.round(state.costoPromedio*100)/100,valorTotal:Math.round(state.stock*state.costoPromedio*100)/100};
 }
 
 /* ── Render KPIs ── */
 function renderInvKPIs() {
   const arts  = getArticulosInv();
-  const movs  = getMovsInv().filter(m => !m.anulado);
+  const movs  = getMovsInv().filter(m => !m.anulado && !erpInvAuditOnly(m));
   let totalValor = 0, sinStock = 0, bajoMin = 0, sinRef = 0;
   arts.forEach(a => {
     const s = calcStockArticulo(a.id);
@@ -13503,7 +13525,7 @@ function renderInventario() {
       const anuladoCls = m.anulado ? 'style="text-decoration:line-through;opacity:0.5;"' : '';
       return `<tr ${m.anulado?'style="opacity:0.5;"':''}>
         <td ${anuladoCls}>${erpIdentityHtml(m.fecha)}</td>
-        <td><span style="background:${tipoColor(m.tipo)}22;color:${tipoColor(m.tipo)};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${erpIdentityHtml(tipoIcons[m.tipo]||'')} ${erpIdentityHtml(tipoLabel[m.tipo]||m.tipo)}</span></td>
+        <td><span style="background:${tipoColor(m.tipo)}22;color:${tipoColor(m.tipo)};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${erpIdentityHtml(erpInvAuditOnly(m)?'↩️':tipoIcons[m.tipo]||'')} ${erpIdentityHtml(erpInvAuditOnly(m)?'Reverso (auditoría)':tipoLabel[m.tipo]||m.tipo)}</span></td>
         <td><strong>${erpIdentityHtml(m.articuloNombre||'—')}</strong></td>
         <td style="text-align:right;">${parseFloat(m.cantidad).toFixed(3)}</td>
         <td style="text-align:center;">${erpIdentityHtml(m.unidad||'UND')}</td>
@@ -13512,7 +13534,7 @@ function renderInventario() {
         <td style="font-size:11px;">${erpIdentityHtml(m.referencia||'—')}</td>
         <td style="font-size:11px;">${erpIdentityHtml(m.proyectoNombre||m.ocNumero||'—')}</td>
         <td style="white-space:nowrap;">
-          ${!m.anulado ? `<button class="btn btn-sm" style="background:none;border:none;color:#ef4444;cursor:pointer;" onclick="anularMovInventario('${erpSecurityJsArg(m.id)}')" title="Anular / revertir">↩️</button>` : '<span style="font-size:11px;color:#9ca3af;">Anulado</span>'}
+          ${erpInvAuditOnly(m) ? '<span style="font-size:11px;color:#6b7280;">Solo auditoría</span>' : !m.anulado ? `<button class="btn btn-sm" style="background:none;border:none;color:#ef4444;cursor:pointer;" onclick="anularMovInventario('${erpSecurityJsArg(m.id)}')" title="Anular / revertir">↩️</button>` : '<span style="font-size:11px;color:#9ca3af;">Anulado</span>'}
         </td>
       </tr>`;
     }).join('');
@@ -13754,60 +13776,46 @@ function _registrarAsientoInv(mov) {
 /* ── Anular movimiento (reverso trazable) ── */
 function anularMovInventario(id) {
   if(!erpPlanRequire('inventario'))return;
-  const movs = getMovsInv();
-  const idx  = movs.findIndex(m=>m.id===id);
-  if (idx<0) return;
-  const m = movs[idx];
-  if (getPeriodosCerrados().includes((m.fecha||'').slice(0,7))) { mostrarToast('No se puede anular en un período cerrado.', 'error'); return; }
-  if (m.anulado) { mostrarToast('Este movimiento ya está anulado','warning'); return; }
-
-  /* Verificar que el reverso no deje stock negativo */
-  const art = getArticulosInv().find(a=>a.id===m.articuloId);
-  if (art && !art.permitirNeg) {
-    const s = calcStockArticulo(m.articuloId);
-    // Si fue entrada, revertirla reduciría el stock
-    const esEntrada = ['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo);
-    if (esEntrada && s.stock - m.cantidad < 0) {
-      mostrarToast(`⛔ No se puede revertir: el stock resultante quedaría negativo (${s.stock} − ${m.cantidad} = ${(s.stock-m.cantidad).toFixed(3)}).`,'error');
-      return;
+  if(erpAutoBusy||erpSyncManualBusy||erpSyncEnabling){mostrarToast('Espere a que termine la sincronización para anular.','warning');return;}
+  const movs=getMovsInv(),m=movs.find(x=>x.id===id);
+  if(!m)return;
+  if(erpInvAuditOnly(m)){mostrarToast('Un reverso es solo de auditoría y no se puede anular.','warning');return;}
+  if(m.anulado){mostrarToast('Este movimiento ya está anulado','warning');return;}
+  if(movs.some(x=>x.id==='rev_'+id||(erpInvAuditOnly(x)&&x.refMovId===id))){mostrarToast('Ya existe un reverso. Se requiere conciliación antes de continuar.','error');return;}
+  const diario=erpReadLocalStrict('diario');
+  const vinculado=a=>a.refMovId===id||(a.origen==='inventario'&&a.id==='asiento_inv_'+id);
+  const cerrados=getPeriodosCerrados();
+  if(cerrados.includes((m.fecha||'').slice(0,7))||diario.some(a=>vinculado(a)&&!a.anulado&&(a.cerrado||cerrados.includes((a.fecha||'').slice(0,7))))){
+    mostrarToast('No se puede anular en un período cerrado.','error');return;
+  }
+  const art=getArticulosInv().find(a=>a.id===m.articuloId);
+  if(art&&!art.permitirNeg&&['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo)){
+    const state={stock:0,costoPromedio:0};
+    for(const x of erpInvSorted(m.articuloId)){
+      if(x.id===id)continue;
+      const step=erpInvStep(state,x);
+      if(step&&state.stock < -0.00000001){mostrarToast('No se puede revertir: dejaría existencias negativas en el historial.','error');return;}
     }
   }
-
-  const motivo = prompt(`¿Motivo de anulación del movimiento (${m.tipo} de ${m.cantidad} ${m.unidad} de ${m.articuloNombre})?`);
-  if (motivo === null) return;
-
-  movs[idx].anulado = true;
-  movs[idx].anuladoEn = new Date().toISOString();
-  movs[idx].motivoAnulacion = motivo || 'No especificado';
-
-  /* Movimiento espejo de reverso para trazabilidad */
-  const tipoRev = { entrada:'salida', salida:'entrada', ajuste_mas:'ajuste_menos', ajuste_menos:'ajuste_mas', traslado:'entrada', devolucion:'entrada' };
-  const movRev = {
-    ...m,
-    id:          'rev_' + m.id,
-    tipo:        tipoRev[m.tipo] || 'ajuste_menos',
-    creadoEn:    new Date().toISOString(),
-    anulado:     false,
-    _reverso:    true,
-    refMovId:    m.id,
-    notas:       `[REVERSO de ${m.id}] ${motivo||''}`,
-    referencia:  'REV-' + (m.referencia||m.id.slice(-6))
-  };
-  movs.push(movRev);
-  setMovsInv(movs);
-
-  /* Anular asiento contable si existe */
-  const diario = getAsientos();
-  const asIdx = diario.findIndex(a=>a.refMovId===id);
-  if (asIdx>=0) { diario[asIdx].anulado=true; diario[asIdx].anuladoEn=new Date().toISOString(); setAsientos(diario); }
-  // Conserva el diario anterior para conciliación; marca su asiento como anulado si existe.
-  const legado = DB.get('diario') || [];
-  if (legado.some(a=>a.refMovId===id)) {
-    DB.set('diario',legado.map(a=>a.refMovId===id?{...a,anulado:true,anuladoEn:new Date().toISOString()}:a));
+  const motivo=prompt(`¿Motivo de anulación del movimiento (${m.tipo} de ${m.cantidad} ${m.unidad} de ${m.articuloNombre})?`);
+  if(motivo===null)return;
+  const ahora=new Date().toISOString(),razon=motivo.trim()||'No especificado';
+  const tipoRev={entrada:'salida',salida:'entrada',ajuste_mas:'ajuste_menos',ajuste_menos:'ajuste_mas',traslado:'entrada',devolucion:'entrada',devolucion_recepcion:'ajuste_menos'};
+  const movRev={...m,id:'rev_'+id,tipo:tipoRev[m.tipo]||'ajuste_menos',creadoEn:ahora,anulado:false,anuladoEn:null,motivoAnulacion:null,_reverso:true,refMovId:id,notas:'[REVERSO de '+id+'] '+razon,referencia:'REV-'+(m.referencia||id.slice(-6))};
+  const nuevo=movs.map(x=>x.id===id?{...x,anulado:true,anuladoEn:ahora,motivoAnulacion:razon}:x).concat(movRev);
+  const cambiaDiario=diario.some(a=>vinculado(a)&&!a.anulado);
+  const llaves=['dt_inv_movimientos','dt_conta_diario','dt_diario','dt_sync_pending'];
+  const antes=llaves.map(k=>[k,erpLocalStorage.getItem(k)]);
+  try{
+    setMovsInv(nuevo);
+    if(cambiaDiario)DB.set('diario',diario.map(a=>vinculado(a)&&!a.anulado?{...a,anulado:true,anuladoEn:ahora,motivoAnulacion:razon}:a));
+  }catch(e){
+    for(const [k,v] of antes){if(v===null)erpLocalStorage.removeItem(k);else erpLocalStorage.setItem(k,v);}
+    mostrarToast('No se pudo guardar la anulación; se conservaron los datos anteriores.','error');return;
   }
-
   renderInventario();
-  mostrarToast(`Movimiento anulado. Reverso registrado con ID rev_${m.id.slice(-8)}`, 'info');
+  if(document.getElementById('inv-kardex-art')?.value===m.articuloId)renderKardex();
+  mostrarToast('Movimiento anulado. Existencias recalculadas y reverso de auditoría registrado.','info');
 }
 
 /* ── Kardex por artículo ── */
@@ -13831,29 +13839,17 @@ function renderKardex() {
   if (!artId) { div.innerHTML='<p style="color:#9ca3af;text-align:center;">Seleccione un artículo para ver su kardex.</p>'; return; }
   const art  = getArticulosInv().find(a=>a.id===artId);
   if (!art) return;
-  const movs = getMovsInv().filter(m=>m.articuloId===artId).sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.creadoEn.localeCompare(b.creadoEn));
-  let stock=0, costoPromedio=0, rows='';
-  for (const m of movs) {
-    if (m.anulado && !m._reverso) {
-      rows += `<tr style="opacity:0.4;text-decoration:line-through;"><td>${erpIdentityHtml(m.fecha)}</td><td colspan="8" style="font-size:11px;color:#9ca3af;">Anulado — ${erpIdentityHtml(m.articuloNombre)} ${erpIdentityHtml(m.tipo)} ${erpIdentityHtml(m.cantidad)} ${erpIdentityHtml(m.unidad)}</td></tr>`;
+  const movs=erpInvSorted(artId),state={stock:0,costoPromedio:0};
+  let rows='';
+  for(const m of movs){
+    const step=erpInvStep(state,m);
+    if(!step){
+      const label=erpInvAuditOnly(m)?'Reverso de auditoría — sin efecto en existencias':m.anulado?'Anulado — sin efecto en existencias':'Movimiento sin efecto en existencias';
+      rows+=`<tr style="background:#f8fafc;color:#64748b;"><td>${erpIdentityHtml(m.fecha)}</td><td colspan="7" style="font-size:11px;">${erpIdentityHtml(label)} · ${erpIdentityHtml(m.tipo)} · ${erpIdentityHtml(m.cantidad)} ${erpIdentityHtml(m.unidad)} · ${erpIdentityHtml(m.referencia||'')}</td><td style="text-align:right;">${state.stock.toFixed(3)}</td><td style="text-align:right;">Q${fmt(state.costoPromedio)}</td><td style="text-align:right;">Q${fmt(state.stock*state.costoPromedio)}</td></tr>`;
       continue;
     }
-    const qty = parseFloat(m.cantidad)||0;
-    const cu  = parseFloat(m.costoUnit)||0;
-    const esEntrada = ['entrada','ajuste_mas','devolucion_recepcion'].includes(m.tipo);
-    let entQty=0, entVal=0, salQty=0, salVal=0;
-    if (esEntrada || (m._reverso && !['entrada','ajuste_mas'].includes(m.tipo))) {
-      // Para reversos de salidas, se trata como entrada
-      if (m._reverso) { entQty=qty; entVal=qty*cu; }
-      else            { entQty=qty; entVal=qty*cu; }
-      const valorActual = stock*costoPromedio;
-      stock        += qty;
-      costoPromedio = stock>0 ? (valorActual+entVal)/stock : cu;
-    } else {
-      salQty=qty; salVal=qty*cu;
-      stock -= qty;
-      costoPromedio = costoPromedio; // promedio no cambia en salidas
-    }
+    const {qty,cu,esEntrada}=step,{stock,costoPromedio}=state;
+    const entQty=esEntrada?qty:0,entVal=entQty*cu,salQty=esEntrada?0:qty,salVal=salQty*cu;
     const refText = m.referencia ? `<br><span style="font-size:10px;color:#9ca3af;">${erpIdentityHtml(m.referencia)}</span>` : '';
     rows += `<tr style="${erpIdentityHtml(m._reverso?'background:#fffbeb;':'')}">
       <td>${erpIdentityHtml(m.fecha)}</td>
@@ -13866,7 +13862,7 @@ function renderKardex() {
       <td style="text-align:right;">${salQty?'Q'+fmt(salVal):'—'}</td>
       <td style="text-align:right;font-weight:600;${stock<0?'color:#dc2626':''}">${stock.toFixed(3)}</td>
       <td style="text-align:right;">Q${fmt(costoPromedio)}</td>
-      <td style="text-align:right;font-weight:600;">Q${fmt(Math.max(0,stock)*costoPromedio)}</td>
+      <td style="text-align:right;font-weight:600;">Q${fmt(stock*costoPromedio)}</td>
     </tr>`;
   }
   const s = calcStockArticulo(artId);
