@@ -19,7 +19,7 @@ def seed(u,e,name,value):
  verify(name+' cotización por RPC',good(cas(u,e,'cotizaciones',[{'id':'QA-LIVE-QUOTE','numero':'QA-001','cliente_id':'QA-LIVE-CLIENT','cliente_nombre':'Cliente '+name,'total_sub':value,'total_iva':0,'total_total':value}]),'cotización')[0]['empresa_id']==e)
  ac=[{'id':'QA-1101','codigo':'1101','nombre':'Caja '+name,'tipo':'1','naturaleza':'deudora'},{'id':'QA-6100','codigo':'6100','nombre':'Gasto '+name,'tipo':'6','naturaleza':'deudora'}]
  verify(name+' cuentas por RPC',len(good(cas(u,e,'cuentas_contables',ac),'cuentas'))==2)
- row={'id':'QA-LIVE-JOURNAL','fecha':'2026-01-05','descripcion':'Asiento '+name,'partidas_sync':[{'tipo':'D','cuenta_codigo':'6100','monto':value,'descripcion':'D'},{'tipo':'C','cuenta_codigo':'1101','monto':value,'descripcion':'C'}],'datos_app':{}}
+ row={'id':'QA-LIVE-JOURNAL','fecha':'2026-01-05','descripcion':'Asiento '+name,'partidas_sync':[{'tipo':'D','cuenta_codigo':'6100','monto':value,'descripcion':'D'},{'tipo':'C','cuenta_codigo':'1101','monto':value,'descripcion':'C'}],'datos_app':{'partidas':[{'tipo':'D','cuenta':'QA-6100','cuenta_codigo':'6100','monto':value,'descripcion':'D'},{'tipo':'C','cuenta':'QA-1101','cuenta_codigo':'1101','monto':value,'descripcion':'C'}]}}
  verify(name+' asiento balanceado por RPC',good(cas(u,e,'diario_contable',[row]),'diario')[0]['empresa_id']==e)
 def inspect(u,e,other,name,value):
  t=u['a2']
