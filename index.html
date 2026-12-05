@@ -14,7 +14,7 @@
   <script src="vendor/erp-qrcode.js?v=1"></script>
   <script src="assets/project-docs.js?v=1"></script>
   <script src="assets/tenant-production-config.js"></script>
-  <script src="assets/legacy-tenant-bridge.js?v=inv-20261205"></script>
+  <script src="assets/legacy-tenant-bridge.js?v=compras-inv-20261205"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -5527,6 +5527,10 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             <option value="">— Sin OC asociada —</option>
           </select>
         </div>
+        <div id="gasto-inv-panel" style="display:none;margin-bottom:14px;padding:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;">
+          <label id="gasto-inv-directa-label" style="display:flex;gap:8px;align-items:center;font-weight:600;"><input type="checkbox" id="gasto-inv-directa" onchange="erpCompraFacturaPanel()"> Compra de artículos de inventario (recepción directa sin OC)</label>
+          <div id="gasto-inv-detalle"></div>
+        </div>
         <!-- Notas -->
         <div>
           <label class="form-label">Notas</label>
@@ -9879,7 +9883,7 @@ function erpCanonical(v) {
 function erpCompareMapped(remote,mapped) {
   const account=typeof remote.codigo==='string'&&['1','2','3','4','5','6'].includes(String(remote.tipo))&&['deudora','acreedora'].includes(remote.naturaleza)&&Object.hasOwn(remote,'grupo')&&Object.hasOwn(remote,'datos_app');
   if(account&&Object.hasOwn(mapped,'grupo')&&[null,false].includes(remote.grupo)&&[null,false].includes(mapped.grupo)){mapped={...mapped};delete mapped.grupo;}
-  return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en|anulado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+  return Object.entries(mapped).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||erpCanonical(remote[key])===erpCanonical(value)||(/^(created_at|creado_en|anulado_en|fecha_anulacion)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
 }
 function erpCompareRows(k,local,remote) {
   const result={key:k,table:TABLE_MAP[k],local:local.length,remote:remote.length,onlyLocal:0,onlyRemote:0,equal:0,different:0,error:null,fields:{}};
@@ -10388,7 +10392,7 @@ const DB = {
         const known=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}')[k]||{};
         const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x);
         const hash=v=>erpFingerprint(stable(v));
-        const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en|anulado_en)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
+        const equivalent=(remote,local)=>Object.entries(local).every(([key,value])=>['updated_at','actualizado_en'].includes(key)||stable(remote[key])===stable(value)||(/^(created_at|creado_en|anulado_en|fecha_anulacion)$/.test(key)&&!!remote[key]&&!!value&&Date.parse(remote[key])===Date.parse(value)));
         for(let offset=0;;offset+=500){
           const {data:remote,error:readError}=await erpTenantFrom(table).select('*').order('id').range(offset,offset+499);
           if(readError)throw new Error('No se pudo conciliar IDs: '+readError.message);
@@ -10460,7 +10464,8 @@ const DB = {
     let ok = 0, err = 0;
     const fallos = [];
     const pendientes=DB._pendingKeys();
-    const clavesInv=pendientes.includes('inv_movimientos')&&pendientes.includes('diario')?['inv_movimientos',...(erpPlanCanModule('contabilidad')?['diario','movimientos','planillas']:ERP_FINANCE_ATOMIC_KEYS)]:[];
+    const clavesCompra=erpCompraSyncKeys(pendientes);
+    const clavesInv=clavesCompra.length?clavesCompra:pendientes.includes('inv_movimientos')&&pendientes.includes('diario')?['inv_movimientos',...(erpPlanCanModule('contabilidad')?['diario','movimientos','planillas']:ERP_FINANCE_ATOMIC_KEYS)]:[];
     let grupoInv=false;
     for (const k of tablas) {
       if(clavesInv.includes(k)){
@@ -10471,7 +10476,7 @@ const DB = {
           const actor=await erpCloudActor();
           await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
             if(!lock)throw new Error('Otra pestaña está sincronizando.');
-            await erpSafeSyncGroup(actor,clavesInv,'erp_sync_inventario_cas');
+            await erpSafeSyncGroup(actor,clavesInv,clavesCompra.length?'erp_sync_compras_inv_cas':'erp_sync_inventario_cas');
           });
           grupoInv=true;ok+=clavesInv.length;
         }catch(e){err++;fallos.push('Inventario y diario: '+e.message);break;}
@@ -10647,6 +10652,11 @@ async function erpSafeSyncTable(k,actor){
 }
 // A single RPC commits journal, payroll and bank changes together (no partial confirmation).
 const ERP_FINANCE_ATOMIC_KEYS=['gastos','pagos_cxp','ingresos','cxc','movimientos','diario'];
+const ERP_COMPRA_INV_KEYS=['ordenes_compra','gastos','pagos_cxp','ingresos','cxc','movimientos','inv_movimientos','diario','planillas'];
+function erpCompraSyncKeys(pending){
+  if(!erpPlanCanModule('inventario')||!erpPlanCanModule('contabilidad')||!erpPlanCanModule('compras')||!erpPlanCanModule('gastos')||!pending.includes('diario'))return [];
+  return (pending.includes('ordenes_compra')&&pending.includes('inv_movimientos')||pending.includes('gastos')&&erpReadLocalStrict('gastos').some(g=>g.compraInventario))?ERP_COMPRA_INV_KEYS:[];
+}
 async function erpSafeSyncGroup(actor,keys,rpc){
   const base=JSON.parse(erpLocalStorage.getItem('dt_sync_remote')||'{}'),states={},lotes={};
   for(const k of keys){
@@ -10699,8 +10709,9 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
       if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
       let grupoContable=false,grupoFinanzas=false,grupoInventario=false;
       const finanzasAtomicas=!erpPlanCanModule('contabilidad');
-      const inventarioContable=pending.includes('inv_movimientos')&&pending.includes('diario');
-      const clavesInv=inventarioContable?['inv_movimientos',...(finanzasAtomicas?ERP_FINANCE_ATOMIC_KEYS:['diario','movimientos','planillas'])]:[];
+      const clavesCompra=erpCompraSyncKeys(pending);
+      const inventarioContable=clavesCompra.length>0||pending.includes('inv_movimientos')&&pending.includes('diario');
+      const clavesInv=clavesCompra.length?clavesCompra:inventarioContable?['inv_movimientos',...(finanzasAtomicas?ERP_FINANCE_ATOMIC_KEYS:['diario','movimientos','planillas'])]:[];
       for(const k of ERP_SYNC_ORDER){
         if(!pending.includes(k))continue;
         if(automatic&&erpLocalStorage.getItem('dt_sync_auto')!=='true')break;
@@ -10708,7 +10719,7 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
           onProgress?.(k);
           if(inventarioContable&&clavesInv.includes(k)){
             if(grupoInventario)continue;
-            await erpSafeSyncGroup(actor,clavesInv,'erp_sync_inventario_cas');
+            await erpSafeSyncGroup(actor,clavesInv,clavesCompra.length?'erp_sync_compras_inv_cas':'erp_sync_inventario_cas');
             grupoInventario=true;
             if(finanzasAtomicas)grupoFinanzas=true;else grupoContable=true;
             ok+=pending.filter(x=>clavesInv.includes(x)).length;
@@ -12049,6 +12060,8 @@ function abrirModalGasto(id = null) {
   const panelActivo = document.getElementById('gasto-activo-panel');
   if (panelActivo) panelActivo.style.display = 'none';
 
+  erpCompraDirectLineas=[];document.getElementById('gasto-inv-directa').checked=false;
+  erpCompraFacturaPanel(id?getGastos().find(x=>x.id===id):null);
   abrirModal('modal-gasto');
 }
 
@@ -12091,6 +12104,8 @@ function toggleActivoFijoGasto() {
 
 function guardarGasto() {
   if(!erpPlanRequire('gastos'))return;
+  const anteriorCompra=getGastos().find(g=>g.id===document.getElementById('gasto-id').value);
+  if(anteriorCompra?.compraInventario){mostrarToast('Factura de inventario contabilizada. Use anulación o Cuentas por Pagar; no edite el documento.','warning');return;}
   if(document.getElementById('gasto-es-activo')?.checked&&!erpPlanRequire('activos_fijos'))return;
   if(document.getElementById('gasto-oc')?.value&&!erpPlanRequire('compras'))return;
   if(!gastoHonEl('id').value){try{gastoHonValidar();if(gastoHonEl('iva-pct').value==='')throw Error('Seleccione el IVA indicado en la factura.');}catch(e){mostrarToast(e.message,'error');return;}}
@@ -12108,7 +12123,7 @@ function guardarGasto() {
     // Solo al crear nuevo gasto (no al editar)
     const gastosExist = (DB.get('gastos')||[]).filter(g => g.ocId === ocIdSel && g.estado !== 'anulado');
     const ocData = getOCs().find(o => o.id === ocIdSel);
-    if (gastosExist.length && ocData?.estado !== 'recibida_parcial') {
+    if (gastosExist.length && ocData?.estado !== 'recibida_parcial' && !erpCompraOC(ocData)) {
       if (!confirm(`Atención: la OC ${ocData?.numero||ocIdSel} ya tiene ${gastosExist.length} gasto(s) registrado(s).\n\n¿Desea crear otro gasto vinculado a esta misma OC? (Solo continúe si es una recepción adicional o corrección.)`)) return;
     }
   }
@@ -12129,7 +12144,9 @@ function guardarGasto() {
   const total   = Math.round((sub + iva + Number.EPSILON)*100)/100;
 
   // Validar cuenta contable obligatoria
-  const cuentaGastoSel = document.getElementById('gasto-cuenta-gasto').value;
+  const ocCompra=getOCs().find(o=>o.id===ocIdSel),modoCompra=erpCompraOC(ocCompra)||document.getElementById('gasto-inv-directa')?.checked;
+  if(modoCompra&&(isEdicion||document.getElementById('gasto-es-activo')?.checked||honModal.honProveedor)){mostrarToast('La compra de inventario requiere una factura nueva, sin activo fijo ni honorario vinculado.','error');return;}
+  const cuentaGastoSel = document.getElementById('gasto-cuenta-gasto').value||(modoCompra?(erpCompraOC(ocCompra)?'2103':'1120'):'');
   if (!cuentaGastoSel) { mostrarToast('⚠️ Selecciona una cuenta contable para el gasto', 'error'); return; }
 
   // Validar unicidad de número (solo en creación)
@@ -12168,7 +12185,7 @@ function guardarGasto() {
     ivaPct,
     iva,
     total,
-    cuentaGasto:  document.getElementById('gasto-cuenta-gasto').value,
+    cuentaGasto:  cuentaGastoSel,
     cuentaPago,
     bancoId,
     centroCosto:  document.getElementById('gasto-centro-costo')?.value || '',
@@ -12201,6 +12218,14 @@ function guardarGasto() {
       mostrarToast(`Período ${periodoGasto} está cerrado — no se puede contabilizar el gasto.`, 'error');
       return;
     }
+  }
+  if(modoCompra){
+    try{
+      const ids=[...document.querySelectorAll('.gasto-inv-recepcion:checked')].map(e=>e.value);
+      const modelo=erpCompraFacturaDatos(gasto,ocCompra,ids,erpCompraDirectLineas,getArticulosInv(),getMovsInv());
+      erpCompraGuardarFactura(gasto,modelo);
+    }catch(e){mostrarToast(e.message,'error');}
+    return;
   }
   if (!isEdicion && !yaHayAsiento && gasto.cuentaGasto && gasto.cuentaPago && total > 0) {
     const cuentas  = getCuentas();
@@ -12396,6 +12421,7 @@ function revertirPagoGasto(id) {
   if((DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===id&&p.honPagoId&&p.estado!=='anulado')){mostrarToast('Revierta el pago de honorarios desde Cuentas por pagar para conservar la trazabilidad.','error');return;}
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
+  if(g.compraInventario){mostrarToast('Revierta los pagos de la factura de inventario desde Cuentas por Pagar.','warning');return;}
   if (g.estado !== 'pagado') { mostrarToast('Solo se pueden revertir gastos en estado PAGADO', 'info'); return; }
 
   // Buscar movimiento bancario vinculado para informar
@@ -12442,6 +12468,7 @@ function anularGasto(id) {
   const g = getGastos().find(x => x.id === id);
   if (!g) return;
   if (g.estado === 'anulado') { mostrarToast('Este documento ya está anulado', 'info'); return; }
+  if(g.compraInventario){erpCompraAnularFactura(g);return;}
 
   // Bloquear si tiene pagos parciales activos en pagos_cxp
   const pagosCxP = DB.get('pagos_cxp') || [];
@@ -12559,9 +12586,15 @@ function verGasto(id) {
     </div>` : ''}
     ${g.notas ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;font-size:13px;"><strong>Notas:</strong> ${erpIdentityHtml(g.notas)}</div>` : ''}`;
 
+  if(g.compraInventario){
+    const m=g.compraInventario;
+    document.getElementById('modal-gasto-ver-body').innerHTML+='<div style="padding:12px;border-radius:8px;background:#eff6ff;margin-top:10px;"><strong>Compra de inventario — '+erpIdentityHtml(m.modo==='oc'?'Recepción vinculada':'Recepción directa')+'</strong>'+
+      m.lineas.map(l=>'<div>'+erpIdentityHtml(l.descripcion)+' · '+erpIdentityHtml(l.cantidad)+' '+erpIdentityHtml(l.unidad)+' · Q '+fmt(l.importe)+'</div>').join('')+
+      '<div><strong>Valor de inventario: Q '+fmt(m.inventario)+'</strong> · Otros gastos: Q '+fmt(m.otros)+'</div></div>';
+  }
   let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')">Cerrar</button> <button type="button" class="btn btn-primary" data-pol-id="${erpIdentityHtml(g.id)}" onclick="erpVerPoliza('gasto',this.dataset.polId)">📒 Ver póliza contable</button>`;
   if (g.estado === 'pendiente') {
-    bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${erpSecurityJsArg(g.id)}')">✏️ Editar</button>`;
+    if(!g.compraInventario)bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver');abrirModalGasto('${erpSecurityJsArg(g.id)}')">✏️ Editar</button>`;
     bts += ` <button class="btn btn-primary" onclick="cerrarModal('modal-gasto-ver');marcarGastoComoPagado('${erpSecurityJsArg(g.id)}')">✔ Marcar Pagado</button>`;
   }
   if (g.estado === 'pagado') {
@@ -13589,6 +13622,7 @@ function guardarArticuloInv() {
 
 function eliminarArticuloInv(id) {
   if(!erpPlanRequire('inventario'))return;
+  if(getOCs().some(o=>o.lineas?.some(l=>l.articuloId===id))){mostrarToast('El artículo está vinculado a una OC; conserve su historial.','error');return;}
   const movs = getMovsInv().filter(m=>m.articuloId===id && !m.anulado);
   if (movs.length) { mostrarToast('No puede eliminar: tiene movimientos activos. Anule los movimientos primero.','error'); return; }
   if (!confirm('¿Eliminar este artículo del catálogo? Solo se puede si no tiene movimientos.')) return;
@@ -13714,11 +13748,18 @@ function guardarMovInventario() {
   const proyId  = selProy?.value || '';
   const ocObj   = ocId ? (getOCs ? getOCs().find(o=>o.id===ocId) : null) : null;
   const proyObj = proyId ? ((DB.get('proyectos')||[]).find(p=>p.id===proyId)) : null;
+  if(erpCompraOC(ocObj)){mostrarToast('Use la recepción de la OC de inventario; una entrada manual duplicaría la compra.','error');return;}
+  if(tipo==='devolucion'&&getMovsInv().some(m=>m.articuloId===artId&&(m.compraRecepcionId||m.compraFacturaId)&&!m.anulado&&!erpInvAuditOnly(m))){mostrarToast('Para una compra integrada, revierta la recepción sin facturar o tramite la devolución con documento de crédito; no genere una devolución manual que duplique el pasivo.','error');return;}
+  if(getMovsInv().some(m=>m.articuloId===artId&&(m.compraRecepcionId||m.compraFacturaId)&&!m.anulado&&!erpInvAuditOnly(m))){
+    try{erpCompraFecha(fecha);erpCompraFechaStock(artId,fecha,getMovsInv());}catch(e){mostrarToast(e.message,'error');return;}
+  }
 
   let costoUnit = parseFloat(document.getElementById('mov-inv-costo').value) || 0;
   /* Para salidas sin costo explícito, usar costo promedio vigente */
-  if (!costoUnit && ['salida','traslado','ajuste_menos','devolucion'].includes(tipo)) {
-    costoUnit = calcStockArticulo(artId).costoPromedio;
+  if (['salida','traslado','ajuste_menos','devolucion'].includes(tipo)) {
+    const estado={stock:0,costoPromedio:0};
+    for(const m of erpInvSorted(artId))if(m.fecha<=fecha)erpInvStep(estado,m);
+    costoUnit=estado.costoPromedio;
   }
 
   const mov = {
@@ -13756,7 +13797,7 @@ function guardarMovInventario() {
 
 /* ── Asiento contable automático de inventario ── */
 function _registrarAsientoInv(mov) {
-  const total = Number(mov.cantidad) * Number(mov.costoUnit);
+  const total = erpCompraRed(Number(mov.cantidad) * Number(mov.costoUnit));
   if (!total) return true;
   const pares = {entrada:['1120','2101'],salida:['5101','1120'],devolucion:['2101','1120']};
   if (!pares[mov.tipo]) return true;
@@ -13780,6 +13821,7 @@ function anularMovInventario(id) {
   const movs=getMovsInv(),m=movs.find(x=>x.id===id);
   if(!m)return;
   if(erpInvAuditOnly(m)){mostrarToast('Un reverso es solo de auditoría y no se puede anular.','warning');return;}
+  if(m.compraRecepcionId||m.compraFacturaId){mostrarToast('Anule la recepción desde la OC o la factura de compra desde Gastos para mantener la consistencia.','warning');return;}
   if(m.anulado){mostrarToast('Este movimiento ya está anulado','warning');return;}
   if(movs.some(x=>x.id==='rev_'+id||(erpInvAuditOnly(x)&&x.refMovId===id))){mostrarToast('Ya existe un reverso. Se requiere conciliación antes de continuar.','error');return;}
   const diario=erpReadLocalStrict('diario');
@@ -19107,7 +19149,7 @@ function erpPolizaVinculos(tipo,doc,diario,ingresos=[],pagos=[]){
   const id=String(doc.id),eq=erpPolizaIgual,base=[],rel=[];
   const documentos=new Set(ingresos.filter(d=>eq(d.facturaRef,id)).map(d=>String(d.id))),pagoIds=new Set(pagos.filter(p=>eq(p.gastoRef,id)).map(p=>String(p.id)));
   const idsIngreso=new Set(['asi-ing-'+id,'asi-ing-iva-'+id,'asi-cobro-'+id]);
-  const idsGasto=new Set(['asi-gasto-'+id,'asi-gasto-iva-'+id]);
+  const idsGasto=new Set(['asi-gasto-'+id,'asi-gasto-iva-'+id,'asi-gasto-otro-'+id]);
   for(const pid of pagoIds)for(const pref of ['asi-ppago-','asi-ppago-retiva-','asi-ppago-retisr-','asi-pago-'])idsGasto.add(pref+pid);
   for(const a of diario){
     if(!a||typeof a!=='object')continue;
@@ -22908,16 +22950,296 @@ function poblarSelectProveedoresOC(selId, valorActual='') {
 
 // Estado interno de líneas durante edición
 let _ocLineas = [];
+// ========== COMPRAS DE INVENTARIO: recepción física, factura y cuenta puente ==========
+function erpCompraId(){return Date.now().toString(36)+'-'+crypto.randomUUID();}
+function erpCompraRed(n){return Math.round((Number(n)+Number.EPSILON)*100)/100;}
+function erpCompraQty(n){return Math.round(Number(n)*10000)/10000;}
+function erpCompraCostoLinea(cantidad,precio,descuento=0,flete=0){
+  const q=Number(cantidad),p=Number(precio),d=Number(descuento),f=Number(flete);
+  if(![q,p,d,f].every(Number.isFinite)||q<=0||p<0||d<0||f<0||d>q*p+1e-8)throw Error('Cantidad, precio, descuento o transporte inválidos.');
+  const importe=erpCompraRed(q*p-d+f);
+  if(!Number.isFinite(importe)||importe<0)throw Error('Costo neto inválido.');
+  return importe;
+}
+function erpCompraOC(oc){return !!oc?.lineas?.some(l=>l.articuloId);}
+function erpCompraBusy(){return erpAutoBusy||erpSyncManualBusy||erpSyncEnabling;}
+function erpCompraCuentaPuente(cuentas){
+  const c=cuentas.find(x=>x.codigo==='2103');
+  if(c){if(c.tipo!=='2'||c.naturaleza!=='acreedora'||c.grupo||c.activa===false||c.nombre!=='Mercadería recibida pendiente de facturar')throw Error('La cuenta 2103 ya está ocupada o inactiva. Revise el catálogo contable.');return c;}
+  const nueva={id:'cta_inv_2103',codigo:'2103',nombre:'Mercadería recibida pendiente de facturar',tipo:'2',naturaleza:'acreedora',descripcion:'Recepciones de inventario aún no facturadas',activa:true};
+  cuentas.push(nueva);return nueva;
+}
+function erpCompraCommit(cambios){
+  const keys=[...new Set([...Object.keys(cambios).flatMap(k=>['dt_'+k,...(ERP_LEGACY_KEYS[k]?[ERP_LEGACY_KEYS[k]]:[])]),'dt_sync_pending'])];
+  const antes=keys.map(k=>[k,erpLocalStorage.getItem(k)]);
+  try{for(const [k,v] of Object.entries(cambios))DB.set(k,v);}
+  catch(e){for(const [k,v] of antes){if(v===null)erpLocalStorage.removeItem(k);else erpLocalStorage.setItem(k,v);}throw e;}
+}
+function erpCompraAsiento(id,fecha,desc,d,c,monto,extra={}){
+  if(!d||!c||d.id===c.id||!Number.isFinite(monto)||monto<=0)throw Error('Asiento de compra inválido. Revise cuentas e importes.');
+  return {id,numero:getAsientos().length+1,fecha,descripcion:desc,debitoId:d.id,debitoNombre:d.codigo+' '+d.nombre,creditoId:c.id,creditoNombre:c.codigo+' '+c.nombre,monto,creadoEn:new Date().toISOString(),...extra};
+}
+function erpCompraMov(id,art,fecha,cantidad,importe,extra={}){
+  return {id,articuloId:art.id,articuloNombre:art.nombre,unidad:art.unidad,tipo:'entrada',fecha,cantidad,costoUnit:importe/cantidad,creadoEn:new Date().toISOString(),anulado:false,...extra};
+}
+function erpCompraFecha(fecha){if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||fecha>nominaPagoHoy()||getPeriodosCerrados().includes(fecha.slice(0,7)))throw Error('Fecha inválida, futura o en período cerrado.');}
+function erpCompraFechaStock(articuloId,fecha,movs){
+  if(movs.some(m=>m.articuloId===articuloId&&!m.anulado&&!erpInvAuditOnly(m)&&m.fecha>fecha))throw Error('Existe un movimiento posterior para este artículo. Registre en orden cronológico para no alterar costos ya contabilizados.');
+}
+function erpCompraRecibido(oc,lineaId){
+  return erpCompraQty((oc.recepcionesInv||[]).filter(r=>!r.anulado).flatMap(r=>r.lineas).filter(l=>l.lineaId===lineaId).reduce((s,l)=>s+Number(l.cantidad),0));
+}
+function erpCompraPendiente(oc,l){return Math.max(0,erpCompraQty(Number(l.cantidad)-erpCompraRecibido(oc,l.lineaId)));}
+function erpCompraEstado(oc){
+  const lineas=oc.lineas||[],rec=(oc.recepcionesInv||[]).filter(r=>!r.anulado);
+  const completa=lineas.length&&lineas.every(l=>erpCompraPendiente(oc,l)<=0);
+  const valor=lineas.reduce((s,l)=>s+Number(l.cantidad)*Number(l.precio),0),total=valor||lineas.reduce((s,l)=>s+Number(l.cantidad),0),recibido=lineas.reduce((s,l)=>s+erpCompraRecibido(oc,l.lineaId)*(valor?Number(l.precio):1),0);
+  return {...oc,estado:completa?'recibida':rec.length?'recibida_parcial':'aprobada',_cantRec:rec.length,_pctRecibido:total?Math.min(100,erpCompraRed(recibido/total*100)):0,_montoRecibido:erpCompraRed(rec.flatMap(r=>r.lineas).reduce((s,l)=>s+l.importe,0)),recibidoEn:rec.length?rec[rec.length-1].fecha:null};
+}
+function erpCompraFacturada(ocId,recepcionId,gastos=getGastos()){
+  return gastos.some(g=>g.estado!=='anulado'&&g.ocId===ocId&&g.compraInventario?.recepcionIds?.includes(recepcionId));
+}
+function erpCompraRecepcionesDisponibles(oc){
+  return (oc?.recepcionesInv||[]).filter(r=>!r.anulado&&!erpCompraFacturada(oc.id,r.id));
+}
+function erpCompraConstruirRecepcion(oc,solicitudes,articulos,movs,fecha,id){
+  if(!erpCompraOC(oc)||!['aprobada','recibida_parcial'].includes(oc.estado)||(!oc.recepcionesInv&&oc.estado==='recibida_parcial'))throw Error('OC no disponible o recepción anterior sin detalle; concilie antes de continuar.');
+  if(!Array.isArray(solicitudes)||!solicitudes.length||new Set(solicitudes.map(s=>s.lineaId)).size!==solicitudes.length)throw Error('Recepción sin líneas o duplicada.');
+  erpCompraFecha(fecha);
+  const lineas=[],nuevos=[];
+  for(const sol of solicitudes){
+    const l=oc.lineas.find(x=>x.lineaId===sol.lineaId),cantidad=Number(sol.cantidad),precio=Number(sol.precio);
+    if(!l||!Number.isFinite(cantidad)||cantidad<=0||Math.abs(cantidad-erpCompraQty(cantidad))>1e-8||cantidad>erpCompraPendiente(oc,l)+1e-8||!Number.isFinite(precio)||precio<0)throw Error('Cantidad o costo inválido; no se puede exceder el saldo pendiente.');
+    const importe=erpCompraCostoLinea(cantidad,precio,sol.descuento??0,sol.flete??0);
+    if(l.articuloId&&importe<=0)throw Error('El costo de los artículos recibidos debe ser positivo.');
+    const movimientoId=l.articuloId?'mov_rec_'+id+'_'+l.lineaId:null;
+    if(l.articuloId){
+      const art=articulos.find(x=>x.id===l.articuloId);if(!art||String(art.unidad)!==String(l.unidad))throw Error('Artículo o unidad de recepción no disponible.');
+      erpCompraFechaStock(art.id,fecha,movs);
+      nuevos.push(erpCompraMov(movimientoId,art,fecha,cantidad,importe,{ocId:oc.id,ocNumero:oc.numero,proyectoId:oc.proyectoId||'',proyectoNombre:oc.proyecto||'',referencia:oc.numero+' / recepción',compraRecepcionId:id,compraLineaId:l.lineaId}));
+    }
+    lineas.push({lineaId:l.lineaId,articuloId:l.articuloId||'',descripcion:l.descripcion,unidad:l.unidad,cantidad,precioCompra:precio,descuento:Number(sol.descuento||0),flete:Number(sol.flete||0),precio:importe/cantidad,importe,movimientoId});
+  }
+  return {recepcion:{id,fecha,lineas,anulado:false},nuevos};
+}
+function erpCompraRecibir(id,parcial){
+  if(!erpPlanRequire('inventario')||!erpPlanRequire('contabilidad'))return;
+  if(erpCompraBusy()){mostrarToast('Espere a que termine la sincronización.','warning');return;}
+  const oc=getOCs().find(x=>x.id===id);
+  if(!oc||!['aprobada','recibida_parcial'].includes(oc.estado)||(!oc.recepcionesInv&&oc.estado==='recibida_parcial')){mostrarToast('OC no disponible o recepción anterior sin detalle.','error');return;}
+  document.getElementById('modal-oc-ver-titulo').textContent='Recepción '+oc.numero;
+  document.getElementById('modal-oc-ver-body').innerHTML='<p style="font-size:13px;">Ingrese las cantidades recibidas y el costo de cada línea antes de IVA recuperable. Los descuentos y transporte se asignan a esta recepción y deben formar parte de la misma factura; no incluya conceptos de otro proveedor.</p><label class="form-label">Fecha de recepción</label><input type="date" id="erp-compra-rec-fecha" class="form-input" value="'+erpIdentityHtml(nominaPagoHoy())+'">'+
+    oc.lineas.map((l,i)=>{
+      const pend=erpCompraPendiente(oc,l);if(!pend)return '';
+      const campo=(k,label,v,step,readonly=false)=>'<label style="font-size:12px;">'+label+'<input class="form-input" type="number" min="0" step="'+step+'" id="erp-rec-'+k+'-'+i+'" value="'+erpIdentityHtml(v)+'" '+(readonly?'readonly':'')+' oninput="erpCompraRecepcionPreview()"></label>';
+      return '<div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:10px;"><strong>'+erpIdentityHtml(l.descripcion)+'</strong> · Pendiente '+pend+' '+erpIdentityHtml(l.unidad)+'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px;">'+campo('q','Cantidad recibida',pend,'0.0001',!parcial)+campo('p','Precio por unidad (Q)',l.precio,'0.000001')+campo('d','Descuento total (Q)',0,'0.01')+campo('f','Transporte asignado (Q)',0,'0.01')+'</div></div>';
+    }).join('')+'<div id="erp-rec-total" style="padding:12px;font-weight:700;"></div>';
+  document.getElementById('modal-oc-ver-footer').innerHTML='<button class="btn btn-secondary" onclick="verOC(\''+erpSecurityJsArg(id)+'\')">Volver</button><button class="btn btn-primary" onclick="erpCompraConfirmarRecepcion(\''+erpSecurityJsArg(id)+'\')">Registrar recepción</button>';
+  erpCompraRecepcionPreview();abrirModal('modal-oc-ver');
+}
+function erpCompraRecepcionPreview(){
+  const el=document.getElementById('erp-rec-total');if(!el)return;
+  try{
+    let total=0;
+    for(const q of document.querySelectorAll('[id^="erp-rec-q-"]')){
+      const i=q.id.split('-').pop(),get=k=>Number(document.getElementById('erp-rec-'+k+'-'+i).value);
+      if(Number(q.value)>0)total+=erpCompraCostoLinea(get('q'),get('p'),get('d'),get('f'));
+    }
+    el.textContent='Costo neto de la recepción: Q '+fmt(erpCompraRed(total));
+  }catch(e){el.textContent=e.message;}
+}
+function erpCompraConfirmarRecepcion(id){
+  if(!erpPlanRequire('compras')||!erpPlanRequire('inventario')||!erpPlanRequire('contabilidad'))return;
+  if(erpCompraBusy()){mostrarToast('Espere a que termine la sincronización.','warning');return;}
+  try{
+    const ocs=getOCs(),oc=ocs.find(x=>x.id===id);if(!oc)throw Error('OC no encontrada.');
+    const fecha=document.getElementById('erp-compra-rec-fecha').value,solicitudes=[];
+    oc.lineas.forEach((l,i)=>{
+      const q=document.getElementById('erp-rec-q-'+i);if(!q)return;
+      if(q.value.trim()===''||!Number.isFinite(Number(q.value))||Number(q.value)<0)throw Error('Cantidad inválida.');
+      if(Number(q.value)===0)return;
+      const get=k=>{const v=document.getElementById('erp-rec-'+k+'-'+i).value;if(v.trim()==='')throw Error('Complete los importes de cada línea.');return Number(v);};
+      solicitudes.push({lineaId:l.lineaId,cantidad:Number(q.value),precio:get('p'),descuento:get('d'),flete:get('f')});
+    });
+    const movs=getMovsInv(),cuentas=(getCuentas()||CATALOGO_DEFAULT.map((c,i)=>({...c,id:/^(211[45]|615[12]-(ADM|DIS|OBR|VTA))$/.test(c.codigo)?'cta_nom_'+c.codigo:'cta_'+(1000+i)}))).slice(),diario=getAsientos(),r=erpCompraConstruirRecepcion(oc,solicitudes,getArticulosInv(),movs,fecha,erpCompraId());
+    const monto=erpCompraRed(r.recepcion.lineas.reduce((t,l)=>t+l.importe,0));
+    if(!confirm('Registrar recepción por Q '+fmt(monto)+' ('+r.nuevos.length+' entradas de inventario). ¿Confirmar cantidades y costos?'))return;
+    const cambios={ordenes_compra:ocs.map(x=>x.id===id?erpCompraEstado({...x,recepcionesInv:[...(x.recepcionesInv||[]),r.recepcion]}):x)};
+    if(r.nuevos.length){
+      const puente=erpCompraCuentaPuente(cuentas),inv=cuentas.find(c=>c.codigo==='1120'&&c.activa!==false&&!c.grupo&&c.tipo==='1');
+      const asientos=r.nuevos.map(m=>erpCompraAsiento('asiento_inv_'+m.id,fecha,'Recepción '+oc.numero+' — '+m.articuloNombre,inv,puente,erpCompraRed(m.cantidad*m.costoUnit),{origen:'inventario',refMovId:m.id,compraRecepcionId:r.recepcion.id,referencia:oc.numero}));
+      _validarPartidaDoble(asientos,'Recepción de inventario',fecha);
+      cambios.cuentas=cuentas;cambios.inv_movimientos=movs.concat(r.nuevos);cambios.diario=diario.concat(asientos);
+    }
+    erpCompraCommit(cambios);cerrarModal('modal-oc-ver');renderOC();mostrarToast('Recepción registrada; existencias y costo actualizados.','success');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+function erpCompraReversarMovs(ids,movs,diario,razon){
+  const ahora=new Date().toISOString(),cerrados=getPeriodosCerrados(),set=new Set(ids),objetivos=movs.filter(m=>set.has(m.id));
+  if(objetivos.length!==set.size||objetivos.some(m=>m.anulado||erpInvAuditOnly(m)||cerrados.includes(m.fecha.slice(0,7))||movs.some(x=>x.id==='rev_'+m.id)))throw Error('La recepción contiene movimientos anulados, inexistentes o de período cerrado.');
+  for(const m of objetivos){
+    if(movs.some(x=>x.articuloId===m.articuloId&&!x.anulado&&!erpInvAuditOnly(x)&&!set.has(x.id)&&(x.fecha>m.fecha||(x.fecha===m.fecha&&String(x.creadoEn)>String(m.creadoEn)))))throw Error('Hay movimientos posteriores. No es seguro recalcular el costo histórico; requiere devolución documentada o conciliación.');
+    const art=getArticulosInv().find(x=>x.id===m.articuloId);
+    if(art&&!art.permitirNeg){const state={stock:0,costoPromedio:0};for(const x of erpInvSorted(m.articuloId)){if(set.has(x.id))continue;if(erpInvStep(state,x)&&state.stock < -1e-8)throw Error('La anulación dejaría existencias negativas.');}}
+  }
+  const vinc=a=>set.has(a.refMovId);
+  if(diario.some(a=>vinc(a)&&!a.anulado&&(a.cerrado||cerrados.includes(String(a.fecha||'').slice(0,7)))))throw Error('Hay un asiento contable en período cerrado.');
+  return {inv_movimientos:movs.map(m=>set.has(m.id)?{...m,anulado:true,anuladoEn:ahora,motivoAnulacion:razon}:m).concat(objetivos.map(m=>({...m,id:'rev_'+m.id,tipo:'salida',anulado:false,_reverso:true,refMovId:m.id,creadoEn:ahora,anuladoEn:null,motivoAnulacion:null,notas:'[REVERSO] '+razon,referencia:'REV-'+(m.referencia||m.id)}))),diario:diario.map(a=>vinc(a)&&!a.anulado?{...a,anulado:true,anuladoEn:ahora,motivoAnulacion:razon}:a)};
+}
+function erpCompraAnularRec(ocId,recId){
+  if(!erpPlanRequire('inventario')||!erpPlanRequire('compras')||!erpPlanRequire('contabilidad'))return;
+  if(erpCompraBusy()){mostrarToast('Espere a que termine la sincronización.','warning');return;}
+  try{
+    const ocs=getOCs(),oc=ocs.find(o=>o.id===ocId),rec=oc?.recepcionesInv?.find(r=>r.id===recId);
+    if(!rec||rec.anulado||erpCompraFacturada(ocId,recId))throw Error('Anule primero la factura vinculada o seleccione una recepción vigente sin factura.');
+    if(getPeriodosCerrados().includes(rec.fecha.slice(0,7)))throw Error('Recepción en período cerrado.');
+    const motivo=prompt('Motivo de anulación de recepción:');if(motivo===null)return;
+    const ids=rec.lineas.map(l=>l.movimientoId).filter(Boolean),razon=motivo.trim()||'No especificado';
+    const cambios=ids.length?erpCompraReversarMovs(ids,getMovsInv(),getAsientos(),razon):{};
+    cambios.ordenes_compra=ocs.map(o=>o.id===ocId?erpCompraEstado({...o,recepcionesInv:o.recepcionesInv.map(r=>r.id===recId?{...r,anulado:true,anuladoEn:new Date().toISOString(),motivo:razon}:r)}):o);
+    erpCompraCommit(cambios);verOC(ocId);renderOC();mostrarToast('Recepción anulada; las existencias se recalcularon.','success');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+
+// Facturas de proveedor: vincular recepciones, o registrar mercancía recibida sin OC.
+let erpCompraDirectLineas=[];
+function erpCompraFacturaPanel(g=null){
+  const panel=document.getElementById('gasto-inv-panel'),detalle=document.getElementById('gasto-inv-detalle'),chk=document.getElementById('gasto-inv-directa'),label=document.getElementById('gasto-inv-directa-label');
+  if(!panel||!detalle||!chk)return;
+  const oc=getOCs().find(o=>o.id===document.getElementById('gasto-oc').value);
+  panel.style.display=erpPlanCanModule('inventario')&&erpPlanCanModule('contabilidad')?'block':'none';
+  if(panel.style.display==='none'){chk.checked=false;detalle.innerHTML='';return;}
+  if(g?.compraInventario){
+    label.style.display='none';chk.checked=false;
+    detalle.innerHTML='<p>Factura de inventario registrada. Para modificar importes o vínculos, anule y emita la corrección; los pagos se realizan en Cuentas por Pagar.</p>';
+    return;
+  }
+  if(erpCompraOC(oc)){
+    chk.checked=false;label.style.display='none';
+    const disponibles=erpCompraRecepcionesDisponibles(oc);
+    detalle.innerHTML='<strong>Recepciones físicas sin facturar</strong><p style="font-size:12px;">Seleccione las recepciones que corresponden a esta factura. No se duplicarán existencias.</p>'+
+      (disponibles.length?disponibles.map(r=>'<label style="display:block;padding:8px 0;"><input type="checkbox" class="gasto-inv-recepcion" value="'+erpIdentityHtml(r.id)+'" checked onchange="erpCompraSumarRecepciones()"> '+erpIdentityHtml(r.fecha)+' — '+erpIdentityHtml(r.lineas.map(l=>l.descripcion+' × '+l.cantidad).join(', '))+' — Q '+fmt(r.lineas.reduce((n,l)=>n+l.importe,0))+'</label>').join(''):'<p style="color:#b45309;">No hay recepciones pendientes. Registre primero la recepción de la OC.</p>');
+    erpCompraSumarRecepciones();return;
+  }
+  label.style.display=oc?'none':'flex';if(oc)chk.checked=false;
+  if(!chk.checked){detalle.innerHTML='';return;}
+  if(!erpCompraDirectLineas.length)erpCompraDirectLineas=[{articuloId:'',cantidad:1,precio:'',descuento:0,flete:0}];
+  erpCompraRenderDirect();
+}
+function erpCompraSumarRecepciones(){
+  const oc=getOCs().find(o=>o.id===document.getElementById('gasto-oc').value);
+  if(!erpCompraOC(oc))return;
+  const ids=new Set([...document.querySelectorAll('.gasto-inv-recepcion:checked')].map(e=>e.value));
+  const sum=erpCompraRed(erpCompraRecepcionesDisponibles(oc).filter(r=>ids.has(r.id)).flatMap(r=>r.lineas).reduce((n,l)=>n+l.importe,0));
+  document.getElementById('gasto-subtotal').value=sum;calcularTotalesGasto();
+}
+function erpCompraRenderDirect(){
+  const detalle=document.getElementById('gasto-inv-detalle'),arts=getArticulosInv();
+  detalle.innerHTML='<p style="font-size:12px;">Registre solo productos ya recibidos. Indique importes sin IVA recuperable; descuentos y transporte de la misma factura. Para otros servicios, sume su importe al subtotal de factura y seleccione su cuenta de gasto.</p>'+
+    erpCompraDirectLineas.map((l,i)=>{
+      const campo=(k,label,v,step)=>'<label style="font-size:12px;">'+label+'<input class="form-input" type="number" min="0" step="'+step+'" value="'+erpIdentityHtml(v)+'" oninput="erpCompraDirectCambiar('+i+',\''+k+'\',this.value)"></label>';
+      return '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:8px;"><div style="display:flex;gap:6px;"><select aria-label="Artículo" class="form-input" onchange="erpCompraDirectCambiar('+i+',\'articuloId\',this.value)"><option value="">Artículo...</option>'+arts.map(a=>'<option value="'+erpIdentityHtml(a.id)+'" '+(l.articuloId===a.id?'selected':'')+'>'+erpIdentityHtml((a.codigo||'')+' '+a.nombre+' ('+a.unidad+')')+'</option>').join('')+'</select><button type="button" class="btn btn-sm btn-secondary" onclick="erpCompraDirectLineas.splice('+i+',1);erpCompraRenderDirect();erpCompraDirectTotal()">×</button></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">'+campo('cantidad','Cantidad',l.cantidad,'0.0001')+campo('precio','Precio por unidad (Q)',l.precio,'0.000001')+campo('descuento','Descuento total (Q)',l.descuento??0,'0.01')+campo('flete','Transporte asignado (Q)',l.flete??0,'0.01')+'</div></div>';
+    }).join('')+
+    '<button type="button" class="btn btn-sm btn-secondary" onclick="erpCompraDirectLineas.push({articuloId:\'\',cantidad:1,precio:\'\',descuento:0,flete:0});erpCompraRenderDirect()">+ Artículo</button><span id="gasto-inv-direct-total" style="margin-left:8px;font-weight:600;"></span>';
+  erpCompraDirectTotal(false);
+}
+function erpCompraDirectCambiar(i,k,v){erpCompraDirectLineas[i][k]=v;erpCompraDirectTotal();}
+function erpCompraDirectTotal(actualizar=true){
+  const el=document.getElementById('gasto-inv-direct-total');
+  try{
+    const sum=erpCompraRed(erpCompraDirectLineas.reduce((n,l)=>n+(l.articuloId&&Number(l.cantidad)>0?erpCompraCostoLinea(l.cantidad,l.precio,l.descuento||0,l.flete||0):0),0));
+    if(el)el.textContent='Inventario: Q '+fmt(sum);
+    if(actualizar){document.getElementById('gasto-subtotal').value=sum;calcularTotalesGasto();}
+  }catch(e){if(el)el.textContent=e.message;}
+}
+function erpCompraFacturaDatos(g,oc,recepcionIds,directas,articulos,movs){
+  if(g.tipo!=='factura'||!g.proveedor||!g.num||g.estado!=='pendiente')throw Error('Registre la factura de inventario como pendiente, con número y proveedor; luego registre el pago en Cuentas por Pagar.');
+  erpCompraFecha(g.fecha);
+  if(oc&&erpCompraOC(oc)){
+    if(String(oc.proveedorId)!==String(g.proveedor))throw Error('La factura debe pertenecer al proveedor de la OC.');
+    const disponibles=erpCompraRecepcionesDisponibles(oc),ids=new Set(recepcionIds);
+    if(!ids.size||ids.size!==recepcionIds.length||disponibles.filter(r=>ids.has(r.id)).length!==ids.size)throw Error('Seleccione recepciones vigentes y todavía no facturadas.');
+    const recs=disponibles.filter(r=>ids.has(r.id));
+    if(recs.some(r=>r.fecha>g.fecha))throw Error('La fecha de la factura no puede ser anterior a la recepción vinculada en este flujo.');
+    const lineas=recs.flatMap(r=>r.lineas);
+    if(lineas.some(l=>l.movimientoId&&!movs.some(m=>m.id===l.movimientoId&&!m.anulado&&!erpInvAuditOnly(m))))throw Error('Recepción de inventario inconsistente; concilie antes de facturar.');
+    const inventario=erpCompraRed(lineas.filter(l=>l.articuloId).reduce((n,l)=>n+l.importe,0)),otros=erpCompraRed(lineas.filter(l=>!l.articuloId).reduce((n,l)=>n+l.importe,0));
+    if(Math.abs(erpCompraRed(inventario+otros)-g.subtotal)>0.005)throw Error('El subtotal no coincide con las recepciones seleccionadas. Si cambió el precio, corrija la recepción antes de facturar; no se altera el costo histórico automáticamente.');
+    return {modo:'oc',recepcionIds:[...ids],lineas,inventario,otros,nuevos:[]};
+  }
+  if(oc)throw Error('Para una OC, seleccione los artículos en sus líneas antes de recibir.');
+  if(!directas.length)throw Error('Agregue al menos un artículo recibido.');
+  const lineas=[],nuevos=[];
+  for(const [i,l] of directas.entries()){
+    const art=articulos.find(a=>a.id===l.articuloId),cantidad=Number(l.cantidad),precio=Number(l.precio),importe=erpCompraCostoLinea(cantidad,precio,l.descuento??0,l.flete??0);
+    if(!art||!Number.isFinite(cantidad)||cantidad<=0||Math.abs(cantidad-erpCompraQty(cantidad))>1e-8||!Number.isFinite(precio)||precio<=0||!Number.isFinite(importe)||importe<=0)throw Error('Verifique artículo, cantidad y costo unitario neto de cada línea.');
+    erpCompraFechaStock(art.id,g.fecha,movs);
+    const movimientoId='mov_fact_'+g.id+'_'+i;
+    nuevos.push(erpCompraMov(movimientoId,art,g.fecha,cantidad,importe,{compraFacturaId:g.id,proyectoId:g.proyectoId||'',referencia:g.num,notas:'Recepción directa con factura'}));
+    lineas.push({articuloId:art.id,descripcion:art.nombre,unidad:art.unidad,cantidad,precioCompra:precio,descuento:Number(l.descuento||0),flete:Number(l.flete||0),precio:importe/cantidad,importe,movimientoId});
+  }
+  const inventario=erpCompraRed(lineas.reduce((n,l)=>n+l.importe,0)),otros=erpCompraRed(g.subtotal-inventario);
+  if(otros<0)throw Error('El subtotal de factura no puede ser menor al costo total de inventario.');
+  return {modo:'directa',recepcionIds:[],lineas,inventario,otros,nuevos};
+}
+function erpCompraGuardarFactura(g,modelo){
+  if(erpCompraBusy())throw Error('Espere a que termine la sincronización.');
+  if(!erpPlanCanModule('inventario')||!erpPlanCanModule('contabilidad'))throw Error('La compra integrada requiere Inventario y Contabilidad.');
+  const cuentas=getCuentas(),d=cuentas.find(c=>c.codigo===(modelo.modo==='oc'?'2103':'1120')&&c.activa!==false&&!c.grupo),c=_cuentaOperativa(g.cuentaPago),otros=_cuentaOperativa(g.cuentaGasto),cf=g.iva>0?erpCuentaCreditoFiscal(cuentas):null;
+  if(modelo.inventario>0&&(!d||d.tipo!==(modelo.modo==='oc'?'2':'1')||(modelo.modo==='oc'&&d.nombre!=='Mercadería recibida pendiente de facturar')))throw Error('Falta la cuenta de inventario o de recepción pendiente.');
+  if(modelo.otros>0&&(!otros||!['5','6'].includes(otros.tipo)))throw Error('Seleccione una cuenta de costo o gasto para los conceptos que no son inventario.');
+  const asientos=[],extra={origen:'gastos',gastoId:g.id,referencia:g.num};
+  const desc='Factura de compra '+g.num+' — '+g.concepto;
+  if(modelo.inventario>0)asientos.push(erpCompraAsiento('asi-gasto-'+g.id,g.fecha,desc,d,c,modelo.inventario,extra));
+  if(modelo.otros>0)asientos.push(erpCompraAsiento((modelo.inventario>0?'asi-gasto-otro-':'asi-gasto-')+g.id,g.fecha,desc+' (no inventario)',otros,c,modelo.otros,extra));
+  if(g.iva>0)asientos.push(erpCompraAsiento('asi-gasto-iva-'+g.id,g.fecha,'IVA Crédito Fiscal — '+g.num,cf,c,g.iva,{...extra,esIva:true}));
+  _validarPartidaDoble(asientos,'Factura de compra',g.fecha);
+  if(erpCompraRed(modelo.inventario+modelo.otros+g.iva)!==g.total)throw Error('La distribución de importes no coincide con el total de la factura.');
+  if(modelo.inventario>0&&modelo.otros===0)g={...g,cuentaGasto:d.codigo};
+  const {nuevos,...compraInventario}=modelo;
+  g={...g,compraInventario};
+  const cambios={gastos:[g,...getGastos()],diario:getAsientos().concat(asientos)};
+  if(nuevos.length)cambios.inv_movimientos=getMovsInv().concat(nuevos);
+  if(g.estado==='pagado'){
+    const banco=getBancos().find(b=>b.id===g.bancoId);
+    if(!banco)throw Error('Seleccione el banco de pago.');
+    cambios.movimientos=getMovBancos().concat({id:'mov_compra_'+g.id,bancoId:banco.id,fecha:g.fecha,tipo:'egreso',descripcion:'Pago compra '+g.num,monto:g.total,referencia:g.referencia||'',referenciaGastoId:g.id,generadoAuto:true});
+  }
+  erpCompraCommit(cambios);cerrarModal('modal-gasto');renderGastos();mostrarToast('Factura de compra registrada sin duplicar el inventario ni el pasivo.','success');
+}
+function erpCompraAnularFactura(g){
+  if(!erpPlanRequire('inventario')||!erpPlanRequire('contabilidad'))return;
+  if(erpCompraBusy()){mostrarToast('Espere a que termine la sincronización.','warning');return;}
+  try{
+    const diario=getAsientos(),bancos=getMovBancos(),cerrados=getPeriodosCerrados(),vinc=a=>a.gastoId===g.id||a.referenciaGastoId===g.id;
+    if(cerrados.includes(g.fecha.slice(0,7))||diario.some(a=>vinc(a)&&!a.anulado&&(a.cerrado||cerrados.includes(a.fecha.slice(0,7))))||bancos.some(b=>b.referenciaGastoId===g.id&&!b.anulado&&cerrados.includes(b.fecha.slice(0,7))))throw Error('No se puede anular en un período cerrado.');
+    if((DB.get('pagos_cxp')||[]).some(p=>p.gastoRef===g.id&&p.estado!=='anulado'))throw Error('Revierta los pagos de esta factura antes de anular.');
+    const razon=prompt(g.compraInventario.modo==='oc'?'Motivo de anulación de factura. La recepción física permanecerá registrada y podrá facturarse nuevamente.':'Motivo de anulación de factura. También se revertirán los productos recibidos directamente.');if(razon===null)return;
+    const ahora=new Date().toISOString(),ids=g.compraInventario.modo==='directa'?g.compraInventario.lineas.map(l=>l.movimientoId).filter(Boolean):[];
+    const cambios=ids.length?erpCompraReversarMovs(ids,getMovsInv(),diario,razon.trim()||'No especificado'):{};
+    cambios.diario=(cambios.diario||diario).map(a=>vinc(a)&&!a.anulado?{...a,anulado:true,fechaAnulacion:ahora}:a);
+    cambios.gastos=getGastos().map(x=>x.id===g.id?{...x,estado:'anulado',fechaAnulacion:ahora,motivoAnulacion:razon.trim()||'No especificado'}:x);
+    if(bancos.some(b=>b.referenciaGastoId===g.id&&!b.anulado))cambios.movimientos=bancos.map(b=>b.referenciaGastoId===g.id?{...b,anulado:true,fechaAnulacion:ahora}:b);
+    erpCompraCommit(cambios);renderGastos();mostrarToast('Factura anulada y registro contable revertido.','success');
+  }catch(e){mostrarToast(e.message,'error');}
+}
+
+function erpCompraSeleccionarArticulo(i,id){
+  const l=_ocLineas[i],art=getArticulosInv().find(a=>a.id===id);
+  l.articuloId=art?.id||'';
+  if(art){l.descripcion=art.nombre;l.unidad=art.unidad;l.precio=calcStockArticulo(art.id).costoPromedio||0;}
+  renderLineasOC(_ocLineas);calcularTotalesOC();
+}
 function actualizarLineaOC(i, campo, val) { _ocLineas[i][campo] = val; }
 function eliminarLineaOC(i) { _ocLineas.splice(i,1); renderLineasOC(_ocLineas); calcularTotalesOC(); }
 function agregarLineaOC() {
   if (!_ocLineas) _ocLineas = [];
-  _ocLineas.push({ descripcion:'', cantidad:1, unidad:'und', precio:0 });
+  _ocLineas.push({ lineaId:erpCompraId(),articuloId:'',descripcion:'', cantidad:1, unidad:'und', precio:0 });
   renderLineasOC(_ocLineas);
 }
 
 function renderLineasOC(lineas) {
-  _ocLineas = lineas.map(l=>({...l}));
+  _ocLineas = lineas.map(l=>({...l,lineaId:l.lineaId||erpCompraId()}));
   const tbody = document.getElementById('oc-lineas-tbody');
   if (!tbody) return;
   tbody.innerHTML = '';
@@ -22925,12 +23247,12 @@ function renderLineasOC(lineas) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#9ca3af;padding:16px;font-style:italic;">Sin líneas. Haga clic en "+ Agregar línea".</td></tr>`;
     return;
   }
-  lineas.forEach((l, i) => {
+  _ocLineas.forEach((l, i) => {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td style="padding:6px 8px;"><input type="text" value="${(l.descripcion||'').replace(/"/g,'&quot;')}" oninput="actualizarLineaOC(${i},'descripcion',this.value)" style="width:100%;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;"></td>
+      <td style="padding:6px 8px;">${erpPlanCanModule('inventario')&&erpPlanCanModule('contabilidad')?`<select aria-label="Tipo de línea / artículo" onchange="erpCompraSeleccionarArticulo(${i},this.value)" style="width:100%;margin-bottom:4px;border:1px solid #cbd5e1;border-radius:5px;padding:5px;"><option value="">Gasto / servicio (no inventario)</option>${getArticulosInv().map(a=>`<option value="${erpIdentityHtml(a.id)}" ${l.articuloId===a.id?'selected':''}>${erpIdentityHtml('Inventario: '+(a.codigo||'')+' '+a.nombre+' ('+a.unidad+')')}</option>`).join('')}</select>`:''}<input type="text" value="${erpIdentityHtml(l.descripcion||'')}" oninput="actualizarLineaOC(${i},'descripcion',this.value)" style="width:100%;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;"></td>
       <td style="padding:6px 8px;text-align:center;"><input type="number" value="${erpIdentityHtml(l.cantidad||1)}" min="0.01" step="0.01" oninput="actualizarLineaOC(${i},'cantidad',this.value);calcularTotalesOC()" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
-      <td style="padding:6px 8px;text-align:center;"><input type="text" value="${erpIdentityHtml(l.unidad||'und')}" oninput="actualizarLineaOC(${i},'unidad',this.value)" style="width:70px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
+      <td style="padding:6px 8px;text-align:center;"><input type="text" value="${erpIdentityHtml(l.unidad||'und')}" ${l.articuloId?'readonly':''} oninput="actualizarLineaOC(${i},'unidad',this.value)" style="width:70px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
       <td style="padding:6px 8px;text-align:right;"><input type="number" value="${erpIdentityHtml(l.precio||0)}" min="0" step="0.01" oninput="actualizarLineaOC(${i},'precio',this.value);calcularTotalesOC()" style="width:110px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;text-align:right;"></td>
       <td style="padding:6px 10px;text-align:right;font-weight:600;font-size:12px;">Q ${fmt((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0))}</td>
       <td style="padding:6px 4px;text-align:center;"><button type="button" onclick="eliminarLineaOC(${i})" style="background:none;border:none;cursor:pointer;color:#ef4444;font-size:16px;">×</button></td>`;
@@ -22952,7 +23274,13 @@ function guardarOC() {
   const prov  = document.getElementById('oc-proveedor').value;
   if (!fecha) { mostrarToast('Ingrese la fecha de la OC','error'); return; }
   if (!prov)  { mostrarToast('Seleccione un proveedor','error'); return; }
-  const lineas = _ocLineas.filter(l=>l.descripcion.trim());
+  const lineas = _ocLineas.filter(l=>String(l.descripcion||'').trim()).map(l=>({...l,lineaId:l.lineaId||erpCompraId(),cantidad:Number(l.cantidad),precio:Number(l.precio)}));
+  const anteriorOC=getOCs().find(o=>o.id===document.getElementById('oc-id').value);
+  if(anteriorOC&&(erpCompraOC(anteriorOC)||lineas.some(l=>l.articuloId))&&anteriorOC.estado!=='borrador'){mostrarToast('Las líneas de inventario solo pueden modificarse en borrador.','error');return;}
+  if(lineas.some(l=>l.articuloId)){
+    if(!erpPlanRequire('inventario')||!erpPlanRequire('contabilidad'))return;
+    if(new Set(lineas.map(l=>l.lineaId)).size!==lineas.length||lineas.some(l=>!Number.isFinite(l.cantidad)||l.cantidad<=0||Math.abs(l.cantidad-erpCompraQty(l.cantidad))>1e-8||!Number.isFinite(l.precio)||l.precio<0||l.articuloId&&!getArticulosInv().some(a=>a.id===l.articuloId&&a.unidad===l.unidad))){mostrarToast('Verifique artículos, cantidades, unidades y precios de todas las líneas.','error');return;}
+  }
   if (!lineas.length) { mostrarToast('Agregue al menos una línea','error'); return; }
 
   /* ── Control de importes: alerta si total de lineas difiere del encabezado ── */
@@ -23112,7 +23440,7 @@ function aprobarOC(id) {
   if(!erpPlanRequire('compras'))return;
   const ocs = getOCs();
   const idx = ocs.findIndex(o=>o.id===id);
-  if (idx === -1) return;
+  if (idx === -1 || ocs[idx].estado!=='borrador') return;
   if (!confirm(`¿Aprobar la OC ${ocs[idx].numero}? Esta acción queda registrada.`)) return;
   ocs[idx].estado = 'aprobada';
   ocs[idx].aprobadoPor = 'Usuario';
@@ -23129,6 +23457,7 @@ function marcarRecibidaOC(id, parcial=false) {
   const idx = ocs.findIndex(o=>o.id===id);
   if (idx === -1) return;
   const oc = ocs[idx];
+  if(erpCompraOC(oc)){erpCompraRecibir(id,parcial);return;}
 
   /* Alerta: sin número de documento del proveedor */
   const alertas = [];
@@ -23164,6 +23493,7 @@ function anularOC(id) {
   if (idx === -1) return;
   const oc = ocs[idx];
 
+  if((oc.recepcionesInv||[]).some(r=>!r.anulado)){mostrarToast('Anule las facturas y recepciones vigentes antes de anular la OC.','error');return;}
   /* Verificar si tiene gastos activos vinculados */
   const gastosVinc = (DB.get('gastos')||[]).filter(g => g.ocId === id && g.estado !== 'anulado');
   if (gastosVinc.length) {
@@ -23209,6 +23539,7 @@ function eliminarOC(id) {
   const ocs = getOCs();
   const oc = ocs.find(o=>o.id===id);
   if (!oc) return;
+  if(oc.recepcionesInv?.length||erpCompraOC(oc)&&oc.estado!=='borrador'){mostrarToast('Conserve el historial de compras: anule la OC en lugar de eliminarla.','error');return;}
   if (!confirm(`¿Eliminar la OC ${oc.numero} (${oc.proveedor||'sin proveedor'})?\n\nEsta acción no se puede deshacer.`)) return;
   setOCs(ocs.filter(o=>o.id!==id));
   renderOC();
@@ -23277,10 +23608,18 @@ function verOC(id) {
     bts += ` <button class="btn btn-secondary" onclick="cerrarModal('modal-oc-ver');abrirModalOC('${erpSecurityJsArg(oc.id)}')">✏️ Editar</button>
              <button class="btn btn-primary" onclick="aprobarOC('${erpSecurityJsArg(oc.id)}')">✅ Aprobar OC</button>
              <button class="btn" style="background:#ef4444;color:#fff;" onclick="anularOC('${erpSecurityJsArg(oc.id)}')">🚫 Anular</button>`;
-  } else if (oc.estado === 'aprobada') {
+  } else if (oc.estado === 'aprobada' || (erpCompraOC(oc)&&oc.estado==='recibida_parcial')) {
     bts += ` <button class="btn btn-secondary" onclick="marcarRecibidaOC('${erpSecurityJsArg(oc.id)}',true)">📦 Recibida Parcial</button>
              <button class="btn btn-primary" onclick="marcarRecibidaOC('${erpSecurityJsArg(oc.id)}',false)">✅ Recibida Completa</button>
              <button class="btn" style="background:#ef4444;color:#fff;" onclick="anularOC('${erpSecurityJsArg(oc.id)}')">🚫 Anular</button>`;
+  }
+  if(erpCompraOC(oc)){
+    const recs=oc.recepcionesInv||[];
+    document.getElementById('modal-oc-ver-body').innerHTML+='<div style="margin-top:12px;border:1px solid #cbd5e1;border-radius:8px;padding:10px;"><strong>Recepciones por artículo</strong>'+
+      (oc.lineas||[]).map(l=>'<div>'+erpIdentityHtml((l.articuloId?'Inventario: ':'Servicio/gasto: ')+l.descripcion)+' — '+erpCompraRecibido(oc,l.lineaId)+' / '+erpIdentityHtml(l.cantidad)+' '+erpIdentityHtml(l.unidad)+'</div>').join('')+
+      recs.map(r=>'<div style="padding:8px 0;border-top:1px solid #e2e8f0;">'+erpIdentityHtml(r.fecha)+' · Q '+fmt(r.lineas.reduce((n,l)=>n+l.importe,0))+' · '+erpIdentityHtml(r.anulado?'Anulada':erpCompraFacturada(oc.id,r.id)?'Facturada':'Pendiente de factura')+
+        (!r.anulado&&!erpCompraFacturada(oc.id,r.id)?' <button class="btn btn-sm btn-secondary" onclick="erpCompraAnularRec(\''+erpSecurityJsArg(oc.id)+'\',\''+erpSecurityJsArg(r.id)+'\')">Anular recepción</button>':'')+'</div>').join('')+'</div>';
+    if(oc.estado==='recibida')bts+=' <button class="btn btn-secondary" onclick="anularOC(\''+erpSecurityJsArg(oc.id)+'\')">Anular OC</button>';
   }
   document.getElementById('modal-oc-ver-footer').innerHTML = bts;
   abrirModal('modal-oc-ver');
@@ -23490,7 +23829,7 @@ function renderOC() {
 
   // OCs huérfanas: recibidas (total o parcial) sin ningún gasto vinculado
   const esHuerfana = o =>
-    ['recibida','recibida_parcial'].includes(o.estado) && !ocsConGasto.has(o.id);
+    ['recibida','recibida_parcial'].includes(o.estado) && (erpCompraOC(o)?erpCompraRecepcionesDisponibles(o).length>0:!ocsConGasto.has(o.id));
 
   let ocs = getOCs();
   const q   = (document.getElementById('oc-buscar')?.value||'').toLowerCase();
@@ -23552,7 +23891,7 @@ function renderOC() {
 
   tbody.innerHTML = ocs.map(o => {
     const recibida   = ['recibida','recibida_parcial'].includes(o.estado);
-    const operada    = ocsConGasto.has(o.id);
+    const operada    = erpCompraOC(o)?!erpCompraRecepcionesDisponibles(o).length&&ocsConGasto.has(o.id):ocsConGasto.has(o.id);
     const huerfana   = recibida && !operada;
     const gastosDeEstaOC = gastos.filter(g => g.ocId === o.id && g.estado !== 'anulado');
     const nGastos    = gastosDeEstaOC.length;
@@ -23604,6 +23943,7 @@ function poblarSelectOCEnGasto(proveedorId='') {
   const ocIdActual = sel.dataset.ocActual || ''; // OC ya asignada al gasto que se está editando
   const ocs = getOCs().filter(o => {
     if (!['aprobada','recibida_parcial','recibida'].includes(o.estado)) return false;
+    if(erpCompraOC(o))return o.id===ocIdActual||o.estado==='aprobada'||erpCompraRecepcionesDisponibles(o).length>0;
     if (o.estado === 'recibida_parcial') return true; // parcial siempre disponible
     if (o.id === ocIdActual) return true;             // la que ya tenía asignada al editar
     return !ocsOperadas.has(o.id);                   // aprobada/recibida sin gasto activo
@@ -23636,7 +23976,7 @@ function importarLineasOCEnGasto() {
   // Si se limpió la OC → rehabilitar el select de proyecto
   if (!ocId) {
     if (selProy) { selProy.disabled = false; selProy.style.opacity = ''; selProy.title = ''; }
-    gastoHonCargar();return;
+    gastoHonCargar();erpCompraFacturaPanel();return;
   }
 
   const oc = getOCs().find(o => o.id === ocId);
@@ -23664,6 +24004,7 @@ function importarLineasOCEnGasto() {
     selProy.title = 'El proyecto se hereda de la Orden de Compra seleccionada';
   }
 
+  erpCompraFacturaPanel();
   mostrarToast(`Datos importados de ${oc.numero}`, 'success');
 }
 
