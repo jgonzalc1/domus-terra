@@ -1126,7 +1126,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
   <div class="sidebar-logo">
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
-    <span id="sidebar-subtitulo">Panel de Control</span><button type="button" class="btn btn-secondary" style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div><div id="erp-plan-status" style="font-size:11px;color:#e2e8f0;margin-top:5px" aria-live="polite">Plan sin verificar</div><style>.nav-item[data-dt-plan-bloqueado]{opacity:.52;cursor:not-allowed}</style>
+    <span id="sidebar-subtitulo">Panel de Control</span><button id="erp-tenant-switch" type="button" class="btn btn-secondary" hidden style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div id="erp-tenant-switcher" hidden style="margin-top:8px;color:#e2e8f0;text-align:left"><label for="erp-tenant-switch-select" style="font-size:12px">Seleccione otra empresa</label><select id="erp-tenant-switch-select" class="form-control" style="width:100%;margin:6px 0"></select><button type="button" class="btn btn-primary" style="width:100%;margin-bottom:6px" onclick="erpConfirmarCambioEmpresa()">Cambiar</button><button type="button" class="btn btn-secondary" style="width:100%" onclick="erpCerrarSelectorEmpresa()">Cancelar</button></div><style>#erp-tenant-switch[hidden],#erp-tenant-switcher[hidden]{display:none!important}</style><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div><div id="erp-plan-status" style="font-size:11px;color:#e2e8f0;margin-top:5px" aria-live="polite">Plan sin verificar</div><style>.nav-item[data-dt-plan-bloqueado]{opacity:.52;cursor:not-allowed}</style>
     <div class="sidebar-profile"><img id="sidebar-profile-photo" alt="" hidden><div><div id="sidebar-user-name"></div><div id="sidebar-user-role" class="sidebar-profile-role"></div></div></div>
     <button type="button" id="sb-status" title="Consultar estado de sincronización" onclick="erpOpenSyncStatus()" style="font:inherit;font-size:11px;margin-top:6px;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,0.1);color:#e2e8f0;cursor:pointer;display:inline-flex;align-items:flex-start;gap:6px;text-align:left;max-width:100%;white-space:normal;line-height:1.35;"><span id="sb-sync-dot" aria-hidden="true" style="color:#94a3b8;">●</span><span style="min-width:0;"><span id="sb-sync-label" style="display:block;font-weight:600;">Conectando…</span><span id="sb-sync-details" style="display:block;font-size:10px;color:#cbd5e1;overflow-wrap:anywhere;"></span></span></button>
   </div>
@@ -7286,11 +7286,11 @@ function erpPlanRenderNav(){
  // Ingresos y gastos no dependen de que la pantalla de Contabilidad esté contratada.
  if(!erpPlanCanView('contabilidad')&&(erpPlanCanView('ingresos')||erpPlanCanView('gastos')))document.getElementById('submenu-finanzas').style.display='block';
 }
-function erpTenantLock(){erpPlanContext=null;erpTenantBridge.lock();erpTenantChoices=[];erpTenantPickerActor='';try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpCerrarSelectorEmpresa(){document.getElementById('erp-tenant-switcher').hidden=true;}
+function erpTenantSetChoices(actor,choices){erpTenantChoices=choices;erpTenantPickerActor=actor;document.getElementById('erp-tenant-switch').hidden=choices.length<2;erpCerrarSelectorEmpresa();}
+function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
-async function erpTenantEnsureCompany(actor,version){
- const existing=erpTenantBridge.current();
- if(existing?.actor===actor){const a=await _sbClient.schema('erp_multi').rpc('es_admin_empresa',{p_empresa:existing.empresa});if(a.error||a.data!==true)throw Error('La empresa ya no está autorizada');return version===erpAuthGeneration;}
+async function erpTenantListCompanies(){
  const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
  const out=[],seen=new Set();
  for(const m of list.data){
@@ -7301,11 +7301,18 @@ async function erpTenantEnsureCompany(actor,version){
    if(identity.error||!identity.data||identity.data.empresa_id!==empresa)throw Error('Identidad empresarial no disponible');
    out.push({empresa,nombre:String(identity.data.datos?.nombreEmpresa||identity.data.datos?.razonSocial||'Empresa')});
  }
- if(version!==erpAuthGeneration)return false;if(!out.length)throw Error('No hay una empresa administradora habilitada para esta cuenta');
+ return out;
+}
+async function erpTenantEnsureCompany(actor,version){
+ const existing=erpTenantBridge.current(),out=await erpTenantListCompanies();
+ if(version!==erpAuthGeneration)return false;
+ if(!out.length)throw Error('No hay una empresa administradora habilitada para esta cuenta');
+ if(existing){if(existing.actor!==actor||!out.some(c=>c.empresa===existing.empresa))throw Error('La empresa ya no está autorizada');erpTenantSetChoices(actor,out);return true;}
+ erpTenantSetChoices(actor,out);
  let saved=null;try{saved=JSON.parse(sessionStorage.getItem(ERP_TENANT_SELECTION)||'null');}catch(_){}
  const selected=out.find(x=>saved?.actor===actor&&saved.empresa===x.empresa)||(out.length===1?out[0]:null);
  if(!selected){
-   erpTenantChoices=out;erpTenantPickerActor=actor;const select=document.getElementById('erp-tenant-select');select.replaceChildren();
+   const select=document.getElementById('erp-tenant-select');select.replaceChildren();
    for(const c of out){const option=document.createElement('option');option.value=c.empresa;option.textContent=c.nombre;select.append(option);}
    document.getElementById('auth-form').style.display='none';document.getElementById('auth-mfa-form').style.display='none';document.getElementById('erp-tenant-picker').hidden=false;
    return false;
@@ -7315,10 +7322,24 @@ async function erpTenantEnsureCompany(actor,version){
  erpTenantBridge.bind(actor,selected.empresa);document.getElementById('erp-tenant-picker').hidden=true;return true;
 }
 function erpConfirmarEmpresa(){const id=document.getElementById('erp-tenant-select').value;if(!erpTenantPickerActor||!erpTenantChoices.some(c=>c.empresa===id))return;erpTenantRemember(erpTenantPickerActor,id);location.reload();}
+function erpCambioEmpresaOcupado(){return erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||erpBackupBusy||erpIdentitySaving||erpProfileSaving||erpMailSaving||DB._queues.size;}
 function erpCambiarEmpresa(){
- if(!erpTenantBridge.current()||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||erpBackupBusy||erpIdentitySaving||erpProfileSaving||erpMailSaving||DB._queues.size){mostrarToast('Espere a que terminen las operaciones de guardado o respaldo.','warning');return;}
- if(!confirm('¿Cambiar de empresa? Los cambios pendientes se conservarán en la caché de la empresa actual. Se recargará el ERP.'))return;
- ++erpAuthGeneration;_sbConnected=false;erpStopBackup();authMostrarOverlay(true);erpTenantLock();erpSecurityRecordActivity(Date.now());location.reload();
+ const scope=erpTenantBridge.current();
+ if(!_sbConnected||!scope||scope.actor!==erpTenantPickerActor)return;
+ if(erpCambioEmpresaOcupado()){mostrarToast('Espere a que terminen las operaciones de guardado o respaldo.','warning');return;}
+ const alternatives=erpTenantChoices.filter(c=>c.empresa!==scope.empresa);
+ if(!alternatives.length){erpTenantSetChoices(scope.actor,erpTenantChoices);return;}
+ const select=document.getElementById('erp-tenant-switch-select');select.replaceChildren();
+ for(const c of alternatives){const option=document.createElement('option');option.value=c.empresa;option.textContent=c.nombre;select.append(option);}
+ document.getElementById('erp-tenant-switcher').hidden=false;
+ select.focus();
+}
+function erpConfirmarCambioEmpresa(){
+ const scope=erpTenantBridge.current(),id=document.getElementById('erp-tenant-switch-select').value;
+ if(!_sbConnected||!scope||scope.actor!==erpTenantPickerActor||id===scope.empresa||!erpTenantChoices.some(c=>c.empresa===id)||document.getElementById('erp-tenant-switcher').hidden)return;
+ if(erpCambioEmpresaOcupado()){mostrarToast('Espere a que terminen las operaciones de guardado o respaldo.','warning');return;}
+ try{erpTenantRemember(scope.actor,id);}catch(_){mostrarToast('No se pudo conservar la selección de empresa. No se realizará el cambio.','warning');return;}
+ ++erpAuthGeneration;_sbConnected=false;erpStopBackup();authMostrarOverlay(true);erpTenantLock({preserveSelection:true});location.reload();
 }
 async function erpTenantHydrate(actor,version){
  const scope=erpTenantBridge.current();if(!scope||scope.actor!==actor)throw Error('Empresa no autorizada');
@@ -7762,6 +7783,7 @@ async function erpAcceptSession(session){
   if(erpSecurityIdleLocking)return false;
   if(_sbConnected&&erpSecurityLastActivity&&Date.now()-erpSecurityLastActivity>=ERP_SECURITY_IDLE_MS){await erpSecurityCheckIdle();return false;}
   const version=++erpAuthGeneration;
+  erpCerrarSelectorEmpresa();
   if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
   if(!session){erpTenantLock();if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
