@@ -3697,26 +3697,29 @@
 
   <!-- CONTABILIDAD -->
   <div id="view-contabilidad" class="view">
-    <div class="topbar">
+    <div class="topbar" style="flex-wrap:wrap;gap:12px;">
       <div>
         <div class="page-title">Contabilidad</div>
         <div class="page-subtitle">Sistema contable con partida doble — Domus Terra</div>
       </div>
-      <div style="display:flex;gap:10px;align-items:center;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;">
         <button class="btn btn-primary" onclick="showContaTab('diario'); abrirModalAsiento()">+ Nuevo Asiento</button>
         <button id="conta-imprimir-diario" class="btn btn-secondary" style="display:none;" onclick="imprimirDiarioGeneral()">🖨 Imprimir Diario</button>
         <button id="conta-imprimir-mayor" class="btn btn-secondary" style="display:none;" onclick="imprimirLibroMayor()" title="Imprimir Libro Mayor completo">🖨 Imprimir Libro Mayor</button>
+        <button id="conta-imprimir-estados" class="btn btn-secondary" style="display:none;" onclick="imprimirEstados()">🖨 Imprimir / PDF</button>
+        <button id="conta-imprimir-libros" class="btn btn-secondary" style="display:none;" onclick="exportarLibroPDF()">🖨 Imprimir / PDF</button>
+        <button id="conta-descargar-xlsx" class="btn btn-secondary" style="display:none;" onclick="descargarContaXlsx(this.dataset.tab)" title="Hoja de cálculo XLSX compatible con Excel, Google Sheets y LibreOffice">📊 Descargar Excel (.xlsx)</button>
       </div>
     </div>
 
     <!-- Tabs -->
-    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;background:#fff;border-radius:8px 8px 0 0;overflow:hidden;">
+    <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;background:#fff;border-radius:8px 8px 0 0;overflow-x:auto;white-space:nowrap;">
       <button id="conta-tab-dashboard" onclick="showContaTab('dashboard')" style="padding:12px 22px;border:none;background:#1A56DB;color:#fff;font-weight:600;cursor:pointer;font-size:13px;">📊 Resumen</button>
       <button id="conta-tab-cuentas"   onclick="showContaTab('cuentas')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📂 Catálogo de Cuentas</button>
       <button id="conta-tab-diario"    onclick="showContaTab('diario')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Diario General</button>
       <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
-      <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libros Contables</button>
+      <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libro de Compras y Ventas</button>
       <button id="conta-tab-cierre"   onclick="showContaTab('cierre')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🔒 Cierre de Períodos</button>
     </div>
 
@@ -3869,9 +3872,6 @@
               <div id="estados-meses-checks" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
             </div>
           </div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-secondary" onclick="imprimirEstados()">🖨 Imprimir / PDF</button>
-          </div>
         </div>
         <!-- Sub-tabs -->
         <div style="display:flex;gap:0;border-bottom:2px solid var(--borde);margin-bottom:20px;">
@@ -3904,10 +3904,6 @@
             <label style="font-size:13px;font-weight:500;">Período:</label>
             <input type="month" id="libro-mes" class="search-bar" style="width:160px;" onchange="renderLibros()">
             <span id="libro-total-label" style="margin-left:8px;font-size:13px;font-weight:600;color:#1A56DB;"></span>
-          </div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-secondary" onclick="exportarLibroCSV()" title="Exportar a Excel (CSV)">📊 Excel</button>
-            <button class="btn btn-secondary" onclick="exportarLibroPDF()" title="Exportar a PDF imprimible">🖨️ PDF</button>
           </div>
         </div>
         <!-- Resumen IVA del período -->
@@ -17495,6 +17491,12 @@ function showContaTab(tab) {
   if(imprimirDiarioBtn) imprimirDiarioBtn.style.display=tab==='diario'?'':'none';
   const imprimirMayorBtn=document.getElementById('conta-imprimir-mayor');
   if(imprimirMayorBtn) imprimirMayorBtn.style.display=tab==='mayor'?'':'none';
+  const imprimirEstadosBtn=document.getElementById('conta-imprimir-estados');
+  if(imprimirEstadosBtn) imprimirEstadosBtn.style.display=tab==='estados'?'':'none';
+  const imprimirLibrosBtn=document.getElementById('conta-imprimir-libros');
+  if(imprimirLibrosBtn) imprimirLibrosBtn.style.display=tab==='libros'?'':'none';
+  const xlsxBtn=document.getElementById('conta-descargar-xlsx');
+  if(xlsxBtn){xlsxBtn.style.display=['diario','mayor','estados','libros'].includes(tab)?'':'none';xlsxBtn.dataset.tab=tab;}
   CONTA_TABS.forEach(t => {
     const panel = document.getElementById('conta-panel-' + t);
     const btn   = document.getElementById('conta-tab-' + t);
@@ -20775,6 +20777,106 @@ function estadoPrintHTML(m){
     '</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir / Guardar PDF</button><button class="sec" onclick="window.close()">Cerrar</button></div>'+bloques.map(tabla).join('')+
     '<script>window.addEventListener("load",()=>{setTimeout(()=>window.print(),200)},{once:true});<\/script></body></html>';
 }
+// Exportaciones XLSX nativas (Open XML + ZIP sin compresión), sin servicios externos.
+function contaXlsxXML(v){return erpIdentityHtml(String(v??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,''));}
+function contaXlsxCol(i){let s='';for(i++;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;}
+function contaXlsxZip(files){
+  const enc=new TextEncoder(),parts=[],central=[],tabla=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i&1)?(0xedb88320^(i>>>1)):i>>>1;return i>>>0;});
+  const crc=bytes=>{let c=0xffffffff;for(const b of bytes)c=tabla[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;};
+  const h=(n,fields)=>{const b=new Uint8Array(n),v=new DataView(b.buffer);for(const [p,z,x] of fields)z===2?v.setUint16(p,x,true):v.setUint32(p,x,true);return b;};
+  let offset=0,centralSize=0;
+  for(const [nombre,contenido] of Object.entries(files)){
+    const name=enc.encode(nombre),data=enc.encode(contenido),sum=crc(data);
+    const local=h(30,[[0,4,0x04034b50],[4,2,20],[12,2,33],[14,4,sum],[18,4,data.length],[22,4,data.length],[26,2,name.length]]);
+    const cen=h(46,[[0,4,0x02014b50],[4,2,20],[6,2,20],[14,2,33],[16,4,sum],[20,4,data.length],[24,4,data.length],[28,2,name.length],[42,4,offset]]);
+    parts.push(local,name,data);central.push(cen,name);offset+=local.length+name.length+data.length;centralSize+=cen.length+name.length;
+  }
+  const n=Object.keys(files).length,end=h(22,[[0,4,0x06054b50],[8,2,n],[10,2,n],[12,4,centralSize],[16,4,offset]]);
+  const out=new Uint8Array(offset+centralSize+end.length);let p=0;for(const b of [...parts,...central,end]){out.set(b,p);p+=b.length;}return out;
+}
+function contaXlsxLibro(hojas){
+  const x=contaXlsxXML,ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pr='http://schemas.openxmlformats.org/package/2006/relationships',xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files={};
+  files['[Content_Types].xml']=xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+hojas.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>';
+  files['_rels/.rels']=xml+'<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  files['xl/workbook.xml']=xml+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+hojas.map((s,i)=>'<sheet name="'+x(s.nombre)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>';
+  files['xl/_rels/workbook.xml.rels']=xml+'<Relationships xmlns="'+pr+'">'+hojas.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(hojas.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>';
+  files['xl/styles.xml']=xml+'<styleSheet xmlns="'+ns+'"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FF173B59"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173B59"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  hojas.forEach((s,i)=>{
+    const meta=s.meta.map(v=>({v:[v]})),rows=[...meta,{v:s.headers,header:true},...s.rows],head=meta.length+1,n=s.headers.length,last=contaXlsxCol(n-1);
+    const data=rows.map((r,j)=>'<row r="'+(j+1)+'">'+r.v.map((v,k)=>{
+      if(v===null||v===undefined||v==='')return '';
+      const ref=contaXlsxCol(k)+(j+1),num=typeof v==='number';
+      if(num&&!Number.isFinite(v))throw Error('Importe inválido en el informe.');
+      const style=r.header?2:r.total?(num?4:3):num?(r.integer&&r.integer.includes(k)?0:1):0;
+      return '<c r="'+ref+'" s="'+style+'"'+(num?'><v>'+v+'</v>':' t="inlineStr"><is><t xml:space="preserve">'+x(v)+'</t></is>')+'</c>';
+    }).join('')+'</row>').join('');
+    const merges=meta.length?'<mergeCells count="'+meta.length+'">'+meta.map((_,j)=>'<mergeCell ref="A'+(j+1)+':'+last+(j+1)+'"/>').join('')+'</mergeCells>':'';
+    files['xl/worksheets/sheet'+(i+1)+'.xml']=xml+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+head+'" topLeftCell="A'+(head+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+s.headers.map((_,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+(s.widths?.[k]||18)+'" customWidth="1"/>').join('')+'</cols><sheetData>'+data+'</sheetData>'+merges+'<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>';
+  });
+  return contaXlsxZip(files);
+}
+function contaXlsxMonto(v,sym='Q'){
+  let s=String(v??'').trim();if(!s)return null;if(/^[—–-]$/.test(s))return 0;
+  let neg=/^\(.*\)$/.test(s);s=s.replace(/^\(|\)$/g,'').replace(/−/g,'-').replace(/\s/g,'');
+  for(const p of [...new Set([String(sym).replace(/\s/g,''),'GTQ','Q'])].filter(Boolean).sort((a,b)=>b.length-a.length)){if(s.startsWith(p)){s=s.slice(p.length);break;}if(s.startsWith('-'+p)){s='-'+s.slice(p.length+1);break;}}
+  if(!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(s))throw Error('No se pudo interpretar el importe del informe: '+v);
+  const n=Number(s.replace(/,/g,''));return neg?-n:n;
+}
+function contaXlsxMeta(titulo,periodo,nota=''){
+  const e=estadoPrintEmpresa();return [e.empresa+(e.razon&&e.razon!==e.empresa?' — '+e.razon:''),'NIT: '+(e.nit||'No configurado')+(e.direccion?' | '+e.direccion:''),titulo,'Período: '+periodo+' | Emisión: '+new Intl.DateTimeFormat('es-GT',{timeZone:'America/Guatemala'}).format(new Date()),nota||'Importes en la moneda del informe.'];
+}
+function contaXlsxDiario(){
+  const m=diarioPrintModelo(getAsientos(),document.getElementById('diario-mes')?.value||'',document.getElementById('diario-buscar')?.value||''),periodo=m.mes?estadoPrintMes(m.mes):'Todos los períodos';
+  return [{nombre:'Diario General',meta:contaXlsxMeta('Diario General',periodo,'Anulados excluidos de totales. Importes en Q.'+(m.buscar?' Búsqueda: '+m.buscar:'')),headers:['No.','Fecha','Descripción','Referencia','Cuenta débito','Cuenta crédito','Debe (Q)','Haber (Q)','Estado'],widths:[9,14,55,24,38,38,18,18,14],rows:[...m.filas.map(f=>({v:[f.numero,f.fecha,f.descripcion,f.referencia,f.debito,f.credito,f.monto,f.monto,f.anulado?'Anulado':'Vigente'],integer:[0]})),{v:['TOTALES VIGENTES','','','','','',m.total,m.total,''],total:true}]}];
+}
+function contaXlsxMayorModelo(cuentas,asientos,mes){
+  const mapa=new Map(cuentas.filter(c=>!c.grupo).map(c=>[c.id,{c,db:0,cr:0,movs:[]}]));
+  for(const a of asientos.filter(a=>!a.anulado&&(!mes||String(a.fecha).startsWith(mes)))){
+    const n=Number(a.monto);if(!Number.isFinite(n))throw Error('Asiento con importe inválido.');
+    for(const [id,lado] of [[a.debitoId,'db'],[a.creditoId,'cr']]){const s=mapa.get(id);if(s){s[lado]+=Math.round(n*100);s.movs.push({a,n:Math.round(n*100),lado});}}
+  }
+  const resumen=[],detalle=[];let db=0,cr=0;
+  for(const s of [...mapa.values()].filter(s=>s.db>0||s.cr>0).sort((a,b)=>String(a.c.codigo).localeCompare(String(b.c.codigo)))){
+    const c=s.c,sign=c.naturaleza==='deudora'?1:-1;let saldo=0;
+    resumen.push({v:[String(c.codigo),c.nombre,c.naturaleza,s.db/100,s.cr/100,sign*(s.db-s.cr)/100]});db+=s.db;cr+=s.cr;
+    for(const m of s.movs.sort((a,b)=>String(a.a.fecha).localeCompare(String(b.a.fecha)))){const d=m.lado==='db'?m.n:0,h=m.lado==='cr'?m.n:0;saldo+=sign*(d-h);detalle.push({v:[String(c.codigo),c.nombre,m.a.fecha,m.a.descripcion,m.a.referencia||'',d/100,h/100,saldo/100]});}
+  }
+  resumen.push({v:['TOTALES','','',db/100,cr/100,null],total:true});return {resumen,detalle};
+}
+function contaXlsxMayor(){
+  const mes=document.getElementById('mayor-mes')?.value||'',periodo=mes?estadoPrintMes(mes):'Todos los períodos',m=contaXlsxMayorModelo(getCuentas(),getAsientosActivos(),mes),meta=contaXlsxMeta('Libro Mayor completo',periodo,'Todas las cuentas con movimientos vigentes; saldo según naturaleza de la cuenta. Importes en Q.');
+  return [{nombre:'Resumen por cuenta',meta,headers:['Código','Cuenta','Naturaleza','Débitos (Q)','Créditos (Q)','Saldo (Q)'],widths:[17,48,17,20,20,20],rows:m.resumen},{nombre:'Detalle de movimientos',meta,headers:['Código','Cuenta','Fecha','Descripción','Referencia','Debe (Q)','Haber (Q)','Saldo acumulado (Q)'],widths:[17,40,14,55,26,19,19,24],rows:m.detalle}];
+}
+function contaXlsxEstados(){
+  const tab=document.getElementById('est-panel-balance')?.style.display==='none'?'resultados':'balance',m=estadoPrintModelo(tab,document.getElementById(tab==='resultados'?'est-resultados-render':'est-balance-render')),sym=m.multi?(getConfig().simboloMoneda||'Q'):'Q';
+  return [{nombre:tab==='balance'?'Balance General':'Estado de Resultados',meta:contaXlsxMeta(m.titulo,m.multi?m.meses.map(estadoPrintMes).join(' · '):m.periodo,'Importes expresados en '+sym+'. Se exportan los valores de la vista seleccionada.'),headers:['Código','Cuenta / concepto',...m.cols],widths:[18,55,...m.cols.map(()=>21)],rows:m.filas.map(f=>({v:[f.codigo,f.nombre,...f.valores.map(v=>contaXlsxMonto(v,sym))],total:f.clase!=='detalle'}))}];
+}
+function contaXlsxTablaLibro(tab,table,periodo){
+  if(!table)throw Error('No se encontró el libro. Vuelva a seleccionar el período.');
+  const ventas=tab==='ventas',nombre=ventas?'Libro de Ventas':'Libro de Compras';
+  const rows=[];
+  for(const tr of Array.from(table.rows)){
+    const cells=Array.from(tr.cells);if(!cells.length||cells[0].tagName==='TH')continue;
+    if(cells.length===1)continue;
+    let v=[];for(const c of cells){v.push(c.textContent.trim());for(let j=1;j<c.colSpan;j++)v.push('');}
+    if(v.length!==10)throw Error('Las columnas del libro no coinciden con el formato esperado.');
+    const total=cells[0].colSpan===5;v=v.map((x,j)=>j>=5?contaXlsxMonto(x):x);rows.push({v,total});
+  }
+  return [{nombre,meta:contaXlsxMeta(nombre,periodo,'Importes en Q; valores y totales de la vista seleccionada.'),headers:['Fecha','Tipo documento','Serie/No.',ventas?'NIT cliente':'NIT proveedor',ventas?'Cliente':'Proveedor','Base s/IVA (Q)','IVA (12%) (Q)','Exento (Q)','Peq. Contrib. (Q)','Total (Q)'],widths:[14,20,22,20,40,18,18,18,20,18],rows}];
+}
+function contaXlsxIVA(){
+  const tab=_libroActivo||'ventas',mes=document.getElementById('libro-mes')?.value||'';
+  return contaXlsxTablaLibro(tab,document.getElementById(tab==='ventas'?'lib-ventas-panel':'lib-compras-panel')?.querySelector('table'),mes?estadoPrintMes(mes):'Todos los períodos');
+}
+function descargarContaXlsx(tipo){
+  try{
+    const hojas=({diario:contaXlsxDiario,mayor:contaXlsxMayor,estados:contaXlsxEstados,libros:contaXlsxIVA})[tipo]();
+    const bytes=contaXlsxLibro(hojas),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+    a.href=url;a.download=hojas[0].nombre.replace(/\s+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch(e){mostrarToast('No se pudo descargar la hoja de cálculo: '+e.message,'error');}
+}
+
 function imprimirEstados(){
   try{
     const tab=document.getElementById('est-panel-balance')?.style.display==='none'?'resultados':'balance';
