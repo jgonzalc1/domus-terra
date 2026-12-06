@@ -7137,7 +7137,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           <div><span style="font-size:11px;color:var(--gris);text-transform:uppercase;letter-spacing:0.8px;">Teléfono</span><div style="font-size:13px;" id="cot-tel">—</div></div>
         </div>
       </div>
-      <div style="background:#f8fafc;border:1px solid var(--borde);border-radius:8px;padding:12px;margin-bottom:16px;"><div style="font-weight:600;font-size:12px;margin-bottom:8px;">Planificación del proyecto (opcional, uso interno)</div><div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div style="grid-column:1/-1;"><label for="cot-ubicacion">Ubicación de la obra</label><input class="form-control" id="cot-ubicacion" placeholder="Ciudad, zona, dirección"></div><div><label for="cot-inicio-proy">Inicio estimado</label><input class="form-control" id="cot-inicio-proy" type="date"></div><div><label for="cot-fin-proy">Fin estimado</label><input class="form-control" id="cot-fin-proy" type="date"></div></div></div>
+      <div id="cot-planificacion-proyecto" style="background:#f8fafc;border:1px solid var(--borde);border-radius:8px;padding:12px;margin-bottom:16px;"><div style="font-weight:600;font-size:12px;margin-bottom:8px;">Planificación del proyecto (opcional, uso interno)</div><div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div style="grid-column:1/-1;"><label for="cot-ubicacion">Ubicación de la obra</label><input class="form-control" id="cot-ubicacion" placeholder="Ciudad, zona, dirección"></div><div><label for="cot-inicio-proy">Inicio estimado</label><input class="form-control" id="cot-inicio-proy" type="date"></div><div><label for="cot-fin-proy">Fin estimado</label><input class="form-control" id="cot-fin-proy" type="date"></div></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <span style="font-weight:500;font-size:13px;">Servicios / Ítems</span>
         <button class="btn btn-secondary btn-sm" onclick="agregarFilaCotizacion()">+ Agregar línea</button>
@@ -21851,6 +21851,12 @@ function abrirCotizacionStandalone() {
   abrirCotizacion(clienteMin.id);
 }
 
+function erpCotProyectoFormUI(){
+  const allowed=erpPlanCanModule('proyectos');
+  document.getElementById('cot-proyecto').parentElement.style.display=allowed?'':'none';
+  document.getElementById('cot-planificacion-proyecto').style.display=allowed?'':'none';
+  for(const id of ['cot-ubicacion','cot-inicio-proy','cot-fin-proy'])document.getElementById(id).disabled=!allowed;
+}
 function abrirCotizacion(id) {
   let c = getClientes().find(x=>x.id===id);
   /* Modo standalone: si no existe cliente, ofrecer crear uno mínimo */
@@ -21893,6 +21899,7 @@ function abrirCotizacion(id) {
     const tasaMap = { general: '12%', pequeno: '0% (Pcte.)', opcional: '5%', exento: '0% (Exento)' };
     ivaLabelEl.textContent = tasaMap[reg] || '12%';
   }
+  erpCotProyectoFormUI();
   abrirModal('modal-cotizacion');
 }
 
@@ -21960,7 +21967,9 @@ function calcularTotalesCotizacion() {
 /* ── Recolecta datos del formulario de cotización ── */
 function _leerDatosCotizacion() {
   const nombre       = document.getElementById('cot-nombre').textContent;
-  const proyecto     = document.getElementById('cot-proyecto').textContent;
+  const permiteProyecto=erpPlanCanModule('proyectos');
+  const anterior=cotEditandoId?getCotizaciones(cotClienteId).find(c=>c.id===cotEditandoId):null;
+  const proyecto=permiteProyecto?document.getElementById('cot-proyecto').textContent:(anterior?.proyecto??'');
   const email        = document.getElementById('cot-email').textContent;
   const tel          = document.getElementById('cot-tel').textContent;
   const notas        = document.getElementById('cot-notas').value;
@@ -21980,14 +21989,14 @@ function _leerDatosCotizacion() {
     const tasaIvaItem = getIvaCot();
     itemsCot.push({ titulo, cantidad: Math.max(0,parseFloat(cantidad)||0), desc, sub: parseFloat(sub)||0, tasaIva: tasaIvaItem });
   });
-  const ubicacion=document.getElementById('cot-ubicacion').value.trim(),fechaInicio=document.getElementById('cot-inicio-proy').value,fechaFin=document.getElementById('cot-fin-proy').value;
+  const ubicacion=permiteProyecto?document.getElementById('cot-ubicacion').value.trim():(anterior?.ubicacion??''),fechaInicio=permiteProyecto?document.getElementById('cot-inicio-proy').value:(anterior?.fechaInicio??''),fechaFin=permiteProyecto?document.getElementById('cot-fin-proy').value:(anterior?.fechaFin??'');
   return { nombre, proyecto, email, tel, notas, numeroCot, fechaCotISO, fechaCot, totalSub, totalIva, totalTotal, itemsCot, ubicacion, fechaInicio, fechaFin };
 }
 
 /* ── Guardar cotización sin imprimir ── */
 function guardarCotizacion() {
   const d = _leerDatosCotizacion();
-  if(d.fechaInicio&&d.fechaFin&&d.fechaFin<d.fechaInicio){mostrarToast('La fecha de fin no puede ser anterior al inicio.','error');return false;}
+  if(erpPlanCanModule('proyectos')&&d.fechaInicio&&d.fechaFin&&d.fechaFin<d.fechaInicio){mostrarToast('La fecha de fin no puede ser anterior al inicio.','error');return false;}
   if (!d.itemsCot.length || d.itemsCot.some(it => !Number.isFinite(it.cantidad) || it.cantidad <= 0 || !Number.isFinite(it.sub) || it.sub < 0)) { mostrarToast('Verifique cantidades positivas y precios válidos.', 'error'); return; }
   if (!cotClienteId) { mostrarToast('No hay cliente seleccionado', 'error'); return false; }
   if(getCotizaciones().some(c=>c.numero===d.numeroCot&&c.id!==cotEditandoId)){mostrarToast('El número de cotización ya existe. Usa Reimprimir desde el historial o abre una nueva cotización.','error');return false;}
@@ -22732,6 +22741,7 @@ function editarCotizacion(clienteId, cotId) {
   document.querySelector('#modal-cotizacion .modal-title').textContent = '✏️ Editar Cotización';
   document.getElementById('btn-imprimir-cot').textContent = '💾 Guardar Cambios';
 
+  erpCotProyectoFormUI();
   abrirModal('modal-cotizacion');
 }
 
