@@ -2715,8 +2715,8 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             </select>
           </div>
           <div>
-            <label class="form-label">Unidad de medida</label>
-            <select class="form-input" id="art-inv-unidad">
+            <label class="form-label">Unidad base de inventario</label>
+            <select class="form-input" id="art-inv-unidad" onchange="erpUnidadEditarBase()">
               <option value="UND">UND — Unidad</option>
               <option value="SAC">SAC — Saco</option>
               <option value="M3">M³ — Metro cúbico</option>
@@ -2729,6 +2729,24 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
               <option value="CJA">CJA — Caja</option>
               <option value="BLS">BLS — Bolsa</option>
               <option value="VAR">VAR — Varilla</option>
+              <option value="DOC">DOC — Docena</option>
+              <option value="QQ">QQ — Quintal (según equivalencia del producto)</option>
+              <option value="LB">LB — Libra</option>
+              <option value="G">G — Gramo</option>
+              <option value="PL">PL — Pie lineal</option>
+              <option value="P2">P2 — Pie cuadrado</option>
+              <option value="P3">P3 — Pie cúbico</option>
+              <option value="PUL">PUL — Pulgada</option>
+              <option value="ROL">ROL — Rollo</option>
+              <option value="LAM">LAM — Lámina</option>
+              <option value="PAQ">PAQ — Paquete</option>
+              <option value="CUB">CUB — Cubeta</option>
+              <option value="BRL">BRL — Barril</option>
+              <option value="MIL">MIL — Millar</option>
+              <option value="PAR">PAR — Par</option>
+              <option value="BOT">BOT — Botella</option>
+              <option value="TUB">TUB — Tubo</option>
+              <option value="PAL">PAL — Palé / tarima</option>
             </select>
           </div>
           <div>
@@ -2739,6 +2757,13 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             <label class="form-label">Ubicación / Bodega</label>
             <input type="text" class="form-input" id="art-inv-ubicacion" placeholder="Bodega central, Obra X…">
           </div>
+        </div>
+        <div style="margin-top:12px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;">
+          <strong>Equivalencias del artículo</strong>
+          <p style="font-size:12px;color:#64748b;">Indique cuántas unidades base contiene una unidad alternativa. Ej.: base UND, DOC = 12. Para quintales, sacos, cajas y galones indique la equivalencia real del producto. Los factores nuevos no modifican el historial.</p>
+          <div id="art-inv-conversiones"></div>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="erpInvConversionDraft.push({unidad:'',factor:''});erpUnidadRenderConfig()">+ Agregar equivalencia</button>
+          <div id="art-inv-unidad-aviso" style="font-size:11px;color:#64748b;margin-top:6px;"></div>
         </div>
         <div style="margin-top:10px;">
           <label class="form-label">Notas</label>
@@ -2790,12 +2815,17 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             </select>
           </div>
           <div>
+            <label class="form-label">Unidad de operación</label>
+            <select class="form-input" id="mov-inv-unidad" onchange="erpUnidadCambioMov()"></select>
+          </div>
+          <div>
             <label class="form-label">Cantidad *</label>
-            <input type="number" class="form-input" id="mov-inv-cantidad" placeholder="0.00" min="0.001" step="0.001" oninput="calcTotalMovInv()">
+            <input type="number" class="form-input" id="mov-inv-cantidad" placeholder="0.00" min="0.0001" step="0.0001" oninput="calcTotalMovInv()">
+            <div id="mov-inv-conversion" style="font-size:11px;color:#64748b;margin-top:4px;"></div>
           </div>
           <div id="mov-inv-row-costo">
-            <label class="form-label">Costo unitario (Q)</label>
-            <input type="number" class="form-input" id="mov-inv-costo" placeholder="0.00" min="0" step="0.01" oninput="calcTotalMovInv()">
+            <label class="form-label">Costo por unidad de operación (Q)</label>
+            <input type="number" class="form-input" id="mov-inv-costo" placeholder="0.00" min="0" step="0.000001" oninput="calcTotalMovInv()">
           </div>
           <div id="mov-inv-row-total" style="display:flex;align-items:flex-end;">
             <div style="width:100%;">
@@ -12589,7 +12619,7 @@ function verGasto(id) {
   if(g.compraInventario){
     const m=g.compraInventario;
     document.getElementById('modal-gasto-ver-body').innerHTML+='<div style="padding:12px;border-radius:8px;background:#eff6ff;margin-top:10px;"><strong>Compra de inventario — '+erpIdentityHtml(m.modo==='oc'?'Recepción vinculada':'Recepción directa')+'</strong>'+
-      m.lineas.map(l=>'<div>'+erpIdentityHtml(l.descripcion)+' · '+erpIdentityHtml(l.cantidad)+' '+erpIdentityHtml(l.unidad)+' · Q '+fmt(l.importe)+'</div>').join('')+
+      m.lineas.map(l=>'<div>'+erpIdentityHtml(l.descripcion)+' · '+erpIdentityHtml(l.cantidad)+' '+erpIdentityHtml(l.unidad)+(l.cantidadBase&&l.unidadBase!==l.unidad?' (= '+erpIdentityHtml(l.cantidadBase)+' '+erpIdentityHtml(l.unidadBase)+')':'')+' · Q '+fmt(l.importe)+'</div>').join('')+
       '<div><strong>Valor de inventario: Q '+fmt(m.inventario)+'</strong> · Otros gastos: Q '+fmt(m.otros)+'</div></div>';
   }
   let bts = `<button class="btn btn-secondary" onclick="cerrarModal('modal-gasto-ver')">Cerrar</button> <button type="button" class="btn btn-primary" data-pol-id="${erpIdentityHtml(g.id)}" onclick="erpVerPoliza('gasto',this.dataset.polId)">📒 Ver póliza contable</button>`;
@@ -13533,7 +13563,7 @@ function renderInventario() {
         <td><strong>${erpIdentityHtml(a.nombre)}</strong>${a.ubicacion?`<br><span style="font-size:11px;color:#9ca3af;">${erpIdentityHtml(a.ubicacion)}</span>`:''}</td>
         <td><span class="badge badge-pending" style="font-size:11px;">${erpIdentityHtml(a.categoria||'—')}</span></td>
         <td style="text-align:center;">${erpIdentityHtml(a.unidad||'UND')}</td>
-        <td style="text-align:right;font-weight:600;${erpIdentityHtml(s.stock<0?'color:#dc2626':'')}">${s.stock.toFixed(3)}</td>
+        <td style="text-align:right;font-weight:600;${erpIdentityHtml(s.stock<0?'color:#dc2626':'')}">${s.stock.toFixed(4)}</td>
         <td style="text-align:right;">Q${fmt(s.costoPromedio)}</td>
         <td style="text-align:right;font-weight:600;">Q${fmt(s.valorTotal)}</td>
         <td style="text-align:center;font-size:16px;" title="${erpIdentityHtml(s.stock<=0?'Sin stock':s.stock<(a.stockMin||0)?'Bajo mínimo':'OK')}">${alerta}</td>
@@ -13560,7 +13590,7 @@ function renderInventario() {
         <td ${anuladoCls}>${erpIdentityHtml(m.fecha)}</td>
         <td><span style="background:${tipoColor(m.tipo)}22;color:${tipoColor(m.tipo)};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">${erpIdentityHtml(erpInvAuditOnly(m)?'↩️':tipoIcons[m.tipo]||'')} ${erpIdentityHtml(erpInvAuditOnly(m)?'Reverso (auditoría)':tipoLabel[m.tipo]||m.tipo)}</span></td>
         <td><strong>${erpIdentityHtml(m.articuloNombre||'—')}</strong></td>
-        <td style="text-align:right;">${parseFloat(m.cantidad).toFixed(3)}</td>
+        <td style="text-align:right;">${parseFloat(m.cantidad).toFixed(4)}${erpUnidadDetalle(m)}</td>
         <td style="text-align:center;">${erpIdentityHtml(m.unidad||'UND')}</td>
         <td style="text-align:right;">Q${fmt(m.costoUnit||0)}</td>
         <td style="text-align:right;font-weight:600;">Q${fmt((m.cantidad||0)*(m.costoUnit||0))}</td>
@@ -13578,6 +13608,59 @@ function tipoColor(tipo) {
   return { entrada:'#059669', salida:'#dc2626', ajuste_mas:'#2563eb', ajuste_menos:'#7c3aed', traslado:'#d97706', devolucion:'#9ca3af', reverso:'#6b7280' }[tipo] || '#1A56DB';
 }
 
+const ERP_INV_UNIDADES={"UND":"Unidad","SAC":"Saco","M3":"Metro cúbico","M2":"Metro cuadrado","ML":"Metro lineal","KG":"Kilogramo","TON":"Tonelada","LT":"Litro","GL":"Galón","CJA":"Caja","BLS":"Bolsa","VAR":"Varilla","DOC":"Docena","QQ":"Quintal (según equivalencia del producto)","LB":"Libra","G":"Gramo","PL":"Pie lineal","P2":"Pie cuadrado","P3":"Pie cúbico","PUL":"Pulgada","ROL":"Rollo","LAM":"Lámina","PAQ":"Paquete","CUB":"Cubeta","BRL":"Barril","MIL":"Millar","PAR":"Par","BOT":"Botella","TUB":"Tubo","PAL":"Palé / tarima"};
+let erpInvConversionDraft=[],erpInvBaseDraft='UND';
+function erpUnidadLista(art){
+  if(!art?.unidad)return [];
+  return [{unidad:art.unidad,factor:1},...(Array.isArray(art.conversionesUnidad)?art.conversionesUnidad:[]).filter(x=>x&&x.unidad!==art.unidad&&Object.hasOwn(ERP_INV_UNIDADES,x.unidad)&&Number.isFinite(Number(x.factor))&&Number(x.factor)>0).map(x=>({unidad:x.unidad,factor:Number(x.factor)}))];
+}
+function erpUnidadFactor(art,unidad){const x=erpUnidadLista(art).find(x=>x.unidad===unidad);if(!x)throw Error('Unidad no configurada para el artículo.');return x.factor;}
+function erpUnidadValidar(base,filas,legacy=false){
+  if(!legacy&&!Object.hasOwn(ERP_INV_UNIDADES,base))throw Error('Seleccione una unidad base válida.');
+  const seen=new Set([base]);return filas.map(x=>{
+    const unidad=x.unidad,factor=Number(x.factor);
+    if(!Object.hasOwn(ERP_INV_UNIDADES,unidad)||seen.has(unidad)||!Number.isFinite(factor)||factor<=0||factor>1e9)throw Error('Equivalencia inválida o repetida: cada unidad alternativa debe tener un factor positivo y distinto de la base.');
+    seen.add(unidad);return {unidad,factor};
+  });
+}
+function erpUnidadDecimal(n){
+  const [mantisa,exp='0']=String(n).toLowerCase().split('e'),[entera,dec='']=mantisa.split('.');
+  let num=BigInt(entera+dec),scale=dec.length-Number(exp);
+  if(scale<0){num*=10n**BigInt(-scale);scale=0;}
+  return {num,den:10n**BigInt(scale)};
+}
+function erpUnidadCantidad(cantidad,factor){
+  const q=Number(cantidad),f=Number(factor);
+  if(!Number.isFinite(q)||q<=0||!Number.isFinite(f)||f<=0||f>1e9)throw Error('Cantidad o factor inválido (máximo 4 decimales en cantidad).');
+  const x=erpUnidadDecimal(q),y=erpUnidadDecimal(f);
+  if((x.num*10000n)%x.den!==0n)throw Error('La cantidad admite hasta 4 decimales.');
+  const num=x.num*y.num*10000n,den=x.den*y.den,red=(num*2n+den)/(den*2n);
+  if(red<=0n||red>100000000000000n)throw Error('La cantidad convertida debe ser positiva y representable con 4 decimales.');
+  return Number(red)/10000;
+}
+function erpUnidadOpciones(art,actual){
+  if(!art)return '<option value="">Seleccione artículo</option>';
+  const lista=erpUnidadLista(art),op=lista.map(x=>'<option value="'+erpIdentityHtml(x.unidad)+'" '+(x.unidad===actual?'selected':'')+'>'+erpIdentityHtml(x.unidad+(x.unidad===art.unidad?' (base)':' = '+x.factor+' '+art.unidad))+'</option>').join('');
+  return op+(actual&&!lista.some(x=>x.unidad===actual)?'<option value="'+erpIdentityHtml(actual)+'" selected>'+erpIdentityHtml(actual+' (equivalencia ya no disponible)')+'</option>':'');
+}
+function erpUnidadHistorial(id){return !!id&&(getMovsInv().some(m=>m.articuloId===id)||getOCs().some(o=>o.lineas?.some(l=>l.articuloId===id))||getGastos().some(g=>g.compraInventario?.lineas?.some(l=>l.articuloId===id)));}
+function erpUnidadEditarBase(){
+  const sel=document.getElementById('art-inv-unidad');
+  if(sel.value!==erpInvBaseDraft&&erpInvConversionDraft.length&&!confirm('Cambiar la unidad base elimina las equivalencias del borrador. ¿Continuar?')){sel.value=erpInvBaseDraft;return;}
+  if(sel.value!==erpInvBaseDraft)erpInvConversionDraft=[];
+  erpInvBaseDraft=sel.value;erpUnidadRenderConfig();
+}
+function erpUnidadRenderConfig(){
+  const div=document.getElementById('art-inv-conversiones');
+  div.innerHTML=erpInvConversionDraft.map((l,i)=>'<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px;margin:6px 0;"><select class="form-input" aria-label="Unidad alternativa" onchange="erpInvConversionDraft['+i+'].unidad=this.value"><option value="">Unidad alternativa…</option>'+Object.entries(ERP_INV_UNIDADES).filter(([k])=>k!==erpInvBaseDraft).map(([k,n])=>'<option value="'+erpIdentityHtml(k)+'" '+(l.unidad===k?'selected':'')+'>'+erpIdentityHtml(k+' — '+n)+'</option>').join('')+'</select><input class="form-input" type="number" min="0.00000001" step="any" aria-label="Cantidad de unidades base" placeholder="Unidades base por alternativa" value="'+erpIdentityHtml(l.factor??'')+'" oninput="erpInvConversionDraft['+i+'].factor=this.value"><button type="button" class="btn btn-sm btn-secondary" onclick="erpInvConversionDraft.splice('+i+',1);erpUnidadRenderConfig()">×</button></div>').join('');
+}
+function erpUnidadAsignarMov(art,unidad,cantidad,factor){
+  return {unidadOperacion:unidad,cantidadOperacion:Number(cantidad),factorUnidad:factor};
+}
+function erpUnidadDetalle(m){
+  return m.unidadOperacion&&m.unidadOperacion!==m.unidad?'<br><span style="font-size:10px;color:#64748b;">'+erpIdentityHtml(m.cantidadOperacion+' '+m.unidadOperacion+' × '+m.factorUnidad+' = '+m.cantidad+' '+m.unidad)+'</span>':'';
+}
+
 /* ── Artículos CRUD ── */
 function abrirModalArticulo(id='') {
   if(!erpPlanRequire('inventario'))return;
@@ -13586,7 +13669,12 @@ function abrirModalArticulo(id='') {
   document.getElementById('art-inv-codigo').value     = art?.codigo || '';
   document.getElementById('art-inv-nombre').value     = art?.nombre || '';
   document.getElementById('art-inv-categoria').value  = art?.categoria || 'Otros';
-  document.getElementById('art-inv-unidad').value     = art?.unidad || 'UND';
+  const selUnidad=document.getElementById('art-inv-unidad');
+  selUnidad.querySelectorAll('[data-legacy-unit]').forEach(o=>o.remove());
+  if(art?.unidad&&!Object.hasOwn(ERP_INV_UNIDADES,art.unidad)){const opt=document.createElement('option');opt.value=art.unidad;opt.textContent=art.unidad+' (histórica)';opt.dataset.legacyUnit='1';selUnidad.appendChild(opt);}
+  selUnidad.value=art?.unidad||'UND';selUnidad.disabled=erpUnidadHistorial(art?.id);
+  erpInvBaseDraft=selUnidad.value;erpInvConversionDraft=(art?.conversionesUnidad||[]).map(x=>({...x}));erpUnidadRenderConfig();
+  document.getElementById('art-inv-unidad-aviso').textContent=selUnidad.disabled?'Unidad base bloqueada porque el artículo ya tiene documentos o movimientos.':'Puede modificar la unidad base mientras no existan documentos vinculados.';
   document.getElementById('art-inv-stock-min').value  = art?.stockMin || '';
   document.getElementById('art-inv-ubicacion').value  = art?.ubicacion || '';
   document.getElementById('art-inv-notas').value      = art?.notas || '';
@@ -13602,10 +13690,13 @@ function guardarArticuloInv() {
   if (!nombre) { mostrarToast('El nombre es obligatorio', 'error'); return; }
   const arts = getArticulosInv();
   const id   = document.getElementById('art-inv-id').value || 'art_' + Date.now();
-  const idx  = arts.findIndex(a=>a.id===id);
-  const art  = { id, codigo, nombre,
+  const idx  = arts.findIndex(a=>a.id===id),anterior=arts[idx],base=document.getElementById('art-inv-unidad').value;
+  if(anterior&&base!==anterior.unidad&&erpUnidadHistorial(id)){mostrarToast('No se puede cambiar la unidad base de un artículo con historial.','error');return;}
+  let conversionesUnidad;
+  try{conversionesUnidad=erpUnidadValidar(base,erpInvConversionDraft,anterior?.unidad===base);}catch(e){mostrarToast(e.message,'error');return;}
+  const art  = { ...(anterior||{}),id, codigo, nombre,conversionesUnidad,
     categoria:   document.getElementById('art-inv-categoria').value,
-    unidad:      document.getElementById('art-inv-unidad').value,
+    unidad:      base,
     stockMin:    parseFloat(document.getElementById('art-inv-stock-min').value)||0,
     ubicacion:   document.getElementById('art-inv-ubicacion').value.trim(),
     notas:       document.getElementById('art-inv-notas').value.trim(),
@@ -13661,6 +13752,7 @@ function abrirModalMovInventario(opts={}) {
   selProy.innerHTML = '<option value="">Sin proyecto…</option>'
     + proyectos.map(p=>`<option value="${erpIdentityHtml(p.id)}" ${p.id===opts.proyectoId?'selected':''}>${erpIdentityHtml(p.nombre)}</option>`).join('');
 
+  erpUnidadPoblarMov();
   toggleCamposMovInv();
   abrirModal('modal-mov-inv');
 }
@@ -13676,31 +13768,37 @@ function toggleCamposMovInv() {
   mostrarAsientoPreview();
 }
 
-function onSelectArtMovInv() {
-  const selArt = document.getElementById('mov-inv-articulo');
-  const artId  = selArt.value;
-  if (!artId) return;
-  const s = calcStockArticulo(artId);
-  // Sugerir costo promedio vigente en entradas
-  const tipo = document.getElementById('mov-inv-tipo').value;
-  if ((tipo==='salida'||tipo==='traslado'||tipo==='devolucion') && s.costoPromedio>0) {
-    document.getElementById('mov-inv-costo').value = s.costoPromedio;
-  }
-  mostrarAsientoPreview();
+function erpUnidadPoblarMov(){
+  const art=getArticulosInv().find(a=>a.id===document.getElementById('mov-inv-articulo').value),sel=document.getElementById('mov-inv-unidad');
+  sel.innerHTML=art?erpUnidadOpciones(art,art.unidad):'<option value="">Seleccione artículo</option>';
 }
-
-function calcTotalMovInv() {
-  const qty = parseFloat(document.getElementById('mov-inv-cantidad').value)||0;
-  const cu  = parseFloat(document.getElementById('mov-inv-costo').value)||0;
-  document.getElementById('mov-inv-total').value = cu>0 ? 'Q ' + fmt(qty*cu) : (qty ? '(costo prom.)' : '');
+function erpUnidadCambioMov(){document.getElementById('mov-inv-costo').value='';calcTotalMovInv();}
+function onSelectArtMovInv(){erpUnidadPoblarMov();erpUnidadCambioMov();}
+function erpUnidadDatosMov(){
+  const art=getArticulosInv().find(a=>a.id===document.getElementById('mov-inv-articulo').value);
+  if(!art)throw Error('Seleccione artículo.');
+  const unidad=document.getElementById('mov-inv-unidad').value,cantidad=Number(document.getElementById('mov-inv-cantidad').value),factor=erpUnidadFactor(art,unidad),cantidadBase=erpUnidadCantidad(cantidad,factor);
+  return {art,unidad,cantidad,factor,cantidadBase};
+}
+function erpUnidadEsSalida(tipo){return ['salida','traslado','ajuste_menos','devolucion'].includes(tipo);}
+function erpUnidadCostoVigente(artId,fecha){
+  const estado={stock:0,costoPromedio:0};for(const m of erpInvSorted(artId))if(!fecha||m.fecha<=fecha)erpInvStep(estado,m);return estado.costoPromedio;
+}
+function calcTotalMovInv(){
+  const total=document.getElementById('mov-inv-total'),detalle=document.getElementById('mov-inv-conversion');
+  try{
+    const d=erpUnidadDatosMov(),tipo=document.getElementById('mov-inv-tipo').value;
+    const importe=erpUnidadEsSalida(tipo)?d.cantidadBase*erpUnidadCostoVigente(d.art.id,document.getElementById('mov-inv-fecha').value):d.cantidad*(Number(document.getElementById('mov-inv-costo').value)||0);
+    detalle.textContent=d.cantidad+' '+d.unidad+' = '+d.cantidadBase+' '+d.art.unidad+' (base)';
+    total.value=importe>0?'Q '+fmt(importe):'';
+  }catch(e){detalle.textContent=document.getElementById('mov-inv-cantidad').value?e.message:'';total.value='';}
   mostrarAsientoPreview();
 }
 
 function mostrarAsientoPreview() {
   const tipo  = document.getElementById('mov-inv-tipo').value;
-  const qty   = parseFloat(document.getElementById('mov-inv-cantidad').value)||0;
-  const cu    = parseFloat(document.getElementById('mov-inv-costo').value)||0;
-  const total = qty * cu;
+  let qty=0,cu=0,total=0;
+  try{const d=erpUnidadDatosMov();qty=d.cantidadBase;total=erpUnidadEsSalida(tipo)?qty*erpUnidadCostoVigente(d.art.id,document.getElementById('mov-inv-fecha').value):d.cantidad*(Number(document.getElementById('mov-inv-costo').value)||0);cu=total/qty;}catch(e){}
   const preview = document.getElementById('mov-inv-asiento-preview');
   const txt     = document.getElementById('mov-inv-asiento-txt');
   if (!qty || !cu || !['entrada','salida','devolucion'].includes(tipo)) { preview.style.display='none'; return; }
@@ -13723,7 +13821,8 @@ function guardarMovInventario() {
   const tipo    = document.getElementById('mov-inv-tipo').value;
   const fecha   = document.getElementById('mov-inv-fecha').value;
   const qtyStr  = document.getElementById('mov-inv-cantidad').value;
-  const qty     = parseFloat(qtyStr);
+  let qty,datosUnidad;
+  try{datosUnidad=erpUnidadDatosMov();qty=datosUnidad.cantidadBase;}catch(e){mostrarToast(e.message,'error');return;}
 
   if (!artId)   { mostrarToast('Selecciona un artículo', 'error'); return; }
   if (!fecha)   { mostrarToast('La fecha es obligatoria', 'error'); return; }
@@ -13736,8 +13835,8 @@ function guardarMovInventario() {
   /* Validar stock negativo para salidas */
   if (['salida','ajuste_menos','traslado','devolucion'].includes(tipo) && !art.permitirNeg) {
     const s = calcStockArticulo(artId);
-    if (s.stock - qty < 0) {
-      mostrarToast(`⛔ Stock insuficiente: ${s.stock.toFixed(3)} ${art.unidad} disponibles. Active "Permitir stock negativo" en el artículo si desea continuar.`, 'error');
+    if (s.stock < qty) {
+      mostrarToast(`⛔ Stock insuficiente: ${s.stock.toFixed(4)} ${art.unidad} disponibles. Active "Permitir stock negativo" en el artículo si desea continuar.`, 'error');
       return;
     }
   }
@@ -13754,8 +13853,10 @@ function guardarMovInventario() {
     try{erpCompraFecha(fecha);erpCompraFechaStock(artId,fecha,getMovsInv());}catch(e){mostrarToast(e.message,'error');return;}
   }
 
-  let costoUnit = parseFloat(document.getElementById('mov-inv-costo').value) || 0;
-  /* Para salidas sin costo explícito, usar costo promedio vigente */
+  const costoOperacion=Number(document.getElementById('mov-inv-costo').value);
+  if(!Number.isFinite(costoOperacion)||costoOperacion<0){mostrarToast('Costo inválido.','error');return;}
+  let costoUnit = erpCompraRed(costoOperacion*datosUnidad.cantidad)/qty;
+  /* Para salidas se usa el promedio de la unidad base */
   if (['salida','traslado','ajuste_menos','devolucion'].includes(tipo)) {
     const estado={stock:0,costoPromedio:0};
     for(const m of erpInvSorted(artId))if(m.fecha<=fecha)erpInvStep(estado,m);
@@ -13770,6 +13871,7 @@ function guardarMovInventario() {
     tipo,
     fecha,
     cantidad:        qty,
+    ...erpUnidadAsignarMov(art,datosUnidad.unidad,datosUnidad.cantidad,datosUnidad.factor),
     costoUnit,
     ocId,
     ocNumero:        ocObj?.numero || '',
@@ -13887,7 +13989,7 @@ function renderKardex() {
     const step=erpInvStep(state,m);
     if(!step){
       const label=erpInvAuditOnly(m)?'Reverso de auditoría — sin efecto en existencias':m.anulado?'Anulado — sin efecto en existencias':'Movimiento sin efecto en existencias';
-      rows+=`<tr style="background:#f8fafc;color:#64748b;"><td>${erpIdentityHtml(m.fecha)}</td><td colspan="7" style="font-size:11px;">${erpIdentityHtml(label)} · ${erpIdentityHtml(m.tipo)} · ${erpIdentityHtml(m.cantidad)} ${erpIdentityHtml(m.unidad)} · ${erpIdentityHtml(m.referencia||'')}</td><td style="text-align:right;">${state.stock.toFixed(3)}</td><td style="text-align:right;">Q${fmt(state.costoPromedio)}</td><td style="text-align:right;">Q${fmt(state.stock*state.costoPromedio)}</td></tr>`;
+      rows+=`<tr style="background:#f8fafc;color:#64748b;"><td>${erpIdentityHtml(m.fecha)}</td><td colspan="7" style="font-size:11px;">${erpIdentityHtml(label)} · ${erpIdentityHtml(m.tipo)} · ${erpIdentityHtml(m.cantidad)} ${erpIdentityHtml(m.unidad)} · ${erpIdentityHtml(m.referencia||'')}</td><td style="text-align:right;">${state.stock.toFixed(4)}</td><td style="text-align:right;">Q${fmt(state.costoPromedio)}</td><td style="text-align:right;">Q${fmt(state.stock*state.costoPromedio)}</td></tr>`;
       continue;
     }
     const {qty,cu,esEntrada}=step,{stock,costoPromedio}=state;
@@ -13895,14 +13997,14 @@ function renderKardex() {
     const refText = m.referencia ? `<br><span style="font-size:10px;color:#9ca3af;">${erpIdentityHtml(m.referencia)}</span>` : '';
     rows += `<tr style="${erpIdentityHtml(m._reverso?'background:#fffbeb;':'')}">
       <td>${erpIdentityHtml(m.fecha)}</td>
-      <td><span style="font-size:11px;font-weight:600;color:${tipoColor(m.tipo)};">${erpIdentityHtml(m.tipo)}${erpIdentityHtml(m._reverso?' ↩':'')}${refText}</span></td>
+      <td><span style="font-size:11px;font-weight:600;color:${tipoColor(m.tipo)};">${erpIdentityHtml(m.tipo)}${erpIdentityHtml(m._reverso?' ↩':'')}${refText}${erpUnidadDetalle(m)}</span></td>
       <td style="text-align:right;">${entQty||'—'}</td>
       <td style="text-align:right;">${entQty?'Q'+fmt(cu):'—'}</td>
       <td style="text-align:right;">${entQty?'Q'+fmt(entVal):'—'}</td>
       <td style="text-align:right;">${salQty||'—'}</td>
       <td style="text-align:right;">${salQty?'Q'+fmt(cu):'—'}</td>
       <td style="text-align:right;">${salQty?'Q'+fmt(salVal):'—'}</td>
-      <td style="text-align:right;font-weight:600;${stock<0?'color:#dc2626':''}">${stock.toFixed(3)}</td>
+      <td style="text-align:right;font-weight:600;${stock<0?'color:#dc2626':''}">${stock.toFixed(4)}</td>
       <td style="text-align:right;">Q${fmt(costoPromedio)}</td>
       <td style="text-align:right;font-weight:600;">Q${fmt(stock*costoPromedio)}</td>
     </tr>`;
@@ -13910,7 +14012,7 @@ function renderKardex() {
   const s = calcStockArticulo(artId);
   div.innerHTML = `
     <div style="display:flex;gap:16px;margin-bottom:12px;flex-wrap:wrap;">
-      <div class="stat-card" style="min-width:140px;"><div class="stat-value">${s.stock.toFixed(3)}</div><div class="stat-label">Stock actual (${erpIdentityHtml(art.unidad)})</div></div>
+      <div class="stat-card" style="min-width:140px;"><div class="stat-value">${s.stock.toFixed(4)}</div><div class="stat-label">Stock actual (${erpIdentityHtml(art.unidad)})</div></div>
       <div class="stat-card" style="min-width:140px;"><div class="stat-value currency">Q${fmt(s.costoPromedio)}</div><div class="stat-label">Costo prom. / ${erpIdentityHtml(art.unidad)}</div></div>
       <div class="stat-card" style="min-width:140px;"><div class="stat-value currency">Q${fmt(s.valorTotal)}</div><div class="stat-label">Valor en bodega</div></div>
       ${art.stockMin>0?`<div class="stat-card" style="min-width:140px;${erpIdentityHtml(s.stock<art.stockMin?'border:2px solid #fbbf24;background:#fffbeb;':'')}"><div class="stat-value ${erpIdentityHtml(s.stock<art.stockMin?'':'currency')}">${erpIdentityHtml(art.stockMin)} ${erpIdentityHtml(art.unidad)}</div><div class="stat-label">${erpIdentityHtml(s.stock<art.stockMin?'⚠️ ':'')}Stock mínimo</div></div>`:''}
@@ -23013,12 +23115,14 @@ function erpCompraConstruirRecepcion(oc,solicitudes,articulos,movs,fecha,id){
     const importe=erpCompraCostoLinea(cantidad,precio,sol.descuento??0,sol.flete??0);
     if(l.articuloId&&importe<=0)throw Error('El costo de los artículos recibidos debe ser positivo.');
     const movimientoId=l.articuloId?'mov_rec_'+id+'_'+l.lineaId:null;
+    let equivalencia={};
     if(l.articuloId){
-      const art=articulos.find(x=>x.id===l.articuloId);if(!art||String(art.unidad)!==String(l.unidad))throw Error('Artículo o unidad de recepción no disponible.');
+      const art=articulos.find(x=>x.id===l.articuloId),snapshot=erpUnidadSnapshotOC(l,art),cantidadBase=erpUnidadCantidad(cantidad,snapshot.factorUnidad);
+      equivalencia={...snapshot,cantidadBase};
       erpCompraFechaStock(art.id,fecha,movs);
-      nuevos.push(erpCompraMov(movimientoId,art,fecha,cantidad,importe,{ocId:oc.id,ocNumero:oc.numero,proyectoId:oc.proyectoId||'',proyectoNombre:oc.proyecto||'',referencia:oc.numero+' / recepción',compraRecepcionId:id,compraLineaId:l.lineaId}));
+      nuevos.push(erpCompraMov(movimientoId,art,fecha,cantidadBase,importe,{...erpUnidadAsignarMov(art,l.unidad,cantidad,snapshot.factorUnidad),ocId:oc.id,ocNumero:oc.numero,proyectoId:oc.proyectoId||'',proyectoNombre:oc.proyecto||'',referencia:oc.numero+' / recepción',compraRecepcionId:id,compraLineaId:l.lineaId}));
     }
-    lineas.push({lineaId:l.lineaId,articuloId:l.articuloId||'',descripcion:l.descripcion,unidad:l.unidad,cantidad,precioCompra:precio,descuento:Number(sol.descuento||0),flete:Number(sol.flete||0),precio:importe/cantidad,importe,movimientoId});
+    lineas.push({lineaId:l.lineaId,articuloId:l.articuloId||'',descripcion:l.descripcion,unidad:l.unidad,cantidad,...equivalencia,precioCompra:precio,descuento:Number(sol.descuento||0),flete:Number(sol.flete||0),precio:importe/cantidad,importe,movimientoId});
   }
   return {recepcion:{id,fecha,lineas,anulado:false},nuevos};
 }
@@ -23032,7 +23136,7 @@ function erpCompraRecibir(id,parcial){
     oc.lineas.map((l,i)=>{
       const pend=erpCompraPendiente(oc,l);if(!pend)return '';
       const campo=(k,label,v,step,readonly=false)=>'<label style="font-size:12px;">'+label+'<input class="form-input" type="number" min="0" step="'+step+'" id="erp-rec-'+k+'-'+i+'" value="'+erpIdentityHtml(v)+'" '+(readonly?'readonly':'')+' oninput="erpCompraRecepcionPreview()"></label>';
-      return '<div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:10px;"><strong>'+erpIdentityHtml(l.descripcion)+'</strong> · Pendiente '+pend+' '+erpIdentityHtml(l.unidad)+'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px;">'+campo('q','Cantidad recibida',pend,'0.0001',!parcial)+campo('p','Precio por unidad (Q)',l.precio,'0.000001')+campo('d','Descuento total (Q)',0,'0.01')+campo('f','Transporte asignado (Q)',0,'0.01')+'</div></div>';
+      return '<div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:10px;"><strong>'+erpIdentityHtml(l.descripcion)+'</strong> · Pendiente '+pend+' '+erpIdentityHtml(l.unidad)+(l.factorUnidad&&l.factorUnidad!==1?' (1 '+erpIdentityHtml(l.unidad)+' = '+erpIdentityHtml(l.factorUnidad)+' '+erpIdentityHtml(l.unidadBase)+')':'')+'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px;">'+campo('q','Cantidad recibida',pend,'0.0001',!parcial)+campo('p','Precio por unidad (Q)',l.precio,'0.000001')+campo('d','Descuento total (Q)',0,'0.01')+campo('f','Transporte asignado (Q)',0,'0.01')+'</div></div>';
     }).join('')+'<div id="erp-rec-total" style="padding:12px;font-weight:700;"></div>';
   document.getElementById('modal-oc-ver-footer').innerHTML='<button class="btn btn-secondary" onclick="verOC(\''+erpSecurityJsArg(id)+'\')">Volver</button><button class="btn btn-primary" onclick="erpCompraConfirmarRecepcion(\''+erpSecurityJsArg(id)+'\')">Registrar recepción</button>';
   erpCompraRecepcionPreview();abrirModal('modal-oc-ver');
@@ -23138,12 +23242,17 @@ function erpCompraRenderDirect(){
   detalle.innerHTML='<p style="font-size:12px;">Registre solo productos ya recibidos. Indique importes sin IVA recuperable; descuentos y transporte de la misma factura. Para otros servicios, sume su importe al subtotal de factura y seleccione su cuenta de gasto.</p>'+
     erpCompraDirectLineas.map((l,i)=>{
       const campo=(k,label,v,step)=>'<label style="font-size:12px;">'+label+'<input class="form-input" type="number" min="0" step="'+step+'" value="'+erpIdentityHtml(v)+'" oninput="erpCompraDirectCambiar('+i+',\''+k+'\',this.value)"></label>';
-      return '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:8px;"><div style="display:flex;gap:6px;"><select aria-label="Artículo" class="form-input" onchange="erpCompraDirectCambiar('+i+',\'articuloId\',this.value)"><option value="">Artículo...</option>'+arts.map(a=>'<option value="'+erpIdentityHtml(a.id)+'" '+(l.articuloId===a.id?'selected':'')+'>'+erpIdentityHtml((a.codigo||'')+' '+a.nombre+' ('+a.unidad+')')+'</option>').join('')+'</select><button type="button" class="btn btn-sm btn-secondary" onclick="erpCompraDirectLineas.splice('+i+',1);erpCompraRenderDirect();erpCompraDirectTotal()">×</button></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">'+campo('cantidad','Cantidad',l.cantidad,'0.0001')+campo('precio','Precio por unidad (Q)',l.precio,'0.000001')+campo('descuento','Descuento total (Q)',l.descuento??0,'0.01')+campo('flete','Transporte asignado (Q)',l.flete??0,'0.01')+'</div></div>';
+      return '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:8px;"><div style="display:flex;gap:6px;"><select aria-label="Artículo" class="form-input" onchange="erpCompraDirectCambiar('+i+',\'articuloId\',this.value)"><option value="">Artículo...</option>'+arts.map(a=>'<option value="'+erpIdentityHtml(a.id)+'" '+(l.articuloId===a.id?'selected':'')+'>'+erpIdentityHtml((a.codigo||'')+' '+a.nombre+' ('+a.unidad+')')+'</option>').join('')+'</select><button type="button" class="btn btn-sm btn-secondary" onclick="erpCompraDirectLineas.splice('+i+',1);erpCompraRenderDirect();erpCompraDirectTotal()">×</button></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">'+'<label style="font-size:12px;">Unidad de compra<select class="form-input" onchange="erpCompraDirectCambiar('+i+',\'unidad\',this.value)">'+erpUnidadOpciones(arts.find(a=>a.id===l.articuloId),l.unidad)+'</select></label>'+campo('cantidad','Cantidad',l.cantidad,'0.0001')+campo('precio','Precio por unidad de compra (Q)',l.precio,'0.000001')+campo('descuento','Descuento total (Q)',l.descuento??0,'0.01')+campo('flete','Transporte asignado (Q)',l.flete??0,'0.01')+'</div></div>';
     }).join('')+
     '<button type="button" class="btn btn-sm btn-secondary" onclick="erpCompraDirectLineas.push({articuloId:\'\',cantidad:1,precio:\'\',descuento:0,flete:0});erpCompraRenderDirect()">+ Artículo</button><span id="gasto-inv-direct-total" style="margin-left:8px;font-weight:600;"></span>';
   erpCompraDirectTotal(false);
 }
-function erpCompraDirectCambiar(i,k,v){erpCompraDirectLineas[i][k]=v;erpCompraDirectTotal();}
+function erpCompraDirectCambiar(i,k,v){
+  const l=erpCompraDirectLineas[i];l[k]=v;
+  if(k==='articuloId'){const art=getArticulosInv().find(a=>a.id===v);l.unidad=art?.unidad||'';l.precio='';erpCompraRenderDirect();}
+  if(k==='unidad'){l.precio='';erpCompraRenderDirect();}
+  erpCompraDirectTotal();
+}
 function erpCompraDirectTotal(actualizar=true){
   const el=document.getElementById('gasto-inv-direct-total');
   try{
@@ -23173,10 +23282,11 @@ function erpCompraFacturaDatos(g,oc,recepcionIds,directas,articulos,movs){
   for(const [i,l] of directas.entries()){
     const art=articulos.find(a=>a.id===l.articuloId),cantidad=Number(l.cantidad),precio=Number(l.precio),importe=erpCompraCostoLinea(cantidad,precio,l.descuento??0,l.flete??0);
     if(!art||!Number.isFinite(cantidad)||cantidad<=0||Math.abs(cantidad-erpCompraQty(cantidad))>1e-8||!Number.isFinite(precio)||precio<=0||!Number.isFinite(importe)||importe<=0)throw Error('Verifique artículo, cantidad y costo unitario neto de cada línea.');
+    const unidad=l.unidad||art.unidad,factorUnidad=erpUnidadFactor(art,unidad),cantidadBase=erpUnidadCantidad(cantidad,factorUnidad);
     erpCompraFechaStock(art.id,g.fecha,movs);
     const movimientoId='mov_fact_'+g.id+'_'+i;
-    nuevos.push(erpCompraMov(movimientoId,art,g.fecha,cantidad,importe,{compraFacturaId:g.id,proyectoId:g.proyectoId||'',referencia:g.num,notas:'Recepción directa con factura'}));
-    lineas.push({articuloId:art.id,descripcion:art.nombre,unidad:art.unidad,cantidad,precioCompra:precio,descuento:Number(l.descuento||0),flete:Number(l.flete||0),precio:importe/cantidad,importe,movimientoId});
+    nuevos.push(erpCompraMov(movimientoId,art,g.fecha,cantidadBase,importe,{...erpUnidadAsignarMov(art,unidad,cantidad,factorUnidad),compraFacturaId:g.id,proyectoId:g.proyectoId||'',referencia:g.num,notas:'Recepción directa con factura'}));
+    lineas.push({articuloId:art.id,descripcion:art.nombre,unidad,cantidad,unidadBase:art.unidad,factorUnidad,cantidadBase,precioCompra:precio,descuento:Number(l.descuento||0),flete:Number(l.flete||0),precio:importe/cantidad,importe,movimientoId});
   }
   const inventario=erpCompraRed(lineas.reduce((n,l)=>n+l.importe,0)),otros=erpCompraRed(g.subtotal-inventario);
   if(otros<0)throw Error('El subtotal de factura no puede ser menor al costo total de inventario.');
@@ -23224,10 +23334,20 @@ function erpCompraAnularFactura(g){
   }catch(e){mostrarToast(e.message,'error');}
 }
 
+function erpUnidadSnapshotOC(l,art){
+  if(!art)throw Error('Artículo no disponible.');
+  const unidadBase=l.unidadBase??art.unidad,factor=Number(l.factorUnidad??1);
+  if(unidadBase!==art.unidad||!Number.isFinite(factor)||factor<=0||factor>1e9||(l.unidad===unidadBase&&factor!==1)||(l.factorUnidad==null&&l.unidad!==unidadBase))throw Error('Equivalencia de la orden inválida.');
+  return {unidadBase,factorUnidad:factor};
+}
+function erpUnidadCambioOC(i,unidad){
+  const l=_ocLineas[i],art=getArticulosInv().find(a=>a.id===l.articuloId);
+  try{l.factorUnidad=erpUnidadFactor(art,unidad);l.unidadBase=art.unidad;l.unidad=unidad;l.precio=erpCompraRed((calcStockArticulo(art.id).costoPromedio||0)*l.factorUnidad);renderLineasOC(_ocLineas);calcularTotalesOC();}catch(e){mostrarToast(e.message,'error');}
+}
 function erpCompraSeleccionarArticulo(i,id){
   const l=_ocLineas[i],art=getArticulosInv().find(a=>a.id===id);
   l.articuloId=art?.id||'';
-  if(art){l.descripcion=art.nombre;l.unidad=art.unidad;l.precio=calcStockArticulo(art.id).costoPromedio||0;}
+  if(art){l.descripcion=art.nombre;l.unidad=art.unidad;l.unidadBase=art.unidad;l.factorUnidad=1;l.precio=calcStockArticulo(art.id).costoPromedio||0;}else{delete l.unidadBase;delete l.factorUnidad;}
   renderLineasOC(_ocLineas);calcularTotalesOC();
 }
 function actualizarLineaOC(i, campo, val) { _ocLineas[i][campo] = val; }
@@ -23251,9 +23371,9 @@ function renderLineasOC(lineas) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td style="padding:6px 8px;">${erpPlanCanModule('inventario')&&erpPlanCanModule('contabilidad')?`<select aria-label="Tipo de línea / artículo" onchange="erpCompraSeleccionarArticulo(${i},this.value)" style="width:100%;margin-bottom:4px;border:1px solid #cbd5e1;border-radius:5px;padding:5px;"><option value="">Gasto / servicio (no inventario)</option>${getArticulosInv().map(a=>`<option value="${erpIdentityHtml(a.id)}" ${l.articuloId===a.id?'selected':''}>${erpIdentityHtml('Inventario: '+(a.codigo||'')+' '+a.nombre+' ('+a.unidad+')')}</option>`).join('')}</select>`:''}<input type="text" value="${erpIdentityHtml(l.descripcion||'')}" oninput="actualizarLineaOC(${i},'descripcion',this.value)" style="width:100%;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;"></td>
-      <td style="padding:6px 8px;text-align:center;"><input type="number" value="${erpIdentityHtml(l.cantidad||1)}" min="0.01" step="0.01" oninput="actualizarLineaOC(${i},'cantidad',this.value);calcularTotalesOC()" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
-      <td style="padding:6px 8px;text-align:center;"><input type="text" value="${erpIdentityHtml(l.unidad||'und')}" ${l.articuloId?'readonly':''} oninput="actualizarLineaOC(${i},'unidad',this.value)" style="width:70px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
-      <td style="padding:6px 8px;text-align:right;"><input type="number" value="${erpIdentityHtml(l.precio||0)}" min="0" step="0.01" oninput="actualizarLineaOC(${i},'precio',this.value);calcularTotalesOC()" style="width:110px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;text-align:right;"></td>
+      <td style="padding:6px 8px;text-align:center;"><input type="number" value="${erpIdentityHtml(l.cantidad||1)}" min="0.0001" step="0.0001" oninput="actualizarLineaOC(${i},'cantidad',this.value);calcularTotalesOC()" style="width:80px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;"></td>
+      <td style="padding:6px 8px;text-align:center;">${l.articuloId?`<select aria-label="Unidad de compra" onchange="erpUnidadCambioOC(${i},this.value)" style="max-width:150px;border:1px solid #cbd5e1;border-radius:5px;padding:5px;">${erpUnidadOpciones(getArticulosInv().find(a=>a.id===l.articuloId),l.unidad)}</select>`:`<input type="text" value="${erpIdentityHtml(l.unidad||'und')}" oninput="actualizarLineaOC(${i},'unidad',this.value)" style="width:70px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 6px;font-size:12px;text-align:center;">`}</td>
+      <td style="padding:6px 8px;text-align:right;"><input type="number" value="${erpIdentityHtml(l.precio||0)}" min="0" step="0.000001" oninput="actualizarLineaOC(${i},'precio',this.value);calcularTotalesOC()" style="width:110px;border:1px solid #e2e8f0;border-radius:5px;padding:5px 8px;font-size:12px;text-align:right;"></td>
       <td style="padding:6px 10px;text-align:right;font-weight:600;font-size:12px;">Q ${fmt((parseFloat(l.cantidad)||0)*(parseFloat(l.precio)||0))}</td>
       <td style="padding:6px 4px;text-align:center;"><button type="button" onclick="eliminarLineaOC(${i})" style="background:none;border:none;cursor:pointer;color:#ef4444;font-size:16px;">×</button></td>`;
     tbody.appendChild(tr);
@@ -23279,7 +23399,12 @@ function guardarOC() {
   if(anteriorOC&&(erpCompraOC(anteriorOC)||lineas.some(l=>l.articuloId))&&anteriorOC.estado!=='borrador'){mostrarToast('Las líneas de inventario solo pueden modificarse en borrador.','error');return;}
   if(lineas.some(l=>l.articuloId)){
     if(!erpPlanRequire('inventario')||!erpPlanRequire('contabilidad'))return;
-    if(new Set(lineas.map(l=>l.lineaId)).size!==lineas.length||lineas.some(l=>!Number.isFinite(l.cantidad)||l.cantidad<=0||Math.abs(l.cantidad-erpCompraQty(l.cantidad))>1e-8||!Number.isFinite(l.precio)||l.precio<0||l.articuloId&&!getArticulosInv().some(a=>a.id===l.articuloId&&a.unidad===l.unidad))){mostrarToast('Verifique artículos, cantidades, unidades y precios de todas las líneas.','error');return;}
+    try{for(const l of lineas.filter(l=>l.articuloId)){
+      const art=getArticulosInv().find(a=>a.id===l.articuloId),factor=erpUnidadFactor(art,l.unidad);
+      if(l.factorUnidad!=null&&Number(l.factorUnidad)!==factor)throw Error('La equivalencia cambió; seleccione nuevamente la unidad de compra de '+l.descripcion+'.');
+      l.unidadBase=art.unidad;l.factorUnidad=factor;erpUnidadCantidad(l.cantidad,factor);
+    }}catch(e){mostrarToast(e.message,'error');return;}
+    if(new Set(lineas.map(l=>l.lineaId)).size!==lineas.length||lineas.some(l=>!Number.isFinite(l.cantidad)||l.cantidad<=0||Math.abs(l.cantidad-erpCompraQty(l.cantidad))>1e-8||!Number.isFinite(l.precio)||l.precio<0||l.articuloId&&!getArticulosInv().some(a=>a.id===l.articuloId))){mostrarToast('Verifique artículos, cantidades, unidades y precios de todas las líneas.','error');return;}
   }
   if (!lineas.length) { mostrarToast('Agregue al menos una línea','error'); return; }
 

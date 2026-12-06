@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(process.argv[2]||'index.html','utf8');
 function extract(start,end){const a=html.indexOf(start),b=html.indexOf(end,a+1);assert(a>=0&&b>a);return html.slice(a,b);}
-const source=extract('function erpInvAuditOnly','/* ── Render KPIs')+extract('function anularMovInventario','/* ── Kardex por artículo')+extract('function renderKardex','// ========== ALL MATERIALES');
+const source=extract('function erpInvAuditOnly','/* ── Render KPIs')+extract('const ERP_INV_UNIDADES','/* ── Artículos CRUD')+extract('function anularMovInventario','/* ── Kardex por artículo')+extract('function renderKardex','// ========== ALL MATERIALES');
 const art={id:'a',unidad:'UND',nombre:'Prueba'},storage=new Map(),nodes={'inv-kardex-art':{value:'a'},'inv-kardex-tabla':{innerHTML:''}};
 let logs=[],periodos=[],reason='Prueba',fail=false;
 const read=k=>JSON.parse(storage.get(k)||'[]'),write=(k,v)=>storage.set(k,JSON.stringify(v));
@@ -15,7 +15,7 @@ for(const tipo of ['entrada','salida','ajuste_mas','ajuste_menos','traslado','de
  const before=context.calcStockArticulo('a').stock;assert.equal(before,['entrada','ajuste_mas','devolucion_recepcion'].includes(tipo)?13:7);
  context.anularMovInventario('x');let after=context.calcStockArticulo('a');assert.equal(after.stock,10);assert.equal(after.costoPromedio,5);assert.equal(after.valorTotal,50);
  assert(read('dt_conta_diario').every(x=>x.anulado));assert.equal(read('dt_inv_movimientos').length,3);
- context.renderKardex();assert.match(nodes['inv-kardex-tabla'].innerHTML,/Reverso de auditoría — sin efecto en existencias/);assert.match(nodes['inv-kardex-tabla'].innerHTML,/10\.000<\/td><td style="text-align:right;">Q5\.00<\/td><td style="text-align:right;">Q50\.00/);
+ context.renderKardex();assert.match(nodes['inv-kardex-tabla'].innerHTML,/Reverso de auditoría — sin efecto en existencias/);assert.match(nodes['inv-kardex-tabla'].innerHTML,/10\.0000<\/td><td style="text-align:right;">Q5\.00<\/td><td style="text-align:right;">Q50\.00/);
  context.anularMovInventario('x');context.anularMovInventario('rev_x');assert.equal(read('dt_inv_movimientos').length,3);
 }
 reset([seed(),mov('x','entrada',3,5,'2026-01-02'),mov('y','salida',12,5,'2026-01-03'),mov('z','entrada',5,5,'2026-01-04')]);context.anularMovInventario('x');assert(!read('dt_inv_movimientos')[1].anulado);

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const html=fs.readFileSync(process.argv[2]||'index.html','utf8');
 function extract(a,b){const i=html.indexOf(a),j=html.indexOf(b,i+1);assert(i>=0&&j>i);return html.slice(i,j);}
-const src=extract('function erpInvAuditOnly','/* ── Render KPIs')+extract('// ========== COMPRAS DE INVENTARIO','function erpCompraSeleccionarArticulo');
+const src=extract('function erpInvAuditOnly','/* ── Render KPIs')+extract('const ERP_INV_UNIDADES','/* ── Artículos CRUD')+extract('// ========== COMPRAS DE INVENTARIO','function erpCompraSeleccionarArticulo')+extract('function erpUnidadPoblarMov','/* ── Asiento contable automático de inventario');
 const keys={diario:'dt_conta_diario',cuentas:'dt_conta_cuentas',movimientos:'dt_bancos_movimientos'},storage=new Map(),el={},logs=[];
 const read=k=>JSON.parse(storage.get(keys[k]||'dt_'+k)||'[]'),write=(k,v)=>storage.set(keys[k]||'dt_'+k,JSON.stringify(v));
 const cuenta=(codigo,tipo,nombre=codigo)=>({id:'cta_'+codigo,codigo,tipo,nombre,activa:true,naturaleza:tipo==='2'?'acreedora':'deudora'});
@@ -34,3 +34,30 @@ reset();periodos=['2026-12'];fields(10,50);ctx.erpCompraConfirmarRecepcion('oc')
 assert.throws(()=>ctx.erpCompraCostoLinea(10,50,501,0),/inválidos/);
 assert.throws(()=>ctx.erpCompraFacturaDatos({...g('p',50,''),estado:'pagado'},null,[],directas,[art],[]),/pendiente/);
 console.log('OK compras: recepción parcial/completa, sobre-recepción, costo promedio, descuentos/transporte, factura mixta y directa, IVA, doble facturación, anulaciones, período cerrado, rollback local.');
+
+reset();
+art.conversionesUnidad=[{unidad:'DOC',factor:12},{unidad:'CJA',factor:24},{unidad:'LB',factor:0.45359237}];
+assert.equal(ctx.erpUnidadCantidad(10,12),120);
+assert.equal(ctx.erpUnidadCantidad(1,0.45359237),0.4536);
+assert.equal(ctx.erpUnidadCantidad(0.005,0.01),0.0001);
+assert.throws(()=>ctx.erpUnidadCantidad(0.12345,1),/4 decimales/);
+assert.throws(()=>ctx.erpUnidadValidar('UND',[{unidad:'DOC',factor:12},{unidad:'DOC',factor:24}]),/repetida/);
+assert.throws(()=>ctx.erpUnidadValidar('UND',[{unidad:'QQ',factor:0}]),/inválida/);
+const docOc={...oc,lineas:[{...oc.lineas[0],unidad:'DOC',unidadBase:'saco',factorUnidad:12,cantidad:10,precio:24}]};
+write('ordenes_compra',[docOc]);fields(4,24);delete el['erp-rec-q-1'];ctx.erpCompraConfirmarRecepcion('oc');assert.equal(stock().stock,48);assert.equal(stock().valorTotal,96);
+art.conversionesUnidad[0].factor=10; // future changes cannot reinterpret an approved PO
+fields(6,24,0,0,0,'2026-12-02');delete el['erp-rec-q-1'];ctx.erpCompraConfirmarRecepcion('oc');assert.equal(stock().stock,120);assert.equal(stock().valorTotal,240);assert.equal(stock().costoPromedio,2);
+const recs=rec().recepcionesInv;assert.equal(recs[0].lineas[0].cantidad,4);assert.equal(recs[0].lineas[0].cantidadBase,48);assert.equal(recs[1].lineas[0].factorUnidad,12);
+const d=g('caja',48,'','2026-12-03'),dc=ctx.erpCompraFacturaDatos(d,null,[],[{articuloId:art.id,unidad:'CJA',cantidad:1,precio:48}],[art],movs());
+assert.equal(dc.nuevos[0].cantidad,24);assert.equal(dc.nuevos[0].costoUnit,2);ctx.erpCompraGuardarFactura(d,dc);assert.equal(stock().stock,144);assert.equal(stock().valorTotal,288);
+ctx.erpCompraAnularFactura(read('gastos').find(x=>x.id==='caja'));assert.equal(stock().stock,120);
+assert(ctx.erpUnidadHistorial(art.id));
+console.log('OK conversion: docenas, caja, fractional factor, immutable PO factor, receipt and direct invoice base valuation and reversal.');
+
+reset();art.conversionesUnidad=[{unidad:'DOC',factor:12},{unidad:'CJA',factor:24}];
+ctx.setMovsInv=v=>write('inv_movimientos',v);ctx.renderInventario=()=>{};let asientos=[];ctx._registrarAsientoInv=m=>{asientos.push(m);return true;};
+function manual(tipo,unidad,cantidad,costo){for(const [k,v] of Object.entries({'mov-inv-articulo':art.id,'mov-inv-tipo':tipo,'mov-inv-fecha':'2026-12-04','mov-inv-cantidad':cantidad,'mov-inv-unidad':unidad,'mov-inv-costo':costo,'mov-inv-ref':'QA','mov-inv-notas':''}))el[k]={value:String(v)};ctx.guardarMovInventario();}
+manual('entrada','DOC',10,24);assert.equal(stock().stock,120);assert.equal(stock().costoPromedio,2);assert.equal(asientos[0].cantidad*asientos[0].costoUnit,240);
+manual('salida','CJA',2,0);assert.equal(stock().stock,72);assert.equal(asientos[1].cantidad*asientos[1].costoUnit,96);assert.equal(asientos[1].cantidadOperacion,2);assert.equal(asientos[1].factorUnidad,24);
+manual('salida','DOC',7,0);assert.equal(stock().stock,72);assert.equal(logs.at(-1)[1],'error');
+console.log('OK manual movement: converted entry, converted dispatch at base average, stock insufficiency.');
