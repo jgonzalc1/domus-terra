@@ -3447,31 +3447,46 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
     <!-- ── TAB: MI PERFIL ── -->
     <!-- ── TAB: COTIZACIONES ── -->
-    <div id="cfg-tab-cotizaciones" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:760px;">
-      <div class="card cfg-profile-card">
+    <style>
+#cfg-tab-cotizaciones .cfg-quote-card{background:#fff;border:1px solid var(--borde,#dce3eb);border-radius:12px;padding:24px;box-shadow:0 2px 8px #0f172a08;box-sizing:border-box}
+#cfg-tab-cotizaciones .cfg-profile-note{max-width:76ch;line-height:1.65;margin:10px 0 0}
+#cfg-tab-cotizaciones .cfg-quote-form{display:grid;gap:20px;margin-top:24px;min-width:0}
+#cfg-tab-cotizaciones .cfg-quote-form>div:not(.cfg-quote-actions){display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0}
+#cfg-tab-cotizaciones .cfg-quote-form label{display:block;font-size:13px;font-weight:600;color:var(--texto,#334155);line-height:1.4}
+#cfg-tab-cotizaciones .cfg-quote-form input,#cfg-tab-cotizaciones .cfg-quote-form textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.55;padding:11px 12px;border:1px solid var(--borde,#cbd5e1);border-radius:8px;background:#fff;color:var(--texto,#334155);margin:0}
+#cfg-tab-cotizaciones .cfg-quote-form textarea{resize:vertical;min-height:96px}
+#cfg-tab-cotizaciones #cfg-cot-validity{width:180px;min-height:42px}
+#cfg-tab-cotizaciones .cfg-quote-form small{display:block;color:var(--gris,#64748b);font-size:12px;line-height:1.5}
+#cfg-tab-cotizaciones .cfg-quote-form :is(input,textarea):focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+#cfg-tab-cotizaciones #cfg-cot-status{margin:0;line-height:1.5}
+#cfg-tab-cotizaciones .cfg-quote-actions{display:flex;gap:12px;flex-wrap:wrap;border-top:1px solid var(--borde,#dce3eb);padding-top:18px}
+@media(max-width:600px){#cfg-tab-cotizaciones .cfg-quote-card{padding:16px}#cfg-tab-cotizaciones .cfg-quote-form{gap:16px}#cfg-tab-cotizaciones .cfg-quote-actions .btn{flex:1 1 140px;min-height:44px}}
+</style>
+<div id="cfg-tab-cotizaciones" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:960px;">
+      <div class="card cfg-profile-card cfg-quote-card">
         <div class="cfg-card-title">📄 Condiciones comerciales de cotización</div>
         <p class="cfg-profile-note">El encabezado utiliza el logo y los datos guardados en Empresa y Contacto. Personaliza las condiciones de tus cotizaciones aquí. Se aplican al generar o volver a imprimir un documento.</p>
-        <div style="display:grid;gap:16px;margin-top:16px;">
+        <div class="cfg-quote-form">
           <div>
             <label class="form-label" for="cfg-cot-validity">Vigencia (días calendario)</label>
-            <input class="form-control" id="cfg-cot-validity" type="number" min="1" max="3650" step="1" placeholder="Opcional" style="max-width:180px;">
-            <small style="color:var(--gris);">Si queda vacío, no se imprimirá una vigencia predeterminada.</small>
+            <input class="form-input" id="cfg-cot-validity" type="number" min="1" max="3650" step="1" placeholder="Ej. 30">
+            <small>Si queda vacío, no se imprimirá una vigencia predeterminada.</small>
           </div>
           <div>
             <label class="form-label" for="cfg-cot-terms">Términos y condiciones</label>
-            <textarea class="form-control" id="cfg-cot-terms" rows="7" maxlength="6000" placeholder="Escribe una condición por línea: alcance, condiciones de pago, entregas..."></textarea>
-            <small style="color:var(--gris);">Una condición por línea. Se numeran automáticamente; la vigencia se incluye desde el campo anterior.</small>
+            <textarea class="form-input" id="cfg-cot-terms" rows="7" maxlength="6000" placeholder="Escribe una condición por línea: alcance, condiciones de pago, entregas..."></textarea>
+            <small>Una condición por línea. Se numeran automáticamente; la vigencia se incluye desde el campo anterior.</small>
           </div>
           <div>
             <label class="form-label" for="cfg-cot-payment">Datos e instrucciones de pago / transferencia (opcional)</label>
-            <textarea class="form-control" id="cfg-cot-payment" rows="5" maxlength="2000" placeholder="Banco, tipo de cuenta, número, beneficiario y otros datos de pago"></textarea>
+            <textarea class="form-input" id="cfg-cot-payment" rows="5" maxlength="2000" placeholder="Banco, tipo de cuenta, número, beneficiario y otros datos de pago"></textarea>
           </div>
           <div>
             <label class="form-label" for="cfg-cot-closing">Mensaje de cierre (opcional)</label>
-            <textarea class="form-control" id="cfg-cot-closing" rows="4" maxlength="2000" placeholder="Agradecimiento o información adicional"></textarea>
+            <textarea class="form-input" id="cfg-cot-closing" rows="4" maxlength="2000" placeholder="Agradecimiento o información adicional"></textarea>
           </div>
           <p id="cfg-cot-status" role="status" style="font-size:12px;color:#475569;"></p>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="cfg-quote-actions">
             <button class="btn btn-primary" id="cfg-cot-save" onclick="erpQuoteSave()">💾 Guardar condiciones</button>
             <button class="btn btn-secondary" id="cfg-cot-discard" onclick="erpQuoteRender()">↩ Descartar</button>
           </div>
