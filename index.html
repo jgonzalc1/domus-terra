@@ -1076,6 +1076,19 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button type="button" class="dt-auth-link" onclick="erpRecoveryOpen()">¿Olvidaste tu contraseña?</button>
     </form>
 
+    <style>
+#auth-overlay #auth-progress[hidden]{display:none!important}
+#auth-overlay[data-auth-loading] #auth-form,#auth-overlay[data-auth-loading] #auth-mfa-form{display:none!important}
+#auth-progress{text-align:left;color:#e2e8f0;padding:24px 0}
+#auth-progress .dt-auth-spinner{width:38px;height:38px;border:3px solid #475569;border-top-color:#93c5fd;border-radius:50%;animation:dtAuthSpin .9s linear infinite;margin-bottom:20px}
+#auth-progress h3{font-size:18px;color:#fff;margin:0 0 8px}
+#auth-progress p{font-size:13px;line-height:1.6;color:#cbd5e1}
+@keyframes dtAuthSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#auth-progress .dt-auth-spinner{animation:none}}
+</style>
+<section id="auth-progress" hidden role="status" aria-live="polite" aria-atomic="true">
+ <div class="dt-auth-spinner" aria-hidden="true"></div><h3 id="auth-progress-title">Verificando identidad…</h3><p>Estamos preparando tu acceso seguro a Domus Terra.</p>
+</section>
     <form id="auth-mfa-form" style="display:none;text-align:left;" onsubmit="erpSubmitMfa(event)">
       <label style="color:#cbd5e1;font-size:13px;">Código de autenticación (6 dígitos)</label>
       <input id="auth-mfa-code" type="text" class="form-control" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
@@ -7393,14 +7406,14 @@ async function erpTenantEnsureCompany(actor,version){
  if(!selected){
    const select=document.getElementById('erp-tenant-select');select.replaceChildren();
    for(const c of out){const option=document.createElement('option');option.value=c.empresa;option.textContent=c.nombre;select.append(option);}
-   document.getElementById('auth-form').style.display='none';document.getElementById('auth-mfa-form').style.display='none';document.getElementById('erp-tenant-picker').hidden=false;
+   erpAuthProgress();document.getElementById('auth-form').style.display='none';document.getElementById('auth-mfa-form').style.display='none';document.getElementById('erp-tenant-picker').hidden=false;
    return false;
  }
  erpTenantRemember(actor,selected.empresa);
  if(erpTenantBridge.bound()){location.reload();return false;}
  erpTenantBridge.bind(actor,selected.empresa);document.getElementById('erp-tenant-picker').hidden=true;return true;
 }
-function erpConfirmarEmpresa(){const id=document.getElementById('erp-tenant-select').value;if(!erpTenantPickerActor||!erpTenantChoices.some(c=>c.empresa===id))return;erpTenantRemember(erpTenantPickerActor,id);location.reload();}
+function erpConfirmarEmpresa(){const id=document.getElementById('erp-tenant-select').value;if(!erpTenantPickerActor||!erpTenantChoices.some(c=>c.empresa===id))return;erpTenantRemember(erpTenantPickerActor,id);document.getElementById('erp-tenant-picker').hidden=true;erpAuthProgress('Preparando tu empresa…');location.reload();}
 function erpCambioEmpresaOcupado(){return erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||erpBackupBusy||erpIdentitySaving||erpProfileSaving||erpMailSaving||DB._queues.size;}
 function erpCambiarEmpresa(){
  const scope=erpTenantBridge.current();
@@ -7564,11 +7577,18 @@ function erpSecurityStartIdle(){erpSecurityStopIdle();if(!erpSecurityLastActivit
 for(const type of ['pointerdown','keydown','touchstart'])document.addEventListener(type,erpSecurityTouch,{passive:true,capture:true});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void erpSecurityCheckIdle();void erpActivityPulse();}});
 
+function erpAuthProgress(message=''){
+ const overlay=document.getElementById('auth-overlay'),panel=document.getElementById('auth-progress');
+ if(!overlay||!panel)return;
+ overlay.toggleAttribute('data-auth-loading',!!message);panel.hidden=!message;
+ if(message){document.getElementById('auth-progress-title').textContent=message;authMostrarError('');}
+}
 function authMostrarOverlay(visible) {
   const overlay = document.getElementById('auth-overlay');
   if (!overlay) return;
   document.body.toggleAttribute('data-erp-locked',Boolean(visible));
   overlay.style.display = visible ? 'flex' : 'none';
+  if(!visible)erpAuthProgress();
   if(visible)erpSecurityStopIdle();else erpSecurityStartIdle();
   // Ocultar o mostrar el contenido principal
   const sidebar = document.querySelector('.sidebar');
@@ -7635,6 +7655,7 @@ function erpRecoveryBusySet(busy){
   for(const btn of document.querySelectorAll('#auth-password-recovery button'))btn.disabled=busy;
 }
 function erpRecoveryView(step,help){
+  erpAuthProgress();
   document.getElementById('auth-form').style.display='none';
   document.getElementById('auth-mfa-form').style.display='none';
   document.getElementById('auth-password-recovery').hidden=false;
@@ -7783,6 +7804,7 @@ async function initSupabase() {
         setTimeout(()=>erpAcceptSession(session),0);
       }
     });
+    erpAuthProgress('Comprobando sesión segura…');
     const result=await _sbClient.auth.getSession();
     if(result.error)throw result.error;
     await erpAcceptSession(result.data?.session||null);
@@ -7790,7 +7812,7 @@ async function initSupabase() {
   } catch (e) {
     console.warn('[DB] Error inicializando Supabase:', e.message);
     _sbConnected = false;
-    authMostrarOverlay(true);authMostrarError('No se pudo verificar la sesión. Recargue e intente nuevamente.');
+    erpAuthProgress();authMostrarOverlay(true);authMostrarError('No se pudo verificar la sesión. Recargue e intente nuevamente.');
   }
   actualizarIndicadorConexion();
   return _sbConnected;
@@ -7848,6 +7870,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // MFA: no mostrar datos ni permitir escrituras hasta validar sesión y nivel de autenticación.
 let erpAuthGeneration=0,erpMfaFactor='',erpEnrollmentFactor='';
 function erpMfaPrompt(factor){
+  erpAuthProgress();
   document.getElementById('erp-tenant-picker').hidden=true;
   if(erpRecoveryMode==='request'){
     document.getElementById('auth-form').insertBefore(document.getElementById('auth-captcha'),document.getElementById('auth-btn'));
@@ -7866,6 +7889,7 @@ async function erpAcceptSession(session){
   if(typeof erpNominaPermitida!=='undefined')erpNominaPermitida=false;
   _sbConnected=false;authMostrarOverlay(true);
   if(!session){erpTenantLock();if(typeof dashResetSession==='function')dashResetSession();if(typeof cdResetSession==='function')cdResetSession();if(typeof erpIdentityReset==='function')erpIdentityReset();erpMfaPrompt('');authMostrarLogout(null);actualizarIndicadorConexion();return false;}
+  erpAuthProgress('Verificando identidad…');
   try{
     const user=await _sbClient.auth.getUser();
     if(user.error||!user.data?.user?.id||user.data.user.id!==session.user.id)throw new Error('No se pudo verificar la sesión.');
@@ -7881,7 +7905,8 @@ async function erpAcceptSession(session){
       if(version!==erpAuthGeneration)return false;
       erpMfaPrompt(factor.id);authMostrarError('Ingrese el código de su aplicación de autenticación.');return false;
     }
-    erpMfaPrompt('');authMostrarError('');
+    erpMfaFactor='';document.getElementById('auth-mfa-code').value='';
+    erpAuthProgress('Validando permisos de acceso…');
     if(!await erpTenantEnsureCompany(user.data.user.id,version))return false;
     if(version!==erpAuthGeneration)return false;
     _sbConnected=true;
@@ -7889,6 +7914,7 @@ async function erpAcceptSession(session){
     if(version!==erpAuthGeneration)return false;
     if(!erpProfileRole?.habilitado||!erpIdentityRow||erpIdentityRow.empresa_id!==erpTenantBridge.current()?.empresa){_sbConnected=false;throw new Error('No se pudo validar identidad y rol de la empresa.');}
     await erpPlanLoad(user.data.user.id,version);
+    erpAuthProgress('Cargando información de tu empresa…');
     await erpTenantHydrate(user.data.user.id,version);
     if(version!==erpAuthGeneration)return false;
     if(!erpSecurityDidRender){erpSecurityRenderAfterAuth();erpSecurityDidRender=true;}
@@ -7908,11 +7934,12 @@ async function erpSubmitMfa(event){
   const btn=document.getElementById('auth-mfa-btn'),field=document.getElementById('auth-mfa-code');
   if(!/^\d{6}$/.test(field.value)||!erpMfaFactor){authMostrarError('Ingrese un código de seis dígitos.');return;}
   btn.disabled=true;
+  erpAuthProgress('Verificando código de seguridad…');
   try{
     const r=await _sbClient.auth.mfa.challengeAndVerify({factorId:erpMfaFactor,code:field.value});
     if(r.error)throw new Error('Código inválido o vencido.');
     const session=await _sbClient.auth.getSession();await erpAcceptSession(session.data?.session);
-  }catch(e){authMostrarError(e.message);}finally{field.value='';btn.disabled=false;}
+  }catch(e){erpAuthProgress();authMostrarError(e.message);}finally{field.value='';btn.disabled=false;}
 }
 function erpMfaStatus(msg){const el=document.getElementById('cfg-mfa-result');if(el)el.textContent=msg;}
 // El QR procede de Supabase; se muestra sólo como imagen local, nunca por innerHTML ni con servicios externos.
