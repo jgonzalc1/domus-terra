@@ -1126,7 +1126,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
   <div class="sidebar-logo">
     <img id="sidebar-logo-img" alt="Logo de la empresa" hidden style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;opacity:0.9;">
     <h1 id="sidebar-nombre">Empresa</h1>
-    <span id="sidebar-subtitulo">Panel de Control</span><button id="erp-tenant-switch" type="button" class="btn btn-secondary" hidden style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div id="erp-tenant-switcher" hidden style="margin-top:8px;color:#e2e8f0;text-align:left"><label for="erp-tenant-switch-select" style="font-size:12px">Seleccione otra empresa</label><select id="erp-tenant-switch-select" class="form-control" style="width:100%;margin:6px 0"></select><button type="button" class="btn btn-primary" style="width:100%;margin-bottom:6px" onclick="erpConfirmarCambioEmpresa()">Cambiar</button><button type="button" class="btn btn-secondary" style="width:100%" onclick="erpCerrarSelectorEmpresa()">Cancelar</button></div><style>#erp-tenant-switch[hidden],#erp-tenant-switcher[hidden]{display:none!important}</style><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div><div id="erp-plan-status" style="font-size:11px;color:#e2e8f0;margin-top:5px" aria-live="polite">Plan sin verificar</div><style>.nav-item[data-dt-plan-bloqueado]{opacity:.52;cursor:not-allowed}</style>
+    <span id="sidebar-subtitulo">Panel de Control</span><button id="erp-tenant-switch" type="button" class="btn btn-secondary" hidden style="margin-top:8px;width:100%;font-size:11px" onclick="erpCambiarEmpresa()">Cambiar empresa</button><div id="erp-tenant-switcher" hidden style="margin-top:8px;color:#e2e8f0;text-align:left"><label for="erp-tenant-switch-select" style="font-size:12px">Seleccione otra empresa</label><select id="erp-tenant-switch-select" class="form-control" style="width:100%;margin:6px 0"></select><button type="button" class="btn btn-primary" style="width:100%;margin-bottom:6px" onclick="erpConfirmarCambioEmpresa()">Cambiar</button><button type="button" class="btn btn-secondary" style="width:100%" onclick="erpCerrarSelectorEmpresa()">Cancelar</button></div><style>#erp-tenant-switch[hidden],#erp-tenant-switcher[hidden]{display:none!important}</style><div style="font-size:10px;color:#eab308;margin-top:5px">DESARROLLO MULTIEMPRESA</div><div id="erp-plan-status" style="font-size:11px;color:#e2e8f0;margin-top:5px" aria-live="polite">Plan sin verificar</div><style>.nav-item[data-dt-plan-bloqueado], [data-dt-plan-hidden]{display:none!important}</style>
     <div class="sidebar-profile"><img id="sidebar-profile-photo" alt="" hidden><div><div id="sidebar-user-name"></div><div id="sidebar-user-role" class="sidebar-profile-role"></div></div></div>
     <button type="button" id="sb-status" title="Consultar estado de sincronización" onclick="erpOpenSyncStatus()" style="font:inherit;font-size:11px;margin-top:6px;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,0.1);color:#e2e8f0;cursor:pointer;display:inline-flex;align-items:flex-start;gap:6px;text-align:left;max-width:100%;white-space:normal;line-height:1.35;"><span id="sb-sync-dot" aria-hidden="true" style="color:#94a3b8;">●</span><span style="min-width:0;"><span id="sb-sync-label" style="display:block;font-weight:600;">Conectando…</span><span id="sb-sync-details" style="display:block;font-size:10px;color:#cbd5e1;overflow-wrap:anywhere;"></span></span></button>
   </div>
@@ -7326,6 +7326,9 @@ async function erpPlanLoad(actor,version){
  if(r.error||r.data?.empresa_id!==sc.empresa||typeof r.data.vigente!=='boolean'||!Array.isArray(r.data.modulos)||r.data.modulos.some(m=>typeof m!=='string')||(r.data.vigente&&!Number.isFinite(Date.parse(r.data.fin)))){erpPlanContext=null;throw Error('No se pudo verificar el plan de esta empresa');}
  erpPlanContext={actor,empresa:sc.empresa,version,data:r.data,checked:Date.now()};
 }
+function erpPlanBasic(){return erpPlanData()?.plan==='basico';}
+function erpPlanContaTab(t){return erpPlanCanModule('contabilidad')&&(t==='costos'?erpCostoPuede('inventario'):t==='activos'?erpPlanCanModule('activos_fijos'):erpPlanBasic()?['cuentas','diario','mayor','estados','cierre'].includes(t):CONTA_TABS.includes(t));}
+function erpPlanDashAllowed(id){const c=DASH_CATALOG[id];return !!c&&(id==='resumen'||id==='ejecucion'||id==='distribucion'?erpPlanCanModule('proyectos'):id==='clientes'||id==='cotizaciones'?erpPlanCanModule('crm'):erpPlanCanView(c[5]));}
 function erpPlanRenderNav(){
  erpCostoPlanUI();
  const d=erpPlanData(),status=document.getElementById('erp-plan-status');
@@ -7338,6 +7341,12 @@ function erpPlanRenderNav(){
   const blocked=!erpPlanCanView(id);nav.toggleAttribute('data-dt-plan-bloqueado',blocked);
   if(blocked){nav.setAttribute('aria-disabled','true');nav.title='No incluido en el plan vigente';}else{nav.removeAttribute('aria-disabled');if(nav.title==='No incluido en el plan vigente')nav.removeAttribute('title');}
  }
+ for(const label of document.querySelectorAll('.nav-section > .nav-label')){
+  let visible=false;for(let x=label.nextElementSibling;x&&!x.classList.contains('nav-label');x=x.nextElementSibling){if(x.matches('.nav-item:not([data-dt-plan-bloqueado])')||x.querySelector('.nav-item:not([data-dt-plan-bloqueado])'))visible=true;}
+  label.toggleAttribute('data-dt-plan-hidden',!visible);
+ }
+ for(const t of CONTA_TABS){const b=document.getElementById('conta-tab-'+t);if(b)b.toggleAttribute('data-dt-plan-hidden',!erpPlanContaTab(t));}
+ document.getElementById('cfg-tab-btn-nomina')?.toggleAttribute('data-dt-plan-hidden',!erpPlanCanModule('rrhh'));
  // Ingresos y gastos no dependen de que la pantalla de Contabilidad esté contratada.
  if(!erpPlanCanView('contabilidad')&&(erpPlanCanView('ingresos')||erpPlanCanView('gastos')))document.getElementById('submenu-finanzas').style.display='block';
 }
@@ -10759,7 +10768,7 @@ async function erpSafeSyncAll({automatic=false,onProgress}={}){
       const pending=DB._pendingKeys();
       if(pending.some(k=>!TABLE_MAP[k])||erpUnsupportedKeys().length)throw new Error('Hay datos locales sin contrato o errores de caché.');
       let grupoContable=false,grupoFinanzas=false,grupoInventario=false;
-      const finanzasAtomicas=!erpPlanCanModule('contabilidad');
+      const finanzasAtomicas=!erpPlanCanModule('contabilidad')||erpPlanBasic();
       const clavesCompra=erpCompraSyncKeys(pending);
       const inventarioContable=clavesCompra.length>0||pending.includes('inv_movimientos')&&pending.includes('diario');
       const clavesInv=clavesCompra.length?clavesCompra:inventarioContable?['inv_movimientos',...(finanzasAtomicas?ERP_FINANCE_ATOMIC_KEYS:['diario','movimientos','planillas'])]:[];
@@ -11444,7 +11453,7 @@ function showView(id) {
   if (id === 'cxp')           renderCxP();
 
   if (id === 'dashboard') renderDashboard();
-  if (id === 'contabilidad') showContaTab('dashboard');
+  if (id === 'contabilidad') showContaTab(erpPlanBasic()?'diario':'dashboard');
   if (id === 'clientes') renderClientes();
   if (id === 'proveedores') renderProveedores(document.getElementById('search-proveedor')?.value || '');
   if (id === 'gastos') {
@@ -11591,14 +11600,14 @@ async function dashLoadForUser(actor,aal){
  }catch{if(gen===dashGeneration)dashStatus(cached?'Preferencias locales · nube no disponible':'Vista predeterminada · nube no disponible');}
  finally{if(gen===dashGeneration){dashBusy=false;dashUpdateButton();}}
 }
-function dashOpen(){if(!dashActor||dashBusy)return;dashDraft=dashNormalize(dashLayout);dashEl('dash-editor').hidden=false;dashEl('dash-search').value='';dashEditor();dashEl('dash-search').focus();}
-function dashRestore(){if(dashDraft){dashDraft=dashDefault();dashEditor();}}
-function dashToggle(id){if(!dashDraft||!Object.hasOwn(DASH_CATALOG,id))return;const i=dashDraft.findIndex(p=>p.id===id);if(i>=0)dashDraft.splice(i,1);else dashDraft.push(dashNormalize([{id}])[0]);dashEditor();}
+function dashOpen(){if(!dashActor||dashBusy)return;dashDraft=dashNormalize(dashLayout).filter(p=>erpPlanDashAllowed(p.id));dashEl('dash-editor').hidden=false;dashEl('dash-search').value='';dashEditor();dashEl('dash-search').focus();}
+function dashRestore(){if(dashDraft){dashDraft=dashDefault().filter(p=>erpPlanDashAllowed(p.id));dashEditor();}}
+function dashToggle(id){if(!dashDraft||!erpPlanDashAllowed(id))return;const i=dashDraft.findIndex(p=>p.id===id);if(i>=0)dashDraft.splice(i,1);else dashDraft.push(dashNormalize([{id}])[0]);dashEditor();}
 function dashMove(id,n){if(!dashDraft)return;const i=dashDraft.findIndex(p=>p.id===id),j=i+n;if(i<0||j<0||j>=dashDraft.length)return;[dashDraft[i],dashDraft[j]]=[dashDraft[j],dashDraft[i]];dashEditor();}
 function dashSet(id,k,v){const p=dashDraft?.find(x=>x.id===id);if(p&&(k==='size'&&['half','full'].includes(v)||k==='type'&&DASH_CATALOG[id][4]?.includes(v)))p[k]=v;}
 function dashEditor(){
  if(!dashDraft)return;const q=dashEl('dash-search').value.toLowerCase();
- dashEl('dash-catalog').innerHTML=Object.entries(DASH_CATALOG).filter(([id,c])=>c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
+ dashEl('dash-catalog').innerHTML=Object.entries(DASH_CATALOG).filter(([id,c])=>erpPlanDashAllowed(id)&&c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
  const a=dashDraft.some(p=>p.id===id);return `<div class="dash-option"><div><strong>${erpIdentityHtml(c[0])}</strong><div class="dash-meta">${erpIdentityHtml(c[1])} · ${erpIdentityHtml(c[2])}</div></div><button class="btn btn-sm ${a?'btn-secondary':'btn-primary'}" aria-pressed="${a}" onclick="dashToggle('${erpSecurityJsArg(id)}')">${a?'Quitar':'+ Agregar'}</button></div>`;
  }).join('')||'<p class="dash-meta">Sin coincidencias</p>';
  dashEl('dash-selected').innerHTML=dashDraft.map((p,i)=>{const c=DASH_CATALOG[p.id],labels={bar:'Barras',line:'Líneas',doughnut:'Anillo'};return `<div class="dash-option"><div><strong>${i+1}. ${erpIdentityHtml(c[0])}</strong><div class="dash-controls"><select aria-label="Tamaño de ${erpIdentityHtml(c[0])}" onchange="dashSet('${erpSecurityJsArg(p.id)}','size',this.value)"><option value="half" ${p.size==='half'?'selected':''}>Medio ancho</option><option value="full" ${p.size==='full'?'selected':''}>Ancho completo</option></select>${c[4]?`<select aria-label="Gráfica de ${erpIdentityHtml(c[0])}" onchange="dashSet('${erpSecurityJsArg(p.id)}','type',this.value)">${c[4].map(t=>`<option value="${t}" ${p.type===t?'selected':''}>${erpIdentityHtml(labels[t])}</option>`).join('')}</select>`:''}</div></div><div class="dash-controls"><button class="btn btn-secondary btn-sm" aria-label="Subir ${erpIdentityHtml(c[0])}" ${i===0?'disabled':''} onclick="dashMove('${erpSecurityJsArg(p.id)}',-1)">↑</button><button class="btn btn-secondary btn-sm" aria-label="Bajar ${erpIdentityHtml(c[0])}" ${i===dashDraft.length-1?'disabled':''} onclick="dashMove('${erpSecurityJsArg(p.id)}',1)">↓</button><button class="btn btn-secondary btn-sm" aria-label="Quitar ${erpIdentityHtml(c[0])}" onclick="dashToggle('${erpSecurityJsArg(p.id)}')">×</button></div></div>`;}).join('')||'<p class="dash-meta">Agrega paneles desde el catálogo.</p>';
@@ -11625,7 +11634,7 @@ function dashRenderPanels(){
  const grid=dashEl('dash-custom-grid'),park=dashEl('dash-panel-park');if(!grid||!park)return;
  for(const c of dashCharts.values())c.destroy();dashCharts.clear();
  for(const el of [...grid.children]){if(el.dataset.dashLegacy)park.append(el);else el.remove();}
- for(const p of dashLayout){
+ for(const p of dashLayout.filter(p=>erpPlanDashAllowed(p.id))){
  const c=DASH_CATALOG[p.id];let node=document.querySelector('[data-dash-legacy="'+p.id+'"]');
  if(node){node.classList.remove('dash-full','dash-half');node.classList.add('dash-'+p.size);grid.append(node);continue;}
  node=document.createElement('section');node.className='panel dash-'+p.size;node.dataset.dashId=p.id;
@@ -11639,7 +11648,7 @@ function dashRenderPanels(){
  const detail=document.createElement('details');detail.innerHTML='<summary>Ver valores</summary>';for(let i=0;i<d.labels.length;i++){const row=document.createElement('div');row.className='dash-meta';row.textContent=d.labels[i]+': '+d.series.map((s,j)=>(d.series.length>1?d.names[j]+' ':'')+(d.money?'Q '+fmt(s[i]):s[i])).join(' · ');detail.append(row);}node.querySelector('.panel-body').append(detail);
  }catch{wrap.textContent='No se pudo mostrar esta gráfica. Consulta el módulo.';wrap.classList.add('dash-no-data');}
  }
- dashEl('dash-empty-layout').hidden=dashLayout.length>0;dashUpdateButton();
+ dashEl('dash-empty-layout').hidden=dashLayout.some(p=>erpPlanDashAllowed(p.id));dashUpdateButton();
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{for(const c of [chartEjecucion,chartDistribucion,chartCotizaciones])if(c?.canvas?.isConnected&&c.canvas.closest('#dash-custom-grid'))c.resize?.();});
 }
 
@@ -17804,6 +17813,7 @@ function imprimirIngresoActual() {
 // ── Tabs de Configuración ──
 const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo'];
 function showCfgTab(tab) {
+  if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
   CFG_TABS.forEach(t => {
     const panel = document.getElementById('cfg-tab-' + t);
     const btn   = document.getElementById('cfg-tab-btn-' + t);
@@ -17862,14 +17872,14 @@ async function cdLoadForUser(actor,aal){
  }catch{if(gen===cdGeneration)cdStatus(cached?'Preferencias locales · nube no disponible':'Vista predeterminada · nube no disponible');}
  finally{if(gen===cdGeneration){cdBusy=false;cdUpdateButton();}}
 }
-function cdOpen(){if(!cdActor||cdBusy)return;cdDraft=cdNormalize(cdLayout);cdEl('cd-editor').hidden=false;cdEl('cd-search').value='';cdEditor();cdEl('cd-search').focus();}
-function cdRestore(){if(cdDraft){cdDraft=cdDefault();cdEditor();}}
-function cdToggle(id){if(!cdDraft||!Object.hasOwn(CD_CATALOG,id))return;const i=cdDraft.findIndex(p=>p.id===id);if(i>=0)cdDraft.splice(i,1);else cdDraft.push(cdNormalize([{id}])[0]);cdEditor();}
+function cdOpen(){if(!cdActor||cdBusy)return;cdDraft=cdNormalize(cdLayout).filter(p=>erpPlanCanView(CD_CATALOG[p.id][5]));cdEl('cd-editor').hidden=false;cdEl('cd-search').value='';cdEditor();cdEl('cd-search').focus();}
+function cdRestore(){if(cdDraft){cdDraft=cdDefault().filter(p=>erpPlanCanView(CD_CATALOG[p.id][5]));cdEditor();}}
+function cdToggle(id){if(!cdDraft||!Object.hasOwn(CD_CATALOG,id)||!erpPlanCanView(CD_CATALOG[id][5]))return;const i=cdDraft.findIndex(p=>p.id===id);if(i>=0)cdDraft.splice(i,1);else cdDraft.push(cdNormalize([{id}])[0]);cdEditor();}
 function cdMove(id,n){if(!cdDraft)return;const i=cdDraft.findIndex(p=>p.id===id),j=i+n;if(i<0||j<0||j>=cdDraft.length)return;[cdDraft[i],cdDraft[j]]=[cdDraft[j],cdDraft[i]];cdEditor();}
 function cdSet(id,k,v){const p=cdDraft?.find(x=>x.id===id);if(p&&(k==='size'&&['half','full'].includes(v)||k==='type'&&CD_CATALOG[id][4]?.includes(v)))p[k]=v;}
 function cdEditor(){
  if(!cdDraft)return;const q=cdEl('cd-search').value.toLowerCase();
- cdEl('cd-catalog').innerHTML=Object.entries(CD_CATALOG).filter(([id,c])=>c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
+ cdEl('cd-catalog').innerHTML=Object.entries(CD_CATALOG).filter(([id,c])=>erpPlanCanView(c[5])&&c.slice(0,3).join(' ').toLowerCase().includes(q)).map(([id,c])=>{
  const a=cdDraft.some(p=>p.id===id);return `<div class="dash-option"><div><strong>${erpIdentityHtml(c[0])}</strong><div class="dash-meta">${erpIdentityHtml(c[1])} · ${erpIdentityHtml(c[2])}</div></div><button class="btn btn-sm ${a?'btn-secondary':'btn-primary'}" aria-pressed="${a}" onclick="cdToggle('${erpSecurityJsArg(id)}')">${a?'Quitar':'+ Agregar'}</button></div>`;
  }).join('')||'<p class="dash-meta">Sin coincidencias</p>';
  cdEl('cd-selected').innerHTML=cdDraft.map((p,i)=>{const c=CD_CATALOG[p.id],labels={bar:'Barras',line:'Líneas',doughnut:'Anillo'};return `<div class="dash-option"><div><strong>${i+1}. ${erpIdentityHtml(c[0])}</strong><div class="dash-controls"><select aria-label="Tamaño de ${erpIdentityHtml(c[0])}" onchange="cdSet('${erpSecurityJsArg(p.id)}','size',this.value)"><option value="half" ${p.size==='half'?'selected':''}>Medio ancho</option><option value="full" ${p.size==='full'?'selected':''}>Ancho completo</option></select>${c[4]?`<select aria-label="Gráfica de ${erpIdentityHtml(c[0])}" onchange="cdSet('${erpSecurityJsArg(p.id)}','type',this.value)">${c[4].map(t=>`<option value="${t}" ${p.type===t?'selected':''}>${erpIdentityHtml(labels[t])}</option>`).join('')}</select>`:''}</div></div><div class="dash-controls"><button class="btn btn-secondary btn-sm" aria-label="Subir ${erpIdentityHtml(c[0])}" ${i===0?'disabled':''} onclick="cdMove('${erpSecurityJsArg(p.id)}',-1)">↑</button><button class="btn btn-secondary btn-sm" aria-label="Bajar ${erpIdentityHtml(c[0])}" ${i===cdDraft.length-1?'disabled':''} onclick="cdMove('${erpSecurityJsArg(p.id)}',1)">↓</button><button class="btn btn-secondary btn-sm" aria-label="Quitar ${erpIdentityHtml(c[0])}" onclick="cdToggle('${erpSecurityJsArg(p.id)}')">×</button></div></div>`;}).join('')||'<p class="dash-meta">Agrega paneles desde el catálogo.</p>';
@@ -17899,7 +17909,7 @@ const totals=months.map(m=>{let a=0,b=0;for(const x of movs){if(!q.has(x.bancoId
 if(id==='balance'){const end=months.at(-1),r=cdLedger(cuentas,all.filter(a=>a.fecha&&a.fecha.slice(0,7)<=end)),tt=cdTotals(r);const sum=(type,normal)=>r.filter(c=>String(c.tipo)===type).reduce((s,c)=>s+c.saldo*(c.naturaleza===normal?1:-1),0);return data(['Activos','Pasivos','Patrimonio + resultado'],[[sum('1','deudora'),sum('2','acreedora'),sum('3','acreedora')+tt.neto]],['Saldo']);}
 throw Error('Panel desconocido');}
 function cdPreviousMonths(months){const [y,m]=months[0].split('-').map(Number);return months.map((_,i)=>{const d=new Date(y,m-1-months.length+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});}
-function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
+function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout.filter(p=>erpPlanCanView(CD_CATALOG[p.id][5]))){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
 
 
 /* Hojas técnicas: lectura exclusivamente; no se crean movimientos ni pólizas. */
@@ -18070,7 +18080,7 @@ function erpCostoExportar(tipo){
 }
 
 function showContaTab(tab) {
-  if(!erpPlanRequire('contabilidad'))return;
+  if(!erpPlanRequire('contabilidad')||!erpPlanContaTab(tab))return;
   if(tab==='costos'&&!erpCostoPuede('inventario')){mostrarToast('Hoja técnica disponible desde el plan Profesional','error');return;}
   erpCostoPlanUI();
   if(tab==='costos')erpCostoAbrir();
