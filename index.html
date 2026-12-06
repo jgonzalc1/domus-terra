@@ -10243,7 +10243,7 @@ async function erpVerifyCloudRecovery() {
 }
 
 function erpUnsupportedKeys() {
-  const recognized=new Set(['dt_production_hydrated',...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
+  const recognized=new Set(['dt_production_hydrated','dt_production_plan_scope',...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
   const result=[];
   for(let i=0;i<erpLocalStorage.length;i++){
     const key=erpLocalStorage.key(i);
@@ -10631,7 +10631,7 @@ async function erpEnableAutoSync(){
     await navigator.locks.request(erpTenantBridge.lockName(),{ifAvailable:true},async lock=>{
       if(!lock)throw new Error('Otra pestaña está sincronizando.');
       const verified={},base={},additions={};
-      if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
+      {const unknown=erpUnsupportedKeys();if(unknown.length)throw new Error('Existen datos locales sin contrato de nube. Claves para revisión: '+unknown.join(', '));}
       if(DB._pendingKeys().some(k=>!TABLE_MAP[k]))throw new Error('Hay módulos locales sin contrato de sincronización.');
       // Antes de la comparación general, conciliar las copias de reimpresión demostrables.
       if(owner===actor&&erpMailCanEdit()){
@@ -10656,7 +10656,7 @@ async function erpEnableAutoSync(){
         }
       }
       await assertSession(actor);
-      if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
+      {const unknown=erpUnsupportedKeys();if(unknown.length)throw new Error('Existen datos locales sin contrato de nube. Claves para revisión: '+unknown.join(', '));}
       for(const k of ERP_SYNC_ORDER)if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])throw new Error('Datos locales cambiaron durante la comprobación.');
       const n=Object.values(additions).reduce((total,rows)=>total+rows.length,0);
       if(n){
@@ -10682,7 +10682,7 @@ async function erpEnableAutoSync(){
         }
       }
       await assertSession(actor);
-      if(erpUnsupportedKeys().length)throw new Error('Existen datos locales sin contrato de nube.');
+      {const unknown=erpUnsupportedKeys();if(unknown.length)throw new Error('Existen datos locales sin contrato de nube. Claves para revisión: '+unknown.join(', '));}
       for(const k of ERP_SYNC_ORDER)if(erpFingerprint(erpReadLocalStrict(k))!==verified[k])throw new Error('Datos locales cambiaron durante la comprobación.');
       erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(base));
       erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));
