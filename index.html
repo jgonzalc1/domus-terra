@@ -1654,6 +1654,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       </div>
       <div style="display:flex;gap:10px;">
         <button class="btn btn-secondary" id="btn-volver-proyectos" onclick="volverListaProyectos()" style="display:none;">← Volver a lista</button>
+        <button id="ht-proy-link" class="btn btn-secondary" style="display:none" onclick="erpCostoIr('obra',proyectoActualId)">Hoja técnica de obra</button>
         <button class="btn btn-primary" id="btn-nuevo-proyecto" onclick="abrirModalProyecto()">+ Nuevo Proyecto</button>
       </div>
     </div>
@@ -2609,6 +2610,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           <option value="devolucion">Devoluciones</option>
         </select>
         <input type="text" id="inv-buscar" class="search-bar" placeholder="🔍 Buscar artículo..." oninput="renderInventario()" style="width:180px;">
+        <button id="ht-inv-link" class="btn btn-secondary" style="display:none" onclick="erpCostoIr('inventario')">Hoja técnica</button>
         <button class="btn btn-secondary" onclick="abrirModalArticulo()">+ Artículo</button>
         <button class="btn btn-primary" onclick="abrirModalMovInventario()">+ Movimiento</button>
       </div>
@@ -2841,10 +2843,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           </div>
           <div>
             <label class="form-label">Proyecto (opcional)</label>
-            <select class="form-input" id="mov-inv-proyecto">
+            <select class="form-input" id="mov-inv-proyecto" onchange="erpCostoMovRenglones()">
               <option value="">Sin proyecto…</option>
             </select>
           </div>
+          <div id="ht-mov-ren-wrap" style="display:none"><label class="form-label">Renglón de obra</label><select id="ht-mov-ren" class="form-input"></select></div>
           <div id="mov-inv-row-destino" style="display:none;">
             <label class="form-label">Bodega destino</label>
             <input type="text" class="form-input" id="mov-inv-destino" placeholder="Nombre de bodega destino">
@@ -3753,6 +3756,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="conta-tab-diario"    onclick="showContaTab('diario')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Diario General</button>
       <button id="conta-tab-mayor"     onclick="showContaTab('mayor')"     style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📖 Mayor Contable</button>
       <button id="conta-tab-estados"   onclick="showContaTab('estados')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📑 Estados Financieros</button>
+      <button id="conta-tab-costos" style="display:none;padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);" onclick="showContaTab('costos')">📋 Hojas técnicas</button>
       <button id="conta-tab-libros"    onclick="showContaTab('libros')"    style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">📒 Libro de Compras y Ventas</button>
       <button id="conta-tab-cierre"   onclick="showContaTab('cierre')"   style="padding:12px 22px;border:none;background:none;color:var(--texto);font-weight:500;cursor:pointer;font-size:13px;border-left:1px solid var(--borde);">🔒 Cierre de Períodos</button>
     </div>
@@ -3997,6 +4001,22 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
     </div>
 
     <!-- PANEL: Cierre de Períodos -->
+    <div id="conta-panel-costos" style="display:none;padding:16px 0;">
+      <div class="panel" style="padding:16px;">
+      <h3>Hojas técnicas de costos</h3>
+      <p style="font-size:13px;color:var(--texto-sec);">Consulta de solo lectura · valores en quetzales · no genera asientos.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0;">
+        <label>Reporte<select id="ht-tipo" class="form-control" onchange="erpCostoCambiar()"><option value="inventario">Inventario</option><option id="ht-op-obra" value="obra">Construcción (Empresarial)</option></select></label>
+        <label>Desde<input id="ht-desde" type="date" class="form-control" onchange="erpCostoRender()"></label>
+        <label>Hasta<input id="ht-hasta" type="date" class="form-control" onchange="erpCostoRender()"></label>
+        <label id="ht-art-wrap">Artículo<select id="ht-art" class="form-control" onchange="erpCostoRender()"></select></label>
+        <label>Proyecto<select id="ht-proy" class="form-control" onchange="erpCostoRenglones();erpCostoRender()"></select></label>
+        <label id="ht-ren-wrap" style="display:none">Renglón<select id="ht-ren" class="form-control" onchange="erpCostoRender()"></select></label>
+        <label id="ht-qty-wrap" style="display:none">Cantidad ejecutada<input id="ht-qty" type="number" min="0" step="any" class="form-control" placeholder="Ej. m² ejecutados" oninput="erpCostoRender()"></label>
+        <button class="btn btn-secondary" onclick="erpCostoExportar('xlsx')">Excel</button>
+        <button class="btn btn-secondary" onclick="erpCostoExportar('pdf')">PDF / Imprimir</button>
+      </div><div id="ht-contenido" aria-live="polite"></div></div>
+    </div>
     <div id="conta-panel-cierre" style="display:none;padding:20px 0;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
         <div>
@@ -7307,6 +7327,7 @@ async function erpPlanLoad(actor,version){
  erpPlanContext={actor,empresa:sc.empresa,version,data:r.data,checked:Date.now()};
 }
 function erpPlanRenderNav(){
+ erpCostoPlanUI();
  const d=erpPlanData(),status=document.getElementById('erp-plan-status');
  const setup=document.getElementById('cfg-plan-bank-setup');if(setup)setup.hidden=!erpPlanBankSetupAllowed();
  const vigente=!!(d?.vigente&&Date.parse(d.fin)>Date.now());
@@ -7322,7 +7343,7 @@ function erpPlanRenderNav(){
 }
 function erpCerrarSelectorEmpresa(){document.getElementById('erp-tenant-switcher').hidden=true;}
 function erpTenantSetChoices(actor,choices){erpTenantChoices=choices;erpTenantPickerActor=actor;document.getElementById('erp-tenant-switch').hidden=choices.length<2;erpCerrarSelectorEmpresa();}
-function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
 async function erpTenantListCompanies(){
  const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
@@ -13752,6 +13773,7 @@ function abrirModalMovInventario(opts={}) {
   selProy.innerHTML = '<option value="">Sin proyecto…</option>'
     + proyectos.map(p=>`<option value="${erpIdentityHtml(p.id)}" ${p.id===opts.proyectoId?'selected':''}>${erpIdentityHtml(p.nombre)}</option>`).join('');
 
+  erpCostoMovRenglones();
   erpUnidadPoblarMov();
   toggleCamposMovInv();
   abrirModal('modal-mov-inv');
@@ -13761,6 +13783,7 @@ function toggleCamposMovInv() {
   const tipo = document.getElementById('mov-inv-tipo').value;
   const isEntrada  = tipo === 'entrada';
   const isTraslado = tipo === 'traslado';
+  if(document.getElementById('ht-mov-ren-wrap'))document.getElementById('ht-mov-ren-wrap').style.display=erpCostoPuede('obra')&&tipo==='salida'?'':'none';
   document.getElementById('mov-inv-row-costo').style.display   = (isEntrada||tipo==='ajuste_mas'||tipo==='devolucion_recepcion') ? '' : 'none';
   document.getElementById('mov-inv-row-oc').style.display      = (isEntrada||tipo==='devolucion') ? '' : 'none';
   document.getElementById('mov-inv-row-destino').style.display = isTraslado ? '' : 'none';
@@ -13877,6 +13900,7 @@ function guardarMovInventario() {
     ocNumero:        ocObj?.numero || '',
     proyectoId:      proyId,
     proyectoNombre:  proyObj?.nombre || '',
+    ...(erpCostoPuede('obra')&&tipo==='salida'?{renglonId:erpCostoRenglonValido(proyId,document.getElementById('ht-mov-ren').value)}:{}),
     referencia:      document.getElementById('mov-inv-ref').value.trim(),
     destino:         document.getElementById('mov-inv-destino')?.value.trim() || '',
     notas:           document.getElementById('mov-inv-notas').value.trim(),
@@ -17795,7 +17819,7 @@ function showCfgTab(tab) {
   if (tab === 'respaldo') { actualizarEstadoRespaldo(); erpRefreshAutoControls(); }
 }
 
-const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre','activos'];
+const CONTA_TABS = ['dashboard','cuentas','diario','mayor','estados','libros','cierre','activos','costos'];
 
 const CD_CATALOG={
 resultado:['Ingresos, costos y gastos','Resultados','Movimientos contables del período','full',['bar','line'],'contabilidad'],
@@ -17877,8 +17901,179 @@ throw Error('Panel desconocido');}
 function cdPreviousMonths(months){const [y,m]=months[0].split('-').map(Number);return months.map((_,i)=>{const d=new Date(y,m-1-months.length+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});}
 function cdRenderPanels(){const grid=cdEl('cd-grid');if(!grid)return;for(const c of cdCharts.values())c.destroy();cdCharts.clear();grid.replaceChildren();if(!cdActor||cdAal!=='aal2')return;let months;try{months=cdPeriod();}catch(e){grid.textContent=e.message;return;}if(!cdLayout.length){grid.textContent='Agrega paneles desde Personalizar resumen.';return;}for(const p of cdLayout){const c=CD_CATALOG[p.id],node=document.createElement('section');node.className='panel dash-'+p.size;const header=document.createElement('div');header.className='panel-header';const title=document.createElement('span');title.className='panel-title';title.textContent=c[0];header.append(title);const btn=document.createElement('button');btn.className='btn btn-secondary btn-sm';btn.textContent='Ver detalle';btn.onclick=()=>{if(c[5]==='contabilidad')showContaTab('estados');else showView(c[5]);};header.append(btn);node.append(header);const body=document.createElement('div');body.className='panel-body';const note=document.createElement('p');note.className='dash-meta';note.textContent=c[2];body.append(note);const wrap=document.createElement('div');wrap.style.height='255px';wrap.style.position='relative';body.append(wrap);node.append(body);grid.append(node);try{const d=cdData(p.id,months);if(cdEl('cd-compare')?.checked&&['resultado','utilidad','margen','presupuesto'].includes(p.id)){const prev=cdData(p.id,cdPreviousMonths(months));if(prev.labels.length===d.labels.length){d.series.push(...prev.series);d.names.push(...prev.names.map(n=>n+' (anterior)'));}}const fmtv=v=>v===null?'No aplica':d.unit==='%'?fmt(v)+'%':'Q '+fmt(v);if(!d.labels.length||!d.series.some(s=>s.some(v=>v!==null&&v!==0))){wrap.style.height='auto';wrap.textContent='Sin movimientos para mostrar';continue;}const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',c[0]);canvas.setAttribute('role','img');wrap.append(canvas);const colors=['#2563eb','#16a34a','#c47a31','#a855f7','#64748b'];const datasets=d.series.map((s,i)=>({label:d.names[i],data:s,backgroundColor:p.type==='doughnut'?d.labels.map((_,j)=>colors[j%colors.length]):colors[i%colors.length],borderColor:colors[i%colors.length],borderWidth:1.5,tension:.25}));const opts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:p.type==='doughnut'||datasets.length>1,position:'bottom'},tooltip:{callbacks:{label:x=>fmtv(x.raw)}}}};if(p.type!=='doughnut')opts.scales={y:{beginAtZero:true,ticks:{callback:v=>fmtv(v)}}};cdCharts.set(p.id,new Chart(canvas,{type:p.type,data:{labels:d.labels,datasets},options:opts}));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver valores';details.append(summary);d.labels.forEach((label,i)=>{const row=document.createElement('div');row.className='dash-meta';row.textContent=label+': '+d.series.map((s,j)=>d.names[j]+' '+fmtv(s[i])).join(' · ');details.append(row);});body.append(details);}catch(e){wrap.textContent='No se pudo mostrar el panel. Revise el módulo.';}}cdUpdateButton();}
 
+
+/* Hojas técnicas: lectura exclusivamente; no se crean movimientos ni pólizas. */
+function erpCostoPuede(tipo){
+ const d=erpPlanData();if(!d||!erpPlanCanModule('contabilidad')||!erpPlanCanModule('inventario'))return false;
+ const avanzado=['empresarial','empresarial_interno','empresa'].includes(d.plan);
+ return tipo==='obra'?avanzado&&erpPlanCanModule('proyectos'):avanzado||d.plan==='profesional';
+}
+function erpCostoPlanUI(){
+ const inv=erpCostoPuede('inventario'),obra=erpCostoPuede('obra');
+ for(const [id,ok] of [['conta-tab-costos',inv],['ht-inv-link',inv],['ht-proy-link',obra]]){const el=document.getElementById(id);if(el)el.style.display=ok?'':'none';}
+ const op=document.getElementById('ht-op-obra');if(op){op.disabled=!obra;op.hidden=!obra;}
+ const tipo=document.getElementById('ht-tipo'),root=document.getElementById('ht-contenido');
+ if(tipo&&!obra&&tipo.value==='obra'){tipo.value='inventario';if(root)root.textContent='';}
+ if(!inv){const panel=document.getElementById('conta-panel-costos');if(panel)panel.style.display='none';if(root)root.textContent='';}
+}
+function erpCostoSelect(id,items,primero,selected){
+ const el=document.getElementById(id);if(!el)return;
+ const value=selected===undefined?el.value:selected;
+ el.replaceChildren(new Option(primero,''));
+ for(const [key,label] of items)el.add(new Option(label,key));
+ if([...el.options].some(o=>o.value===String(value)))el.value=String(value);
+}
+function erpCostoRenglonesDe(p){return (p?.capitulos||[]).flatMap(c=>(c.renglones||[]).map(r=>({...r,etiqueta:(c.nombre||'')+' / '+(r.descripcion||r.nombre||r.id)})));}
+function erpCostoRenglonValido(p,r){return erpCostoRenglonesDe(getProyecto(p)).some(x=>String(x.id)===String(r))?r:'';}
+function erpCostoMovRenglones(){
+ const p=document.getElementById('mov-inv-proyecto')?.value;erpCostoSelect('ht-mov-ren',erpCostoRenglonesDe(getProyecto(p)).map(r=>[r.id,r.etiqueta]),'Sin renglón','');
+}
+function erpCostoRenglones(){const p=document.getElementById('ht-proy').value;erpCostoSelect('ht-ren',erpCostoRenglonesDe(getProyecto(p)).map(r=>[r.id,r.etiqueta]),'Todos los renglones');}
+function erpCostoAbrir(){
+ erpCostoPlanUI();if(!erpCostoPuede('inventario'))return;
+ const hoy=nominaPagoHoy();
+ for(const [id,v] of [['ht-desde',hoy.slice(0,7)+'-01'],['ht-hasta',hoy]])if(!document.getElementById(id).value)document.getElementById(id).value=v;
+ erpCostoSelect('ht-art',getArticulosInv().map(a=>[a.id,(a.codigo?a.codigo+' — ':'')+a.nombre]),'Todos los artículos');
+ erpCostoSelect('ht-proy',[['__sin__','Sin proyecto asignado'],...getProyectos().map(p=>[p.id,p.nombre])],'Todos los proyectos');
+ erpCostoRenglones();erpCostoCambiar();
+}
+function erpCostoIr(tipo,p){
+ if(!erpCostoPuede(tipo)){mostrarToast('Reporte no incluido en el plan vigente','error');return;}
+ if(showView('contabilidad')===false)return;
+ showContaTab('costos');document.getElementById('ht-tipo').value=tipo;
+ if(p&&[...document.getElementById('ht-proy').options].some(o=>o.value===String(p)))document.getElementById('ht-proy').value=p;
+ else document.getElementById('ht-proy').value='';
+ erpCostoRenglones();erpCostoCambiar();
+}
+function erpCostoCambiar(){
+ const tipo=document.getElementById('ht-tipo').value,obra=tipo==='obra';
+ for(const id of ['ht-ren-wrap','ht-qty-wrap'])document.getElementById(id).style.display=obra?'':'none';
+ document.getElementById('ht-art-wrap').style.display=obra?'none':'';
+ erpCostoRender();
+}
+function erpCostoRed(n){return Math.round((n+Number.EPSILON)*100)/100;}
+function erpCostoFecha(m){return String(m.fecha||'').slice(0,10);}
+function erpCostoCategoria(c){
+ const base=c.split('-')[0];
+ if(base==='5101')return 'Materiales';
+ if(base==='5102')return 'Mano de obra y prestaciones';
+ if(base==='5103')return 'Subcontratos';
+ if(base==='5104')return 'Maquinaria y equipo';
+ if(base==='5105')return 'Indirectos';
+ if(/^5\d/.test(c))return 'Otros costos';
+ if(/^6\d.*-OBR$/.test(c))return ['6101','6150','6151','6152'].includes(base)?'Mano de obra y prestaciones':'Indirectos';
+ return '';
+}
+function erpCostoDatos(){
+ const arts=getArticulosInv(),movs=getMovsInv(),proys=getProyectos(),gastos=getGastos(),ocs=getOCs(),cuentas=getCuentas();
+ const idx=a=>new Map(a.map(x=>[String(x.id),x]));
+ const movIndex=idx(movs),gastoIndex=idx(gastos),ocIndex=idx(ocs),proyIndex=idx(proys),lineas=new Map();
+ for(const o of ocs)for(const r of o.recepcionesInv||[])if(!r.anulado)for(const l of r.lineas||[])if(l.movimientoId)lineas.set(String(l.movimientoId),l);
+ for(const g of gastos)if(g.estado!=='anulado'&&g.compraInventario?.modo==='directa')for(const l of g.compraInventario.lineas||[])if(l.movimientoId)lineas.set(String(l.movimientoId),l);
+ const asientos=getAsientosActivos().map(a=>{
+  const p=erpPolizaPartidas(a,cuentas);
+  const m=movIndex.get(String(a.refMovId)),g=gastoIndex.get(String(a.gastoId)),o=ocIndex.get(String(g?.ocId||a.ocId||m?.ocId));
+  const ids=[...new Set([m?.proyectoId,g?.proyectoId,a.proyectoId,o?.proyectoId].filter(Boolean).map(String))];
+  const rs=[...new Set([m?.renglonId,g?.renglonId,a.renglonId].filter(Boolean).map(String))];
+  const proyecto=ids.length===1?ids[0]:'',renglon=proyecto&&rs.length===1?rs[0]:'';
+  return {a,fecha:erpCostoFecha(a),proyecto,renglon,conflicto:ids.length>1||rs.length>1,partidas:p.partidas.filter(x=>x.valida).map(x=>({codigo:String(x.cuenta.codigo),nombre:x.cuenta.nombre,ok:x.cuenta.ok,neto:(x.tipo==='D'?1:-1)*x.centavos/100})),invalidas:p.invalidas};
+ });
+ return {arts,movs,proys,proyIndex,lineas,asientos};
+}
+function erpCostoProyNombre(d,id){return id?d.proyIndex.get(String(id))?.nombre||'Proyecto no localizado: '+id:'Sin proyecto asignado';}
+function erpCostoRenNombre(d,p,r){return r?erpCostoRenglonesDe(d.proyIndex.get(String(p))).find(x=>String(x.id)===String(r))?.etiqueta||'Renglón no localizado: '+r:'Sin renglón asignado';}
+function erpCostoFiltraProy(id,f){return !f||f==='__sin__'&&!id||String(id)===String(f);}
+function erpCostoHoja(nombre,periodo,nota,headers,rows){return {nombre,meta:contaXlsxMeta(nombre,periodo,nota),headers,rows:rows.map(v=>({v,integer:headers.map((h,i)=>/^(Cant\.|Cantidad|Unidad|Póliza)/.test(h)?i:-1).filter(i=>i>=0)}))};}
+function erpCostoInventario(d,f){
+ const {desde,hasta,art,proy}=f,periodo=desde+' a '+hasta,Q=erpCostoRed;
+ const filas=[],consumos=[],total={ini:0,compras:0,descuento:0,flete:0,entradas:0,retornos:0,ajmas:0,salidas:0,devol:0,ajmenos:0,traslado:0,fin:0};
+ const ledgerMov=new Map();let libroIni=0,libroFin=0,libroCons=0;
+ for(const x of d.asientos){if(!x.fecha||x.fecha>hasta)continue;for(const p of x.partidas){
+  if(p.codigo==='1120'){libroFin+=p.neto;if(x.fecha<desde)libroIni+=p.neto;}
+  if(x.fecha>=desde&&p.codigo==='5101'&&x.a.refMovId){const id=String(x.a.refMovId);ledgerMov.set(id,(ledgerMov.get(id)||0)+p.neto);libroCons+=p.neto;}
+ }}
+ let invCons=0,postCons=0;
+ for(const a of d.arts.filter(x=>!art||String(x.id)===art)){
+  const st={stock:0,costoPromedio:0},v={...Object.fromEntries(Object.keys(total).map(k=>[k,0]))};let qi=0,abierto=false;
+  for(const m of d.movs.filter(x=>String(x.articuloId)===String(a.id)).sort((x,y)=>erpCostoFecha(x).localeCompare(erpCostoFecha(y))||String(x.creadoEn||'').localeCompare(String(y.creadoEn||'')))){
+   const fecha=erpCostoFecha(m);if(!fecha||fecha>hasta)continue;
+   if(!abierto&&fecha>=desde){qi=st.stock;v.ini=st.stock*st.costoPromedio;abierto=true;}
+   const prev=st.stock*st.costoPromedio,r=erpInvStep(st,m);if(!r||fecha<desde)continue;
+   const delta=st.stock*st.costoPromedio-prev,valor=r.esEntrada?delta:-delta;
+   if(m.tipo==='entrada'){
+    const l=d.lineas.get(String(m.id));if(l){v.compras+=valor;v.descuento+=Number(l.descuento)||0;v.flete+=Number(l.flete)||0;}else v.entradas+=valor;
+   }else if(m.tipo==='devolucion_recepcion')v.retornos+=valor;
+   else if(m.tipo==='ajuste_mas')v.ajmas+=valor;
+   else if(m.tipo==='salida'){
+    v.salidas+=valor;const cont=ledgerMov.get(String(m.id))||0;invCons+=valor;postCons+=cont;
+    if(erpCostoFiltraProy(m.proyectoId,proy))consumos.push([fecha,a.nombre,a.unidad,r.qty,Q(valor),erpCostoProyNombre(d,m.proyectoId),erpCostoRenNombre(d,m.proyectoId,m.renglonId),Q(cont),Q(valor-cont),m.referencia||m.id]);
+   }else if(m.tipo==='devolucion')v.devol+=valor;
+   else if(m.tipo==='ajuste_menos')v.ajmenos+=valor;
+   else if(m.tipo==='traslado')v.traslado+=valor;
+  }
+  if(!abierto){qi=st.stock;v.ini=st.stock*st.costoPromedio;}
+  v.fin=st.stock*st.costoPromedio;for(const k of Object.keys(total))total[k]+=v[k];
+  const vals=k=>Q(v[k]);filas.push([a.codigo||'',a.nombre,a.unidad,Number(qi.toFixed(4)),vals('ini'),vals('compras'),vals('descuento'),vals('flete'),vals('entradas'),vals('retornos'),vals('ajmas'),vals('salidas'),vals('devol'),vals('ajmenos'),vals('traslado'),Number(st.stock.toFixed(4)),Q(st.costoPromedio),vals('fin')]);
+ }
+ const t=k=>Q(total[k]);
+ const resumen=[['Inventario inicial',t('ini')],['Compras netas recibidas',t('compras')],['Descuentos incluidos (informativo)',t('descuento')],['Fletes incluidos (informativo)',t('flete')],['Otras entradas',t('entradas')],['Devoluciones recibidas',t('retornos')],['Ajustes positivos',t('ajmas')],['Consumo',-t('salidas')],['Devoluciones a proveedores',-t('devol')],['Ajustes negativos',-t('ajmenos')],['Traslados de salida',-t('traslado')],['Inventario final',t('fin')]];
+ if(!art){resumen.push(['Cuenta 1120 — saldo inicial',Q(libroIni)],['Diferencia inicial Kardex - contabilidad',Q(total.ini-libroIni)],['Cuenta 1120 — saldo final',Q(libroFin)],['Diferencia final Kardex - contabilidad',Q(total.fin-libroFin)]);}
+ resumen.push(['Consumo Kardex (todos los proyectos del alcance)',Q(invCons)],['Consumo contabilizado vinculado a salidas',Q(postCons)],['Diferencia consumo Kardex - contabilidad',Q(invCons-postCons)]);
+ if(!art)resumen.push(['Cuenta 5101 vinculada a inventario (total)',Q(libroCons)],['Importe 5101 vinculado sin salida identificada',Q(libroCons-postCons)]);
+ const nota='Costo promedio ponderado; anulaciones excluidas según su estado actual. Compras netas ya incluyen descuentos y fletes. El filtro proyecto solo aplica al detalle de consumo, no al stock. Diferencias requieren conciliación; traslados y ajustes no implican necesariamente un asiento.';
+ return [erpCostoHoja('Resumen inventario',periodo,nota,['Concepto','Importe Q'],resumen),erpCostoHoja('Detalle por artículo',periodo,nota,['Código','Artículo','Unidad base','Cant. inicial','Valor inicial Q','Compras netas Q','Descuento incluido Q','Flete incluido Q','Otras entradas Q','Retornos Q','Ajustes + Q','Consumo Q','Dev. proveedor Q','Ajustes - Q','Traslado Q','Cantidad final','Costo promedio Q','Valor final Q'],filas),erpCostoHoja('Consumos por proyecto',periodo,'Salidas vigentes; proyecto: '+(proy?erpCostoProyNombre(d,proy==='__sin__'?'':proy):'Todos'),['Fecha','Artículo','Unidad','Cantidad','Costo Kardex Q','Proyecto','Renglón','Contabilizado Q','Diferencia Q','Referencia'],consumos)];
+}
+function erpCostoObra(d,f){
+ const {desde,hasta,proy,ren,qty}=f,Q=erpCostoRed,periodo=desde+' a '+hasta,filas=[],grupos=new Map(),renglones=new Map();
+ let totalGeneral=0,total=0,asignado=0,sinAsignar=0,acumulado=0,errores=0;
+ for(const x of d.asientos){if(!x.fecha||x.fecha>hasta)continue;if(x.fecha>=desde)errores+=x.invalidas||0;
+  for(const p of x.partidas){const cat=erpCostoCategoria(p.codigo);if(!cat)continue;
+   if(erpCostoFiltraProy(x.proyecto,proy)&&(!ren||String(x.renglon)===ren))acumulado+=p.neto;
+   if(x.fecha<desde)continue;
+   totalGeneral+=p.neto;if(x.proyecto)asignado+=p.neto;else sinAsignar+=p.neto;
+   if(!erpCostoFiltraProy(x.proyecto,proy)||ren&&String(x.renglon)!==ren)continue;total+=p.neto;
+   grupos.set(cat,(grupos.get(cat)||0)+p.neto);
+   const key=JSON.stringify([x.proyecto,x.renglon]);renglones.set(key,(renglones.get(key)||0)+p.neto);
+   filas.push([x.fecha,x.a.numero||'',x.a.descripcion||'',p.codigo,cat,erpCostoProyNombre(d,x.proyecto),erpCostoRenNombre(d,x.proyecto,x.renglon),Q(p.neto),x.conflicto?'Asignaciones contradictorias':!p.ok?'Cuenta sin localizar':!x.proyecto?'Sin asignar':'']);
+  }
+ }
+ const categorias=['Materiales','Mano de obra y prestaciones','Subcontratos','Maquinaria y equipo','Indirectos','Otros costos'];
+ const resumen=categorias.map(k=>[k,Q(grupos.get(k)||0)]);resumen.push(['Costo contabilizado del filtro',Q(total)]);
+ const presupuesto=(p,r)=>r?Number(erpCostoRenglonesDe(p).find(x=>String(x.id)===r)?.total)||0:erpCostoRenglonesDe(p).reduce((n,x)=>n+(Number(x.total)||0),0);
+ if(proy&&proy!=='__sin__'){const p=d.proyIndex.get(proy),pres=presupuesto(p,ren);resumen.push(['Presupuesto completo (no limitado al período)',Q(pres)],['Costo acumulado hasta fecha final',Q(acumulado)],['Presupuesto menos costo acumulado',Q(pres-acumulado)]);}
+ if(qty>0)resumen.push(['Cantidad ejecutada informada',qty],['Costo por unidad ejecutada Q',Q(total/qty)]);
+ resumen.push(['Total contable general (cuentas de costo y gastos de obra)',Q(totalGeneral)],['Costos asignados a proyectos (general)',Q(asignado)],['Costos sin proyecto (general)',Q(sinAsignar)],['Diferencia conciliación de asignación',Q(totalGeneral-asignado-sinAsignar)],['Partidas con alertas de cuenta/importe en el diario del período',errores]);
+ const nota='Costos reales netos: débitos menos créditos de cuentas 5 y gastos 6 con sufijo -OBR. No se suman OCs ni compras capitalizadas como consumo. Nómina solo se atribuye a una obra cuando existe vínculo explícito; sin vínculo queda sin proyecto. Presupuesto de alcance completo. Cantidad ejecutada proporcionada por el usuario.';
+ const detalle=[...renglones].map(([k,v])=>{const [p,r]=JSON.parse(k);return [erpCostoProyNombre(d,p),erpCostoRenNombre(d,p,r),Q(v)];});
+ return [erpCostoHoja('Resumen construcción',periodo,nota,['Concepto','Importe Q / cantidad'],resumen),erpCostoHoja('Costos por renglón',periodo,nota,['Proyecto','Renglón','Costo real Q'],detalle),erpCostoHoja('Detalle contable',periodo,nota,['Fecha','Póliza','Descripción','Cuenta','Categoría','Proyecto','Renglón','Costo neto Q','Alerta'],filas)];
+}
+function erpCostoModelo(){
+ const val=id=>document.getElementById(id).value,tipo=val('ht-tipo');
+ if(!['inventario','obra'].includes(tipo)||!erpCostoPuede(tipo))throw Error('Reporte no disponible en el plan vigente.');
+ const f={desde:val('ht-desde'),hasta:val('ht-hasta'),art:val('ht-art'),proy:val('ht-proy'),ren:val('ht-ren'),qty:Number(val('ht-qty'))};
+ if(!f.desde||!f.hasta||f.desde>f.hasta)throw Error('Seleccione un período válido.');
+ return tipo==='obra'?erpCostoObra(erpCostoDatos(),f):erpCostoInventario(erpCostoDatos(),f);
+}
+function erpCostoHTML(hojas){
+ const e=erpIdentityHtml;
+ return hojas.map(h=>'<section style="margin:18px 0"><h3>'+e(h.nombre)+'</h3><p style="font-size:12px">'+e(h.meta.join(' · '))+'</p><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px"><thead><tr>'+h.headers.map(x=>'<th style="text-align:left;padding:8px;border:1px solid #cbd5e1;background:#e8eef7;color:#172554">'+e(x)+'</th>').join('')+'</tr></thead><tbody>'+h.rows.map(r=>'<tr>'+r.v.map(v=>'<td style="padding:6px;border:1px solid #cbd5e1;text-align:'+(typeof v==='number'?'right':'left')+'">'+e(typeof v==='number'?v.toLocaleString('es-GT',{maximumFractionDigits:4,minimumFractionDigits:0}):v??'')+'</td>').join('')+'</tr>').join('')+(h.rows.length?'':'<tr><td colspan="'+h.headers.length+'">Sin registros en este período.</td></tr>')+'</tbody></table></div></section>').join('');
+}
+function erpCostoRender(){
+ const root=document.getElementById('ht-contenido');try{root.innerHTML=erpCostoHTML(erpCostoModelo());}catch(e){root.textContent=e.message;}
+}
+function erpCostoExportar(tipo){
+ try{
+  const hojas=erpCostoModelo();
+  if(tipo==='xlsx'){const bytes=contaXlsxLibro(hojas),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=hojas[0].nombre.replace(/\s+/g,'_')+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  else if(tipo==='pdf'){const w=window.open('','_blank','width=1100,height=900');if(!w)throw Error('Permita la ventana emergente para guardar el PDF.');w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja técnica de costos</title><style>body{font:12px Arial;color:#111;padding:16px}table{page-break-inside:auto}thead{display:table-header-group}tr{break-inside:avoid}td,th{overflow-wrap:anywhere}table{table-layout:fixed}@page{size:landscape;margin:10mm}@media print{button{display:none}}</style></head><body><button onclick="window.print()">Imprimir / Guardar como PDF</button>'+erpCostoHTML(hojas)+'</body></html>');w.document.close();w.focus();}
+ }catch(e){mostrarToast(e.message,'error');}
+}
+
 function showContaTab(tab) {
   if(!erpPlanRequire('contabilidad'))return;
+  if(tab==='costos'&&!erpCostoPuede('inventario')){mostrarToast('Hoja técnica disponible desde el plan Profesional','error');return;}
+  erpCostoPlanUI();
+  if(tab==='costos')erpCostoAbrir();
   const nuevoAsientoBtn=document.getElementById('conta-nuevo-asiento');
   if(nuevoAsientoBtn) nuevoAsientoBtn.style.display=tab==='cierre'?'none':'';
   const imprimirDiarioBtn=document.getElementById('conta-imprimir-diario');
