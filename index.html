@@ -3221,9 +3221,32 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="cfg-tab-btn-cotizaciones" onclick="showCfgTab('cotizaciones')" class="cfg-tab-btn">📄 Cotizaciones</button>
       <button id="cfg-tab-btn-nomina" onclick="showCfgTab('nomina')" class="cfg-tab-btn">📋 Nómina y Planilla</button>
       <button id="cfg-tab-btn-perfil" onclick="showCfgTab('perfil')" class="cfg-tab-btn">👤 Mi perfil</button>
+      <button id="cfg-tab-btn-planes" onclick="showCfgTab('planes')" class="cfg-tab-btn">♛ Planes y suscripción</button>
       <button id="cfg-tab-btn-respaldo"   onclick="showCfgTab('respaldo')"   class="cfg-tab-btn">🔒 Respaldo</button>
     </div>
 
+    <div id="cfg-tab-planes" class="cfg-tab-panel" style="display:none;padding:24px 4px;">
+      <style>
+      #cfg-tab-planes{color:#14233f}
+      .dt-plan-summary{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;background:#eaf2ff;border:1px solid #bfd5fa;border-radius:14px;padding:18px 22px}
+      .dt-plan-summary small{display:block;color:#475569;margin-bottom:5px}.dt-plan-summary strong{font-size:18px}
+      .dt-plan-hero{text-align:center;padding:32px 12px 38px}.dt-plan-hero h2{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:0 0 12px;color:#10203d}.dt-plan-hero h2 span{color:#164ab5}.dt-plan-hero p{font-size:14px;color:#475569}
+      .dt-plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+      .dt-plan-card{display:flex;flex-direction:column;background:white;border:1px solid #dce4ef;border-radius:15px;padding:12px;box-shadow:0 6px 18px #14233f0d;position:relative;min-width:0}
+      .dt-plan-card.recommended{border:2px solid #e5ab34;box-shadow:0 8px 24px #d5a02725}.dt-plan-badge{background:#ffdc82;color:#513500;border-radius:20px;padding:6px 12px;font-size:11px;font-weight:700;align-self:center;margin-top:-26px;margin-bottom:8px;text-align:center}
+      .dt-plan-head{padding:18px;border-radius:10px;background:#e4efff;color:#102b63}.dt-plan-head h3{font-size:24px;margin:0 0 5px}.dt-plan-head p{font-size:12px;margin:0}.recommended .dt-plan-head{background:#10439e;color:white}.dt-plan-card.advanced .dt-plan-head{background:#14233f;color:white}
+      .dt-plan-body{padding:16px 10px;flex:1}.dt-plan-body strong{font-size:16px}.dt-plan-body ul{list-style:none;padding:0;margin:16px 0 0}.dt-plan-body li{font-size:13px;line-height:1.5;margin-bottom:9px;display:flex;gap:8px}.dt-plan-body li:before{content:'✓';color:#168048;font-weight:bold}
+      .dt-plan-action{border:0;border-radius:9px;padding:13px 10px;font-weight:700;background:#e1edff;color:#154399;cursor:pointer;width:100%}.recommended .dt-plan-action{background:#f3c45d;color:#332200}.advanced .dt-plan-action{background:#14233f;color:white}.dt-plan-action:disabled{background:#e8edf3;color:#53657e;cursor:default}
+      .dt-plan-benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}.dt-plan-benefits div{padding:14px;background:#f8fafc;border-radius:10px;font-size:12px;line-height:1.5}.dt-plan-benefits strong{display:block;font-size:14px;margin-bottom:5px}
+      @media(max-width:900px){.dt-plan-grid,.dt-plan-benefits{grid-template-columns:1fr}.dt-plan-card.recommended{margin-top:15px}}
+      </style>
+      <div class="dt-plan-summary"><div><small>Tu plan actual</small><strong id="dt-sub-current">Consultando…</strong></div><div><small>Estado</small><strong id="dt-sub-state">—</strong></div><div><small>Fin del período vigente</small><strong id="dt-sub-end">—</strong></div><button class="btn btn-primary" onclick="document.getElementById('dt-sub-cards').scrollIntoView({behavior:'smooth',block:'start'})">↑ Explorar planes</button></div>
+      <div class="dt-plan-hero"><h2>Tu empresa crece. <span>Domus Terra crece contigo.</span></h2><p>Descubre nuevas herramientas para gestionar tu empresa, conservando tu historial empresarial.</p></div>
+      <div id="dt-sub-cards" class="dt-plan-grid"></div>
+      <div id="dt-sub-detail" role="status" hidden style="margin-top:18px;padding:18px;border:1px solid #bfd5fa;border-radius:12px;background:#f0f6ff;"></div>
+      <div class="dt-plan-benefits"><div><strong>✓ Conserva tu información</strong>Continúa trabajando con tus registros e historial.</div><div><strong>↑ Crece a tu ritmo</strong>Amplía las herramientas disponibles según tus necesidades.</div><div><strong>◇ Cambio controlado</strong>La activación requiere autorización y confirmación comercial.</div></div>
+      <p style="font-size:12px;color:#64748b;margin:18px 0">Vista comercial beta. Tarifas y contratación pendientes de publicación oficial.</p>
+    </div>
     <!-- ── TAB: EMPRESA ── -->
     <div id="cfg-tab-empresa" class="cfg-tab-panel" style="padding:24px 4px;max-width:760px;">
 
@@ -17878,7 +17901,30 @@ function imprimirIngresoActual() {
 
 // ========== CONTABILIDAD ==========
 // ── Tabs de Configuración ──
-const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo'];
+const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
+const DT_SUB_CARDS=[
+ {code:'basico',name:'Básico',tag:'Emprende con control',intro:'Administra tu negocio',features:['CRM y gestión de clientes','Cotizaciones profesionales','Ingresos y gastos','Contabilidad','Estados financieros','Exportaciones PDF y Excel','Cierre contable']},
+ {code:'profesional',name:'Intermedio',tag:'Impulsa tu crecimiento',intro:'Todo lo del Básico, más:',features:['Compras e inventarios','Kardex y hoja técnica de inventario','Conciliación bancaria','Cuentas por cobrar y pagar','Activos fijos','Proyectos y presupuestos de construcción']},
+ {code:'empresarial',name:'Avanzado',tag:'Lleva tu empresa al siguiente nivel',intro:'Todo lo del Intermedio, más:',features:['Recursos humanos','Nómina y planillas','Presupuesto contable avanzado','Control avanzado de costos de obra']}
+];
+function erpSubscriptionRender(){
+ const data=erpPlanData(),aliases={intermedio:'profesional',avanzado:'empresarial'},code=aliases[data?.plan]||data?.plan;
+ const current=DT_SUB_CARDS.find(p=>p.code===code);
+ document.getElementById('dt-sub-current').textContent=current?.name||(code==='empresarial_interno'?'Empresarial interno':'No disponible');
+ document.getElementById('dt-sub-state').textContent=data?.vigente?'Vigente':'No verificado';
+ const end=data?.fin?new Date(data.fin):null;
+ document.getElementById('dt-sub-end').textContent=end&&Number.isFinite(end.getTime())?end.toLocaleDateString('es-GT',{timeZone:'America/Guatemala',day:'numeric',month:'long',year:'numeric'}):'—';
+ const cards=document.getElementById('dt-sub-cards');cards.replaceChildren();document.getElementById('dt-sub-detail').hidden=true;
+ for(const [i,p] of DT_SUB_CARDS.entries()){
+  const card=document.createElement('article');card.className='dt-plan-card'+(i===1?' recommended':i===2?' advanced':'');
+  if(i===1){const badge=document.createElement('div');badge.className='dt-plan-badge';badge.textContent='★ Recomendado para empresas en crecimiento';card.append(badge);}
+  const head=document.createElement('div');head.className='dt-plan-head';const h=document.createElement('h3');h.textContent=p.name;const tag=document.createElement('p');tag.textContent=p.tag;head.append(h,tag);
+  const body=document.createElement('div');body.className='dt-plan-body';const price=document.createElement('p');price.textContent='Tarifa comercial por confirmar';price.style.cssText='font-size:12px;color:#64748b;margin-bottom:14px';const title=document.createElement('strong');title.textContent=p.intro;const ul=document.createElement('ul');for(const f of p.features){const li=document.createElement('li');li.textContent=f;ul.append(li);}body.append(price,title,ul);
+  const btn=document.createElement('button');btn.type='button';btn.className='dt-plan-action';btn.disabled=p.code===code;btn.textContent=btn.disabled?'✓ Tu plan actual':i>DT_SUB_CARDS.indexOf(current)&&current?(i===2?'Potenciar mi empresa':'Mejorar mi plan'):'Consultar este plan';
+  btn.onclick=()=>{const out=document.getElementById('dt-sub-detail');out.hidden=false;out.textContent='Plan '+p.name+': '+p.features.join(' · ')+'. La contratación y las tarifas comerciales aún no están habilitadas. Esta consulta no cambia tu suscripción ni genera cobros.';out.scrollIntoView({behavior:'smooth',block:'nearest'});};
+  card.append(head,body,btn);cards.append(card);
+ }
+}
 function showCfgTab(tab) {
   if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
   CFG_TABS.forEach(t => {
@@ -17889,6 +17935,7 @@ function showCfgTab(tab) {
       btn.classList.toggle('cfg-tab-active', t === tab);
     }
   });
+  if (tab === 'planes') erpSubscriptionRender();
   if (tab === 'fiscal') renderCentrosCosto();
   if (tab === 'correo') erpMailRender();
   if (tab === 'cotizaciones') erpQuoteRender();
