@@ -10611,8 +10611,19 @@ let erpAutoBusy=false,erpAutoTimer=null;
 function erpAutoOwner(){return erpLocalStorage.getItem('dt_sync_owner')||'';}
 function erpAutoState(text){const out=document.getElementById('cfg-auto-result');if(out)out.textContent=text;}
 function erpCloudHash(row){return erpFingerprint(erpCanonical(row));}
-// Vinculación inicial: solo registros nuevos de Clientes y CRM; jamás actualiza o borra filas remotas.
-const ERP_AUTO_BOOTSTRAP_KEYS=new Set(['clientes','crm_leads']);
+// Vinculación inicial: altas independientes autorizadas por el plan; nunca actualiza ni borra filas remotas.
+// Las operaciones financieras relacionadas conservan su flujo de conciliación atómica.
+function erpAutoBootstrapAllowed(k){
+  return ['clientes','crm_leads','cuentas'].includes(k)&&Object.hasOwn(ERP_PLAN_TABLES,TABLE_MAP[k])&&ERP_PLAN_TABLES[TABLE_MAP[k]].some(erpPlanCanModule);
+}
+function erpAutoCheckCatalogCodes(local,remote){
+  const seen=new Map();
+  for(const row of [...remote,...local]){
+    const code=String(row.codigo??'').trim(),id=String(row.id??'');
+    if(!code||!id|| (seen.has(code)&&seen.get(code)!==id))throw Error('Catálogo contable: códigos sin identidad única; requiere conciliación antes de sincronizar.');
+    seen.set(code,id);
+  }
+}
 async function erpEnableAutoSync(){
   const btn=document.getElementById('cfg-auto-enable'),manual=document.getElementById('cfg-sync-cloud'),compare=document.getElementById('cfg-reconcile-cloud');
   if(erpSyncEnabling||erpSyncManualBusy||erpAutoBusy||manual?.disabled||compare?.disabled){erpAutoState('Espera a que termine la operación en curso.');return;}
@@ -10647,7 +10658,8 @@ async function erpEnableAutoSync(){
           if(k==='cotizaciones')throw Error('Cotizaciones: '+erpQuoteDiagnostic(local,remote));
           throw new Error('Primero concilie '+erpSyncModuleLabel(k)+': existen datos remotos o diferencias que requieren revisión.');
         }
-        if(diff.onlyLocal&&!ERP_AUTO_BOOTSTRAP_KEYS.has(k))throw new Error('Primero concilie '+erpSyncModuleLabel(k)+': hay registros locales fuera de la vinculación inicial de Clientes y CRM.');
+        if(diff.onlyLocal&&!erpAutoBootstrapAllowed(k))throw new Error('Primero concilie '+erpSyncModuleLabel(k)+': las altas iniciales de este módulo requieren conciliación según el plan y sus dependencias.');
+        if(k==='cuentas'&&diff.onlyLocal)erpAutoCheckCatalogCodes(local,remote);
         if(erpFingerprint(erpReadLocalStrict(k))!==snap)throw new Error('Datos locales cambiaron durante la comprobación.');
         verified[k]=snap;base[k]=Object.fromEntries(remote.map(r=>[String(r.id),erpCloudHash(r)]));
         if(diff.onlyLocal){
