@@ -6894,7 +6894,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         </div>
       </div>
       <div class="form-group full">
-        <label>Nombre del Proyecto *</label>
+        <label>Nombre del Proyecto</label>
         <input type="text" id="c-proyecto" placeholder="Ej. Casa Residencial Zona 15">
       </div>
       <div class="form-group full">
@@ -6903,7 +6903,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       </div>
       <div class="form-group full" style="margin-top:10px;">
         <label>Notas iniciales</label>
-        <textarea id="c-notas" placeholder="Descripción del proyecto, requerimientos, observaciones..."></textarea>
+        <textarea id="c-notas" placeholder="Información adicional del cliente, requerimientos u observaciones..."></textarea>
       </div>
       <div class="form-group full" style="margin-top:10px;">
         <label>Observaciones internas</label>
@@ -13234,6 +13234,15 @@ function abrirCliente(id) {
   abrirModal('modal-ficha-cliente');
 }
 
+function erpClienteProyectoUI(){
+  const allowed=erpPlanCanModule('proyectos');
+  for(const id of ['c-proyecto','c-direccion']){
+    const el=document.getElementById(id);
+    el.closest('.form-group').style.display=allowed?'':'none';
+    el.disabled=!allowed;
+  }
+  document.getElementById('c-notas').placeholder=allowed?'Descripción del proyecto, requerimientos, observaciones...':'Información adicional del cliente, requerimientos u observaciones...';
+}
 function editarCliente(id) {
   const c = getClientes().find(x=>x.id===id);
   if (!c) return;
@@ -13253,6 +13262,7 @@ function editarCliente(id) {
   document.getElementById('c-observaciones').value = c.observaciones||'';
   document.getElementById('modal-cliente-titulo').textContent = 'Editar Cliente';
   document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cambios';
+  erpClienteProyectoUI();
   abrirModal('modal-cliente');
 }
 
@@ -13316,12 +13326,15 @@ function abrirModalCliente() {
   document.getElementById('c-estado').value='activo';
   document.getElementById('modal-cliente-titulo').textContent = 'Nuevo Cliente';
   document.getElementById('btn-guardar-cliente').textContent = 'Guardar Cliente';
+  erpClienteProyectoUI();
   abrirModal('modal-cliente');
 }
 
 async function guardarCliente() {
   const nombre = document.getElementById('c-nombre').value.trim();
-  const proyecto = document.getElementById('c-proyecto').value.trim();
+  const permiteProyecto=erpPlanCanModule('proyectos');
+  const proyecto = permiteProyecto?document.getElementById('c-proyecto').value.trim():'';
+  const direccionProyecto = permiteProyecto?document.getElementById('c-direccion').value.trim():'';
   if (!nombre) { mostrarToast('El nombre del cliente es requerido', 'error'); return; }
 
   const btn = document.getElementById('btn-guardar-cliente');
@@ -13345,8 +13358,8 @@ async function guardarCliente() {
         email: document.getElementById('c-email').value.trim(),
         emailAlt: document.getElementById('c-email-alt').value.trim(),
         estado: document.getElementById('c-estado').value,
-        proyecto,
-        direccion: document.getElementById('c-direccion').value.trim(),
+        proyecto: permiteProyecto?proyecto:(cl[idx].proyecto||''),
+        direccion: permiteProyecto?direccionProyecto:(cl[idx].direccion||''),
         notas: document.getElementById('c-notas').value.trim(),
         observaciones: document.getElementById('c-observaciones').value.trim()
       };
@@ -13366,7 +13379,7 @@ async function guardarCliente() {
       estado: document.getElementById('c-estado').value,
       proyecto,
       presupuesto: 0, // Campo histórico; el presupuesto se registra en su propio módulo.
-      direccion: document.getElementById('c-direccion').value.trim(),
+      direccion: direccionProyecto,
       notas: document.getElementById('c-notas').value.trim(),
       observaciones: document.getElementById('c-observaciones').value.trim(),
       creado: new Date().toISOString(),
