@@ -3242,7 +3242,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       </style>
       <section id="dt-welcome-card" aria-labelledby="dt-welcome-title">
        <header class="dt-welcome-head"><small>DOMUS TERRA · PRIMEROS PASOS</small><h2 id="dt-welcome-title">Bienvenido a tu ERP</h2><p>Configura tu empresa a tu ritmo. Te guiaremos hacia las herramientas incluidas en tu plan.</p></header>
-       <div class="dt-welcome-body"><strong id="dt-welcome-status" role="status">Verificando empresa…</strong><progress id="dt-welcome-progress" class="dt-welcome-progress" max="1" value="0" aria-label="Progreso de configuración"></progress><div id="dt-welcome-steps"></div><p class="dash-meta">La lista es una guía personal en este navegador. Marcar un paso no certifica que los datos estén guardados en la nube ni modifica la contabilidad.</p><button type="button" class="btn btn-secondary" onclick="dtWelcomeReset()">Reiniciar mi lista</button></div>
+       <div class="dt-welcome-body"><strong id="dt-welcome-status" role="status">Verificando empresa…</strong><progress id="dt-welcome-progress" class="dt-welcome-progress" max="1" value="0" aria-label="Progreso de configuración"></progress><div id="dt-welcome-steps"></div><p class="dash-meta">La lista es una guía personal. Marcar un paso no certifica que los datos empresariales estén guardados en la nube ni modifica la contabilidad.</p><button type="button" class="btn btn-secondary" onclick="dtWelcomeRefresh()">Actualizar lista</button> <button type="button" class="btn btn-secondary" onclick="dtWelcomeReset()">Reiniciar mi lista</button></div>
       </section>
     </div>
     <div id="cfg-tab-planes" class="cfg-tab-panel" style="display:none;padding:24px 4px;">
@@ -7423,7 +7423,7 @@ function erpPlanRenderNav(){
 }
 function erpCerrarSelectorEmpresa(){document.getElementById('erp-tenant-switcher').hidden=true;}
 function erpTenantSetChoices(actor,choices){erpTenantChoices=choices;erpTenantPickerActor=actor;document.getElementById('erp-tenant-switch').hidden=choices.length<2;erpCerrarSelectorEmpresa();}
-function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;dtWelcomeRender();dtHelpRender();erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;dtWelcomeRequest++;dtWelcomeState=null;dtWelcomeRender();dtHelpRender();erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
 async function erpTenantListCompanies(){
  const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
@@ -17963,7 +17963,7 @@ function dtHelpRender(){
 }
 function dtWelcomeScope(){
  const sc=erpTenantBridge.current(),d=erpPlanData();
- return sc?.actor&&sc?.empresa&&d?.vigente&&Date.parse(d.fin)>Date.now()?{key:'dt-welcome-v1:'+sc.empresa+':'+sc.actor,plan:d.plan}:null;
+ return sc?.actor&&sc?.empresa&&d?.vigente&&Date.parse(d.fin)>Date.now()?{key:'dt-welcome-v1:'+sc.empresa+':'+sc.actor,plan:d.plan,empresa:sc.empresa,version:erpAuthGeneration}:null;
 }
 function dtWelcomeSteps(){
  const base=[
@@ -17991,20 +17991,39 @@ function dtWelcomeSteps(){
  if(erpPlanCanModule('rrhh'))base.push(['nomina','Nómina y planilla','Revisa los parámetros laborales y solicita la validación de tu responsable de nómina.','configuracion','nomina']);
  return base;
 }
+// Cloud checklist is separate from business data. Enable only after coordinated release.
+const DT_WELCOME_CLOUD=false;
+var dtWelcomeState=null,dtWelcomeRequest=0;
 function dtWelcomeRead(scope){
+ if(DT_WELCOME_CLOUD)return new Set(dtWelcomeState?.key===scope.key&&dtWelcomeState.version===scope.version?dtWelcomeState.items:[]);
  try{const a=JSON.parse(localStorage.getItem(scope.key)||'[]');return new Set(Array.isArray(a)?a.filter(x=>typeof x==='string'):[]);}catch(_){return new Set();}
 }
+function dtWelcomeSame(sc){const now=dtWelcomeScope();return now?.key===sc.key&&now?.version===sc.version;}
+async function dtWelcomeCloud(sc,args={}){
+ if(!dtWelcomeSame(sc)||!DT_WELCOME_CLOUD)return;
+ const q=++dtWelcomeRequest;
+ dtWelcomeState={key:sc.key,version:sc.version,items:[...dtWelcomeRead(sc)],busy:true,ready:false,error:false};dtWelcomeRender();
+ try{
+  const r=await _sbClient.rpc('erp_inicio_guiado',{p_empresa:sc.empresa,...args});
+  if(q!==dtWelcomeRequest||!dtWelcomeSame(sc))return;
+  if(r.error||r.data?.empresa_id!==sc.empresa||!Array.isArray(r.data.revisados)||r.data.revisados.some(x=>typeof x!=='string'))throw Error('Respuesta inválida');
+  dtWelcomeState={key:sc.key,version:sc.version,items:r.data.revisados,busy:false,ready:true,error:false};
+ }catch(_){if(q!==dtWelcomeRequest||!dtWelcomeSame(sc))return;dtWelcomeState={key:sc.key,version:sc.version,items:[],busy:false,ready:false,error:true};}
+ dtWelcomeRender();
+}
 function dtWelcomeOpen(){if(!dtWelcomeScope()){mostrarToast('Verifica tu empresa y plan vigente','error');return;}showView('configuracion');showCfgTab('bienvenida');}
-function dtWelcomeReset(){const sc=dtWelcomeScope();if(!sc)return;if(!confirm('¿Reiniciar únicamente tu lista personal de primeros pasos?'))return;try{localStorage.removeItem(sc.key);}catch(_){mostrarToast('No se pudo actualizar la lista local','error');return;}dtWelcomeRender();}
+function dtWelcomeRefresh(){const sc=dtWelcomeScope();if(DT_WELCOME_CLOUD&&sc)void dtWelcomeCloud(sc);else dtWelcomeRender();}
+function dtWelcomeReset(){const sc=dtWelcomeScope();if(!sc)return;if(DT_WELCOME_CLOUD&&(!dtWelcomeState?.ready||dtWelcomeState.busy))return;if(!confirm('¿Reiniciar únicamente tu lista personal de primeros pasos?'))return;if(DT_WELCOME_CLOUD){void dtWelcomeCloud(sc,{p_reiniciar:true});return;}try{localStorage.removeItem(sc.key);}catch(_){mostrarToast('No se pudo actualizar la lista local','error');return;}dtWelcomeRender();}
 function dtWelcomeRender(){
  const root=document.getElementById('dt-welcome-steps'),status=document.getElementById('dt-welcome-status'),bar=document.getElementById('dt-welcome-progress');
  if(!root||!status||!bar)return;root.replaceChildren();const sc=dtWelcomeScope();if(!sc){status.textContent='Empresa o plan no verificado.';bar.max=1;bar.value=0;return;}
+ const cloud=DT_WELCOME_CLOUD&&dtWelcomeState?.key===sc.key&&dtWelcomeState.version===sc.version?dtWelcomeState:null;
  const steps=dtWelcomeSteps(),done=dtWelcomeRead(sc);const count=steps.filter(x=>done.has(x[0])).length;bar.max=Math.max(1,steps.length);bar.value=count;
- status.textContent=count+' de '+steps.length+' pasos revisados'+(count===steps.length?' · Lista completada':'');
+ status.textContent=DT_WELCOME_CLOUD&&!cloud?.ready?(cloud?.error?'No se pudo consultar el progreso. Pulsa Actualizar lista.':'Consultando progreso en la nube…'):count+' de '+steps.length+' pasos revisados'+(count===steps.length?' · Lista completada':'');
  for(const [id,title,desc,view,tab] of steps){
   const row=document.createElement('article');row.className='dt-welcome-step';const info=document.createElement('div'),h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=desc;info.append(h,p);
   const actions=document.createElement('div');actions.className='dt-welcome-actions';const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.textContent='Abrir';b.onclick=()=>{if(dtWelcomeScope()?.key!==sc.key||!erpPlanCanView(view))return;showView(view);if(view==='configuracion'&&tab)showCfgTab(tab);if(view==='contabilidad'&&tab&&erpPlanContaTab(tab))showContaTab(tab);};
-  const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=done.has(id);input.onchange=()=>{if(dtWelcomeScope()?.key!==sc.key)return;const next=dtWelcomeRead(sc);if(input.checked)next.add(id);else next.delete(id);try{localStorage.setItem(sc.key,JSON.stringify([...next]));}catch(_){mostrarToast('No se pudo guardar tu lista en este navegador','error');}dtWelcomeRender();};label.append(input,document.createTextNode(' Revisado'));actions.append(b,label);row.append(info,actions);root.append(row);
+  const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=done.has(id);input.disabled=DT_WELCOME_CLOUD&&!cloud?.ready;input.onchange=()=>{if(!dtWelcomeSame(sc))return;if(DT_WELCOME_CLOUD){if(cloud?.ready)void dtWelcomeCloud(sc,{p_paso:id,p_revisado:input.checked});return;}const next=dtWelcomeRead(sc);if(input.checked)next.add(id);else next.delete(id);try{localStorage.setItem(sc.key,JSON.stringify([...next]));}catch(_){mostrarToast('No se pudo guardar tu lista en este navegador','error');}dtWelcomeRender();};label.append(input,document.createTextNode(' Revisado'));actions.append(b,label);row.append(info,actions);root.append(row);
  }
 }
 function erpSubscriptionRender(){
@@ -18026,7 +18045,7 @@ function erpSubscriptionRender(){
  }
 }
 function showCfgTab(tab) {
-  if(tab==='bienvenida')dtWelcomeRender();
+  if(tab==='bienvenida')dtWelcomeRefresh();
   if(tab==='ayuda')dtHelpRender();
   if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
   CFG_TABS.forEach(t => {
