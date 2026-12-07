@@ -83,11 +83,17 @@ const verifiedNames=new Set(['Empresa Alfa — Pruebas','Empresa Beta — Prueba
 function busy(v){authBusy=v;for(const el of document.querySelectorAll('#credentials button,#mfa button,#company'))el.disabled=v;}
 function clearScope(){erpAuthGeneration++;dtWelcomeRequest++;dtWelcomeState=null;selected=null;plan=null;dtWelcomeRender();}
 function clearSession(msg){clearScope();actor=null;choices=[];factor=null;$('company').replaceChildren();$('checklist').hidden=true;$('credentials').hidden=false;$('mfa').hidden=true;$('logout').hidden=true;$('password').value='';$('code').value='';$('message').textContent=msg||'';}
-const checked=async p=>{const r=await p;if(r.error)throw Error('No se pudo completar la operación autorizada.');return r.data;};
+const checked=async (p,stage='Operación autorizada')=>{
+ const r=await p;if(r.error){
+  const code=typeof r.error.code==='string'&&/^[A-Za-z0-9_]{1,50}$/.test(r.error.code)?r.error.code:'';
+  const detail={invalid_credentials:'Correo o contraseña de pruebas incorrectos.',email_not_confirmed:'La cuenta de pruebas no tiene correo confirmado.',over_request_rate_limit:'Demasiados intentos. Espera antes de volver a ingresar.',mfa_verification_failed:'Código de autenticación incorrecto o vencido.',mfa_challenge_expired:'El desafío de autenticación venció.',42501:'La cuenta o empresa no está autorizada.'}[code]||'No se pudo completar la operación.';
+  throw Error(stage+': '+detail+(code?' ('+code+')':''));
+ }return r.data;
+};
 async function selectCompany(){
  const g=++erpAuthGeneration;dtWelcomeRequest++;dtWelcomeState=null;selected=null;plan=null;dtWelcomeRender();
  const item=choices.find(c=>c.id===$('company').value);if(!item||!actor)return;
- const result=await checked(_sbClient.rpc('erp_plan_contexto',{p_empresa:item.id}));
+ const result=await checked(_sbClient.rpc('erp_plan_contexto',{p_empresa:item.id}),'Plan de la empresa');
  if(g!==erpAuthGeneration)return;
  if(result?.empresa_id!==item.id||result.vigente!==true||!Array.isArray(result.modulos)||!Number.isFinite(Date.parse(result.fin))||Date.parse(result.fin)<=Date.now())throw Error('Plan no vigente o no autorizado.');
  selected={actor,empresa:item.id};plan=result;
@@ -95,11 +101,11 @@ async function selectCompany(){
  dtWelcomeRefresh();
 }
 async function openChecklist(){
- const level=await checked(_sbClient.auth.mfa.getAuthenticatorAssuranceLevel());
+ const level=await checked(_sbClient.auth.mfa.getAuthenticatorAssuranceLevel(),'Nivel MFA');
  if(level.currentLevel!=='aal2')throw Error('Se requiere segundo factor verificado.');
- const user=await checked(_sbClient.auth.getUser());actor=user?.user?.id;
+ const user=await checked(_sbClient.auth.getUser(),'Sesión de usuario');actor=user?.user?.id;
  if(!actor)throw Error('Sesión no autorizada.');
- const list=await checked(_sbClient.rpc('erp_identidad_membresias'));
+ const list=await checked(_sbClient.rpc('erp_identidad_membresias'),'Empresas autorizadas');
  if(!Array.isArray(list))throw Error('Lista de empresas no disponible.');
  choices=[];
  for(const m of list){
@@ -115,21 +121,21 @@ async function openChecklist(){
  $('message').textContent='MFA verificado. Solo se usa el entorno de pruebas.';
  await selectCompany();
 }
-async function lock(msg){clearSession(msg);try{await _sbClient?.auth.signOut({scope:'local'});}catch(_){}}
+async function lock(msg){clearSession(msg);try{await _sbClient?.auth.signOut({scope:'local'});}catch(_){}finally{$('message').textContent=msg||'Sesión cerrada.';}}
 $('credentials').addEventListener('submit',async e=>{
  e.preventDefault();if(authBusy||!_sbClient)return;busy(true);$('message').textContent='';
  try{
-  await checked(_sbClient.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';
-  const level=await checked(_sbClient.auth.mfa.getAuthenticatorAssuranceLevel());
+  await checked(_sbClient.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}),'Inicio de sesión');$('password').value='';
+  const level=await checked(_sbClient.auth.mfa.getAuthenticatorAssuranceLevel(),'Nivel MFA');
   if(level.currentLevel==='aal2'){await openChecklist();return;}
-  const factors=await checked(_sbClient.auth.mfa.listFactors());factor=factors.totp.find(f=>f.status==='verified')?.id;
+  const factors=await checked(_sbClient.auth.mfa.listFactors(),'Factores MFA');factor=factors.totp.find(f=>f.status==='verified')?.id;
   if(!factor)throw Error('Usa una cuenta de pruebas con MFA registrado; esta página no registra nuevos factores.');
   $('credentials').hidden=true;$('mfa').hidden=false;$('code').focus();
  }catch(e){await lock(e.message);}finally{busy(false);}
 });
 $('mfa').addEventListener('submit',async e=>{
  e.preventDefault();if(authBusy||!factor)return;busy(true);
- try{const ch=await checked(_sbClient.auth.mfa.challenge({factorId:factor}));await checked(_sbClient.auth.mfa.verify({factorId:factor,challengeId:ch.id,code:$('code').value}));$('code').value='';await openChecklist();}
+ try{const ch=await checked(_sbClient.auth.mfa.challenge({factorId:factor}),'Desafío MFA');await checked(_sbClient.auth.mfa.verify({factorId:factor,challengeId:ch.id,code:$('code').value}),'Verificación MFA');$('code').value='';await openChecklist();}
  catch(e){$('message').textContent=e.message;$('code').value='';}finally{busy(false);}
 });
 $('company').addEventListener('change',async()=>{if(authBusy)return;busy(true);try{await selectCompany();}catch(e){clearScope();$('message').textContent=e.message;}finally{busy(false);}});
@@ -138,6 +144,6 @@ $('reset').addEventListener('click',()=>dtWelcomeReset());
 $('logout').addEventListener('click',()=>{if(!authBusy)void lock('Sesión cerrada.');});
 if(config?.enabled===true&&config.url===endpoint&&config.publishableKey?.startsWith('sb_publishable_')&&window.supabase){
  _sbClient=window.supabase.createClient(endpoint,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
- _sbClient.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')clearSession('Sesión cerrada.');});
+ _sbClient.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')clearSession($('message').textContent||'Sesión cerrada.');});
 }else{$('message').textContent='Configuración de pruebas inválida. Acceso deshabilitado.';$('credentials').querySelector('button').disabled=true;}
 })();
