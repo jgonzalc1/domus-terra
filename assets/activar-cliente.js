@@ -5,12 +5,52 @@ const hash=new URLSearchParams(location.hash.slice(1)),type=hash.get('type'),acc
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 if(cfg?.enabled!==true||cfg.url!=='https://fzbevtsxdqzskqfqanyi.supabase.co'||!cfg.publishableKey?.startsWith('sb_publishable_')||!window.supabase){$('message').textContent='Configuración de producción no disponible.';return}
 const sb=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
-let busy=false,factor=null;
-function form(name){for(const id of ['password-form','login-form','mfa-form'])$(id).hidden=id!==name}
+let busy=false,factor=null,legalState=null;
+// Explicit release switch. Keep disabled until approved editions and server-side gate are deployed.
+const LEGAL_ACCEPTANCE_ENABLED=false;
+function form(name){for(const id of ['password-form','login-form','mfa-form','legal-form'])if($(id))$(id).hidden=id!==name}
 function setBusy(value){busy=value;document.querySelectorAll('button').forEach(b=>b.disabled=value)}
 async function check(p){const r=await p;if(r.error)throw r.error;return r.data}
 function clear(){for(const id of ['password','confirm','login-password','code'])$(id).value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
-async function done(){form(null);clear();$('message').textContent='Tu cuenta está verificada y protegida con doble factor. El administrador de Domus Terra finalizará la habilitación de tu empresa. Este es el entorno de producción.';await sb.auth.signOut({scope:'local'})}
+async function finishActivation(){form(null);clear();legalState=null;$('legal-documents')?.replaceChildren();$('message').textContent='Tu cuenta está verificada y protegida con doble factor. El administrador de Domus Terra finalizará la habilitación de tu empresa. Este es el entorno de producción.';await sb.auth.signOut({scope:'local'})}
+function legalNode(tag,txt){const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;return node}
+async function done(){
+ clear();
+ if(!LEGAL_ACCEPTANCE_ENABLED){await finishActivation();return}
+ form(null);$('message').textContent='Consultando los documentos legales vigentes…';
+ try{
+  const data=await check(sb.rpc('erp_legal_pendientes'));
+  if(!data||!Array.isArray(data.altas)||!Array.isArray(data.documentos))throw Error('Respuesta inválida');
+  if(!data.altas.length){await finishActivation();return}
+  const required=['TC-001','PP-001','PS-001','PR-001','PSC-001'];
+  if(data.listo!==true||data.documentos.length!==5||required.some(c=>data.documentos.filter(d=>d.codigo===c).length!==1)||new Set(data.documentos.map(d=>d.id)).size!==5||data.documentos.some(d=>typeof d.id!=='string'||!d.version||!d.titulo||typeof d.contenido!=='string'||!d.contenido.trim()))throw Error('Documentos no vigentes');
+  legalState={data,remaining:[...data.altas]};
+  renderLegal();
+ }catch(e){legalState=null;await sb.auth.signOut({scope:'local'});$('message').textContent='No se pudieron verificar los documentos vigentes. Tu activación legal no se ha completado. Inicia sesión para reintentar.';form('login-form');}
+}
+function renderLegal(){
+ const {data,remaining}=legalState,alta=remaining[0],root=$('legal-documents');root.replaceChildren();$('legal-authority').checked=false;
+ root.append(legalNode('h3',alta.nombre),legalNode('p','Solicitud '+remaining.length+' pendiente(s) de revisión.'));
+ for(const d of data.documentos){
+  const details=legalNode('details'),summary=legalNode('summary',d.titulo+' · '+d.version),body=legalNode('pre',d.contenido);
+  body.className='dt-legal-document';details.append(summary,body);
+  const label=legalNode('label'),checkbox=legalNode('input');checkbox.type='checkbox';checkbox.required=true;checkbox.dataset.edicion=d.id;
+  label.append(checkbox,document.createTextNode(' He leído y acepto '+d.titulo+' ('+d.version+').'));
+  root.append(details,label);
+ }
+ $('message').textContent='Tu identidad está verificada. Revisa y acepta los documentos de esta empresa.';form('legal-form');
+}
+$('legal-form')?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
+ if(!LEGAL_ACCEPTANCE_ENABLED||!legalState||!$('legal-authority').checked)throw Error();
+ const inputs=[...$('legal-documents').querySelectorAll('input[data-edicion]')];
+ if(inputs.length!==5||inputs.some(x=>!x.checked))throw Error();
+ const alta=legalState.remaining[0],ids=inputs.map(x=>x.dataset.edicion);
+ const result=await check(sb.rpc('erp_legal_aceptar',{p_alta:alta.id,p_ediciones:ids,p_autorizado:true}));
+ if(result?.aceptado!==true||result.alta_id!==alta.id)throw Error();
+ legalState.remaining.shift();
+ if(legalState.remaining.length){renderLegal();return}
+ await finishActivation();
+})});
 async function prepare(){await check(sb.auth.getUser());const l=await check(sb.auth.mfa.getAuthenticatorAssuranceLevel());if(l.currentLevel==='aal2'){await done();return}
  const factors=await check(sb.auth.mfa.listFactors());factor=factors.totp.find(f=>f.status==='verified')?.id;
  if(!factor){const a=await check(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra Cliente'}));factor=a.id;$('secret').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;$('enrollment').hidden=false}
