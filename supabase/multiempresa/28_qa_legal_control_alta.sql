@@ -43,3 +43,26 @@ begin
 end $qa$;
 select 'OK: catálogo incompleto, falta aceptación, alta directa, solicitud inexistente, aislamiento de dos sesiones, versiones obsoletas, reaceptación, cambio comercial, alta válida, historial y permisos de consulta' as resultado;
 rollback;
+
+-- Additional regression: fictitious account, no external mail, rollback only.
+begin;
+do $qa$
+declare op uuid; os uuid; demo uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); em text; nm text; plan text; denied boolean; res jsonb;
+begin
+ select o.usuario_id,s.id into op,os from erp_control.operadores o join auth.sessions s on s.user_id=o.usuario_id where o.activo and (s.not_after is null or s.not_after>now()) limit 1;
+ select codigo into plan from erp_saas.planes where publicado limit 1;
+ if op is null or plan is null then raise exception 'Faltan fixtures';end if;
+ em:='qa-'||demo||'@example.invalid';nm:='QA autenticación '||bid;
+ insert into auth.users(id,email) values(demo,em);
+ insert into erp_control.altas_pendientes(id,nombre,email,plan,precio,dias,estado_inicial,actor) values(bid,nm,em,plan,0,30,'prueba',op);
+ update erp_control.legal_control set obligatorio=true where singleton;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',op,'aal','aal2','session_id',os)::text,true);
+ denied:=false;begin perform public.erp_admin_completar_alta(bid);exception when invalid_parameter_value then if sqlerrm<>'No hay una cuenta confirmada y habilitada con ese correo' then raise;end if;denied:=true;end;if not denied then raise exception 'Correo no confirmado admitido';end if;
+ update auth.users set email_confirmed_at=now() where id=demo;
+ denied:=false;begin perform public.erp_admin_completar_alta(bid);exception when invalid_parameter_value then if sqlerrm<>'El cliente debe configurar y verificar su autenticador' then raise;end if;denied:=true;end;if not denied then raise exception 'Alta sin MFA admitida';end if;
+ update erp_control.legal_control set obligatorio=false where singleton;
+ res:=public.erp_admin_completar_alta(bid);
+ if res->>'empresa_id'<>bid::text then raise exception 'Regresión al desactivar control';end if;
+end $qa$;
+select 'OK: correo no confirmado, MFA no configurado y compatibilidad con control desactivado' as resultado;
+rollback;
