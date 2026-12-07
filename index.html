@@ -1245,6 +1245,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
     </div>
 
 
+    <div class="panel" style="margin-bottom:16px;"><div class="panel-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div><strong>Inicio guiado</strong><p class="dash-meta">Revisa la configuración inicial de tu empresa y los primeros pasos de tu plan.</p></div><button type="button" class="btn btn-secondary" onclick="dtWelcomeOpen()">Abrir asistente</button></div></div>
     <!-- Banner semáforo régimen fiscal -->
     <div id="dash-regimen-banner" style="display:none;align-items:center;gap:12px;padding:12px 18px;border-radius:10px;border:1px solid;margin-bottom:16px;font-size:13px;line-height:1.5;"></div>
 
@@ -3215,6 +3216,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
     <!-- Tabs de Configuración -->
     <div style="border-bottom:2px solid var(--borde);margin-bottom:0;display:flex;gap:0;overflow-x:auto;">
+      <button id="cfg-tab-btn-bienvenida" onclick="showCfgTab('bienvenida')" class="cfg-tab-btn">Inicio guiado</button>
       <button id="cfg-tab-btn-empresa"    onclick="showCfgTab('empresa')"    class="cfg-tab-btn cfg-tab-active"  >🏢 Empresa</button>
       <button id="cfg-tab-btn-contacto"   onclick="showCfgTab('contacto')"   class="cfg-tab-btn">📞 Contacto & Moneda</button>
       <button id="cfg-tab-btn-fiscal"     onclick="showCfgTab('fiscal')"     class="cfg-tab-btn">🧾 Fiscal & Contabilidad</button>
@@ -3226,6 +3228,19 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="cfg-tab-btn-respaldo"   onclick="showCfgTab('respaldo')"   class="cfg-tab-btn">🔒 Respaldo</button>
     </div>
 
+    <div id="cfg-tab-bienvenida" class="cfg-tab-panel" style="display:none;padding:24px 4px;">
+      <style>
+      #dt-welcome-card{background:#fff;border:1px solid #dbe4f0;border-radius:16px;overflow:hidden;max-width:960px;margin:auto}
+      .dt-welcome-head{background:#14233f;color:#fff;padding:26px}.dt-welcome-head h2{margin:8px 0;font-size:clamp(23px,4vw,32px)}.dt-welcome-head p{color:#dbeafe;line-height:1.6;margin:8px 0}
+      .dt-welcome-body{padding:22px}.dt-welcome-progress{width:100%;height:12px;accent-color:#1a56db;margin:10px 0 20px}
+      .dt-welcome-step{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;border-top:1px solid #e2e8f0;padding:16px 0}.dt-welcome-step p{font-size:13px;color:#475569;margin:5px 0;line-height:1.5}.dt-welcome-actions{display:flex;gap:8px;flex-wrap:wrap}.dt-welcome-step label{display:flex;align-items:center;gap:7px;font-size:12px;color:#334155}
+      @media(max-width:650px){.dt-welcome-step{grid-template-columns:1fr}.dt-welcome-head,.dt-welcome-body{padding:16px}}
+      </style>
+      <section id="dt-welcome-card" aria-labelledby="dt-welcome-title">
+       <header class="dt-welcome-head"><small>DOMUS TERRA · PRIMEROS PASOS</small><h2 id="dt-welcome-title">Bienvenido a tu ERP</h2><p>Configura tu empresa a tu ritmo. Te guiaremos hacia las herramientas incluidas en tu plan.</p></header>
+       <div class="dt-welcome-body"><strong id="dt-welcome-status" role="status">Verificando empresa…</strong><progress id="dt-welcome-progress" class="dt-welcome-progress" max="1" value="0" aria-label="Progreso de configuración"></progress><div id="dt-welcome-steps"></div><p class="dash-meta">La lista es una guía personal en este navegador. Marcar un paso no certifica que los datos estén guardados en la nube ni modifica la contabilidad.</p><button type="button" class="btn btn-secondary" onclick="dtWelcomeReset()">Reiniciar mi lista</button></div>
+      </section>
+    </div>
     <div id="cfg-tab-planes" class="cfg-tab-panel" style="display:none;padding:24px 4px;">
       <style>
       #cfg-tab-planes{color:#14233f}
@@ -7404,7 +7419,7 @@ function erpPlanRenderNav(){
 }
 function erpCerrarSelectorEmpresa(){document.getElementById('erp-tenant-switcher').hidden=true;}
 function erpTenantSetChoices(actor,choices){erpTenantChoices=choices;erpTenantPickerActor=actor;document.getElementById('erp-tenant-switch').hidden=choices.length<2;erpCerrarSelectorEmpresa();}
-function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;dtWelcomeRender();erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
 async function erpTenantListCompanies(){
  const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
@@ -17902,12 +17917,58 @@ function imprimirIngresoActual() {
 
 // ========== CONTABILIDAD ==========
 // ── Tabs de Configuración ──
-const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
+const CFG_TABS = ['bienvenida','empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
 const DT_SUB_CARDS=[
  {code:'basico',name:'Básico',tag:'Emprende con control',intro:'Administra tu negocio',features:['CRM y gestión de clientes','Cotizaciones profesionales','Ingresos y gastos','Contabilidad','Estados financieros','Exportaciones PDF y Excel','Cierre contable']},
  {code:'profesional',name:'Intermedio',tag:'Impulsa tu crecimiento',intro:'Todo lo del Básico, más:',features:['Compras e inventarios','Kardex y hoja técnica de inventario','Conciliación bancaria','Cuentas por cobrar y pagar','Activos fijos','Proyectos y presupuestos de construcción']},
  {code:'empresarial',name:'Avanzado',tag:'Lleva tu empresa al siguiente nivel',intro:'Todo lo del Intermedio, más:',features:['Recursos humanos','Nómina y planillas','Presupuesto contable avanzado','Control avanzado de costos de obra']}
 ];
+function dtWelcomeScope(){
+ const sc=erpTenantBridge.current(),d=erpPlanData();
+ return sc?.actor&&sc?.empresa&&d?.vigente&&Date.parse(d.fin)>Date.now()?{key:'dt-welcome-v1:'+sc.empresa+':'+sc.actor,plan:d.plan}:null;
+}
+function dtWelcomeSteps(){
+ const base=[
+ ['empresa','Identidad empresarial','Revisa nombre comercial, razón social, NIT y logo. Guarda los cambios en la configuración.','configuracion','empresa'],
+ ['contacto','Contacto y moneda','Confirma dirección, correo, teléfono y moneda de operación.','configuracion','contacto'],
+ ['seguridad','Seguridad de tu cuenta','Revisa las opciones de tu perfil y protege tu contraseña y autenticador.','configuracion','perfil'],
+ ['respaldo','Sincronización y respaldo','Consulta el estado de guardado y revisa cómo conservar una copia independiente.','configuracion','respaldo']
+ ];
+ if(erpPlanCanView('contabilidad'))base.splice(2,0,['fiscal','Fiscal y contabilidad','Revisa el régimen fiscal y los parámetros contables con tu contador antes de registrar operaciones.','configuracion','fiscal'],['catalogo','Catálogo contable','Revisa las cuentas y su clasificación antes de registrar movimientos.','contabilidad','cuentas']);
+ if(erpPlanCanView('bancos'))base.push(['bancos','Cuentas bancarias','Configura las cuentas y verifica sus saldos iniciales.','bancos']);
+ else if(erpPlanBankSetupAllowed())base.push(['banco-base','Cuenta de cobros y pagos','Si la necesitas, configura la cuenta bancaria de soporte en Empresa.','configuracion','empresa']);
+ for(const [key,title,desc,view] of [
+ ['clientes','Clientes','Registra tus primeros clientes.','clientes'],
+ ['crm','Gestión comercial','Organiza oportunidades y revisa el flujo comercial.','crm'],
+ ['ingresos','Ingresos','Revisa el registro de ingresos antes de iniciar operaciones.','ingresos'],
+ ['gastos','Gastos','Revisa el registro de gastos y sus categorías.','gastos'],
+ ['proveedores','Proveedores','Configura tus proveedores.','proveedores'],
+ ['compras','Compras','Revisa las órdenes de compra.','ordenes-compra'],
+ ['inventario','Inventario','Revisa artículos, unidades y existencias.','inventario'],
+ ['proyectos','Proyectos','Configura los proyectos que correspondan a tu actividad.','proyectos'],
+ ['activos','Activos fijos','Revisa el registro de activos y depreciación.','activos-fijos'],
+ ['cxc','Cuentas por cobrar','Revisa tus saldos y documentos pendientes.','cxc'],
+ ['cxp','Cuentas por pagar','Revisa tus obligaciones y vencimientos.','cxp']
+ ])if(erpPlanCanView(view))base.push([key,title,desc,view]);
+ if(erpPlanCanModule('rrhh'))base.push(['nomina','Nómina y planilla','Revisa los parámetros laborales y solicita la validación de tu responsable de nómina.','configuracion','nomina']);
+ return base;
+}
+function dtWelcomeRead(scope){
+ try{const a=JSON.parse(localStorage.getItem(scope.key)||'[]');return new Set(Array.isArray(a)?a.filter(x=>typeof x==='string'):[]);}catch(_){return new Set();}
+}
+function dtWelcomeOpen(){if(!dtWelcomeScope()){mostrarToast('Verifica tu empresa y plan vigente','error');return;}showView('configuracion');showCfgTab('bienvenida');}
+function dtWelcomeReset(){const sc=dtWelcomeScope();if(!sc)return;if(!confirm('¿Reiniciar únicamente tu lista personal de primeros pasos?'))return;try{localStorage.removeItem(sc.key);}catch(_){mostrarToast('No se pudo actualizar la lista local','error');return;}dtWelcomeRender();}
+function dtWelcomeRender(){
+ const root=document.getElementById('dt-welcome-steps'),status=document.getElementById('dt-welcome-status'),bar=document.getElementById('dt-welcome-progress');
+ if(!root||!status||!bar)return;root.replaceChildren();const sc=dtWelcomeScope();if(!sc){status.textContent='Empresa o plan no verificado.';bar.max=1;bar.value=0;return;}
+ const steps=dtWelcomeSteps(),done=dtWelcomeRead(sc);const count=steps.filter(x=>done.has(x[0])).length;bar.max=Math.max(1,steps.length);bar.value=count;
+ status.textContent=count+' de '+steps.length+' pasos revisados'+(count===steps.length?' · Lista completada':'');
+ for(const [id,title,desc,view,tab] of steps){
+  const row=document.createElement('article');row.className='dt-welcome-step';const info=document.createElement('div'),h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=desc;info.append(h,p);
+  const actions=document.createElement('div');actions.className='dt-welcome-actions';const b=document.createElement('button');b.type='button';b.className='btn btn-secondary btn-sm';b.textContent='Abrir';b.onclick=()=>{if(dtWelcomeScope()?.key!==sc.key||!erpPlanCanView(view))return;showView(view);if(view==='configuracion'&&tab)showCfgTab(tab);if(view==='contabilidad'&&tab&&erpPlanContaTab(tab))showContaTab(tab);};
+  const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=done.has(id);input.onchange=()=>{if(dtWelcomeScope()?.key!==sc.key)return;const next=dtWelcomeRead(sc);if(input.checked)next.add(id);else next.delete(id);try{localStorage.setItem(sc.key,JSON.stringify([...next]));}catch(_){mostrarToast('No se pudo guardar tu lista en este navegador','error');}dtWelcomeRender();};label.append(input,document.createTextNode(' Revisado'));actions.append(b,label);row.append(info,actions);root.append(row);
+ }
+}
 function erpSubscriptionRender(){
  const data=erpPlanData(),aliases={intermedio:'profesional',avanzado:'empresarial'},code=aliases[data?.plan]||data?.plan;
  const current=DT_SUB_CARDS.find(p=>p.code===code);
@@ -17927,6 +17988,7 @@ function erpSubscriptionRender(){
  }
 }
 function showCfgTab(tab) {
+  if(tab==='bienvenida')dtWelcomeRender();
   if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
   CFG_TABS.forEach(t => {
     const panel = document.getElementById('cfg-tab-' + t);
