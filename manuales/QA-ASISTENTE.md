@@ -36,3 +36,20 @@ No trasladar la bandera activa a producción hasta contar con evidencia de estos
 ## Capturas
 
 Capturar únicamente en staging con datos ficticios, sin credenciales, QR de MFA, claves, correos reales ni información empresarial real. Sustituir las maquetas solo después de verificar que los controles y etiquetas coinciden con la interfaz.
+
+## Ensayo persistente entre solicitudes independientes (6 de diciembre de 2026)
+
+Proyecto confirmado: Domus Terra ERP - Pruebas. Dos empresas ficticias (Alfa y Beta) y cuatro combinaciones administrativas aptas; tabla de progreso inicialmente vacía. Se usaron solicitudes SQL separadas con rol authenticated y claims simulados de dos sesiones distintas, sin copiar ni emitir tokens de acceso.
+
+1. Sesión A: marcó Identidad empresarial (1 fila, 1 marcada).
+2. Sesión B de misma combinación: recuperó la marca y la desmarcó (1 fila, 0 marcadas).
+3. Nueva solicitud A: recuperó el desmarcado y volvió a marcarlo (1 fila, 1 marcada).
+4. Empresa Beta: lista inicialmente vacía; marcó Contacto (2 filas, 2 marcadas).
+5. Sesión B de Alfa: reinició solo su lista; la marca de Beta seguía intacta (1 fila, 1 marcada).
+6. Se limpió la marca de Beta mediante RPC (0 filas). No se alteraron registros operativos ni producción.
+
+Resultado: persistencia entre transacciones y aislamiento confirmados. No equivale a haber iniciado sesión desde dos dispositivos físicos.
+
+Se añadió `panel-pruebas/inicio-guiado.html` y su script `assets/welcome-qa.js` en la rama interna. Utiliza las funciones de interfaz copiadas del ERP, con la bandera habilitada únicamente en este laboratorio, endpoint fijo de pruebas, lista de empresas ficticias permitidas, autenticación MFA real y CSP limitada al proyecto de pruebas. Sin persistir contraseñas o sesiones en almacenamiento del navegador; la recarga requiere volver a iniciar sesión. Navegación a módulos de negocio deshabilitada. Validación de sintaxis y referencias DOM superada, ejecución autenticada real pendiente.
+
+El panel de pruebas publicado se sirve bajo `/panel-pruebas/` en GitHub Pages; desplegar los dos archivos aislados requerirá autorización específica para incorporar únicamente esos archivos a la rama publicada. No modificar `index.html`, configuración de producción ni activar la bandera del ERP general.
