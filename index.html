@@ -3216,6 +3216,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
     <!-- Tabs de Configuración -->
     <div style="border-bottom:2px solid var(--borde);margin-bottom:0;display:flex;gap:0;overflow-x:auto;">
+      <button id="cfg-tab-btn-ayuda" onclick="showCfgTab('ayuda')" class="cfg-tab-btn">Centro de ayuda</button>
       <button id="cfg-tab-btn-bienvenida" onclick="showCfgTab('bienvenida')" class="cfg-tab-btn">Inicio guiado</button>
       <button id="cfg-tab-btn-empresa"    onclick="showCfgTab('empresa')"    class="cfg-tab-btn cfg-tab-active"  >🏢 Empresa</button>
       <button id="cfg-tab-btn-contacto"   onclick="showCfgTab('contacto')"   class="cfg-tab-btn">📞 Contacto & Moneda</button>
@@ -3228,6 +3229,9 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="cfg-tab-btn-respaldo"   onclick="showCfgTab('respaldo')"   class="cfg-tab-btn">🔒 Respaldo</button>
     </div>
 
+    <div id="cfg-tab-ayuda" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:960px;margin:auto;">
+      <div class="panel"><div class="panel-body"><h2>Centro de ayuda</h2><p class="dash-meta">Guías rápidas para los módulos disponibles en tu plan.</p><label for="dt-help-search">Buscar en las guías</label><input id="dt-help-search" class="form-control" type="search" placeholder="Ej. clientes, respaldo, contabilidad" oninput="dtHelpRender()"><div id="dt-help-results" style="margin-top:16px"></div><p class="dash-meta">Las guías son orientativas. Comprueba los resultados y consulta a tu responsable contable cuando corresponda.</p></div></div>
+    </div>
     <div id="cfg-tab-bienvenida" class="cfg-tab-panel" style="display:none;padding:24px 4px;">
       <style>
       #dt-welcome-card{background:#fff;border:1px solid #dbe4f0;border-radius:16px;overflow:hidden;max-width:960px;margin:auto}
@@ -7419,7 +7423,7 @@ function erpPlanRenderNav(){
 }
 function erpCerrarSelectorEmpresa(){document.getElementById('erp-tenant-switcher').hidden=true;}
 function erpTenantSetChoices(actor,choices){erpTenantChoices=choices;erpTenantPickerActor=actor;document.getElementById('erp-tenant-switch').hidden=choices.length<2;erpCerrarSelectorEmpresa();}
-function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;dtWelcomeRender();erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
+function erpTenantLock({preserveSelection=false}={}){erpPlanContext=null;dtWelcomeRender();dtHelpRender();erpCostoPlanUI();erpTenantBridge.lock();erpTenantSetChoices('',[]);if(!preserveSelection)try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}}
 function erpTenantRemember(actor,empresa){sessionStorage.setItem(ERP_TENANT_SELECTION,JSON.stringify({actor,empresa}));erpSecurityRecordActivity(Date.now());}
 async function erpTenantListCompanies(){
  const list=await _sbClient.rpc('erp_identidad_membresias');if(list.error||!Array.isArray(list.data))throw Error('No se pudieron consultar las empresas autorizadas');
@@ -17917,12 +17921,46 @@ function imprimirIngresoActual() {
 
 // ========== CONTABILIDAD ==========
 // ── Tabs de Configuración ──
-const CFG_TABS = ['bienvenida','empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
+const CFG_TABS = ['ayuda','bienvenida','empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
 const DT_SUB_CARDS=[
  {code:'basico',name:'Básico',tag:'Emprende con control',intro:'Administra tu negocio',features:['CRM y gestión de clientes','Cotizaciones profesionales','Ingresos y gastos','Contabilidad','Estados financieros','Exportaciones PDF y Excel','Cierre contable']},
  {code:'profesional',name:'Intermedio',tag:'Impulsa tu crecimiento',intro:'Todo lo del Básico, más:',features:['Compras e inventarios','Kardex y hoja técnica de inventario','Conciliación bancaria','Cuentas por cobrar y pagar','Activos fijos','Proyectos y presupuestos de construcción']},
  {code:'empresarial',name:'Avanzado',tag:'Lleva tu empresa al siguiente nivel',intro:'Todo lo del Intermedio, más:',features:['Recursos humanos','Nómina y planillas','Presupuesto contable avanzado','Control avanzado de costos de obra']}
 ];
+function dtHelpRender(){
+ const root=document.getElementById('dt-help-results');if(!root)return;root.replaceChildren();
+ if(!dtWelcomeScope()){root.textContent='Verifica tu empresa y plan vigente.';return;}
+ const q=(document.getElementById('dt-help-search').value||'').toLocaleLowerCase('es');
+ const instructions={
+ empresa:['Abre Empresa y revisa los datos actuales.','Completa los campos aplicables y revisa la vista previa.','Guarda cambios y comprueba el estado de sincronización.'],
+ contacto:['Revisa dirección, teléfono y correo.','Confirma la moneda antes de iniciar operaciones.','Guarda cambios y verifica la sincronización.'],
+ fiscal:['Consulta el régimen y los parámetros con tu contador.','Revisa los centros de costo que correspondan.','Guarda únicamente valores previamente validados.'],
+ catalogo:['Abre el catálogo de cuentas.','Revisa códigos, clasificación y cuentas existentes antes de crear otras.','Evita modificar cuentas utilizadas sin revisión contable.'],
+ seguridad:['Protege tus credenciales y autenticador.','No compartas cuentas ni códigos de verificación.','Comunica al administrador cualquier acceso sospechoso.'],
+ respaldo:['Revisa el estado de conexión y guardado.','Si existen conflictos, conserva los datos locales y concilia antes de continuar.','Mantén copias independientes protegidas; verifica su recuperación.'],
+ clientes:['Consulta los registros existentes antes de crear uno nuevo.','Completa los datos del cliente que correspondan.','Guarda y verifica el registro en la lista.'],
+ crm:['Revisa las oportunidades existentes.','Actualiza la información comercial y el seguimiento.','Comprueba que el estado refleje la situación real.'],
+ ingresos:['Verifica fecha, importe, concepto y cuenta aplicable.','Revisa el documento de soporte antes de guardar.','Comprueba el registro y su efecto contable.'],
+ gastos:['Verifica fecha, importe, proveedor y clasificación.','Conserva el documento de soporte.','Revisa el registro y su efecto contable antes de cerrar el período.'],
+ bancos:['Revisa las cuentas registradas.','Comprueba moneda y saldos iniciales con documentación bancaria.','Concilia únicamente movimientos comprobados.'],
+ 'banco-base':['Abre Configuración, Empresa.','Utiliza la opción de cuenta bancaria de soporte si está disponible.','Verifica la cuenta antes de utilizarla para cobros o pagos.'],
+ proveedores:['Busca el proveedor antes de crear un registro.','Completa su identificación y contacto.','Guarda y verifica el registro.'],
+ compras:['Verifica proveedor, artículos, cantidades e importes.','Revisa los documentos y el efecto en inventario antes de confirmar.','Comprueba el estado de la orden.'],
+ inventario:['Revisa artículos, unidades y conversiones.','Verifica existencias y documentos de entrada o salida.','Contrasta el kardex con los movimientos reales.'],
+ proyectos:['Revisa los proyectos existentes.','Registra los datos aplicables a tu actividad.','Verifica la asignación de clientes y costos.'],
+ activos:['Comprueba identificación, costo y fecha de adquisición.','Valida los parámetros de depreciación con tu contador.','Revisa el registro y sus efectos contables.'],
+ cxc:['Consulta los documentos pendientes de cobro.','Verifica vencimientos y saldos.','Contrasta cada aplicación de cobro con su soporte.'],
+ cxp:['Consulta obligaciones pendientes.','Verifica vencimientos y saldos.','Contrasta los pagos con sus documentos de soporte.'],
+ nomina:['Revisa la configuración laboral antes de procesar planillas.','Valida parámetros y datos con el responsable de nómina.','Comprueba los resultados antes de autorizar operaciones.']
+ };
+ for(const [id,title,desc,view,tab] of dtWelcomeSteps()){
+ const steps=instructions[id]||[desc];if(![title,desc,...steps].join(' ').toLocaleLowerCase('es').includes(q))continue;
+ const article=document.createElement('details');article.className='panel';article.style.padding='14px';article.style.marginBottom='10px';
+ const summary=document.createElement('summary');summary.textContent=title;summary.style.fontWeight='600';const p=document.createElement('p');p.textContent=desc;const ol=document.createElement('ol');ol.style.paddingLeft='22px';for(const item of steps){const li=document.createElement('li');li.textContent=item;ol.append(li);}
+ const b=document.createElement('button');b.className='btn btn-secondary btn-sm';b.type='button';b.textContent='Ir al módulo';const scope=dtWelcomeScope()?.key;b.onclick=()=>{if(dtWelcomeScope()?.key!==scope||!erpPlanCanView(view))return;showView(view);if(view==='configuracion'&&tab)showCfgTab(tab);if(view==='contabilidad'&&tab&&erpPlanContaTab(tab))showContaTab(tab);};article.append(summary,p,ol,b);root.append(article);
+ }
+ if(!root.childElementCount)root.textContent='No se encontraron guías para esa búsqueda.';
+}
 function dtWelcomeScope(){
  const sc=erpTenantBridge.current(),d=erpPlanData();
  return sc?.actor&&sc?.empresa&&d?.vigente&&Date.parse(d.fin)>Date.now()?{key:'dt-welcome-v1:'+sc.empresa+':'+sc.actor,plan:d.plan}:null;
@@ -17989,6 +18027,7 @@ function erpSubscriptionRender(){
 }
 function showCfgTab(tab) {
   if(tab==='bienvenida')dtWelcomeRender();
+  if(tab==='ayuda')dtHelpRender();
   if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
   CFG_TABS.forEach(t => {
     const panel = document.getElementById('cfg-tab-' + t);
