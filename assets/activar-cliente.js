@@ -6,8 +6,7 @@ if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 if(cfg?.enabled!==true||cfg.url!=='https://fzbevtsxdqzskqfqanyi.supabase.co'||!cfg.publishableKey?.startsWith('sb_publishable_')||!window.supabase){$('message').textContent='Configuración de producción no disponible.';return}
 const sb=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
 let busy=false,factor=null,legalState=null;
-// Explicit release switch. Keep disabled until approved editions and server-side gate are deployed.
-const LEGAL_ACCEPTANCE_ENABLED=false;
+// El backend decide la vigencia legal; no hay un segundo interruptor en el navegador.
 function form(name){for(const id of ['password-form','login-form','mfa-form','legal-form'])if($(id))$(id).hidden=id!==name}
 function setBusy(value){busy=value;document.querySelectorAll('button').forEach(b=>b.disabled=value)}
 async function check(p){const r=await p;if(r.error)throw r.error;return r.data}
@@ -16,14 +15,15 @@ async function finishActivation(){form(null);clear();legalState=null;$('legal-do
 function legalNode(tag,txt){const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;return node}
 async function done(){
  clear();
- if(!LEGAL_ACCEPTANCE_ENABLED){await finishActivation();return}
  form(null);$('message').textContent='Consultando los documentos legales vigentes…';
  try{
   const data=await check(sb.rpc('erp_legal_pendientes'));
-  if(!data||!Array.isArray(data.altas)||!Array.isArray(data.documentos))throw Error('Respuesta inválida');
+  if(!data||typeof data.obligatorio!=='boolean'||!Array.isArray(data.altas)||!Array.isArray(data.documentos))throw Error('Respuesta inválida');
+  if(!data.obligatorio){await finishActivation();return}
   if(!data.altas.length){await finishActivation();return}
   const required=['TC-001','PP-001','PS-001','PR-001','PSC-001'];
-  if(data.listo!==true||data.documentos.length!==5||required.some(c=>data.documentos.filter(d=>d.codigo===c).length!==1)||new Set(data.documentos.map(d=>d.id)).size!==5||data.documentos.some(d=>typeof d.id!=='string'||!d.version||!d.titulo||typeof d.contenido!=='string'||!d.contenido.trim()))throw Error('Documentos no vigentes');
+  if(data.listo!==true){await sb.auth.signOut({scope:'local'});$('message').textContent='La documentación legal aún no está completamente publicada. Tu cuenta está verificada, pero el alta de la empresa no puede finalizarse todavía. Contacta a Domus Terra.';form('login-form');return}
+  if(data.documentos.length!==5||required.some(c=>data.documentos.filter(d=>d.codigo===c).length!==1)||new Set(data.documentos.map(d=>d.id)).size!==5||data.documentos.some(d=>typeof d.id!=='string'||!d.version||!d.titulo||typeof d.contenido!=='string'||!d.contenido.trim()))throw Error('Documentos no vigentes');
   legalState={data,remaining:[...data.altas]};
   renderLegal();
  }catch(e){legalState=null;await sb.auth.signOut({scope:'local'});$('message').textContent='No se pudieron verificar los documentos vigentes. Tu activación legal no se ha completado. Inicia sesión para reintentar.';form('login-form');}
@@ -41,7 +41,7 @@ function renderLegal(){
  $('message').textContent='Tu identidad está verificada. Revisa y acepta los documentos de esta empresa.';form('legal-form');
 }
 $('legal-form')?.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
- if(!LEGAL_ACCEPTANCE_ENABLED||!legalState||!$('legal-authority').checked)throw Error();
+ if(!legalState||!$('legal-authority').checked)throw Error();
  const inputs=[...$('legal-documents').querySelectorAll('input[data-edicion]')];
  if(inputs.length!==5||inputs.some(x=>!x.checked))throw Error();
  const alta=legalState.remaining[0],ids=inputs.map(x=>x.dataset.edicion);
