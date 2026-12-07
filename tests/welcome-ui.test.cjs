@@ -7,26 +7,31 @@ const html = fs.readFileSync(process.argv[2] || 'index.html','utf8');
 const start=html.indexOf('function dtWelcomeScope(){'), end=html.indexOf('function erpSubscriptionRender(){',start);
 assert(start >= 0 && end > start, 'No se encontró el bloque del asistente');
 const original=html.slice(start,end);
+const helpStart=html.indexOf('function dtHelpRender(){'), helpEnd=html.indexOf('function dtWelcomeScope(){',helpStart);
+assert(helpStart>=0&&helpEnd>helpStart,'No se encontró el Centro de ayuda');
+const helpSource=html.slice(helpStart,helpEnd);
 assert(original.includes('const DT_WELCOME_CLOUD=false;'), 'La nube no debe estar activa en esta rama de QA');
 class Element{
- constructor(tag){this.tag=tag;this.children=[];this.checked=false;this.disabled=false;this.textContent='';}
+ constructor(tag){this.tag=tag;this.children=[];this.checked=false;this.disabled=false;this.textContent='';this.style={};this.value='';}
+ get childElementCount(){return this.children.length;}
  append(...args){this.children.push(...args);}
  replaceChildren(){this.children=[];}
 }
-function fixture(cloud){
- const roots=Object.fromEntries(['dt-welcome-steps','dt-welcome-status','dt-welcome-progress'].map(k=>[k,new Element('root')]));
+function fixture(cloud,advanced=false){
+ const roots=Object.fromEntries(['dt-welcome-steps','dt-welcome-status','dt-welcome-progress','dt-help-results','dt-help-search'].map(k=>[k,new Element('root')]));
  const memory=new Map(), queue=[], calls=[];
  let tenant={actor:'actor-a',empresa:'empresa-a'};
  let plan={plan:'basico',vigente:true,fin:'2099-01-01'};
  const ctx=vm.createContext({
   document:{getElementById:id=>roots[id],createElement:t=>new Element(t),createTextNode:t=>t},
   erpTenantBridge:{current:()=>tenant},erpPlanData:()=>plan,erpAuthGeneration:1,
-  erpPlanCanView:v=>['configuracion','clientes','crm','ingresos','gastos','contabilidad'].includes(v),
-  erpPlanBankSetupAllowed:()=>false,erpPlanCanModule:()=>false,
+  erpPlanCanView:v=>advanced||['configuracion','clientes','crm','ingresos','gastos','contabilidad'].includes(v),
+  erpPlanBankSetupAllowed:()=>false,erpPlanCanModule:()=>advanced,
   localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)},
   confirm:()=>true,mostrarToast:()=>{},showView:()=>{},showCfgTab:()=>{},erpPlanContaTab:()=>true,
   _sbClient:{rpc:(name,args)=>{calls.push({name,args});return new Promise(resolve=>queue.push({args,resolve}));}}
  });
+ vm.runInContext(helpSource,ctx);
  vm.runInContext(cloud?original.replace('const DT_WELCOME_CLOUD=false;','const DT_WELCOME_CLOUD=true;'):original,ctx);
  return {roots,calls,queue,memory,ctx,run:code=>vm.runInContext(code,ctx),
   change:(actor,empresa)=>{tenant={actor,empresa};ctx.erpAuthGeneration++;},
@@ -79,5 +84,18 @@ async function main(){
  console.log('OK 4: empresa incorrecta y error RPC bloquean edición; reintento recupera');
  f.expire();f.run('dtWelcomeRefresh()');assert.match(f.status(),/no verificado/);assert.equal(f.roots['dt-welcome-steps'].children.length,0);
  console.log('OK 5: plan no vigente no muestra pasos');
+ const links=f=>f.roots['dt-help-results'].children.flatMap(a=>a.children.filter(x=>x.tag==='a').map(x=>x.href));
+ const basic=fixture(false);basic.run('dtHelpRender()');
+ assert(links(basic).includes('manuales/clientes.html'));
+ assert(links(basic).includes('manuales/cotizaciones.html'));
+ assert(!links(basic).includes('manuales/nomina.html'));
+ assert(!links(basic).includes('manuales/compras-inventario.html'));
+ const advanced=fixture(false,true);advanced.run('dtHelpRender()');
+ for(const path of ['nomina.html','compras-inventario.html','bancos-saldos.html','proyectos-activos.html'])assert(links(advanced).includes('manuales/'+path),path);
+ advanced.roots['dt-help-search'].value='clientes';advanced.run('dtHelpRender()');
+ assert(links(advanced).includes('manuales/clientes.html'));
+ assert(!links(advanced).includes('manuales/nomina.html'));
+ advanced.expire();advanced.run('dtHelpRender()');assert.equal(links(advanced).length,0);
+ console.log('OK 6: enlaces del Centro de ayuda, búsqueda y filtro de módulos según permisos simulados');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
