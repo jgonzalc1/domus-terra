@@ -33,7 +33,7 @@ Deno.serve(async(req)=>{
  const intent=ident(p.id), checkoutId=ident(p.checkout?.id);
  if(!intent?.startsWith("in_")||!checkoutId?.startsWith("ch_")||amount===null||currency!=="GTQ")return out(200,{received:true,reconciliation:"review"});
  const apiKey=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
- if(!apiKey)return out(503,{error:"verification unavailable"});
+ if(!apiKey?.startsWith("sk_live_"))return out(503,{error:"live verification unavailable"});
  const get=async(path:string)=>fetch("https://app.recurrente.com/api/"+path,{headers:{"X-SECRET-KEY":apiKey,"Accept":"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
  const ir=await get("intents/"+encodeURIComponent(intent));
  if(!ir.ok)return out(503,{error:"intent verification unavailable"});
@@ -48,6 +48,15 @@ Deno.serve(async(req)=>{
  if(!rec.ok)return out(503,{error:"reconciliation unavailable"});
  const result=await rec.json();
  if(result==="confirmado"||result==="duplicado"){
+ const external=ident(c.payment?.paymentable?.id);
+ if(c.payment?.paymentable?.type!=="Subscription"||!external?.startsWith("su_"))return out(503,{received:true,error:"subscription not yet available"});
+ const sr=await get("subscriptions/"+encodeURIComponent(external));
+ if(!sr.ok)return out(503,{error:"subscription verification unavailable"});
+ const s=await sr.json();
+ if(s.id!==external||s.checkout?.id!==checkoutId||s.status!=="active"||s.test_clock_id!=null||s.cancel_at_period_end===true||s.ended_at!=null||!Array.isArray(s.items)||s.items.length!==1||s.items[0].price_id!==price||s.items[0].quantity!==1||typeof s.subscriber?.email!=="string"||!Number.isFinite(Date.parse(s.current_period_start))||!Number.isFinite(Date.parse(s.current_period_end)))return out(200,{received:true,reconciliation:result,activation:"review"});
+ const vr=await fetch(base+"/rest/v1/rpc/erp_recurrente_vincular_periodo_inicial",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_ref:ref,p_checkout:checkoutId,p_externa:external,p_inicio:s.current_period_start,p_fin:s.current_period_end,p_precio:price,p_email:s.subscriber.email}),signal:AbortSignal.timeout(8000)});
+ if(!vr.ok)return out(503,{error:"subscription link unavailable"});
+ if(await vr.json()!==true)return out(200,{received:true,reconciliation:result,activation:"review"});
  const ar=await fetch(base+"/rest/v1/rpc/erp_recurrente_procesar_activacion",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_ref:ref}),signal:AbortSignal.timeout(8000)});
  if(!ar.ok)return out(503,{error:"activation processing unavailable"});
  return out(200,{received:true,duplicate,reconciliation:result,activation:await ar.json()});
