@@ -1,0 +1,30 @@
+import { Webhook } from "npm:svix@2.5.0";
+const events=new Set(["intent.succeeded","intent.pending","intent.failed","intent.canceled","subscription.create","subscription.past_due","subscription.cancel","subscription.update","subscription.pause","subscription.unpause","subscription.reactivate","refund.create","dispute.create","dispute.update"]);
+const ident=(v:unknown)=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,200}$/.test(v)?v:null;
+Deno.serve(async(req)=>{
+ const out=(status:number,data:unknown)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
+ if(req.method!=="POST")return out(405,{error:"method"});
+ const secret=Deno.env.get("RECURRENTE_WEBHOOK_SECRET")?.trim();
+ if(!secret)return out(503,{error:"not configured"});
+ const id=req.headers.get("svix-id"),ts=req.headers.get("svix-timestamp"),sig=req.headers.get("svix-signature");
+ if(!ident(id)||!ts||!sig)return out(401,{error:"signature required"});
+ if(Number(req.headers.get("content-length"))>262144)return out(413,{error:"too large"});
+ let p:any;
+ try{
+ const raw=await req.text();if(new TextEncoder().encode(raw).length>262144)return out(413,{error:"too large"});
+ p=new Webhook(secret).verify(raw,{"svix-id":id!,"svix-timestamp":ts,"svix-signature":sig});
+ }catch{return out(401,{error:"invalid signature"});}
+ if(!p||typeof p!=="object")return out(400,{error:"invalid payload"});
+ const event=p.event_type;
+ if(typeof event!=="string")return out(400,{error:"missing event"});
+ if(!events.has(event))return out(200,{ignored:true});
+ const amount=Number.isSafeInteger(p.amount_in_cents)&&p.amount_in_cents>=0?p.amount_in_cents:null;
+ const currency=typeof p.currency==="string"&&/^[A-Z]{3}$/.test(p.currency)?p.currency:null;
+ try{
+ const base=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ if(!base||!key)return out(503,{error:"storage unavailable"});
+ const r=await fetch(base+"/rest/v1/rpc/erp_recurrente_registrar_evento",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_mensaje:id,p_evento:event,p_objeto:ident(p.id),p_suscripcion:ident(p.subscription_id)||ident(p.subscription?.id)||(event.startsWith("subscription.")?ident(p.id):null),p_importe:amount,p_moneda:currency}),signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return out(503,{error:"storage unavailable"});
+ return out(200,{received:true,duplicate:(await r.json())===false});
+ }catch{return out(503,{error:"storage unavailable"});}
+});
