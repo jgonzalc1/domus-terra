@@ -46,7 +46,25 @@ Deno.serve(async(req)=>{
  const r=await fetch(base+"/rest/v1/rpc/erp_recurrente_registrar_evento",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_mensaje:id,p_evento:event,p_objeto:ident(p.id),p_suscripcion:ident(p.subscription_id)||ident(p.subscription?.id)||(event.startsWith("subscription.")?ident(p.id):null),p_importe:amount,p_moneda:currency}),signal:AbortSignal.timeout(8000)});
  if(!r.ok)return out(503,{error:"storage unavailable"});
  const duplicate=(await r.json())===false;
- if(event!=="intent.succeeded")return out(200,{received:true,duplicate});
+ const rpc=async(name:string,data:unknown)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(8000)});
+ const token=(v:unknown)=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(v)?v:null;
+ const review=async()=>{const ref=ident(p.intent_id)||ident(p.intent?.id)||(event.startsWith("intent.")?ident(p.id):null);const q=await rpc("erp_recurrente_registrar_revision",{p_mensaje:id,p_estado:token(p.status),p_motivo:token(p.reason),p_intent:ref?.startsWith("in_")?ref:null});return q.ok&&await q.json()===true;};
+ if(event!=="intent.succeeded"){
+ if(["refund.create","dispute.create","dispute.update","subscription.cancel","subscription.update","subscription.pause","subscription.unpause","subscription.reactivate","subscription.past_due","intent.failed","intent.canceled"].includes(event)&&!await review())return out(503,{error:"review unavailable"});
+ if(["subscription.cancel","subscription.update","subscription.reactivate","subscription.unpause"].includes(event)){
+ const external=ident(p.id),api=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
+ if(!external?.startsWith("su_")||!api?.startsWith("sk_live_"))return out(200,{received:true,reconciliation:"review"});
+ const sr=await fetch("https://app.recurrente.com/api/subscriptions/"+encodeURIComponent(external),{headers:{"X-SECRET-KEY":api,"Accept":"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
+ if(!sr.ok)return out(503,{error:"subscription verification unavailable"});
+ const s=await sr.json();
+ if(s.id!==external||s.test_clock_id!=null||!Number.isFinite(Date.parse(s.current_period_end))||!(s.cancel_at===null||Number.isFinite(Date.parse(s.cancel_at)))||!(s.ended_at===null||Number.isFinite(Date.parse(s.ended_at)))||typeof s.cancel_at_period_end!=="boolean")return out(200,{received:true,reconciliation:"review"});
+ const cancel=s.cancel_at??(s.cancel_at_period_end?s.current_period_end:null);
+ const cr=await rpc("erp_recurrente_estado_cancelacion",{p_mensaje:id,p_externa:external,p_estado:s.status,p_cancel_at:cancel,p_ended_at:s.ended_at,p_fin:s.current_period_end});
+ if(!cr.ok)return out(503,{error:"cancellation reconciliation unavailable"});
+ return out(200,{received:true,duplicate,reconciliation:await cr.json()});
+ }
+ return out(200,{received:true,duplicate});
+ }
  const intent=ident(p.id), signedCheckout=ident(p.checkout?.id);
  if(!intent?.startsWith("in_")||amount===null||amount<=0||currency!=="GTQ")return out(200,{received:true,reconciliation:"review"});
  const apiKey=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
@@ -56,6 +74,7 @@ Deno.serve(async(req)=>{
  if(!ir.ok)return out(503,{error:"intent verification unavailable"});
  const i=await ir.json();
  const checkoutId=ident(i.checkout?.id);
+ if(i.id===intent&&i.status==="succeeded"&&i.amount_in_cents===amount&&i.currency===currency&&i.sandbox_id==null&&i.live_mode!==false&&ident(i.subscription?.id)?.startsWith("su_")&&(!checkoutId||i.checkout?.latest_intent?.id!==intent)){if(!await review())return out(503,{error:"review unavailable"});}
  if(i.id!==intent||i.status!=="succeeded"||i.amount_in_cents!==amount||i.currency!==currency||!checkoutId?.startsWith("ch_")||(signedCheckout!==null&&signedCheckout!==checkoutId)||i.sandbox_id!=null||i.live_mode===false)return out(200,{received:true,reconciliation:"review"});
  const cr=await get("checkouts/"+encodeURIComponent(checkoutId));
  if(!cr.ok)return out(503,{error:"checkout verification unavailable"});
