@@ -10,14 +10,17 @@ Deno.serve(async(req)=>{
  if(!ident(id)||!ts||!sig)return out(401,{error:"signature required"});
  if(Number(req.headers.get("content-length"))>262144)return out(413,{error:"too large"});
  let p:any;
+ let raw:string;
  try{
- const raw=await req.text();if(new TextEncoder().encode(raw).length>262144)return out(413,{error:"too large"});
- p=new Webhook(secret).verify(raw,{"svix-id":id!,"svix-timestamp":ts,"svix-signature":sig});
+ raw=await req.text();if(new TextEncoder().encode(raw).length>262144)return out(413,{error:"too large"});
+ await new Webhook(secret).verify(raw,{"svix-id":id!,"svix-timestamp":ts,"svix-signature":sig});
  }catch{return out(401,{error:"invalid signature"});}
- if(!p||typeof p!=="object")return out(400,{error:"invalid payload"});
+ try{p=JSON.parse(raw!);if(typeof p==="string")p=JSON.parse(p);}catch{return out(400,{error:"invalid JSON"});}
+ if(!p||typeof p!=="object"||Array.isArray(p))return out(400,{error:"invalid payload"});
  const event=p.event_type;
  if(typeof event!=="string")return out(400,{error:"missing event"});
  if(!events.has(event))return out(200,{ignored:true});
+ if(req.headers.get("webhook-test")==="true")return out(200,{received:true,test:true});
  const amount=Number.isSafeInteger(p.amount_in_cents)&&p.amount_in_cents>=0?p.amount_in_cents:null;
  const currency=typeof p.currency==="string"&&/^[A-Z]{3}$/.test(p.currency)?p.currency:null;
  try{
