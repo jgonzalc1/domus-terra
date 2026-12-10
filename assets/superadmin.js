@@ -4,10 +4,14 @@ const $=id=>document.getElementById(id),el=(tag,cls,text)=>{const n=document.cre
 const cfg=window.DOMUS_TERRA_PRODUCTION;let client=null,snapshot=null,factor=null,edit=null,busy=false,generation=0,idle=null,recovering=false;
 // SEC-004.1: public site key only. Supabase verifies each one-use token.
 const turnstileKey='0x4AAAAAAGpNAS7MHTXp14_c';
-let captchaWidget=null,captchaToken='';
-function resetCaptcha(){captchaToken='';if(captchaWidget!==null)window.turnstile?.reset(captchaWidget)}
-function initCaptcha(){const host=$('admin-captcha');if(!host)return;const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.onload=()=>{window.turnstile.ready(()=>{captchaWidget=window.turnstile.render(host,{sitekey:turnstileKey,callback:t=>{captchaToken=t},'expired-callback':()=>{captchaToken=''},'error-callback':()=>{captchaToken='';$('auth-status').textContent='No se pudo verificar la protección CAPTCHA. Recarga la página.'}})})};script.onerror=()=>{$('auth-status').textContent='No se pudo cargar la protección CAPTCHA. Recarga la página.'};document.head.append(script)}
-function captchaReady(){if(captchaToken)return true;$('auth-status').textContent='Completa la verificación de seguridad antes de continuar.';return false}
+let captchaWidget=null,captchaToken='',captchaState='Cargando verificación de Cloudflare…';
+function captchaStatus(msg){captchaState=msg;const n=$('admin-captcha-status');if(n)n.textContent=msg}
+function resetCaptcha(){captchaToken='';captchaStatus('Verificación pendiente…');if(captchaWidget!==null)window.turnstile?.reset(captchaWidget)}
+function initCaptcha(){const host=$('admin-captcha');if(!host)return;captchaStatus('Cargando verificación de Cloudflare…');
+const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+script.onload=()=>{try{captchaWidget=window.turnstile.render(host,{sitekey:turnstileKey,appearance:'always',size:'flexible',callback:t=>{captchaToken=t;captchaStatus('Verificación de seguridad completada.');},'expired-callback':()=>{captchaToken='';captchaStatus('Verificación vencida. Espera la nueva comprobación.');},'timeout-callback':()=>{captchaToken='';captchaStatus('Tiempo de verificación agotado. Recarga la página.');},'error-callback':code=>{captchaToken='';captchaStatus('Cloudflare: error '+String(code)+'. Recarga la página.');return true;}})}catch(e){captchaStatus('No se pudo iniciar el widget de Cloudflare: '+String(e?.message||'error de inicialización').slice(0,180))}};
+script.onerror=()=>captchaStatus('No se pudo cargar el script de Cloudflare. Revisa la conexión o bloqueadores.');document.head.appendChild(script)}
+function captchaReady(){if(captchaToken)return true;$('auth-status').textContent='Verificación pendiente. '+captchaState;return false}
 initCaptcha();
 const fmtDate=v=>v?new Intl.DateTimeFormat('es-GT',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Guatemala'}).format(new Date(v)):'—';
 const money=(v,c='GTQ')=>new Intl.NumberFormat('es-GT',{style:'currency',currency:c}).format(Number(v));
