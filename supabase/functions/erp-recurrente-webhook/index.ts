@@ -7,12 +7,29 @@ Deno.serve(async(req)=>{
  const secret=Deno.env.get("RECURRENTE_WEBHOOK_SECRET")?.trim();
  if(!secret)return out(503,{error:"not configured"});
  const id=req.headers.get("svix-id"),ts=req.headers.get("svix-timestamp"),sig=req.headers.get("svix-signature");
- if(!ident(id)||!ts||!sig)return out(401,{error:"signature required"});
- if(Number(req.headers.get("content-length"))>262144)return out(413,{error:"too large"});
+ if(!ident(id)||!ts||!sig||sig.length>4096||!/^\d{1,12}$/.test(ts))return out(401,{error:"signature required"});
+ const epoch=Number(ts);
+ if(!Number.isSafeInteger(epoch)||Math.abs(Date.now()/1000-epoch)>300)return out(401,{error:"invalid timestamp"});
+ const limit=262144;
+ if(Number(req.headers.get("content-length"))>limit)return out(413,{error:"too large"});
  let p:any;
  let raw:string;
+ if(!req.body)return out(400,{error:"missing body"});
+ const reader=req.body.getReader();
+ const chunks:Uint8Array[]=[];let size=0;
  try{
- raw=await req.text();if(new TextEncoder().encode(raw).length>262144)return out(413,{error:"too large"});
+ while(true){
+ const {done,value}=await reader.read();if(done)break;
+ size+=value.byteLength;
+ if(size>limit){void reader.cancel().catch(()=>{});return out(413,{error:"too large"});}
+ chunks.push(value);
+ }
+ const bytes=new Uint8Array(size);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
+ }catch{return out(400,{error:"invalid body"});}
+ finally{reader.releaseLock();}
+ try{
  await new Webhook(secret).verify(raw,{"svix-id":id!,"svix-timestamp":ts,"svix-signature":sig});
  }catch{return out(401,{error:"invalid signature"});}
  try{p=JSON.parse(raw!);if(typeof p==="string")p=JSON.parse(p);}catch{return out(400,{error:"invalid JSON"});}
