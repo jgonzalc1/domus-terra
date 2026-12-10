@@ -6,7 +6,7 @@ const fmtDate=v=>v?new Intl.DateTimeFormat('es-GT',{dateStyle:'medium',timeStyle
 const money=(v,c='GTQ')=>new Intl.NumberFormat('es-GT',{style:'currency',currency:c}).format(Number(v));
 const status=(active,on='Activa',off='Suspendida')=>el('span','pill'+(active?'':' off'),active?on:off);
 function clearAuth(){$('password').value='';$('new-password').value='';$('confirm-password').value='';$('code').value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
-function reset(){recovering=false;generation++;snapshot=null;edit=null;clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('activation').hidden=true;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','pending-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
+function reset(){recovering=false;generation++;snapshot=null;edit=null;if($('recurrente-result'))$('recurrente-result').textContent='';$('recurrente-table')?.replaceChildren();clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('activation').hidden=true;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','pending-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
 async function lock(msg){reset();$('auth-status').textContent=msg||'';try{await client?.auth.signOut({scope:'local'})}catch(_){}}
 const idleReset=()=>{if(!snapshot)return;clearTimeout(idle);idle=setTimeout(()=>lock('Sesión bloqueada por inactividad. Vuelve a ingresar.'),15*60*1000)};
 const errorMessage=e=>e?.code==='42501'?'Acceso no autorizado. Se requiere superadministrador y MFA.':e?.code==='40001'?'El registro cambió. Actualiza y vuelve a intentar.':e?.message||'No se pudo completar la operación.';
@@ -48,6 +48,19 @@ openCustom('Registrar nuevo cliente','Verifica los datos y la contratación ante
 function openLink(){const companies=snapshot.empresas.filter(e=>e.activa);if(!companies.length){notification('No hay empresas activas.');return}const company=choices(companies.map(e=>[e.id,e.nombre])),email=input('email',254);openCustom('Vincular usuario','Vincula una cuenta confirmada como administrador empresarial. No modifica sus otras membresías ni otorga superadministración.',[field('Empresa',company),field('Correo confirmado',email)],'erp_admin_vincular',()=>({p_empresa:company.value,p_email:email.value.trim()}))}
 function openQuota(p,q){const n=input('number');n.required=false;n.min='1';n.max='100000';n.step='1';n.value=q===null?'':String(q);openCustom('Cupo de usuarios',p.nombre+'. Deja vacío para no establecer límite. Se rechazará un cupo inferior a las membresías activas existentes.',[field('Máximo de usuarios activos por empresa',n)],'erp_admin_limite_plan',()=>({p_plan:p.codigo,p_esperado:q,p_limite:n.value===''?null:Number(n.value)}))}
 function openRenew(x){const days=daysInput();openCustom('Renovar suscripción',x.empresa+'. Añade días a la fecha de vencimiento o desde hoy si ya venció. No realiza cobros.',[field('Días adicionales',days)],'erp_admin_renovar',()=>({p_empresa:x.empresa_id,p_suscripcion:x.id,p_estado:x.estado,p_fin:x.fin_periodo,p_dias:Number(days.value)}))}
+async function diagnosticoRecurrente(){
+ if(busy||!snapshot)return;
+ const g=generation;setBusy(true);$('recurrente-result').textContent='Consultando Recurrente…';
+ try{
+ const r=await client.functions.invoke('erp-recurrente-diagnostico',{body:{}});
+ if(g!==generation)return;
+ if(r.error){let detail;try{detail=await r.error.context?.json()}catch(_){}if(g!==generation)return;throw Error(detail?.error||'No se pudo conectar con Recurrente.');}
+ const d=r.data;if(!d?.conectado||!Array.isArray(d.planes))throw Error('Respuesta de diagnóstico inválida.');
+ $('recurrente-result').textContent='Conexión correcta · Ambiente: '+d.ambiente+(d.consulta_completa?'':' · Listado parcial');
+ table('recurrente-table',['Plan','Producto','Estado','Precio / frecuencia','Métodos','Cantidad ajustable','Términos'],d.planes.map(p=>[p.plan,p.encontrado?p.nombre:'No encontrado',p.estado||'—',p.encontrado?(p.precios||[]).map(v=>money(v.amount_in_cents/100,v.currency)+' · '+v.charge_type+' · '+(v.billing_interval_count||'')+' '+(v.billing_interval||'')+' · '+v.status).join('; ')+(p.importe_coincide?'':' · Precio no coincide'):'—',(p.metodos||[]).join(', '),p.encontrado?(p.cantidad_ajustable?'Sí':'No'):'—',p.encontrado?(p.terminos_configurados?'Configurados':'Faltan'):'—']));
+ }catch(e){if(g===generation){$('recurrente-result').textContent=errorMessage(e);$('recurrente-table').replaceChildren();}}finally{if(g===generation)setBusy(false);}
+}
+$('recurrente-check')?.addEventListener('click',diagnosticoRecurrente);
 $('add-company').addEventListener('click',openOnboard);$('link-user').addEventListener('click',openLink);
 
 $('activation').addEventListener('submit',async e=>{
