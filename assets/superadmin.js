@@ -2,6 +2,13 @@
 (()=>{
 const $=id=>document.getElementById(id),el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n};
 const cfg=window.DOMUS_TERRA_PRODUCTION;let client=null,snapshot=null,factor=null,edit=null,busy=false,generation=0,idle=null,recovering=false;
+// SEC-004.1: public site key only. Supabase verifies each one-use token.
+const turnstileKey='0x4AAAAAAGpNAS7MHTXp14_c';
+let captchaWidget=null,captchaToken='';
+function resetCaptcha(){captchaToken='';if(captchaWidget!==null)window.turnstile?.reset(captchaWidget)}
+function initCaptcha(){const host=$('admin-captcha');if(!host)return;const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.onload=()=>{window.turnstile.ready(()=>{captchaWidget=window.turnstile.render(host,{sitekey:turnstileKey,callback:t=>{captchaToken=t},'expired-callback':()=>{captchaToken=''},'error-callback':()=>{captchaToken='';$('auth-status').textContent='No se pudo verificar la protección CAPTCHA. Recarga la página.'}})})};script.onerror=()=>{$('auth-status').textContent='No se pudo cargar la protección CAPTCHA. Recarga la página.'};document.head.append(script)}
+function captchaReady(){if(captchaToken)return true;$('auth-status').textContent='Completa la verificación de seguridad antes de continuar.';return false}
+initCaptcha();
 const fmtDate=v=>v?new Intl.DateTimeFormat('es-GT',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Guatemala'}).format(new Date(v)):'—';
 const money=(v,c='GTQ')=>new Intl.NumberFormat('es-GT',{style:'currency',currency:c}).format(Number(v));
 const status=(active,on='Activa',off='Suspendida')=>el('span','pill'+(active?'':' off'),active?on:off);
@@ -118,8 +125,8 @@ async function activateInvite(){
   $('auth-status').textContent='';
  }catch(e){await lock('No se pudo activar el enlace. Solicita un enlace nuevo.') }finally{setBusy(false)}
 }
-$('recover').addEventListener('click',async()=>{if(busy||!client)return;const input=$('email');if(!input.reportValidity()){input.focus();return;}setBusy(true);$('auth-status').textContent='';try{await checked(client.auth.resetPasswordForEmail(input.value.trim(),{redirectTo:'https://jgonzalc1.github.io/domus-terra/superadmin.html'}));$('auth-status').textContent='Si el correo está registrado, recibirás un enlace para restablecer tu contraseña. Revisa también correo no deseado.';}catch(e){$('auth-status').textContent='No se pudo enviar el enlace. Espera un momento y vuelve a intentarlo.';}finally{setBusy(false)}});
-$('credentials').addEventListener('submit',async e=>{e.preventDefault();if(busy||!client)return;setBusy(true);$('auth-status').textContent='';try{await checked(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}));$('password').value='';await prepareMfa()}catch(e){await lock(errorMessage(e))}finally{setBusy(false)}});
+$('recover').addEventListener('click',async()=>{if(busy||!client)return;const input=$('email');if(!input.reportValidity()){input.focus();return;}if(!captchaReady())return;setBusy(true);$('auth-status').textContent='';try{await checked(client.auth.resetPasswordForEmail(input.value.trim(),{redirectTo:'https://jgonzalc1.github.io/domus-terra/superadmin.html',captchaToken}));$('auth-status').textContent='Si el correo está registrado, recibirás un enlace para restablecer tu contraseña. Revisa también correo no deseado.';}catch(e){$('auth-status').textContent='No se pudo enviar el enlace. Espera un momento y vuelve a intentarlo.';}finally{resetCaptcha();setBusy(false)}});
+$('credentials').addEventListener('submit',async e=>{e.preventDefault();if(busy||!client||!captchaReady())return;setBusy(true);$('auth-status').textContent='';try{await checked(client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value,options:{captchaToken}}));$('password').value='';await prepareMfa()}catch(e){await lock(errorMessage(e))}finally{resetCaptcha();setBusy(false)}});
 $('mfa').addEventListener('submit',async e=>{e.preventDefault();if(busy||!factor)return;setBusy(true);$('auth-status').textContent='';try{const challenge=await checked(client.auth.mfa.challenge({factorId:factor}));await checked(client.auth.mfa.verify({factorId:factor,challengeId:challenge.id,code:$('code').value}));$('code').value='';if(recovering)showRecoveryPassword();else await refresh()}catch(e){if(e?.code==='42501'||e?.code==='PGRST202')await lock(errorMessage(e));else $('auth-status').textContent=errorMessage(e)}finally{setBusy(false)}});
 $('refresh').addEventListener('click',async()=>{if(busy)return;setBusy(true);try{await refresh();notification('Datos actualizados.',true)}catch(e){await lock(errorMessage(e))}finally{setBusy(false)}});
 $('logout').addEventListener('click',()=>lock('Sesión cerrada.'));$('cancel-edit').addEventListener('click',()=>$('edit-dialog').close());
