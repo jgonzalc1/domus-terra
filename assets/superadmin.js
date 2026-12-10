@@ -6,7 +6,7 @@ const fmtDate=v=>v?new Intl.DateTimeFormat('es-GT',{dateStyle:'medium',timeStyle
 const money=(v,c='GTQ')=>new Intl.NumberFormat('es-GT',{style:'currency',currency:c}).format(Number(v));
 const status=(active,on='Activa',off='Suspendida')=>el('span','pill'+(active?'':' off'),active?on:off);
 function clearAuth(){$('password').value='';$('new-password').value='';$('confirm-password').value='';$('code').value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
-function reset(){clearRecurrenteControl();recovering=false;generation++;snapshot=null;edit=null;if($('recurrente-result'))$('recurrente-result').textContent='';$('recurrente-table')?.replaceChildren();clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('activation').hidden=true;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','pending-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
+function reset(){clearRecurrenteControl();recovering=false;generation++;snapshot=null;edit=null;if($('recurrente-result'))$('recurrente-result').textContent='';$('recurrente-table')?.replaceChildren();$('recurrente-api-table')?.replaceChildren();clearTimeout(idle);clearAuth();if($('edit-dialog').open)$('edit-dialog').close();$('dashboard').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('credentials').hidden=false;$('activation').hidden=true;$('mfa').hidden=true;for(const id of ['metrics','plan-chart','revenue','company-table','pending-table','user-table','plan-cards','subscription-table','usage-chart','activity','activity-history','db-usage','renew-metrics','audit-table'])$(id).replaceChildren()}
 async function lock(msg){reset();$('auth-status').textContent=msg||'';try{await client?.auth.signOut({scope:'local'})}catch(_){}}
 const idleReset=()=>{if(!snapshot)return;clearTimeout(idle);idle=setTimeout(()=>lock('Sesión bloqueada por inactividad. Vuelve a ingresar.'),15*60*1000)};
 const errorMessage=e=>e?.code==='42501'?'Acceso no autorizado. Se requiere superadministrador y MFA.':e?.code==='40001'?'El registro cambió. Actualiza y vuelve a intentar.':e?.message||'No se pudo completar la operación.';
@@ -82,7 +82,11 @@ async function diagnosticoRecurrente(){
  const d=r.data;if(!d?.conectado||!Array.isArray(d.planes))throw Error('Respuesta de diagnóstico inválida.');
  $('recurrente-result').textContent='Conexión correcta · Ambiente: '+d.ambiente+(d.consulta_completa?'':' · Listado parcial');
  table('recurrente-table',['Plan','Producto','Estado','Precio / frecuencia','Métodos','Cantidad ajustable','Términos'],d.planes.map(p=>[p.plan,p.encontrado?p.nombre:'No encontrado',p.estado||'—',p.encontrado?(p.precios||[]).map(v=>money(v.amount_in_cents/100,v.currency)+' · '+v.charge_type+' · '+(v.billing_interval_count||'')+' '+(v.billing_interval||'')+' · '+v.status).join('; ')+(p.importe_coincide?'':' · Precio no coincide'):'—',(p.metodos||[]).join(', '),p.encontrado?(p.cantidad_ajustable?'Sí':'No'):'—',p.encontrado?(p.terminos_configurados?'Configurados':'Faltan'):'—']));
- }catch(e){if(g===generation){$('recurrente-result').textContent=errorMessage(e);$('recurrente-table').replaceChildren();}}finally{if(g===generation)setBusy(false);}
+ if($('recurrente-api-table')){
+ const fields=xs=>Array.isArray(xs)&&xs.length?xs.map(x=>x.campo+' ('+x.tipo+')').join(', '):'Sin muestra';
+ table('recurrente-api-table',['Recurso','HTTP listado','Formato','Registros muestra','HTTP detalle','Campos del detalle','Campos del listado'],(d.recursos||[]).map(x=>['/api/'+x.recurso,x.http??'—',x.formato,x.muestra??'—',x.detalle?.http??'—',fields(x.detalle?.campos),fields(x.campos)]));
+ }
+ }catch(e){if(g===generation){$('recurrente-result').textContent=errorMessage(e);$('recurrente-table').replaceChildren();$('recurrente-api-table')?.replaceChildren();}}finally{if(g===generation)setBusy(false);}
 }
 $('recurrente-check')?.addEventListener('click',diagnosticoRecurrente);
 $('add-company').addEventListener('click',openOnboard);$('link-user').addEventListener('click',openLink);
