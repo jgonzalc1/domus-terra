@@ -47,6 +47,11 @@ Deno.serve(async(req)=>{
  const rec=await fetch(base+"/rest/v1/rpc/erp_recurrente_conciliar_inicial",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_mensaje:id,p_intent:intent,p_referencia:ref,p_checkout:checkoutId,p_precio:price,p_importe:amount,p_moneda:currency}),signal:AbortSignal.timeout(8000)});
  if(!rec.ok)return out(503,{error:"reconciliation unavailable"});
  const result=await rec.json();
+ if(result==="confirmado"||result==="duplicado"){
+ const ar=await fetch(base+"/rest/v1/rpc/erp_recurrente_procesar_activacion",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_ref:ref}),signal:AbortSignal.timeout(8000)});
+ if(!ar.ok)return out(503,{error:"activation processing unavailable"});
+ return out(200,{received:true,duplicate,reconciliation:result,activation:await ar.json()});
+ }
  return out(200,{received:true,duplicate,reconciliation:result});
  }catch{return out(503,{error:"storage unavailable"});}
 });
