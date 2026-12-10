@@ -25,7 +25,18 @@ if(!product||product.status!=="active"||product.adjustable_quantity!==false)retu
 const prices=(product.prices||[]).filter((p:any)=>p.status==="active"&&p.charge_type==="recurring"&&p.currency==="GTQ"&&p.amount_in_cents===r.importe_centavos&&p.billing_interval==="month"&&p.billing_interval_count===1&&!p.free_trial_interval_count&&!p.defer_to_billing_day&&(!p.proration_behavior||p.proration_behavior==="none")&&!p.periods_before_automatic_cancellation);
 if(prices.length!==1)return out(409,{error:"Precio mensual no coincide o configuración incompatible"});
 const price=prices[0].id;
-const pr=await rpc("erp_recurrente_checkout_preparar",{p_referencia:r.referencia,p_precio:price});if(!pr.ok)return out(409,{error:"Reserva no disponible; requiere revisión"});
+// The reservation RPC has already authenticated the same bearer and required AAL2.
+// Verify the token with Auth before using its session identifier for the server-only RPC.
+const userRes=await fetch(base+"/auth/v1/user",{headers:{apikey:anon,Authorization:jwt},signal:AbortSignal.timeout(8000)});
+if(!userRes.ok)return out(401,{error:"Sesión no autorizada"});
+const user=await userRes.json();
+const token=jwt.slice(7).split(".");
+if(token.length!==3)return out(401,{error:"Sesión no autorizada"});
+const part=token[1].replace(/-/g,"+").replace(/_/g,"/");
+const claims=JSON.parse(atob(part.padEnd(Math.ceil(part.length/4)*4,"=")));
+const uuid=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+if(!uuid(user.id)||claims.sub!==user.id||claims.aal!=="aal2"||!uuid(claims.session_id))return out(403,{error:"Sesión no autorizada"});
+const pr=await rpc("erp_recurrente_checkout_preparar",{p_referencia:r.referencia,p_precio:price,p_usuario:user.id,p_sesion:claims.session_id},true);if(!pr.ok)return out(409,{error:"Reserva no disponible; requiere revisión"});
 const prepared=await pr.json();if(prepared.estado==="creado"&&prepared.url)return out(200,{url:prepared.url,referencia:r.referencia});
 const payload={items:[{price_id:price,quantity:1}],metadata:{domus_referencia:r.referencia},success_url:"https://jgonzalc1.github.io/domus-terra/contratar.html?resultado=recibido",cancel_url:"https://jgonzalc1.github.io/domus-terra/contratar.html?resultado=cancelado",expires_at:new Date(Date.parse(prepared.intento_en)+3600000).toISOString()};
 if(Date.parse(payload.expires_at)<=Date.now())return out(409,{error:"Reserva vencida; requiere revisión"});
