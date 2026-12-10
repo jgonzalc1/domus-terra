@@ -28,6 +28,25 @@ Deno.serve(async(req)=>{
  if(!base||!key)return out(503,{error:"storage unavailable"});
  const r=await fetch(base+"/rest/v1/rpc/erp_recurrente_registrar_evento",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_mensaje:id,p_evento:event,p_objeto:ident(p.id),p_suscripcion:ident(p.subscription_id)||ident(p.subscription?.id)||(event.startsWith("subscription.")?ident(p.id):null),p_importe:amount,p_moneda:currency}),signal:AbortSignal.timeout(8000)});
  if(!r.ok)return out(503,{error:"storage unavailable"});
- return out(200,{received:true,duplicate:(await r.json())===false});
+ const duplicate=(await r.json())===false;
+ if(event!=="intent.succeeded")return out(200,{received:true,duplicate});
+ const intent=ident(p.id), checkoutId=ident(p.checkout?.id);
+ if(!intent?.startsWith("in_")||!checkoutId?.startsWith("ch_")||amount===null||currency!=="GTQ")return out(200,{received:true,reconciliation:"review"});
+ const apiKey=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
+ if(!apiKey)return out(503,{error:"verification unavailable"});
+ const get=async(path:string)=>fetch("https://app.recurrente.com/api/"+path,{headers:{"X-SECRET-KEY":apiKey,"Accept":"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
+ const ir=await get("intents/"+encodeURIComponent(intent));
+ if(!ir.ok)return out(503,{error:"intent verification unavailable"});
+ const i=await ir.json();
+ if(i.id!==intent||i.status!=="succeeded"||i.amount_in_cents!==amount||i.currency!==currency||i.checkout?.id!==checkoutId||i.sandbox_id!=null||i.live_mode===false)return out(200,{received:true,reconciliation:"review"});
+ const cr=await get("checkouts/"+encodeURIComponent(checkoutId));
+ if(!cr.ok)return out(503,{error:"checkout verification unavailable"});
+ const c=await cr.json();
+ const ref=c.metadata?.domus_referencia,price=ident(c.items?.[0]?.price_id);
+ if(c.id!==checkoutId||c.status!=="paid"||c.live_mode!==true||c.currency!==currency||c.total_in_cents!==amount||c.latest_intent?.id!==intent||!Array.isArray(c.items)||c.items.length!==1||c.items[0].quantity!==1||!price||typeof ref!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref))return out(200,{received:true,reconciliation:"review"});
+ const rec=await fetch(base+"/rest/v1/rpc/erp_recurrente_conciliar_inicial",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_mensaje:id,p_intent:intent,p_referencia:ref,p_checkout:checkoutId,p_precio:price,p_importe:amount,p_moneda:currency}),signal:AbortSignal.timeout(8000)});
+ if(!rec.ok)return out(503,{error:"reconciliation unavailable"});
+ const result=await rec.json();
+ return out(200,{received:true,duplicate,reconciliation:result});
  }catch{return out(503,{error:"storage unavailable"});}
 });
