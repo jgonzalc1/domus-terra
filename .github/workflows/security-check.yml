@@ -37,7 +37,7 @@ jobs:
         run: |
           test -f package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --package-lock-only --audit-level=high
+          npm audit --package-lock-only --audit-level=low
       - name: Report CDN integrity hashes for review
         shell: bash
         run: |
@@ -58,18 +58,26 @@ jobs:
             rm -f "$temp"
           done
 
-      - name: Candidate Supabase CDN hashes and browser bundle smoke test
+      - name: Verify pinned Supabase references and browser bundle syntax
         shell: bash
         run: |
           set -euo pipefail
           node --version
+          python3 - <<'PY'
+          import re, json
+          from pathlib import Path
+          version=json.loads(Path('security/dependencies/package.json').read_text())['dependencies']['@supabase/supabase-js']
+          expected={'supabase.js':'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV','supabase.min.js':'sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5'}
+          for path in ['index.html','superadmin.html','centro-legal.html']:
+              tags=re.findall(r'<script\b[^>]*supabase-js@[^>]*>',Path(path).read_text())
+              assert tags, path
+              for tag in tags:
+                  m=re.search(r'supabase-js@([^/]+)/dist/umd/(supabase(?:\.min)?\.js)',tag)
+                  assert m and m.group(1)==version, (path,tag)
+                  assert 'integrity="'+expected[m.group(2)]+'"' in tag and 'crossorigin="anonymous"' in tag, path
+              print(path, 'pinned references OK')
+          PY
           for file in supabase.js supabase.min.js; do
             curl --fail --silent --show-error --proto '=https' --max-time 45 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/$file" -o "/tmp/$file"
-            test -s "/tmp/$file"
-            printf '%s sha384-' "$file"
-            openssl dgst -sha384 -binary "/tmp/$file" | openssl base64 -A
-            printf '\n'
             node --check "/tmp/$file"
           done
-          cd security/dependencies
-          npm audit --package-lock-only --audit-level=low
