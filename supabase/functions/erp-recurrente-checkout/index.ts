@@ -12,7 +12,7 @@ if(typeof solicitud!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const rpc=(name:string,data:unknown,admin=false)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:admin?service:anon,Authorization:admin?"Bearer "+service:jwt,"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(10000)});
 const rr=await rpc("erp_cliente_reservar_checkout",{p_solicitud:solicitud});if(!rr.ok)return out(403,{error:"Solicitud no autorizada, condiciones pendientes o pago no habilitado"});
 const r=await rr.json();if(!["basico","profesional","empresarial"].includes(r.plan)||r.moneda!=="GTQ"||!Number.isSafeInteger(r.importe_centavos))return out(409,{error:"Plan inválido"});
-let product:any=null;let cursor="";const link="https://app.recurrente.com/s/domus-terra/domus-terra-erp-"+r.plan;
+let product:any=null;let cursor="";const link="https://app.recurrente.com/s/domusterra1/domus-terra-erp-"+r.plan;
 for(let i=0;i<10;i++){
 const u=new URL("https://app.recurrente.com/api/products");u.searchParams.set("limit","100");if(cursor)u.searchParams.set("starting_after",cursor);
 const res=await fetch(u,{headers:{"X-SECRET-KEY":key,"X-List-Format":"envelope","Accept":"application/json"},redirect:"error",signal:AbortSignal.timeout(10000)});

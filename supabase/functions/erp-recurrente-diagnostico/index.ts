@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
  if(more){const next=list.at(-1)?.id;if(typeof next!=="string"||next===cursor)return out({error:"Paginación inválida"},502);cursor=next;}
  }
  const planes=expected.map(([plan,cents])=>{
- const link="https://app.recurrente.com/s/domus-terra/domus-terra-erp-"+plan;
+ const link="https://app.recurrente.com/s/domusterra1/domus-terra-erp-"+plan;
  const p=products.find(p=>p.storefront_link===link);
  if(!p)return {plan,encontrado:false};
  const prices=Array.isArray(p.prices)?p.prices.map((v:any)=>({id:v.id,amount_in_cents:v.amount_in_cents,currency:v.currency,charge_type:v.charge_type,billing_interval:v.billing_interval,billing_interval_count:v.billing_interval_count,status:v.status,free_trial_interval_count:v.free_trial_interval_count,periods_before_automatic_cancellation:v.periods_before_automatic_cancellation})): [];
