@@ -57,3 +57,19 @@ jobs:
             printf '%s integrity OK\n' "$url"
             rm -f "$temp"
           done
+
+      - name: Candidate Supabase CDN hashes and browser bundle smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          for file in supabase.js supabase.min.js; do
+            curl --fail --silent --show-error --proto '=https' --max-time 45 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/$file" -o "/tmp/$file"
+            test -s "/tmp/$file"
+            printf '%s sha384-' "$file"
+            openssl dgst -sha384 -binary "/tmp/$file" | openssl base64 -A
+            printf '\n'
+            node --check "/tmp/$file"
+          done
+          cd security/dependencies
+          npm audit --package-lock-only --audit-level=low
