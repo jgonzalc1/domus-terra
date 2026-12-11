@@ -1,0 +1,8 @@
+-- Exportada desde producción (supabase_migrations.schema_migrations) sin cambios.
+-- Versión 20261210160548 · sec_006_sesion_multiempresa
+create or replace function erp_control.sesion_multiempresa_vigente() returns boolean language sql stable security definer set search_path='' as $$ select auth.uid() is not null and coalesce(auth.jwt()->>'aal','')='aal2' and exists(select 1 from auth.sessions s join auth.users u on u.id=s.user_id where s.user_id=auth.uid() and s.id::text=auth.jwt()->>'session_id' and (s.not_after is null or s.not_after>now()) and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=now())); $$;
+revoke all on function erp_control.sesion_multiempresa_vigente() from public,anon,authenticated,service_role;
+grant execute on function erp_control.sesion_multiempresa_vigente() to authenticated;
+create or replace function erp_multi.es_admin_empresa(p_empresa uuid) returns boolean language sql stable security invoker set search_path='' as $$ select erp_control.sesion_multiempresa_vigente() and exists(select 1 from erp_saas.membresias m join erp_saas.empresas e on e.id=m.empresa_id join erp_saas.roles_catalogo r on r.clave=m.rol where m.empresa_id=p_empresa and m.usuario_id=auth.uid() and m.activa and e.activa and r.clave='admin' and r.habilitado); $$;
+alter policy saas_empresa_mfa on erp_saas.empresas using ((select erp_control.sesion_multiempresa_vigente())) with check ((select erp_control.sesion_multiempresa_vigente()));
+alter policy saas_membresia_mfa on erp_saas.membresias using ((select erp_control.sesion_multiempresa_vigente())) with check ((select erp_control.sesion_multiempresa_vigente()));
