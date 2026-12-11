@@ -32,3 +32,36 @@ No se modificaron datos ni configuración de Supabase de producción.
 - Titular confirmó las cuatro pruebas funcionales en navegador a las 20:24.
 - Captura de Code scanning de main a las 20:24:57: 0 abiertas, 4 cerradas. Evidencia aportada por el titular; no verificada mediante API de alertas.
 - SEC-009.6 cerrado en su alcance; SEC-009.7 y SEC-009.9 pendientes.
+
+---
+
+# SEC-009 — Expediente final de seguridad
+
+Fecha: 10 de diciembre de 2026, Guatemala. Alcance: controles SEC-009.1 a SEC-009.9 del repositorio DOMUS TERRA ERP. No constituye certificación ni prueba de ausencia universal de vulnerabilidades.
+
+| Control | Resultado y evidencia |
+|---|---|
+| SEC-009.1 | Workflow de seguridad operativo; ejecución final #32 exitosa. |
+| SEC-009.2 | Ruleset 29246743 activo, eliminación y force push bloqueados. |
+| SEC-009.3 | Titular confirmó secret scanning y push protection nativos; escáner propio examinó 633 blobs, cero hallazgos de formatos seleccionados. Configuración nativa no verificada por API. |
+| SEC-009.4 | Inventario fijado, lockfile y SRI; auditoría final sin vulnerabilidades conocidas en inventario. |
+| SEC-009.5 | Pull Request obligatorio, check security obligatorio, cero aprobaciones por mantenedor único, sin bypass. PR #7 fusionado como prueba. |
+| SEC-009.6 | Cuatro hallazgos altos de CodeQL corregidos por PR #8; captura del titular 20:24:57 confirmó 0 abiertos y 4 cerrados. Cuatro pruebas aisladas y cuatro funcionales exitosas. PR #9 registra evidencia. CodeQL #14 exitoso después de actualización; listado de alertas posterior no accesible por API. |
+| SEC-009.7 | PR #10 fusionado, commit a704cc2711887635c261cd45c521ea83bb10dde1. Supabase JS 2.120.0 fijado en inventario y tres HTML. Auditoría npm nivel low: 0 vulnerabilidades. Tres archivos CDN con SRI verificado. Titular confirmó nueve pruebas funcionales con nueva versión a las 20:47:18. |
+| SEC-009.8 | Acciones fijadas por SHA, permisos mínimos, checkout sin persistencia, npm ci sin scripts, pruebas y auditoría automatizadas. |
+| SEC-009.9 | Informe consolidado; cierre documental sujeto a fusión de este PR y sus controles. |
+
+## Evidencias
+- Ruleset: https://github.com/jgonzalc1/domus-terra/rules/29246743
+- PR #7: https://github.com/jgonzalc1/domus-terra/pull/7
+- PR #8: https://github.com/jgonzalc1/domus-terra/pull/8
+- PR #9: https://github.com/jgonzalc1/domus-terra/pull/9
+- PR #10: https://github.com/jgonzalc1/domus-terra/pull/10
+- Security checks #32: https://github.com/jgonzalc1/domus-terra/actions/runs/48700623438
+- CodeQL #14: https://github.com/jgonzalc1/domus-terra/actions/runs/48700623465
+
+## Validación funcional confirmada por el titular
+Inicio y cierre de sesión, persistencia de sesión, MFA, recuperación de contraseña, aislamiento multiempresa, módulos financieros, Superadmin y Centro Legal: nueve de nueve exitosas con Supabase JS 2.120.0. Pruebas del titular, no ejecución independiente de navegador por el asistente.
+
+## Riesgo residual y operación
+Mantener auditoría semanal y por PR, revisar alertas CodeQL y Dependabot, no descartar hallazgos sin justificación. No se realizó pentest integral ni auditoría independiente de políticas RLS. Cero aprobaciones obligatorias por mantenedor único y CodeQL informativo; revisar si cambia el equipo. No se modificaron base de datos, permisos ni credenciales. Reversión de la actualización mediante PR que revierta conjuntamente inventario, referencias CDN y SRI; no forzar main. PR #6 de Dependabot queda redundante respecto de Supabase; revisar antes de cerrar, no fusionar aisladamente.
