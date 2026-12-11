@@ -1,5 +1,5 @@
 -- Flujo simplificado de contratación (autorizado por el propietario el 2026-12-11).
--- Pendiente de aplicar: requiere autorización expresa del propietario después del merge.
+-- Aplicada en producción el 2026-12-11 (versión 20261211171149) con autorización del propietario.
 -- 1) "Aprobar y enviar invitación" en Superadmin marca la solicitud como aprobada (estado 'revision') y la audita.
 -- 2) Cuando el cliente acepta los 5 documentos vigentes de una solicitud aprobada, el pago con tarjeta queda
 --    habilitado (estado 'pendiente_pago') sin un segundo paso del operador, siempre que el plan siga habilitado
