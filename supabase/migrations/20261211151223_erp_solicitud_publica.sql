@@ -1,5 +1,5 @@
 -- Solicitud comercial pública desde contratar.html.
--- Pendiente de aplicar: requiere autorización expresa del propietario después del merge.
+-- Aplicada en producción el 2026-12-11 (versión 20261211151223) con autorización del propietario.
 -- Solo la invoca la Edge Function erp-solicitud-publica (service_role) tras verificar Turnstile en el servidor.
 -- No crea cuentas, empresas, suscripciones ni cobros: deja la solicitud en estado 'recibida' para revisión en Superadmin.
 create function public.erp_solicitud_publica_crear(p_razon text,p_nombre text,p_nit text,p_representante text,p_email text,p_telefono text,p_plan text) returns boolean
