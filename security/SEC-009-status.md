@@ -20,3 +20,7 @@ Fecha: 2026-12-10 (Guatemala).
 - https://github.com/jgonzalc1/domus-terra/pull/6
 
 No se modificaron datos ni configuración de Supabase de producción.
+
+## Validación del 10 de diciembre de 2026, 20:11 (Guatemala)
+- Ruleset activo verificado mediante API: PR obligatorio, cero aprobaciones, check security obligatorio de GitHub Actions, sin bypass. Prueba de PR pendiente.
+- Security checks #19 y #20 exitosos; CodeQL #1 y #2 exitosos, carga SARIF confirmada. Pendiente revisar alertas de CodeQL; éxito del workflow no implica ausencia de hallazgos.
