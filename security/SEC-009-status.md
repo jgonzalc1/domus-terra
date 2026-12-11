@@ -24,3 +24,11 @@ No se modificaron datos ni configuración de Supabase de producción.
 ## Validación del 10 de diciembre de 2026, 20:11 (Guatemala)
 - Ruleset activo verificado mediante API: PR obligatorio, cero aprobaciones, check security obligatorio de GitHub Actions, sin bypass. Prueba de PR pendiente.
 - Security checks #19 y #20 exitosos; CodeQL #1 y #2 exitosos, carga SARIF confirmada. Pendiente revisar alertas de CodeQL; éxito del workflow no implica ausencia de hallazgos.
+
+## Cierre SEC-009.6 — 10 de diciembre de 2026 (Guatemala)
+- PR #8 fusionado: 3827df7b6a1a0584b0d301e931ad09a8b521ef30.
+- Security checks #24 y #25 exitosos; cuatro pruebas aisladas de regresión superadas.
+- CodeQL #6 y #7 exitosos.
+- Titular confirmó las cuatro pruebas funcionales en navegador a las 20:24.
+- Captura de Code scanning de main a las 20:24:57: 0 abiertas, 4 cerradas. Evidencia aportada por el titular; no verificada mediante API de alertas.
+- SEC-009.6 cerrado en su alcance; SEC-009.7 y SEC-009.9 pendientes.
