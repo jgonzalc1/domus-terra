@@ -33,7 +33,14 @@ jobs:
         working-directory: security/dependencies
         shell: bash
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            echo 'LOCKFILE_BEGIN'
+            python3 -c 'import json; print(json.dumps(json.load(open("package-lock.json")),separators=(",",":")))'
+            echo 'LOCKFILE_END'
+          else
+            npm ci --ignore-scripts --no-audit --no-fund
+          fi
           npm audit --package-lock-only --audit-level=high
       - name: Report CDN integrity hashes for review
         shell: bash
@@ -43,8 +50,14 @@ jobs:
             temp=$(mktemp)
             curl --fail --silent --show-error --proto '=https' --max-time 30 "$url" -o "$temp"
             test -s "$temp"
-            printf '%s sha384-' "$url"
-            openssl dgst -sha384 -binary "$temp" | openssl base64 -A
-            printf '\n'
+            actual="sha384-$(openssl dgst -sha384 -binary "$temp" | openssl base64 -A)"
+            case "$url" in
+              *chart.umd.min.js) expected='sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD' ;;
+              */supabase.js) expected='sha384-8ljL080xacUYrqBXUJRcP68fd1dVCh9qK/xi9QMzxUgOVNycXp0s6mBZAjBMp9W0' ;;
+              */supabase.min.js) expected='sha384-z4iWwfGok6nwo14qorcgp9QHDhY0q4kM3S2mWKmdxg/N9+jiyxlx6oqp6vHl3t8V' ;;
+              *) exit 1 ;;
+            esac
+            test "$actual" = "$expected"
+            printf '%s integrity OK\n' "$url"
             rm -f "$temp"
           done
