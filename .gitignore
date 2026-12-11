@@ -1,0 +1,21 @@
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.netrc
+.pgpass
+supabase/.temp/
+# Respaldos y exportaciones privadas
+*.dump
+*.backup
+*.sql.gz
+*.dump.gz
+backups/
+exports/
+# Herramientas locales
+node_modules/
+.DS_Store
