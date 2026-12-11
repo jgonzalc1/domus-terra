@@ -1,5 +1,5 @@
 -- Rechazar solicitud y reenvío de "Continúa tu contratación" (autorizado por el propietario el 2026-12-11).
--- Pendiente de aplicar: requiere autorización expresa del propietario después del merge.
+-- Aplicada en producción el 2026-12-11 (versión 20261211211241) con autorización del propietario; funciones desplegadas: erp-invitar-cliente v7, erp-rechazar-solicitud v1.
 -- 1) erp_admin_rechazar_solicitud: el operador cierra la solicitud (estado 'rechazada', auditado), lo que libera
 --    correo y NIT para una solicitud nueva. Indica si la cuenta del cliente puede eliminarse: solo si no tiene
 --    empresa, membresías, rol de operador, aceptaciones legales, pagos, actividad ni otra solicitud abierta.
