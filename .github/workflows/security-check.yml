@@ -37,23 +37,47 @@ jobs:
         run: |
           test -f package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
-          npm audit --package-lock-only --audit-level=high
+          npm audit --package-lock-only --audit-level=low
       - name: Report CDN integrity hashes for review
         shell: bash
         run: |
           set -euo pipefail
-          for url in 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js'; do
+          for url in 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js'; do
             temp=$(mktemp)
             curl --fail --silent --show-error --proto '=https' --max-time 30 "$url" -o "$temp"
             test -s "$temp"
             actual="sha384-$(openssl dgst -sha384 -binary "$temp" | openssl base64 -A)"
             case "$url" in
               *chart.umd.min.js) expected='sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD' ;;
-              */supabase.js) expected='sha384-8ljL080xacUYrqBXUJRcP68fd1dVCh9qK/xi9QMzxUgOVNycXp0s6mBZAjBMp9W0' ;;
-              */supabase.min.js) expected='sha384-z4iWwfGok6nwo14qorcgp9QHDhY0q4kM3S2mWKmdxg/N9+jiyxlx6oqp6vHl3t8V' ;;
+              */supabase.js) expected='sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV' ;;
+              */supabase.min.js) expected='sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5' ;;
               *) exit 1 ;;
             esac
             test "$actual" = "$expected"
             printf '%s integrity OK\n' "$url"
             rm -f "$temp"
+          done
+
+      - name: Verify pinned Supabase references and browser bundle syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          python3 - <<'PY'
+          import re, json
+          from pathlib import Path
+          version=json.loads(Path('security/dependencies/package.json').read_text())['dependencies']['@supabase/supabase-js']
+          expected={'supabase.js':'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV','supabase.min.js':'sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5'}
+          for path in ['index.html','superadmin.html','centro-legal.html']:
+              tags=re.findall(r'<script\b[^>]*supabase-js@[^>]*>',Path(path).read_text())
+              assert tags, path
+              for tag in tags:
+                  m=re.search(r'supabase-js@([^/]+)/dist/umd/(supabase(?:\.min)?\.js)',tag)
+                  assert m and m.group(1)==version, (path,tag)
+                  assert 'integrity="'+expected[m.group(2)]+'"' in tag and 'crossorigin="anonymous"' in tag, path
+              print(path, 'pinned references OK')
+          PY
+          for file in supabase.js supabase.min.js; do
+            curl --fail --silent --show-error --proto '=https' --max-time 45 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/$file" -o "/tmp/$file"
+            node --check "/tmp/$file"
           done
