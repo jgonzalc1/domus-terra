@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -33,14 +33,8 @@ jobs:
         working-directory: security/dependencies
         shell: bash
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            echo 'LOCKFILE_BEGIN'
-            python3 -c 'import json; print(json.dumps(json.load(open("package-lock.json")),separators=(",",":")))'
-            echo 'LOCKFILE_END'
-          else
-            npm ci --ignore-scripts --no-audit --no-fund
-          fi
+          test -f package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --package-lock-only --audit-level=high
       - name: Report CDN integrity hashes for review
         shell: bash
