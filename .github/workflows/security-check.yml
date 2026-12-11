@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '23 12 * * 1'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,4 +28,23 @@ jobs:
           for f in assets/*.js; do
             [ -f "$f" ] || continue
             node --check "$f" || exit 1
+          done
+      - name: Audit npm dependency inventory (no lifecycle scripts)
+        working-directory: security/dependencies
+        shell: bash
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --package-lock-only --audit-level=high
+      - name: Report CDN integrity hashes for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          for url in 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.js' 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js'; do
+            temp=$(mktemp)
+            curl --fail --silent --show-error --proto '=https' --max-time 30 "$url" -o "$temp"
+            test -s "$temp"
+            printf '%s sha384-' "$url"
+            openssl dgst -sha384 -binary "$temp" | openssl base64 -A
+            printf '\n'
+            rm -f "$temp"
           done
