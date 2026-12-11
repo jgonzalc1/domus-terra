@@ -1,5 +1,5 @@
 -- Invitación de cuenta para el representante de una solicitud comercial.
--- Pendiente de aplicar: requiere autorización expresa del propietario después del merge.
+-- Aplicada en producción el 11-dic-2026 (versión 20261211122237) con autorización del propietario.
 -- Reserva el envío con las mismas reglas que erp_control.reservar_invitacion (operador con MFA reciente,
 -- bloqueo consultivo compartido, límite por destinatario y límite global) y no crea empresa, alta ni suscripción.
 create function public.erp_admin_reservar_invitacion_solicitud(p_solicitud uuid) returns jsonb
