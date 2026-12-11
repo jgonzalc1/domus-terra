@@ -1,0 +1,11 @@
+{
+  "name": "domus-terra-dependency-audit",
+  "private": true,
+  "description": "Inventory for security auditing only; not a production build.",
+  "dependencies": {
+    "@supabase/supabase-js": "2.47.10",
+    "chart.js": "4.4.1",
+    "svix": "2.5.0",
+    "qrcode-terminal": "0.12.0"
+  }
+}
