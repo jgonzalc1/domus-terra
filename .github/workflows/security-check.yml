@@ -29,6 +29,8 @@ jobs:
             [ -f "$f" ] || continue
             node --check "$f" || exit 1
           done
+      - name: Test isolated DOM rendering regressions
+        run: node scripts/test-dom-xss.cjs
       - name: Audit npm dependency inventory (no lifecycle scripts)
         working-directory: security/dependencies
         shell: bash
