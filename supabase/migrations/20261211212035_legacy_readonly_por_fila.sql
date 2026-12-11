@@ -1,5 +1,5 @@
 -- Corrige el bloqueo del borrado de cuentas de Auth (autorizado por el propietario el 2026-12-11).
--- Pendiente de aplicar: requiere autorización expresa del propietario después del merge.
+-- Aplicada en producción el 2026-12-11 (versión 20261211212035) con autorización del propietario.
 -- Las tablas históricas public.dashboard_preferencias y public.dashboard_contable_preferencias tenían el
 -- disparador dt_legacy_readonly a nivel de sentencia. Como su llave foránea a auth.users es ON DELETE CASCADE,
 -- cualquier borrado de usuario disparaba la sentencia en cascada y fallaba aunque no hubiera filas.
