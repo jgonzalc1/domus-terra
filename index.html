@@ -14964,11 +14964,11 @@ function actualizarPreviewAsientoMB() {
 
   let lineas = '';
   if (tipo === 'deposito') {
-    lineas = `↑ Débito: ${cuentaB} (Banco)&nbsp;&nbsp;|&nbsp;&nbsp;↓ Crédito: ${ccVal} ${ccTxt || ''}`;
+    lineas = `↑ Débito: ${cuentaB} (Banco)\u00a0\u00a0|\u00a0\u00a0↓ Crédito: ${ccVal} ${ccTxt || ''}`;
   } else {
-    lineas = `↑ Débito: ${ccVal} ${ccTxt || ''}&nbsp;&nbsp;|&nbsp;&nbsp;↓ Crédito: ${cuentaB} (Banco)`;
+    lineas = `↑ Débito: ${ccVal} ${ccTxt || ''}\u00a0\u00a0|\u00a0\u00a0↓ Crédito: ${cuentaB} (Banco)`;
   }
-  preview.innerHTML = `🔍 Asiento: ${lineas}`;
+  preview.textContent = `🔍 Asiento: ${lineas}`;
   preview.style.display = 'block';
 }
 
@@ -15640,6 +15640,7 @@ function imprimirConciliacion() {
   if (!banco) return;
   const cfg = getConfig();
   const mes = document.getElementById('concil-mes')?.value || '';
+  if (mes && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) { mostrarToast('Período inválido', 'error'); return; }
   const mesLabel = mes ? (() => {
     const [a,m2] = mes.split('-');
     const MESES = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -15682,7 +15683,7 @@ function imprimirConciliacion() {
 
   const win = window.open('','_blank');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
-  <title>Conciliación Bancaria — ${erpIdentityHtml(banco.nombre)} — ${mesLabel}</title>
+  <title>Conciliación Bancaria — ${erpIdentityHtml(banco.nombre)} — ${erpIdentityHtml(mesLabel)}</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0;}
     body{font-family:'Arial',sans-serif;font-size:12px;color:#1e293b;padding:20px 30px;}
@@ -15722,7 +15723,7 @@ function imprimirConciliacion() {
         <div class="empresa-datos">
           ${cfg.nit ? `NIT: <strong>${erpIdentityHtml(cfg.nit)}</strong><br>` : ''}
           ${cfg.direccion ? erpIdentityHtml(cfg.direccion)+'<br>' : ''}
-          ${cfg.telefono ? 'Tel: '+cfg.telefono+(cfg.email?' &nbsp;|&nbsp; ':''): ''}
+          ${cfg.telefono ? 'Tel: '+erpIdentityHtml(cfg.telefono)+(cfg.email?' &nbsp;|&nbsp; ':''): ''}
           ${erpIdentityHtml(cfg.email ? cfg.email : '')}
           ${cfg.sitioWeb ? '<br>'+erpIdentityHtml(cfg.sitioWeb) : ''}
         </div>
@@ -15730,9 +15731,9 @@ function imprimirConciliacion() {
     </div>
     <div class="doc-titulo">
       <h2>🔍 Conciliación Bancaria</h2>
-      <p><strong>Período:</strong> ${mesLabel}<br>
+      <p><strong>Período:</strong> ${erpIdentityHtml(mesLabel)}<br>
          <strong>Fecha de emisión:</strong> ${new Date().toLocaleDateString('es-GT',{day:'2-digit',month:'long',year:'numeric'})}</p>
-      <div class="doc-no">CONCILIACIÓN — ${mes||'GENERAL'}</div>
+      <div class="doc-no">CONCILIACIÓN — ${erpIdentityHtml(mes||'GENERAL')}</div>
     </div>
   </div>
 
@@ -15742,7 +15743,7 @@ function imprimirConciliacion() {
     <div><span>No. de Cuenta</span><strong style="font-family:monospace">${erpIdentityHtml(banco.cuentaNum||'—')}</strong></div>
     <div><span>Tipo</span><strong>${erpIdentityHtml(({corriente:'Cuenta Corriente',ahorro:'Cuenta de Ahorro',monetaria:'Cuenta Monetaria',otro:'Otra'})[banco.tipoCuenta]||banco.tipoCuenta||'—')}</strong></div>
     <div><span>Moneda</span><strong>${erpIdentityHtml(banco.moneda||'GTQ')}</strong></div>
-    <div><span>Saldo Inicial</span><strong>Q ${(banco.saldoInicial||0).toLocaleString('es-GT',{minimumFractionDigits:2})}</strong></div>
+    <div><span>Saldo Inicial</span><strong>Q ${erpIdentityHtml((banco.saldoInicial||0).toLocaleString('es-GT',{minimumFractionDigits:2}))}</strong></div>
   </div>
 
   <!-- KPIs -->
@@ -15759,7 +15760,7 @@ function imprimirConciliacion() {
     </div>
     <div class="kpi">
       <div class="kpi-label">Saldo según banco</div>
-      <div class="kpi-valor" style="color:#1e3a5f">Q ${saldoBanco.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
+      <div class="kpi-valor" style="color:#1e3a5f">Q ${erpIdentityHtml(saldoBanco.toLocaleString('es-GT',{minimumFractionDigits:2}))}</div>
       <div class="kpi-sub">Estado de cuenta bancario</div>
     </div>
     <div class="kpi" style="border-color:${diferenciaColor};">
@@ -21110,6 +21111,7 @@ function renderEstados() {
 function renderEstadoResultadosMultimes(meses) {
   const el = document.getElementById('est-resultados-render');
   if (!el) return;
+  if (!Array.isArray(meses) || !meses.every(m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m))) { el.textContent = 'Período inválido'; return; }
   el.dataset.estadoPeriodo='Comparativo mensual';el.dataset.estadoMeses=JSON.stringify(meses);
 
   const cfg = getConfig();
@@ -21144,14 +21146,14 @@ function renderEstadoResultadosMultimes(meses) {
     <div style="background:#1A56DB;color:#fff;padding:20px 24px;">
       <div style="font-size:11px;letter-spacing:1px;opacity:.8;margin-bottom:4px;">${erpIdentityHtml(cfg.nombreEmpresa)} — ${erpIdentityHtml(cfg.lema||cfg.razonSocial||'ARQUITECTURA Y CONSTRUCCIÓN')}</div>
       <div style="font-size:20px;font-weight:700;margin-bottom:2px;">Estado de Resultados — Comparativo Mensual</div>
-      <div style="font-size:13px;opacity:.85;">${labMeses.join(' · ')}</div>
+      <div style="font-size:13px;opacity:.85;">${erpIdentityHtml(labMeses.join(' · '))}</div>
     </div>
     <div style="overflow-x:auto;">
     <table style="width:100%;border-collapse:collapse;min-width:${erpIdentityHtml(400+meses.length*110)}px;">
       <thead>
         <tr style="background:#1e3a5f;">
           <th style="${thLabel}">Cuenta / Concepto</th>
-          ${labMeses.map(l=>`<th style="${thStyle}">${l}</th>`).join('')}
+          ${labMeses.map(l=>`<th style="${thStyle}">${erpIdentityHtml(l)}</th>`).join('')}
           <th style="${thStyle}background:#0f2340;">Total</th>
         </tr>
       </thead>
@@ -21163,14 +21165,14 @@ function renderEstadoResultadosMultimes(meses) {
     const peso   = negrita?'700':nivel===2?'500':'400';
     const col    = color||'var(--texto)';
     const bg     = esTotal ? (color==='#166534'?'background:#f0fdf4;':color==='#dc2626'?'background:#fef2f2;':'background:#f8fafc;') : (negrita?'background:#f8fafc;':'');
-    const codHtml = codigo ? `<span style="display:inline-block;min-width:48px;font-size:10px;font-weight:600;color:#fff;background:#475569;border-radius:4px;padding:1px 6px;margin-right:8px;letter-spacing:.5px;font-family:monospace;">${codigo}</span>` : '';
+    const codHtml = codigo ? `<span style="display:inline-block;min-width:48px;font-size:10px;font-weight:600;color:#fff;background:#475569;border-radius:4px;padding:1px 6px;margin-right:8px;letter-spacing:.5px;font-family:monospace;">${erpIdentityHtml(codigo)}</span>` : '';
     // ids es array de cuentaId → sumar, o null → label de sección
     const vals = meses.map((_,i) => ids ? ids.reduce((s,id)=>s+getSaldo(saldosPorMes[i],id),0) : null);
     const total = ids ? vals.reduce((s,v)=>s+(v||0),0) : null;
     return `<tr style="${bg}border-bottom:1px solid #f1f5f9;">
-      <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${codHtml}${label}</td>
-      ${vals.map(v => `<td style="text-align:right;padding:7px 10px;font-weight:${peso};color:${col};font-size:12px;white-space:nowrap;">${v!==null ? (v===0?'—':`${sym} ${fmt(v)}`) : ''}</td>`).join('')}
-      <td style="text-align:right;padding:7px 10px;font-weight:${negrita||esTotal?'700':'500'};color:${col};font-size:12px;white-space:nowrap;background:#f8fafc;border-left:2px solid #e2e8f0;">${total!==null ? (total===0?'—':`${sym} ${fmt(total)}`) : ''}</td>
+      <td style="padding:7px 16px 7px ${indent};font-weight:${peso};color:${col};font-size:13px;">${codHtml}${erpIdentityHtml(label)}</td>
+      ${vals.map(v => `<td style="text-align:right;padding:7px 10px;font-weight:${peso};color:${col};font-size:12px;white-space:nowrap;">${v!==null ? (v===0?'—':`${erpIdentityHtml(sym)} ${fmt(v)}`) : ''}</td>`).join('')}
+      <td style="text-align:right;padding:7px 10px;font-weight:${negrita||esTotal?'700':'500'};color:${col};font-size:12px;white-space:nowrap;background:#f8fafc;border-left:2px solid #e2e8f0;">${total!==null ? (total===0?'—':`${erpIdentityHtml(sym)} ${fmt(total)}`) : ''}</td>
     </tr>`;
   };
 
@@ -21198,7 +21200,7 @@ function renderEstadoResultadosMultimes(meses) {
     const ubColor = utilBrutaTot>=0?'#166534':'#dc2626';
     html += `<tr style="background:${utilBrutaTot>=0?'#f0fdf4':'#fef2f2'};">
       <td style="padding:9px 16px;font-weight:700;font-size:13px;color:${ubColor};">UTILIDAD BRUTA</td>
-      ${utilBrutaMes.map(v=>`<td style="text-align:right;padding:9px 10px;font-weight:700;font-size:12px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${sym} ${fmt(v)}`}</td>`).join('')}
+      ${utilBrutaMes.map(v=>`<td style="text-align:right;padding:9px 10px;font-weight:700;font-size:12px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${erpIdentityHtml(sym)} ${fmt(v)}`}</td>`).join('')}
       <td style="text-align:right;padding:9px 10px;font-weight:800;font-size:13px;color:${ubColor};white-space:nowrap;border-left:2px solid #e2e8f0;background:#f8fafc;">${erpIdentityHtml(sym)} ${fmt(utilBrutaTot)}</td>
     </tr>`;
     html += sepM();
@@ -21225,7 +21227,7 @@ function renderEstadoResultadosMultimes(meses) {
   const unLabel = utilNetaTot>=0?'✅ UTILIDAD NETA':'❌ PÉRDIDA NETA';
   html += `<tr style="background:${utilNetaTot>=0?'#dcfce7':'#fee2e2'};">
     <td style="padding:14px 16px;font-weight:800;font-size:14px;color:${unColor};">${unLabel}</td>
-    ${utilNetaMes.map(v=>`<td style="text-align:right;padding:14px 10px;font-weight:700;font-size:13px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${sym} ${fmt(v)}`}</td>`).join('')}
+    ${utilNetaMes.map(v=>`<td style="text-align:right;padding:14px 10px;font-weight:700;font-size:13px;color:${v>=0?'#166534':'#dc2626'};white-space:nowrap;">${v===0?'—':`${erpIdentityHtml(sym)} ${fmt(v)}`}</td>`).join('')}
     <td style="text-align:right;padding:14px 10px;font-weight:800;font-size:14px;color:${unColor};white-space:nowrap;border-left:2px solid #e2e8f0;border-top:2px solid ${unColor};">${erpIdentityHtml(sym)} ${fmt(Math.abs(utilNetaTot))}</td>
   </tr>`;
 
@@ -31306,7 +31308,8 @@ function verRetencion(id) {
 function renderReporteSAT() {
   const el = document.getElementById('ret-reporte-contenido');
   if (!el) return;
-  const anio  = document.getElementById('ret-anio-reporte')?.value || new Date().getFullYear();
+  const anio  = String(document.getElementById('ret-anio-reporte')?.value || new Date().getFullYear());
+  if (!/^\d{4}$/.test(anio)) { el.textContent = 'Año inválido'; return; }
   const lista = getRetenciones().filter(r => (r.fecha||'').startsWith(anio));
   const nomMes = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   let totalIVA=0, totalISR=0;
@@ -31325,14 +31328,14 @@ function renderReporteSAT() {
   }).join('');
   el.innerHTML =
     '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px;margin-bottom:16px;font-size:13px;">' +
-    '<b>📋 Resumen Anual ' + anio + ' — Retenciones Recibidas</b><br>' +
+    '<b>📋 Resumen Anual ' + erpIdentityHtml(anio) + ' — Retenciones Recibidas</b><br>' +
     '<span style="font-size:12px;color:var(--gris);">Use estos datos para cuadrar su declaración SAT (Form. 2283 — Pequeño Contribuyente)</span></div>' +
     '<div class="table-container"><table class="tabla-datos"><thead><tr>' +
     '<th>Mes</th><th style="text-align:center;">No. Constancias</th>' +
     '<th style="text-align:right;">Retenciones IVA</th><th style="text-align:right;">Retenciones ISR</th><th style="text-align:right;">Total Retenido</th>' +
     '</tr></thead><tbody>' + filas + '</tbody>' +
     '<tfoot><tr style="font-weight:700;background:#f0f4ff;">' +
-    '<td>TOTALES ' + anio + '</td><td style="text-align:center;">' + lista.length + '</td>' +
+    '<td>TOTALES ' + erpIdentityHtml(anio) + '</td><td style="text-align:center;">' + lista.length + '</td>' +
     '<td style="text-align:right;color:#c62828;">Q ' + fmtMoney(totalIVA) + '</td>' +
     '<td style="text-align:right;color:#b45309;">Q ' + fmtMoney(totalISR) + '</td>' +
     '<td style="text-align:right;">Q ' + fmtMoney(totalIVA+totalISR) + '</td>' +
