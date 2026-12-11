@@ -6,7 +6,7 @@ if(req.method!=="POST")return out(405,{error:"Método no permitido"});
 const jwt=req.headers.get("authorization");if(!jwt?.startsWith("Bearer "))return out(401,{error:"Sesión requerida"});
 try{
 const base=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),key=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
-if(!base||!anon||!service||!key)return out(503,{error:"Configuración incompleta"});
+if(!base||!anon||!service||!key?.startsWith("sk_live_"))return out(503,{error:"Configuración de producción incompleta"});
 const body=await req.json();const solicitud=body?.solicitud_id;
 if(typeof solicitud!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(solicitud))return out(400,{error:"Solicitud inválida"});
 const rpc=(name:string,data:unknown,admin=false)=>fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:admin?service:anon,Authorization:admin?"Bearer "+service:jwt,"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(10000)});
