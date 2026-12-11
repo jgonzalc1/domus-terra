@@ -67,6 +67,7 @@
   const inputs=[...$('legal-documents').querySelectorAll('input[data-edicion]')];if(inputs.length!==5||inputs.some(x=>!x.checked))throw Error('legal');
   const r=await check(sb.rpc('erp_solicitud_legal_aceptar',{p_solicitud:solicitud,p_ediciones:inputs.map(x=>x.dataset.edicion),p_autorizado:true}));
   if(r?.aceptado!==true||r.solicitud_id!==solicitud)throw Error('legal');
+  if(r.pago_habilitado===false){msg.textContent='Tu aceptación quedó registrada. Domus Terra está revisando tu solicitud y te avisará por correo cuando puedas pagar.';show(null);return}
   msg.textContent='Documentos aceptados. El cobro mensual se procesa con tarjeta mediante Recurrente; Domus Terra no recibe ni almacena los datos de tu tarjeta.';show('pay-form')
  })});
  $('pay-form').addEventListener('submit',e=>{e.preventDefault();run(pay)});
