@@ -68,7 +68,7 @@ jobs:
           from pathlib import Path
           version=json.loads(Path('security/dependencies/package.json').read_text())['dependencies']['@supabase/supabase-js']
           expected={'supabase.js':'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV','supabase.min.js':'sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5'}
-          for path in ['index.html','superadmin.html','centro-legal.html']:
+          for path in ['index.html','superadmin.html','centro-legal.html','activar-cliente.html']:
               tags=re.findall(r'<script\b[^>]*supabase-js@[^>]*>',Path(path).read_text())
               assert tags, path
               for tag in tags:
