@@ -3,7 +3,7 @@ const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
 const js=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
 new vm.Script(js);
 const fn=fs.readFileSync(path.resolve(__dirname,'../supabase/functions/erp-enviar-documento/index.ts'),'utf8');
-const sql=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261212170000_envio_documentos_correo.sql'),'utf8');
+const sql=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261212165110_envio_documentos_correo.sql'),'utf8');
 // El navegador solo envía empresa, tipo e id; nada de destinatario ni contenido.
 assert.ok(js.includes("functions.invoke('erp-enviar-documento',{body:{empresa_id:empresa,tipo:doc.tipo,documento_id:doc.id}})"));
 assert.ok(!html.includes('Pendiente de conexión y verificación de Resend'));
