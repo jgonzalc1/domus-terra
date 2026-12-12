@@ -3559,7 +3559,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         <p class="cfg-profile-note">Configura los datos que acompañarán las cotizaciones, órdenes de compra, facturas y otras comunicaciones empresariales.</p>
         <div class="cfg-profile-grid" style="margin-top:16px;">
           <div class="form-group"><label for="cfg-mail-name">Nombre del remitente *</label><input class="form-control" id="cfg-mail-name" maxlength="120" placeholder="Nombre comercial de la empresa" oninput="erpMailPreview()" disabled></div>
-          <div class="form-group"><label for="cfg-mail-from">Correo de envío (propuesto)</label><input class="form-control" id="cfg-mail-from" type="email" readonly value="sistema@notificaciones.domusterra.net"><p class="cfg-profile-note">Lo administra el servicio de envío; requiere un dominio verificado.</p></div>
+          <div class="form-group"><label for="cfg-mail-from">Correo de envío</label><input class="form-control" id="cfg-mail-from" type="email" readonly value="sistema@notificaciones.domusterra.net"><p class="cfg-profile-note">Dominio verificado administrado por Domus Terra.</p></div>
           <div class="form-group" style="grid-column:1/-1;"><label for="cfg-mail-reply">Correo de respuesta (Reply-To) *</label><input class="form-control" id="cfg-mail-reply" type="email" maxlength="254" placeholder="correo@empresa.com" oninput="erpMailPreview()" disabled><p class="cfg-profile-note">Cuando un cliente o proveedor presione Responder, su mensaje llegará a este buzón en tu proveedor habitual.</p></div>
           <div class="form-group" style="grid-column:1/-1;"><label for="cfg-mail-signature">Firma comercial</label><textarea class="form-control" id="cfg-mail-signature" rows="4" maxlength="2000" placeholder="Atentamente,&#10;Nombre de la empresa&#10;Datos de contacto" style="resize:vertical;" oninput="erpMailPreview()" disabled></textarea></div>
         </div>
@@ -3579,9 +3579,10 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       </div>
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">Servicio de envío</div>
-        <div class="cfg-profile-role-row"><strong>Resend</strong><span style="background:#fff3cd;color:#92400e;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;">Pendiente de activación</span></div>
-        <p class="cfg-profile-note">Dominio propuesto: notificaciones.domusterra.net. La verificación DNS y la conexión segura de Resend con Supabase están pendientes. Las claves se configurarán únicamente en el servidor.</p>
-        <p class="cfg-profile-note">Los envíos automáticos de documentos se habilitarán después de verificar el servicio. Los mensajes de seguridad, como la recuperación de contraseña, se gestionan por separado.</p>
+        <div class="cfg-profile-role-row"><strong>Correos de cuenta</strong><span style="background:#dcfce7;color:#166534;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;">Activo</span></div>
+        <p class="cfg-profile-note">Invitaciones, recuperación de contraseña y avisos de contratación se envían desde el dominio verificado notificaciones.domusterra.net.</p>
+        <div class="cfg-profile-role-row" style="margin-top:12px;"><strong>Envío de cotizaciones y facturas</strong><span style="background:#dcfce7;color:#166534;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;">Activo</span></div>
+        <p class="cfg-profile-note">Se envían con el PDF adjunto, con el remitente, correo de respuesta y firma de esta página. Límite: 30 envíos por hora y 150 por día por empresa.</p>
       </div>
     </div>
 
@@ -7233,9 +7234,8 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button class="modal-close" onclick="cerrarModal('modal-cot-correo')" aria-label="Cerrar">✕</button>
     </div>
     <div class="modal-body" style="display:grid;gap:14px;">
-      <div style="padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;font-size:13px;" role="status">
-        <strong>Resend — Pendiente de activación</strong><br>
-        Esta es una vista previa. El envío real y el archivo PDF adjunto se habilitarán al conectar y verificar el servicio. No se enviará ningún mensaje ahora.
+      <div id="cot-correo-aviso" style="padding:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;color:#1e40af;font-size:13px;" role="status">
+        El correo se envía al cliente registrado, con el documento en PDF adjunto generado con los datos guardados.
       </div>
       <div style="display:grid;gap:5px;font-size:13px;overflow-wrap:anywhere;">
         <div><strong>Remitente:</strong> <span id="cot-correo-remitente"></span></div>
@@ -7244,11 +7244,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         <div><strong>Asunto:</strong> <span id="cot-correo-asunto"></span></div>
       </div>
       <div id="cot-correo-cuerpo" style="white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--borde);border-radius:8px;padding:14px;font-size:13px;line-height:1.6;"></div>
-      <div style="font-size:12px;color:var(--gris);">📎 <span id="cot-correo-adjunto"></span> (adjunto previsto)</div>
+      <div style="font-size:12px;color:var(--gris);">📎 <span id="cot-correo-adjunto"></span></div>
     </div>
     <div class="modal-footer" style="flex-wrap:wrap;">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-cot-correo')">Cerrar</button>
-      <button class="btn btn-primary" disabled title="Pendiente de conexión y verificación de Resend">Enviar correo</button>
+      <button class="btn btn-primary" id="cot-correo-enviar" type="button" onclick="erpEnviarDocumentoCorreo()">Enviar correo</button>
     </div>
   </div>
 </div>
@@ -17586,7 +17586,7 @@ function renderIngresos() {
     const rowStyle  = esAnulado ? 'opacity:0.55;' : '';
     const txtStyle  = esAnulado ? 'text-decoration:line-through;color:#9ca3af;' : '';
     const proyNombre = i.proyectoId ? proyectoMap[i.proyectoId] : null;
-    const descLineas = (i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—';
+    const descLineas = erpIdentityHtml((i.lineas||[]).map(l=>l.desc).filter(Boolean).slice(0,2).join(', ')||'—');
     return `
     <tr style="${rowStyle}">
       <td style="font-weight:600;font-family:monospace;${txtStyle}">${erpIdentityHtml(i.numero||'')}</td>
@@ -17601,6 +17601,7 @@ function renderIngresos() {
         <div class="ing-acciones" style="display:flex;gap:6px;justify-content:flex-start;align-items:center;flex-wrap:nowrap;">
           <button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="verIngreso(this.dataset.docId)" title="Ver detalle">👁 Ver</button>
           <button type="button" class="btn btn-secondary btn-sm poliza-action" data-pol-id="${erpIdentityHtml(i.id)}" onclick="erpVerPoliza('ingreso',this.dataset.polId)" title="Ver póliza contable">📒 Póliza</button>
+          ${!esAnulado&&i.tipo==='factura'?`<button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="erpFacturaCorreoPreview(this.dataset.docId)" title="Enviar factura por correo con PDF">✉ Correo</button>`:''}
           ${cobroReciboActivo(i)?cobroBotonBanco(i,cobroEstadoVinculo(i,cobroMovs,cobroBancos,cobroDiario)):(!esAnulado&&i.tipo==='factura'&&i.estado==='pagado'?`<button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="verIngreso(this.dataset.docId)">🏦 Revisar cobro</button>`:'')}
           ${!esAnulado ? `<button type="button" class="btn btn-secondary btn-sm" data-doc-id="${erpIdentityHtml(i.id)}" onclick="abrirModalIngreso(this.dataset.docId)" title="Editar">✏️ Editar</button>` : ''}
           ${!esAnulado ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#b91c1c;" data-doc-id="${erpIdentityHtml(i.id)}" onclick="anularIngreso(this.dataset.docId)" title="Anular documento">⊘ Anular</button>` : ''}
@@ -22795,8 +22796,29 @@ function editarCotizacion(clienteId, cotId) {
 }
 
 // Cotizaciones: vista previa de correo independiente del proveedor de buzón.
+let erpDocCorreoActual=null,erpDocCorreoEnviando=false;
+function erpDocCorreoPreparar(tipo,id,aviso){
+  erpDocCorreoActual=id?{tipo,id:String(id)}:null;
+  const titulo=document.getElementById('cot-correo-titulo');if(titulo)titulo.textContent=tipo==='factura'?'✉ Enviar factura por correo':'✉ Enviar cotización por correo';
+  const btn=document.getElementById('cot-correo-enviar');if(btn){btn.disabled=!id||erpDocCorreoEnviando;btn.textContent='Enviar correo';}
+  const av=document.getElementById('cot-correo-aviso');if(av)av.textContent=aviso||'El correo se envía al cliente registrado, con el documento en PDF adjunto generado con los datos guardados.';
+}
+async function erpEnviarDocumentoCorreo(){
+  const doc=erpDocCorreoActual,btn=document.getElementById('cot-correo-enviar'),empresa=erpTenantBridge.current()?.empresa;
+  if(!doc||erpDocCorreoEnviando)return;
+  if(!_sbClient||erpIdentityAal!=='aal2'||!empresa){mostrarToast('Se requiere una sesión segura con doble factor.','error');return;}
+  erpDocCorreoEnviando=true;if(btn){btn.disabled=true;btn.textContent='Enviando…';}
+  try{
+    const r=await _sbClient.functions.invoke('erp-enviar-documento',{body:{empresa_id:empresa,tipo:doc.tipo,documento_id:doc.id}});
+    let msg='';if(r.error){try{msg=(await r.error.context?.json())?.error||'';}catch(_){}throw Error(msg||'No se pudo enviar el correo.');}
+    if(r.data?.estado!=='enviado')throw Error('No se pudo enviar el correo.');
+    mostrarToast('✉ Correo enviado a '+String(r.data.destinatario||'el cliente'),'success');cerrarModal('modal-cot-correo');
+  }catch(e){mostrarToast(e.message,'error');}
+  finally{erpDocCorreoEnviando=false;if(btn){btn.disabled=!erpDocCorreoActual;btn.textContent='Enviar correo';}}
+}
 function erpCotizacionCorreoPreview(cot){
   if(!erpIdentityRow||erpIdentityAal!=='aal2'){mostrarToast('No se pudo verificar la configuración de la empresa. Recarga la identidad.','error');return;}
+  erpDocCorreoPreparar('cotizacion',cot.id,cot.id?'':'Guarde la cotización antes de enviarla por correo.');
   const cfg=erpIdentityRow.datos,mail=cfg.correoNotificaciones;
   const empresa=cfg.nombreEmpresa||cfg.razonSocial||'Empresa';
   const settings=mail&&erpMailValid(mail)?mail:{remitente:empresa,replyTo:cfg.email||'',firma:''};
@@ -22811,7 +22833,22 @@ function erpCotizacionCorreoPreview(cot){
 }
 function enviarCotizacionCorreo(){
   const d=_leerDatosCotizacion();
-  erpCotizacionCorreoPreview({clienteNombre:d.nombre,proyecto:d.proyecto,email:d.email,numero:d.numeroCot,fechaDisplay:d.fechaCot,totalTotal:d.totalTotal});
+  erpCotizacionCorreoPreview({id:cotEditandoId||null,clienteNombre:d.nombre,proyecto:d.proyecto,email:d.email,numero:d.numeroCot,fechaDisplay:d.fechaCot,totalTotal:d.totalTotal});
+}
+function erpFacturaCorreoPreview(id){
+  const f=getIngresos().find(x=>x.id===id);
+  if(!f||f.tipo!=='factura'||f.estado==='anulado'||f.anulado){mostrarToast('Solo se pueden enviar facturas vigentes.','error');return;}
+  if(!erpIdentityRow||erpIdentityAal!=='aal2'){mostrarToast('No se pudo verificar la configuración de la empresa. Recarga la identidad.','error');return;}
+  const cfg=erpIdentityRow.datos,mail=cfg.correoNotificaciones,empresa=cfg.nombreEmpresa||cfg.razonSocial||'Empresa';
+  const settings=mail&&erpMailValid(mail)?mail:{remitente:empresa,replyTo:cfg.email||'',firma:''};
+  const cli=getClientes().find(c=>c.id===f.clienteId),para=String(cli?.email||'').trim();
+  const firma=settings.firma||['Atentamente,',empresa,cfg.email,cfg.telefono,cfg.sitioWeb].filter(Boolean).join('\n');
+  const cuerpo='Estimado/a '+(f.clienteNombre||cli?.nombre||'cliente')+':\n\nAdjuntamos la factura '+(f.numero||'')+(f.fecha?' con fecha '+f.fecha:'')+'.\n\nTotal: Q'+fmt(Number(f.total)||0)+'\n\nQuedamos atentos a sus comentarios.\n\n'+firma;
+  const fields={'cot-correo-remitente':settings.remitente,'cot-correo-reply':settings.replyTo||'Por configurar','cot-correo-para':para||'Sin correo registrado','cot-correo-asunto':'Factura '+(f.numero||'')+' | '+empresa,'cot-correo-cuerpo':cuerpo,'cot-correo-adjunto':'Factura-'+(f.numero||'')+'.pdf'};
+  for(const [k,v] of Object.entries(fields)){const el=document.getElementById(k);if(el)el.textContent=v;}
+  erpDocCorreoPreparar('factura',f.id,para?'':'El cliente no tiene correo registrado. Agréguelo en su ficha y espere a que se sincronice.');
+  if(!para){const b=document.getElementById('cot-correo-enviar');if(b)b.disabled=true;}
+  abrirModal('modal-cot-correo');
 }
 function enviarCotizacionHistorial(clienteId,cotId){
   const cot=getCotizaciones(clienteId).find(c=>c.id===cotId);
