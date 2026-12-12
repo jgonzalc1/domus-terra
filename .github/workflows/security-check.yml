@@ -31,6 +31,8 @@ jobs:
           done
       - name: Test isolated DOM rendering regressions
         run: node scripts/test-dom-xss.cjs
+      - name: Test document email sending guards
+        run: node tests/envio-documentos.cjs
       - name: Audit npm dependency inventory (no lifecycle scripts)
         working-directory: security/dependencies
         shell: bash
