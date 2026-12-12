@@ -3398,6 +3398,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             <div style="font-size:11px;color:#64748b;margin-top:4px;" id="cfg-regimen-nota">
               Las facturas no incluyen IVA del 12%. Se declara el 5% sobre ingresos brutos.
             </div>
+            <div id="cfg-regimen-desde-row" style="display:none;margin-top:10px;">
+              <label class="form-label" for="cfg-regimen-desde">Vigente desde *</label>
+              <input class="form-control" id="cfg-regimen-desde" type="date">
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">Los documentos anteriores a esta fecha conservan el régimen anterior. Recomendado: primer día del mes.</div>
+            </div>
           </div>
           <div>
             <label class="form-label">Límite anual de ingresos (Q) <span style="font-size:10px;color:#94a3b8;">— confirmar con SAT/contador</span></label>
@@ -3407,6 +3412,10 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         </div>
         <div style="margin-top:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;">
           ℹ️ Si sus ingresos acumulados del año superan el límite, deberá cambiar al Régimen General y cobrar IVA del 12%. Consulte a su contador antes de hacer el cambio.
+        </div>
+        <div style="margin-top:12px;font-size:12px;color:#334155;">
+          <strong>Historial de régimen</strong>
+          <ul id="cfg-regimen-historial" style="margin:6px 0 0 18px;padding:0;"></ul>
         </div>
       </div>
 
@@ -5712,7 +5721,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             </div>
             <div>
               <label class="form-label">Fecha</label>
-              <input type="date" id="ing-fecha" class="form-control">
+              <input type="date" id="ing-fecha" class="form-control" onchange="erpIngresoFechaRegimen()">
             </div>
           </div>
 
@@ -11281,6 +11290,12 @@ function erpApplyCloudIdentity(row,actor){
     if(Object.hasOwn(old,key)&&old[key]!==row.datos[key])previous[key]=old[key];
     next[key]=row.datos[key];
   }
+  const rf=row.datos.regimenFiscal;
+  if(rf&&typeof rf==='object'&&Array.isArray(rf.historial)&&rf.historial.length){
+    const historial=erpRegimenHistorial({regimenes:rf.historial});
+    next.regimenes=historial;next.regimen=historial[historial.length-1].regimen;
+    if(Number.isFinite(Number(rf.limite))&&Number(rf.limite)>=0)next.limiteRegimen=Number(rf.limite);
+  }
   const logo=erpSafeLogo(row.logo);if(row.logo&&!logo)throw Error('El logo almacenado tiene un formato no compatible.');
   if(oldLogo&&oldLogo!==logo)previous.logo=oldLogo;
   if(Object.keys(previous).length)erpLocalStorage.setItem('dt_legacy_repair_backup_identity_'+crypto.randomUUID(),JSON.stringify({fecha:new Date().toISOString(),actor,identidad:previous}));
@@ -11417,6 +11432,7 @@ async function erpSaveCompany(cfg,logo){
   if(!row||erpIdentityAal!=='aal2'||await erpCloudActor()!==actor)throw Error('Identidad sin conexión autorizada; recarga desde la nube.');
   if(version!==erpAuthGeneration)throw Error('La sesión cambió.');
   const data={...row.datos};for(const key of ERP_IDENTITY_FIELDS)data[key]=String(cfg[key]??'');
+  data.regimenFiscal={historial:erpRegimenHistorial(cfg),limite:Number(cfg.limiteRegimen)>0?Number(cfg.limiteRegimen):0};
   const updated=new Date().toISOString();
   const result=await erpTenantFrom('identidad_empresa').update({datos:data,logo:logo||null,updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
   if(result.error||!result.data)throw Error('No se pudo guardar la identidad; comprueba tus permisos o recarga si cambió en otro dispositivo.');
@@ -16656,7 +16672,7 @@ function actualizarPrefijo() {
     if (ivaRow)   ivaRow.style.opacity = '0.4';
   } else {
     // IVA solo aplica para Contribuyente General; Pequeño Contribuyente no cobra IVA
-    const esGeneral = getRegimen() === 'general';
+    const esGeneral = getRegimenEn(document.getElementById('ing-fecha')?.value) === 'general';
     if (ivaCheck) { ivaCheck.checked = esGeneral; ivaCheck.disabled = false; }
     if (ivaRow)   ivaRow.style.opacity = '1';
   }
@@ -16698,9 +16714,17 @@ function ajustarOpcionesEstadoIngreso(tipo) {
   // Actualizar etiqueta IVA según régimen activo
   const ivaLbl = document.getElementById('ing-iva-label');
   if (ivaLbl) {
-    const reg = getRegimen();
+    const reg = getRegimenEn(document.getElementById('ing-fecha')?.value);
     ivaLbl.textContent = reg === 'pequeno' ? 'Impuesto (5% pequeño contribuyente)' : 'IVA (12%)';
   }
+}
+
+function erpIngresoFechaRegimen(){
+  // Un cambio de fecha puede cruzar un cambio de régimen: actualiza etiqueta y sugerencia de IVA en documentos nuevos.
+  const tipo=document.getElementById('ing-tipo')?.value,ivaCheck=document.getElementById('ing-aplica-iva'),ivaLbl=document.getElementById('ing-iva-label');
+  const reg=getRegimenEn(document.getElementById('ing-fecha')?.value);
+  if(ivaLbl)ivaLbl.textContent=reg==='pequeno'?'Impuesto (5% pequeño contribuyente)':'IVA (12%)';
+  if(ivaCheck&&!_ingresoEditandoId&&tipo!=='recibo'&&tipo!=='nota_credito'){ivaCheck.checked=reg==='general';if(typeof calcularTotalesIngreso==='function')calcularTotalesIngreso();}
 }
 
 function cargarFacturasPendientesRecibo() {
@@ -16974,7 +16998,7 @@ function importarCotizacion() {
 
   // IVA según régimen activo (cotización siempre se genera con el régimen configurado)
   const ivaCheck = document.getElementById('ing-aplica-iva');
-  if (ivaCheck) ivaCheck.checked = (getRegimen() === 'general');
+  if (ivaCheck) ivaCheck.checked = (getRegimenEn(document.getElementById('ing-fecha')?.value) === 'general');
 
   // Limpiar líneas actuales y cargar desde la cotización
   document.getElementById('ing-lineas-tbody').innerHTML = '';
@@ -17344,6 +17368,7 @@ function guardarIngreso() {
       lista[idx] = { ...lista[idx], tipo, numero, fecha, vencimiento, clienteId, clienteNombre,
         proyectoId: document.getElementById('ing-proyecto')?.value || null,
         aplicaIva, subtotal, iva, total, estado, notas, cuentaIngreso, cuentaCobro, lineas,
+        regimenFiscal: getRegimenEn(fecha),
         activoVentaId: activoVentaIdEdit,
         modificado: new Date().toISOString() };
 
@@ -17377,7 +17402,7 @@ function guardarIngreso() {
     const nuevo = { id: 'ing_' + Date.now(), tipo, numero, fecha, vencimiento,
       clienteId, clienteNombre,
       proyectoId: document.getElementById('ing-proyecto')?.value || null,
-      aplicaIva, subtotal, iva, total, estado, notas,
+      aplicaIva, subtotal, iva, total, estado, notas, regimenFiscal: getRegimenEn(fecha),
       cuentaIngreso, cuentaCobro, lineas, facturaRef, boletaDeposito,
       bancoId: bancoSeleccionado || null,
       activoVentaId: activoVentaId || null,
@@ -22869,7 +22894,8 @@ function cargarConfig() {
   // Régimen fiscal
   const selReg  = document.getElementById('cfg-regimen');
   const inpLim  = document.getElementById('cfg-limite-regimen');
-  if (selReg) selReg.value = cfg.regimen || 'pequeno';
+  if (selReg) { const h=erpRegimenHistorial(cfg); selReg.value = h[h.length-1].regimen; }
+  const inpDesde=document.getElementById('cfg-regimen-desde');if(inpDesde)inpDesde.value='';
   if (inpLim) inpLim.value = cfg.limiteRegimen || '';
   actualizarRegimenFiscal();
   // Contraseña cierre — no mostramos el valor por seguridad, solo indicamos si hay una
@@ -22935,6 +22961,10 @@ async function guardarConfig() {
     return;
   }
   const cfgActual = getConfig();
+  let regimenes;
+  try{
+    regimenes=erpRegimenCambio(erpRegimenHistorial(cfgActual),document.getElementById('cfg-regimen')?.value||'pequeno',document.getElementById('cfg-regimen-desde')?.value||'',getPeriodosCerrados());
+  }catch(e){mostrarToast(e.message,'error');return;}
   const cfg = {
     nombreEmpresa:  document.getElementById('cfg-nombreEmpresa')?.value.trim()  || '',
     subtituloPanel: document.getElementById('cfg-subtituloPanel')?.value.trim()  || 'Panel de Control',
@@ -22950,7 +22980,8 @@ async function guardarConfig() {
     sitioWeb:       document.getElementById('cfg-sitioWeb')?.value.trim()       || '',
     moneda:         document.getElementById('cfg-moneda')?.value                || 'GTQ',
     simboloMoneda:  document.getElementById('cfg-simboloMoneda')?.value.trim()  || 'Q',
-    regimen:           document.getElementById('cfg-regimen')?.value                    || 'pequeno',
+    regimen:           regimenes[regimenes.length-1].regimen,
+    regimenes,
     limiteRegimen:     parseFloat(document.getElementById('cfg-limite-regimen')?.value)  || 0,
     contador:          document.getElementById('cfg-contador')?.value.trim()             || '',
     nitContador:       document.getElementById('cfg-nitContador')?.value.trim()          || '',
@@ -22966,6 +22997,7 @@ async function guardarConfig() {
     setConfig(cfg);if(logo)erpLocalStorage.setItem('dt_logo',logo);else erpLocalStorage.removeItem('dt_logo');
     erpIdentityStatus('Identidad guardada en Supabase.');mostrarToast('Configuración guardada correctamente','success');
     actualizarPrevConfig();actualizarBannerRegimen();actualizarSidebar();
+    const inpDesde=document.getElementById('cfg-regimen-desde');if(inpDesde)inpDesde.value='';actualizarRegimenFiscal();
   }catch(e){erpIdentityStatus(e.message);mostrarToast(e.message,'error');}
   finally{erpIdentitySaving=false;}
 }
@@ -23144,15 +23176,63 @@ function renderConectores() {
 }
 
 // ─── RÉGIMEN FISCAL ───────────────────────────────────────────────────────────
+// El régimen tiene fecha de vigencia: cada documento usa el régimen vigente en su fecha.
+const ERP_REGIMENES_EMPRESA=['pequeno','general','opcional','exento'];
+const ERP_REGIMEN_INICIO='2000-01-01';
+const ERP_REGIMEN_NOMBRES={pequeno:'Pequeño Contribuyente',general:'Régimen General',opcional:'Opcional simplificado',exento:'Exento'};
+function erpRegimenFecha(v){
+  if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+  const d=new Date(v+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;
+}
+function erpHoyISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function erpRegimenHistorial(cfg){
+  const lista=(Array.isArray(cfg?.regimenes)?cfg.regimenes:[])
+    .filter(x=>x&&ERP_REGIMENES_EMPRESA.includes(x.regimen)&&erpRegimenFecha(x.desde))
+    .map(x=>({regimen:x.regimen,desde:x.desde}))
+    .sort((a,b)=>a.desde<b.desde?-1:a.desde>b.desde?1:0)
+    .filter((x,i,a)=>i===0||x.desde!==a[i-1].desde);
+  if(lista.length)return lista;
+  return [{regimen:ERP_REGIMENES_EMPRESA.includes(cfg?.regimen)?cfg.regimen:'pequeno',desde:ERP_REGIMEN_INICIO}];
+}
+function erpRegimenEn(historial,fecha){
+  const f=String(fecha||'').slice(0,10),dia=erpRegimenFecha(f)?f:erpHoyISO();
+  let r=historial[0].regimen;
+  for(const x of historial){if(x.desde<=dia)r=x.regimen;else break;}
+  return r;
+}
+function erpRegimenCambio(historial,regimen,desde,cerrados){
+  if(!ERP_REGIMENES_EMPRESA.includes(regimen))throw Error('Régimen tributario no válido.');
+  const ultimo=historial[historial.length-1];
+  if(ultimo.regimen===regimen)return historial;
+  if(!erpRegimenFecha(desde))throw Error('Indica la fecha desde la que rige el nuevo régimen.');
+  if(desde<=ultimo.desde)throw Error('La fecha debe ser posterior al último cambio de régimen.');
+  if((cerrados||[]).some(p=>p>=desde.slice(0,7)))throw Error('La fecha cae en un período cerrado o anterior a uno cerrado. Use una fecha posterior al último cierre.');
+  return [...historial,{regimen,desde}];
+}
+function getRegimenEn(fecha){return erpRegimenEn(erpRegimenHistorial(getConfig()),fecha);}
 function getRegimen() {
-  const cfg = getConfig();
-  return cfg.regimen || 'pequeno';
+  return getRegimenEn(erpHoyISO());
+}
+function erpRegimenDocumento(doc){
+  return ERP_REGIMENES_EMPRESA.includes(doc?.regimenFiscal)?doc.regimenFiscal:getRegimenEn(doc?.fecha);
+}
+function erpRenderHistorialRegimen(){
+  const ul=document.getElementById('cfg-regimen-historial');if(!ul)return;
+  const hoy=erpHoyISO();ul.replaceChildren();
+  for(const x of erpRegimenHistorial(getConfig())){
+    const li=document.createElement('li');
+    li.textContent=(ERP_REGIMEN_NOMBRES[x.regimen]||x.regimen)+' — '+(x.desde===ERP_REGIMEN_INICIO?'desde el inicio':'desde '+x.desde)+(x.desde>hoy?' (programado)':'');
+    ul.append(li);
+  }
 }
 
 function actualizarRegimenFiscal() {
   const sel  = document.getElementById('cfg-regimen');
   const nota = document.getElementById('cfg-regimen-nota');
   if (!sel) return;
+  const historial=erpRegimenHistorial(getConfig()),fila=document.getElementById('cfg-regimen-desde-row');
+  if(fila)fila.style.display=sel.value!==historial[historial.length-1].regimen?'block':'none';
+  erpRenderHistorialRegimen();
   if (sel.value === 'pequeno') {
     if (nota) nota.textContent = 'Las facturas no incluyen IVA del 12%. Se declara el 5% sobre ingresos brutos.';
   } else {
@@ -23179,7 +23259,7 @@ function actualizarBannerRegimen() {
   const banner = document.getElementById('dash-regimen-banner');
   if (!banner) return;
   const cfg     = getConfig();
-  const regimen = cfg.regimen || 'pequeno';
+  const regimen = getRegimen();
   if (regimen !== 'pequeno') { banner.style.display = 'none'; return; }
   const limite  = parseFloat(cfg.limiteRegimen) || 0;
   if (!limite)  { banner.style.display = 'none'; return; }
@@ -24501,8 +24581,6 @@ function renderLibroVentas(mesFiltro) {
   ingresos = ingresos.filter(i => (i.tipo||'').toLowerCase() === 'factura');
   ingresos = ingresos.filter(i => i.estado !== 'anulado');
   ingresos.sort((a,b)=>a.fecha>b.fecha?1:-1);
-  const cfg = getConfig ? getConfig() : {};
-  const regimen = cfg.regimen || 'pequeno';
   let totBase=0, totIva=0, totExento=0, totPeq=0, totTotal=0;
   const rows = ingresos.map(i => {
     const total    = parseFloat(i.total)||0;
@@ -24511,7 +24589,7 @@ function renderLibroVentas(mesFiltro) {
     if (aplIva) {
       base = total / 1.12;
       iva  = total - base;
-    } else if (regimen === 'pequeno') {
+    } else if (erpRegimenDocumento(i) === 'pequeno') {
       peq  = total;
     } else {
       exento = total;
@@ -24606,9 +24684,6 @@ function imprimirLibro() {
 function exportarLibroCSV() {
   const mes    = document.getElementById('libro-mes')?.value || '';
   const tab    = _libroActivo || 'ventas';
-  const cfg    = getConfig ? getConfig() : {};
-  const regimen = cfg.regimen || 'pequeno';
-
   let filas = [];
   let encabezado = '';
   let nombreArchivo = '';
@@ -24626,7 +24701,7 @@ function exportarLibroCSV() {
       const total = parseFloat(i.total)||0;
       let base=0, iva=0, exento=0, peq=0;
       if (i.aplicaIva) { base = total/1.12; iva = total-base; }
-      else if (regimen==='pequeno') { peq = total; }
+      else if (erpRegimenDocumento(i)==='pequeno') { peq = total; }
       else { exento = total; }
       return [
         i.fecha||'', 'Factura', i.numero||'',
@@ -24742,21 +24817,19 @@ function actualizarResumenIVA(mesFiltro) {
   if (!div) return;
   if (!mesFiltro) { div.style.display='none'; return; }
 
-  const cfg = getConfig ? getConfig() : {};
-  const regimen = cfg.regimen || 'pequeno';
+  // Cada documento usa el régimen vigente en su fecha; en pequeño contribuyente o exento no hay débito ni crédito fiscal.
+  const sinIva = r => r === 'pequeno' || r === 'exento';
 
   // IVA Débito Fiscal (ventas)
   let ivaDebito = 0;
-  if (regimen !== 'pequeno' && regimen !== 'exento') {
-    const ventas = (getIngresos ? getIngresos() : [])
-      .filter(i => i.tipo==='factura' && i.estado!=='anulado' && i.aplicaIva && i.fecha?.startsWith(mesFiltro));
-    ventas.forEach(i => { const t=parseFloat(i.total)||0; ivaDebito += t - t/1.12; });
-  }
+  const ventas = (getIngresos ? getIngresos() : [])
+    .filter(i => i.tipo==='factura' && i.estado!=='anulado' && i.aplicaIva && i.fecha?.startsWith(mesFiltro) && !sinIva(erpRegimenDocumento(i)));
+  ventas.forEach(i => { const t=parseFloat(i.total)||0; ivaDebito += t - t/1.12; });
 
   // IVA Crédito Fiscal (compras)
   let ivaCredito = 0;
   const compras = (getGastos ? getGastos() : [])
-    .filter(g => g.estado!=='anulado' && parseFloat(g.ivaPct)===12 && g.fecha?.startsWith(mesFiltro));
+    .filter(g => g.estado!=='anulado' && parseFloat(g.ivaPct)===12 && g.fecha?.startsWith(mesFiltro) && !sinIva(getRegimenEn(g.fecha)));
   compras.forEach(g => { const t=parseFloat(g.total)||0; ivaCredito += t - t/1.12; });
 
   const neto = ivaDebito - ivaCredito;
