@@ -74,9 +74,11 @@ export async function crearPdf(doc: Documento, emp: Empresa): Promise<Uint8Array
   // Encabezado
   page.drawRectangle({ x: 0, y: H - 96, width: W, height: 96, color: AZUL_OSCURO });
   let xNombre = M;
-  if (logo) { const esc = Math.min(56 / logo.height, 120 / logo.width); page.drawImage(logo, { x: M, y: H - 76, width: logo.width * esc, height: logo.height * esc }); xNombre = M + logo.width * esc + 12; }
-  escribir(emp.nombre || "Empresa", xNombre, H - 46, 16, fb, BLANCO);
-  if (emp.razon && emp.razon !== emp.nombre) escribir(emp.razon, xNombre, H - 62, 9, f, rgb(0.79, 0.81, 0.85));
+  if (logo) { const esc = Math.min(72 / logo.height, 180 / logo.width), lh = logo.height * esc; page.drawImage(logo, { x: M, y: H - 48 - lh / 2, width: logo.width * esc, height: lh }); xNombre = M + logo.width * esc + 14; }
+  const libre = W - M - 150 - xNombre, nom = limpiar(emp.nombre || "Empresa", 150);
+  let tam = 16; while (tam > 9 && fb.widthOfTextAtSize(nom, tam) > libre) tam -= 0.5;
+  escribir(nom, xNombre, H - 46, tam, fb, BLANCO);
+  if (emp.razon && emp.razon !== emp.nombre) { const raz = partir(emp.razon, f, 9, libre)[0] || ""; escribir(raz, xNombre, H - 62, 9, f, rgb(0.79, 0.81, 0.85)); }
   derecha(doc.titulo.toUpperCase(), W - M, H - 44, 16, fb, BLANCO);
   derecha(doc.numero, W - M, H - 60, 10, f, rgb(0.79, 0.81, 0.85));
   derecha(doc.fecha, W - M, H - 74, 9, f, rgb(0.79, 0.81, 0.85));

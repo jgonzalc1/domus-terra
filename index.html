@@ -11208,7 +11208,7 @@ function erpSecurityImageAttr(value){
   try{const url=new URL(text);return url.protocol==='https:'?erpIdentityHtml(url.href):'';}catch{return '';}
 }
 
-function erpDocumentLogo(size){const logo=erpSafeLogo(erpLocalStorage.getItem('dt_logo'));return logo?'<img src="'+logo+'" alt="Logo de la empresa" style="width:'+size+'px;height:'+size+'px;object-fit:contain;">':'';}
+function erpDocumentLogo(size,maxWidth){const logo=erpSafeLogo(erpLocalStorage.getItem('dt_logo'));if(!logo)return '';const estilo=maxWidth?'width:auto;height:auto;max-height:'+size+'px;max-width:'+maxWidth+'px;object-fit:contain;':'width:'+size+'px;height:'+size+'px;object-fit:contain;';return '<img src="'+logo+'" alt="Logo de la empresa" style="'+estilo+'">';}
 function erpIdentityStatus(message){const out=document.getElementById('cfg-identity-status');if(out)out.textContent=message;}
 function erpProfileStatus(message){const out=document.getElementById('cfg-profile-status');if(out)out.textContent=message;}
 function erpProfileSafePhoto(v){return typeof v==='string'&&v.length<=700000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:'';}
@@ -22213,7 +22213,7 @@ function imprimirCotizacion(cotGuardada=null) {
   <!-- ENCABEZADO -->
   <div class="header">
     <div class="logo-block">
-      ${erpDocumentLogo(60)}
+      ${erpDocumentLogo(80,220)}
       <div>
         <div class="logo-name">${esc(empresa)}</div>
         ${cfg.lema?`<div class="logo-tagline">${esc(cfg.lema)}</div>`:'' }
