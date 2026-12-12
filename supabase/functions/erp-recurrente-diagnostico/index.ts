@@ -15,7 +15,7 @@ Deno.serve(async (req: Request) => {
  await check.body?.cancel();
  const key=Deno.env.get("RECURRENTE_SECRET_KEY")?.trim();
  if(!key)return out({error:"Falta RECURRENTE_SECRET_KEY"},503);
- const expected=[["basico",500],["profesional",1000],["empresarial",1500]] as const;
+ const expected=[["basico",19900],["profesional",49500],["empresarial",89500]] as const;
  const products=[];
  let cursor="";
  let more=true;
