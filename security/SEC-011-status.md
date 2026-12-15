@@ -1,0 +1,91 @@
+# SEC-011 — Portal del Arquitecto · Registro
+
+Fecha de inicio: 14 de diciembre de 2026 (Guatemala). Diagnóstico de la Fase 1: https://claude.ai/artifact/3qwJBRepMTamvYTC13Ebkx
+
+## Decisiones del propietario (14-dic-2026)
+- El arquitecto usa el rol existente `proyectos` («Proyectos y obra»); no se crea un rol nuevo.
+- Sin gastos ni pagos por ahora: Supabase sigue en plan gratuito y no se usa IA de pago (volumen esperado: 3 a 10 documentos al mes).
+- El portal separa **comprometido** de **ejecutado**. El cálculo de la pestaña Costos del ERP no cambia.
+- Alcance de la primera versión aprobado: rol y asignaciones, inicio de sesión con MFA y selector de proyectos, dashboards en modo consulta, avance y bitácora con fotos, y carga de documentos con revisión manual.
+- El ERP se publica en https://erp.domusterra.net (PR #37).
+
+## Plan de la Fase 2 (un PR por paso; ninguno se aplica en producción sin autorización)
+1. **Acceso por proyecto** (este PR): migración `20261215040000_portal_arquitectos_acceso.sql`, pruebas en `tests/portal-arquitectos/`.
+2. Invitación del arquitecto desde el ERP (Edge Function `erp-invitar-equipo`, sección «Equipo de obra» en Configuración) y página `arquitectos.html` en modo consulta.
+3. Registro de avance con historial y bitácora con fotos (Storage privado por empresa/proyecto).
+4. Carga de facturas y cotizaciones con bandeja de revisión manual en el ERP.
+
+## PR 1 — Acceso por proyecto
+### Qué cambia
+- Habilita `erp_saas.roles_catalogo.proyectos` (auditado con el operador activo).
+  - No abre ninguna tabla del ERP: las políticas RLS de `erp_multi` siguen exigiendo `es_admin_empresa()` (solo `admin`).
+  - `index.html` sigue listando solo membresías `admin` (`erpTenantListCompanies`), así que un arquitecto no puede entrar al ERP.
+- Tabla `erp_multi.proyecto_asignaciones`, sin llave foránea a `proyectos`, porque el ERP reescribe esos registros al sincronizar. Tiene RLS y no da permisos a `anon` ni a `authenticated`.
+- Tabla `erp_control.invitaciones_equipo`: el correo se guarda en minúsculas, vence a los 7 días, admite 20 invitaciones por día por empresa y no repite un envío al mismo correo antes de 2 minutos.
+- Funciones internas, sin permiso de ejecución para clientes: `plan_incluye_modulo`, `es_miembro_proyectos`, `puede_ver_proyecto` y `proyecto_cifras`.
+- RPC del administrador, que exigen `es_admin_empresa` con MFA:
+  - `erp_equipo_reservar_invitacion`
+  - `erp_equipo_cancelar_invitacion`
+  - `erp_equipo_asignar`
+  - `erp_equipo_revocar`
+  - `erp_equipo_desactivar`
+  - `erp_equipo_listar`
+- RPC del servidor (solo `service_role`): `erp_equipo_cerrar_invitacion`.
+- RPC del portal. Exigen sesión aal2 vigente, membresía `proyectos` activa, rol habilitado, plan con el módulo `proyectos` y asignación activa:
+  - `erp_portal_aceptar_invitaciones`
+  - `erp_portal_mis_proyectos`
+  - `erp_portal_proyecto`
+- Todo cambio de membresía o de asignación queda en `erp_control.auditoria`.
+
+### Definiciones de cifras (`erp_multi.proyecto_cifras`)
+| Cifra | Cálculo |
+|---|---|
+| Presupuesto | Suma de `capitulos[].renglones[].total`, igual que `calcPresupTotal` del ERP |
+| Comprometido | Por cada OC del proyecto en estado `aprobada`, `recibida_parcial` o `recibida`: su total menos lo ya facturado con gastos vinculados (`oc_id`), sin bajar de cero. Las OC en `borrador` y `anulada` no cuentan |
+| Ejecutado | Gastos del proyecto no anulados, con o sin OC |
+| Pagado | Parte del ejecutado en estado `pagado` |
+| Por pagar | Ejecutado − pagado |
+| Saldo | Presupuesto − comprometido − ejecutado |
+| Avance físico | Promedio del avance de las actividades ponderado por su duración en días, igual que `calcAvanceGantt` |
+| Avance financiero | Ejecutado / presupuesto |
+
+El portal nunca devuelve bancos, cuentas contables, nómina, configuración ni proyectos no asignados.
+
+### Pruebas
+`bash tests/portal-arquitectos/run.sh` levanta un PostgreSQL local con el esquema mínimo de producción y aplica la migración. Las funciones `sesion_multiempresa_vigente` y `es_admin_empresa` son copia literal de producción. Comprueba lo siguiente:
+- Anónimo: no puede ejecutar ninguna función.
+- Administrador:
+  - sin MFA no puede invitar;
+  - un administrador de otra empresa no puede invitar, asignar ni revocar;
+  - correos y proyectos inválidos se rechazan;
+  - hay un límite de reenvío al mismo correo.
+- Invitaciones:
+  - solo el servidor puede cerrarlas;
+  - una persona distinta del invitado no puede aceptarlas;
+  - una invitación vencida no se acepta;
+  - sin MFA no se aceptan.
+- Arquitecto:
+  - ve solo los proyectos asignados;
+  - no lee las tablas del ERP ni las tablas nuevas;
+  - no ejecuta funciones de administrador;
+  - no puede cambiar su propio rol.
+- Las cifras de un caso de ejemplo cuadran: presupuesto 500 000, comprometido 85 000, ejecutado 200 000, pagado 15 000, saldo 215 000, avance físico 30 % y avance financiero 40 %. Se excluyen las OC en borrador o anuladas y los gastos anulados.
+- El acceso se pierde al revocar la asignación, al desactivar al integrante, con un plan sin el módulo `proyectos`, con la sesión vencida y con el rol deshabilitado.
+
+La prueba corre en el workflow `security-check.yml`.
+
+### Reversión del PR 1
+Antes de revertir, desactivar a los integrantes con `erp_equipo_desactivar`. Luego ejecutar:
+```sql
+drop function if exists public.erp_portal_proyecto(uuid,text), public.erp_portal_mis_proyectos(), public.erp_portal_aceptar_invitaciones(),
+ public.erp_equipo_listar(uuid), public.erp_equipo_desactivar(uuid,uuid), public.erp_equipo_revocar(uuid), public.erp_equipo_asignar(uuid,uuid,text),
+ public.erp_equipo_cancelar_invitacion(uuid), public.erp_equipo_cerrar_invitacion(uuid,text), public.erp_equipo_reservar_invitacion(uuid,text,text[]),
+ erp_multi.proyecto_cifras(uuid,text), erp_multi.puede_ver_proyecto(uuid,text), erp_multi.es_miembro_proyectos(uuid), erp_multi.plan_incluye_modulo(uuid,text);
+-- Conservar como evidencia (no borrar): erp_multi.proyecto_asignaciones y erp_control.invitaciones_equipo.
+update erp_saas.roles_catalogo set habilitado=false where clave='proyectos'; -- con registro en erp_control.auditoria
+```
+Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol.
+
+### Riesgos conocidos
+- **Plan gratuito de Supabase sin respaldos diarios.** Antes de los PR 3 y 4 (fotos y documentos) conviene que el propietario confirme si acepta ese riesgo o prefiere el plan Pro. No se contrata nada sin su autorización.
+- **Límite de usuarios del plan.** Cada arquitecto cuenta como usuario. El disparador `cuota_membresia` hace cumplir ese límite.
