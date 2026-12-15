@@ -122,6 +122,7 @@ Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol
   - la fecha de la bitácora debe estar dentro de los últimos 30 días;
   - cada foto se usa una sola vez y debe existir en Storage.
 - **Pruebas:** `tests/portal-arquitectos/pruebas-avance.sql`, que se ejecuta con `run.sh` y en CI. Además, revisión visual a 1440 px y 390 px: sin errores y sin desbordamiento (se corrigió un desborde que causaba el campo de archivo oculto).
+- **Activación (15-dic-2026, autorizada por el propietario en la tarjeta «Sí, activar el paso 3»):** migración aplicada como versión `20261215041454` (md5 de las 7 funciones igual a la compilación local; bucket privado, 0 políticas de Storage, 0 permisos de tabla para anon/authenticated); `erp-portal-fotos` v1 desplegada (verify_jwt=true, fuente idéntica a la del repositorio).
 - **Reversión del PR 3:** eliminar las 7 funciones nuevas y la Edge Function `erp-portal-fotos`. Las tablas y el bucket se conservan como evidencia; si el propietario decide borrarlos, vaciar antes el bucket desde el panel.
 
 ### Riesgos conocidos

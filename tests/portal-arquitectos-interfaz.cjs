@@ -41,7 +41,7 @@ assert.match(fn,/admin\.rpc\("erp_equipo_cerrar_invitacion"/);
 assert.match(fn,/inviteUserByEmail\(data\.email,\{redirectTo:PORTAL\}\)/);
 assert.ok(fn.indexOf('caller.rpc("erp_equipo_reservar_invitacion"')<fn.indexOf('createClient(url,service'),'reserva antes de usar la clave de servicio');
 // Fotos: bucket privado y URL firmadas emitidas solo tras autorizar en la BD con la sesión del usuario.
-const fotos=leer('supabase/functions/erp-portal-fotos/index.ts'),mig=leer('supabase/migrations/20261215060000_portal_avance_bitacora.sql');
+const fotos=leer('supabase/functions/erp-portal-fotos/index.ts'),mig=leer('supabase/migrations/20261215041454_portal_avance_bitacora.sql');
 assert.match(fotos,/const ORIGINS=new Set\(\["https:\/\/erp\.domusterra\.net","https:\/\/jgonzalc1\.github\.io"\]\);/);
 assert.match(fotos,/caller\.rpc\("erp_portal_reservar_foto"/);
 assert.match(fotos,/caller\.rpc\("erp_portal_autorizar_fotos"/);

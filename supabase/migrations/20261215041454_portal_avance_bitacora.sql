@@ -1,3 +1,4 @@
+-- Aplicada en producción el 15-dic-2026 (versión 20261215041454) con autorización del propietario.
 -- SEC-011 · Fase 2 · PR 3: reportes de avance y bitácora con fotos desde el Portal del Arquitecto.
 -- Autorizado por el propietario el 14-dic-2026 («procede con el punto 3 y demás»); sin gastos ni pagos.
 --
