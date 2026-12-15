@@ -35,6 +35,10 @@ jobs:
         run: node tests/envio-documentos.cjs
       - name: Test corporate domain origins and links
         run: node tests/dominio-corporativo.cjs
+      - name: Test architect portal access rules (local PostgreSQL)
+        run: bash tests/portal-arquitectos/run.sh
+      - name: Test architect portal interface guards
+        run: node tests/portal-arquitectos-interfaz.cjs
       - name: Audit npm dependency inventory (no lifecycle scripts)
         working-directory: security/dependencies
         shell: bash

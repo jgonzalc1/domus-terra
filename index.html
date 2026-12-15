@@ -15,6 +15,7 @@
   <script src="assets/project-docs.js?v=1"></script>
   <script src="assets/tenant-production-config.js"></script>
   <script src="assets/legacy-tenant-bridge.js?v=compras-inv-20261205"></script>
+  <script defer src="assets/equipo-obra.js?v=20261215"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -752,6 +753,16 @@
 .dash-custom-grid details{font-size:12px;margin-top:12px}.dash-custom-grid details summary{cursor:pointer;color:var(--azul)}
 #dash-editor[hidden],#dash-panel-park[hidden],#dash-empty-layout[hidden]{display:none!important}
 @media(max-width:850px){.dash-custom-grid,.dash-editor-grid{grid-template-columns:minmax(0,1fr)}.dash-full,.dash-half{grid-column:1/-1}}
+.cfg-equipo-proyectos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 16px;max-height:240px;overflow:auto;padding:10px;border:1px solid var(--borde);border-radius:8px;background:#f8fafc}
+.cfg-equipo-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.cfg-equipo-miembro{border-top:1px solid var(--borde);padding:12px 0}
+.cfg-equipo-lista{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.cfg-equipo-lista li{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;overflow-wrap:anywhere}
+.cfg-equipo-acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.cfg-equipo-acciones select{flex:1 1 220px;max-width:340px}
+.cfg-equipo-badge{border-radius:6px;padding:4px 9px;font-size:12px;font-weight:600;background:#f1f5f9;color:#334155}
+.cfg-equipo-badge.ok{background:#dcfce7;color:#166534}.cfg-equipo-badge.off{background:#fee2e2;color:#991b1b}
+.cfg-equipo-peligro{color:#b91c1c}
 </style>
 <style id="erp-responsive-style">
 /* Adaptación general ERP — sin alterar la distribución de escritorio. */
@@ -3220,6 +3231,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button id="cfg-tab-btn-correo" onclick="showCfgTab('correo')" class="cfg-tab-btn">✉ Correo y notificaciones</button>
       <button id="cfg-tab-btn-cotizaciones" onclick="showCfgTab('cotizaciones')" class="cfg-tab-btn">📄 Cotizaciones</button>
       <button id="cfg-tab-btn-nomina" onclick="showCfgTab('nomina')" class="cfg-tab-btn">📋 Nómina y Planilla</button>
+      <button id="cfg-tab-btn-equipo" onclick="showCfgTab('equipo')" class="cfg-tab-btn">👷 Equipo de obra</button>
       <button id="cfg-tab-btn-perfil" onclick="showCfgTab('perfil')" class="cfg-tab-btn">👤 Mi perfil</button>
       <button id="cfg-tab-btn-planes" onclick="showCfgTab('planes')" class="cfg-tab-btn">♛ Planes y suscripción</button>
       <button id="cfg-tab-btn-respaldo"   onclick="showCfgTab('respaldo')"   class="cfg-tab-btn">🔒 Respaldo</button>
@@ -3583,6 +3595,28 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         <p class="cfg-profile-note">Invitaciones, recuperación de contraseña y avisos de contratación se envían desde el dominio verificado notificaciones.domusterra.net.</p>
         <div class="cfg-profile-role-row" style="margin-top:12px;"><strong>Envío de cotizaciones y facturas</strong><span style="background:#dcfce7;color:#166534;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:600;">Activo</span></div>
         <p class="cfg-profile-note">Se envían con el PDF adjunto, con el remitente, correo de respuesta y firma de esta página. Límite: 30 envíos por hora y 150 por día por empresa.</p>
+      </div>
+    </div>
+
+    <div id="cfg-tab-equipo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:860px;">
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">👷 Invitar al Portal del Arquitecto</div>
+        <p class="cfg-profile-note">El arquitecto o residente entra en <strong>erp.domusterra.net/arquitectos.html</strong> con su correo, contraseña y doble factor. Solo ve los proyectos que usted le asigne: presupuesto, avance, compras y bitácora. No ve bancos, contabilidad, nómina ni configuración, y no puede entrar al ERP.</p>
+        <form id="cfg-equipo-form" autocomplete="off">
+          <div class="form-group"><label for="cfg-equipo-email">Correo del arquitecto *</label><input class="form-control" id="cfg-equipo-email" type="email" maxlength="254" placeholder="arquitecto@correo.com" required></div>
+          <div class="form-group"><label>Proyectos a los que tendrá acceso *</label><div id="cfg-equipo-proyectos" class="cfg-equipo-proyectos"></div></div>
+          <button id="cfg-equipo-invitar" class="btn btn-primary" type="submit">Enviar invitación</button>
+        </form>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-profile-role-row"><div class="cfg-card-title" style="margin:0;">Integrantes y proyectos asignados</div><button id="cfg-equipo-recargar" class="btn btn-sm" type="button">Actualizar</button></div>
+        <div id="cfg-equipo-miembros"></div>
+        <p id="cfg-equipo-status" class="cfg-profile-note" role="status" aria-live="polite"></p>
+      </div>
+      <div class="card cfg-profile-card">
+        <div class="cfg-card-title">Invitaciones pendientes</div>
+        <div id="cfg-equipo-invitaciones"></div>
+        <p class="cfg-profile-note">Las invitaciones vencen a los 7 días. Límite: 20 invitaciones por día.</p>
       </div>
     </div>
 
@@ -7398,6 +7432,7 @@ function erpPlanRenderNav(){
  }
  for(const t of CONTA_TABS){const b=document.getElementById('conta-tab-'+t);if(b)b.toggleAttribute('data-dt-plan-hidden',!erpPlanContaTab(t));}
  document.getElementById('cfg-tab-btn-nomina')?.toggleAttribute('data-dt-plan-hidden',!erpPlanCanModule('rrhh'));
+ document.getElementById('cfg-tab-btn-equipo')?.toggleAttribute('data-dt-plan-hidden',!erpPlanCanModule('proyectos'));
  // Ingresos y gastos no dependen de que la pantalla de Contabilidad esté contratada.
  if(!erpPlanCanView('contabilidad')&&(erpPlanCanView('ingresos')||erpPlanCanView('gastos')))document.getElementById('submenu-finanzas').style.display='block';
 }
@@ -17903,7 +17938,7 @@ function imprimirIngresoActual() {
 
 // ========== CONTABILIDAD ==========
 // ── Tabs de Configuración ──
-const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','perfil','respaldo','planes'];
+const CFG_TABS = ['empresa','contacto','fiscal','correo','cotizaciones','nomina','equipo','perfil','respaldo','planes'];
 const DT_SUB_CARDS=[
  {code:'basico',name:'Básico',tag:'Emprende con control',intro:'Administra tu negocio',features:['CRM y gestión de clientes','Cotizaciones profesionales','Ingresos y gastos','Contabilidad','Estados financieros','Exportaciones PDF y Excel','Cierre contable']},
  {code:'profesional',name:'Intermedio',tag:'Impulsa tu crecimiento',intro:'Todo lo del Básico, más:',features:['Compras e inventarios','Kardex y hoja técnica de inventario','Conciliación bancaria','Cuentas por cobrar y pagar','Activos fijos','Proyectos y presupuestos de construcción']},
@@ -17929,6 +17964,7 @@ function erpSubscriptionRender(){
 }
 function showCfgTab(tab) {
   if(tab==='nomina'&&!erpPlanCanModule('rrhh'))return;
+  if(tab==='equipo'&&!erpPlanCanModule('proyectos'))return;
   CFG_TABS.forEach(t => {
     const panel = document.getElementById('cfg-tab-' + t);
     const btn   = document.getElementById('cfg-tab-btn-' + t);
@@ -17942,6 +17978,7 @@ function showCfgTab(tab) {
   if (tab === 'correo') erpMailRender();
   if (tab === 'cotizaciones') erpQuoteRender();
   if (tab === 'nomina') nominaConfigRender();
+  if (tab === 'equipo' && typeof erpEquipoRender === 'function') erpEquipoRender();
   if (tab === 'respaldo') { actualizarEstadoRespaldo(); erpRefreshAutoControls(); }
 }
 
