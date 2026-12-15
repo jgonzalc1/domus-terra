@@ -86,6 +86,23 @@ update erp_saas.roles_catalogo set habilitado=false where clave='proyectos'; -- 
 ```
 Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol.
 
+## PR 2 — Invitación, Equipo de obra y portal en modo consulta
+- Se agregó la Edge Function `erp-invitar-equipo` (verify_jwt=true). La base de datos autoriza la invitación con la sesión del usuario mediante `erp_equipo_reservar_invitacion`; la función solo envía el correo y cierra la reserva con `service_role`.
+  - Si la persona no tiene cuenta, recibe la invitación de Supabase Auth con enlace a `arquitectos.html`.
+  - Si ya tiene cuenta, recibe un aviso por Resend y acepta la invitación al iniciar sesión.
+- En el ERP, Configuración → «Equipo de obra» (`assets/equipo-obra.js`) permite invitar, asignar o quitar proyectos, desactivar el acceso y cancelar invitaciones. La pestaña solo aparece si el plan incluye `proyectos`.
+- La página `arquitectos.html` (`assets/arquitectos.js` y `assets/arquitectos.css`):
+  - CSP estricta, sin scripts en línea, con SRI en supabase-js 2.120.0 y solo la clave publicable.
+  - Sesión guardada en sessionStorage, cierre por 30 minutos de inactividad y doble factor obligatorio, con alta del factor en el primer ingreso.
+  - Recuperación de contraseña y lectura únicamente mediante `erp_portal_*`.
+  - Vistas: resumen, presupuesto, cronograma, compras y facturas, y bitácora.
+  - Al cambiar de proyecto, la vista se vacía antes de cargar el nuevo.
+- Pruebas: `node tests/portal-arquitectos-interfaz.cjs` (en CI). Además, revisión visual con datos simulados a 1440 px y 390 px: sin errores de consola y sin desbordamiento horizontal.
+- Despliegue pendiente de autorización:
+  - aplicar la migración del PR 1;
+  - desplegar `erp-invitar-equipo`;
+  - fusionar ambos PR.
+
 ### Riesgos conocidos
 - **Plan gratuito de Supabase sin respaldos diarios.** Antes de los PR 3 y 4 (fotos y documentos) conviene que el propietario confirme si acepta ese riesgo o prefiere el plan Pro. No se contrata nada sin su autorización.
 - **Límite de usuarios del plan.** Cada arquitecto cuenta como usuario. El disparador `cuota_membresia` hace cumplir ese límite.

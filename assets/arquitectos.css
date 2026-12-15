@@ -1,0 +1,124 @@
+/* SEC-011 · Portal del Arquitecto. Identidad del ERP: marino #0F1623, azul #1A56DB, fondo #F0F2F5, verde #0E7A3A. */
+:root{--marino:#0F1623;--azul:#1A56DB;--fondo:#F0F2F5;--texto:#0A0A0A;--suave:#5B6472;--linea:#DDE2EA;--verde:#0E7A3A;--ambar:#B45309;--rojo:#B42318;
+ font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--texto);background:var(--fondo)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 12px}
+p{margin:0 0 12px}
+:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+
+/* Acceso */
+.acceso{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--marino)}
+.acceso-card{width:100%;max-width:420px;background:#fff;border-radius:12px;padding:32px 28px;box-shadow:0 20px 40px rgba(0,0,0,.25)}
+.acceso-card .marca{color:var(--marino);margin-bottom:24px}
+.acceso-card .marca small{color:var(--suave)}
+.acceso-card form{display:grid;gap:14px;margin-top:8px}
+.acceso-card label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--suave)}
+.acceso-card input{border:1px solid var(--linea);border-radius:8px;padding:11px 12px;font-size:15px;background:#fff;color:var(--texto)}
+.acceso-card input:focus{border-color:var(--azul);outline:none;box-shadow:0 0 0 3px rgba(26,86,219,.15)}
+.acceso-card #qr{display:block;margin:4px auto 8px;background:#fff}
+.acceso-card code{display:block;word-break:break-all;font-size:12px;background:var(--fondo);padding:8px;border-radius:6px}
+.primario{background:var(--azul);color:#fff;border:0;border-radius:8px;padding:12px 16px;font-weight:600}
+.primario:hover{background:#1747b5}
+.enlace{background:none;border:0;color:var(--azul);padding:4px;font-size:14px;justify-self:center}
+.error{color:var(--rojo);font-size:14px;margin:12px 0 0;min-height:1px}
+.marca{display:flex;align-items:center;gap:12px}
+.marca img{width:40px;height:40px;object-fit:contain}
+.marca strong{display:block;letter-spacing:.08em;font-size:14px}
+.marca small{display:block;font-size:12px}
+
+/* Aplicación */
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+.lateral{background:var(--marino);color:#fff;display:flex;flex-direction:column;padding:20px 14px;position:sticky;top:0;height:100vh}
+.lateral .marca{padding:0 8px 22px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:14px}
+.lateral .marca img{width:36px;height:36px}
+.lateral .marca small{color:#9AA7BB}
+#menu{display:grid;gap:2px}
+#menu button{text-align:left;background:none;border:0;color:#C9D2E0;padding:10px 12px;border-radius:8px;font-weight:500}
+#menu button:hover{background:rgba(255,255,255,.06);color:#fff}
+#menu button.activo{background:var(--azul);color:#fff}
+.lateral-pie{margin-top:auto;display:grid;gap:8px;padding:14px 8px 0;border-top:1px solid rgba(255,255,255,.1);font-size:12px;color:#9AA7BB;overflow-wrap:anywhere}
+.lateral-pie button{background:none;border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:8px}
+.contenido{padding:24px 32px 48px;min-width:0}
+.barra{display:flex;gap:12px;align-items:end;margin-bottom:20px;flex-wrap:wrap}
+.selector{display:grid;gap:4px;flex:1 1 320px;max-width:560px}
+.selector span{font-size:12px;font-weight:600;color:var(--suave);text-transform:uppercase;letter-spacing:.06em}
+.selector select{border:1px solid var(--linea);border-radius:8px;padding:10px 12px;background:#fff;font-weight:600;min-width:0;width:100%}
+.secundario{background:#fff;border:1px solid var(--linea);border-radius:8px;padding:10px 14px;font-weight:600;color:var(--marino)}
+.estado{color:var(--suave);font-size:14px;margin:0 0 12px}
+.estado:empty{display:none}
+.titulo{margin-bottom:18px}
+.titulo p{color:var(--suave);margin:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:16px;display:grid;gap:4px;min-width:0;align-content:start}
+.kpi span{font-size:12px;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.kpi strong{font-size:22px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpi small{font-size:12px;color:var(--suave)}
+.kpi.alerta strong{color:var(--rojo)}
+.rejilla{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-bottom:16px}
+.panel{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:18px;margin-bottom:16px;min-width:0}
+.rejilla .panel{margin-bottom:0}
+.barra-avance{margin-bottom:14px}
+.barra-txt{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.barra-pista{height:10px;background:var(--fondo);border-radius:6px;overflow:hidden}
+.barra-relleno{height:100%;border-radius:6px;background:var(--azul);transition:width .3s ease-out}
+.barra-relleno.fisico{background:var(--verde)}
+.aviso{background:#FFF7ED;border:1px solid #FED7AA;color:#7C2D12;border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0 0}
+.datos{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
+.datos dt{color:var(--suave)}
+.datos dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.nota{border-top:1px solid var(--linea);padding:12px 0}
+.panel .nota:first-of-type{border-top:0;padding-top:0}
+.nota p{margin:4px 0;overflow-wrap:anywhere}
+.nota small{color:var(--suave)}
+.nota-cab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.nota-cab span{color:var(--suave)}
+article.nota{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin-bottom:10px}
+.incidencia{color:var(--ambar)}
+.vacio{color:var(--suave);font-size:14px;padding:12px 0}
+.capitulo{background:#fff;border:1px solid var(--linea);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.capitulo summary{display:flex;justify-content:space-between;gap:12px;padding:14px 16px;cursor:pointer;font-weight:600}
+.capitulo summary strong{font-variant-numeric:tabular-nums}
+.capitulo .tabla-envoltura{border-top:1px solid var(--linea)}
+.actividad{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:14px 16px;margin-bottom:10px}
+.actividad-cab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:14px}
+.actividad-cab span{color:var(--suave)}
+.actividad .barra-avance{margin:0}
+.tabla-envoltura{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid var(--linea);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--linea);vertical-align:top;overflow-wrap:anywhere}
+tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.menu-movil{display:none}
+
+/* Teléfono */
+@media (max-width:860px){
+ .app{grid-template-columns:1fr}
+ .lateral{position:static;height:auto;flex-direction:row;align-items:center;padding:12px 16px}
+ .lateral .marca{border:0;padding:0;margin:0}
+ #menu{display:none}
+ .lateral-pie{margin:0 0 0 auto;border:0;padding:0;display:flex;align-items:center}
+ .lateral-pie span{display:none}
+ .contenido{padding:16px 16px 96px}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .kpi strong{font-size:18px}
+ .rejilla{grid-template-columns:1fr}
+ h1{font-size:20px}
+ .menu-movil{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--linea);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
+ .menu-movil button{background:none;border:0;padding:8px 2px;font-size:12px;font-weight:600;color:var(--suave);border-radius:8px}
+ .menu-movil button.activo{color:var(--azul);background:#EEF3FD}
+ /* Tablas como tarjetas en pantallas pequeñas */
+ .tabla-envoltura table,.tabla-envoltura tbody,.tabla-envoltura tr,.tabla-envoltura td{display:block;width:100%}
+ .tabla-envoltura thead{display:none}
+ .tabla-envoltura tr{border-bottom:1px solid var(--linea);padding:8px 0}
+ .tabla-envoltura td{border:0;padding:3px 12px;display:flex;justify-content:space-between;gap:12px;text-align:right}
+ .tabla-envoltura td::before{content:attr(data-col);color:var(--suave);font-size:12px;text-align:left;flex:0 0 auto}
+ .tabla-envoltura td.num{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){.barra-relleno{transition:none}}

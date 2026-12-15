@@ -1,0 +1,40 @@
+'use strict';
+// SEC-011 PR 2: controles estáticos del portal, la sección Equipo de obra y la Edge Function de invitación.
+const fs=require('fs'),assert=require('assert');
+const leer=f=>fs.readFileSync(f,'utf8');
+const html=leer('arquitectos.html'),js=leer('assets/arquitectos.js'),eq=leer('assets/equipo-obra.js'),fn=leer('supabase/functions/erp-invitar-equipo/index.ts'),idx=leer('index.html');
+
+// Portal: CSP estricta, SRI en la librería, solo clave publicable y solo RPC del portal.
+assert.match(html,/Content-Security-Policy" content="default-src 'self'; script-src 'self' https:\/\/cdn\.jsdelivr\.net; style-src 'self';/);
+assert.match(html,/supabase-js@2\.120\.0\/dist\/umd\/supabase\.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV\/x7cWDxfdXmNBaNj1lio1MV"/);
+assert.doesNotMatch(html,/<script>(?!<\/script>)/,'sin scripts en línea');
+for(const src of [js,eq]){
+ assert.doesNotMatch(src,/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/,'sin HTML dinámico');
+ assert.doesNotMatch(src,/service_role|SERVICE_ROLE|sb_secret_/,'sin claves privilegiadas');
+}
+const rpcPortal=[...js.matchAll(/\.rpc\('([a-z_]+)'/g)].map(m=>m[1]);
+assert.deepStrictEqual([...new Set(rpcPortal)].sort(),['erp_portal_aceptar_invitaciones','erp_portal_mis_proyectos','erp_portal_proyecto']);
+assert.doesNotMatch(js,/\.from\(/,'el portal no lee tablas directamente');
+assert.match(js,/storage:window\.sessionStorage/,'sesión solo en la pestaña');
+assert.match(js,/INACTIVIDAD_MS=30\*60\*1000/);
+assert.match(js,/code==='42501'\)\{await salir/,'cierra sesión si pierde el acceso');
+
+// Equipo de obra en el ERP: solo RPC erp_equipo_* y la Edge Function.
+const rpcEquipo=[...eq.matchAll(/\.rpc\('([a-z_]+)'/g)].map(m=>m[1]);
+assert.ok(rpcEquipo.length>0&&rpcEquipo.every(n=>n.startsWith('erp_equipo_')),'equipo-obra usa solo erp_equipo_*');
+assert.doesNotMatch(eq,/erp_equipo_cerrar_invitacion/,'el navegador no cierra invitaciones');
+assert.match(eq,/functions\.invoke\('erp-invitar-equipo'/);
+assert.match(idx,/<script defer src="assets\/equipo-obra\.js\?v=\d+"><\/script>/);
+assert.match(idx,/const CFG_TABS = \[[^\]]*'equipo'/);
+assert.match(idx,/if\(tab==='equipo'&&!erpPlanCanModule\('proyectos'\)\)return;/);
+assert.match(idx,/cfg-tab-btn-equipo'\)\?\.toggleAttribute\('data-dt-plan-hidden',!erpPlanCanModule\('proyectos'\)\)/);
+
+// Edge Function: orígenes, entrada estricta, autorización en la BD con la sesión del usuario, cierre con service_role.
+assert.match(fn,/const ORIGINS=new Set\(\["https:\/\/erp\.domusterra\.net","https:\/\/jgonzalc1\.github\.io"\]\);/);
+assert.match(fn,/if\(origin && !ORIGINS\.has\(origin\)\)return respond\(403/);
+assert.match(fn,/keys!=="email,empresa_id,proyectos"/);
+assert.match(fn,/caller\.rpc\("erp_equipo_reservar_invitacion"/);
+assert.match(fn,/admin\.rpc\("erp_equipo_cerrar_invitacion"/);
+assert.match(fn,/inviteUserByEmail\(data\.email,\{redirectTo:PORTAL\}\)/);
+assert.ok(fn.indexOf('caller.rpc("erp_equipo_reservar_invitacion"')<fn.indexOf('createClient(url,service'),'reserva antes de usar la clave de servicio');
+console.log('OK: portal de arquitectos (interfaz, equipo de obra e invitación).');
