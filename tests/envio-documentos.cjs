@@ -8,8 +8,8 @@ const sql=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2026121
 assert.ok(js.includes("functions.invoke('erp-enviar-documento',{body:{empresa_id:empresa,tipo:doc.tipo,documento_id:doc.id}})"));
 assert.ok(!html.includes('Pendiente de conexión y verificación de Resend'));
 assert.ok(html.includes('id="cot-correo-enviar"')&&html.includes('erpFacturaCorreoPreview(this.dataset.docId)'));
-// Servidor: origen fijo, cuerpo acotado, clave solo de entorno, reserva con la sesión del usuario antes de usar service role.
-assert.ok(fn.includes('if (origin && origin !== SITE)')&&fn.includes('raw.length > 512'));
+// Servidor: lista cerrada de orígenes (dominio corporativo y GitHub Pages en transición), cuerpo acotado, clave solo de entorno, reserva con la sesión del usuario antes de usar service role.
+assert.ok(fn.includes('const ORIGINS = new Set(["https://erp.domusterra.net", "https://jgonzalc1.github.io"]);')&&fn.includes('if (origin && !ORIGINS.has(origin))')&&fn.includes('raw.length > 512'));
 assert.ok(fn.indexOf('erp_documento_reservar_envio')<fn.indexOf('createClient(url, service'));
 assert.ok(fn.includes('.eq("empresa_id", empresa).eq("id", id)'));
 assert.ok(!/re_[A-Za-z0-9]{10,}/.test(fn));

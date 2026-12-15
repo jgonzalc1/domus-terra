@@ -3,15 +3,16 @@
 // No crea cuentas, empresas ni cobros. Requiere el secreto TURNSTILE_SECRET_KEY configurado en Supabase.
 // Desplegar con verify_jwt=false: el acceso se limita por origen, Turnstile y el límite por hora de la base de datos.
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-const SITE="https://jgonzalc1.github.io";
-const HOST="jgonzalc1.github.io";
+const ORIGINS=new Set(["https://erp.domusterra.net","https://jgonzalc1.github.io"]);
+const HOSTS=new Set(["erp.domusterra.net","jgonzalc1.github.io"]);
 const URL="https://fzbevtsxdqzskqfqanyi.supabase.co";
 const PLANES=new Set(["basico","profesional","empresarial"]);
 const CAMPOS:Record<string,[number,number,boolean]>={razon_social:[1,150,true],nombre_comercial:[0,150,false],nit:[1,30,true],representante:[1,150,true],email:[6,254,true],telefono:[5,35,true]};
 Deno.serve(async (req: Request) => {
- const headers={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
+ const origin=req.headers.get("origin")??"";
+ const headers={"Access-Control-Allow-Origin":ORIGINS.has(origin)?origin:"https://erp.domusterra.net","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
  const respond=(code:number,data:unknown)=>new Response(JSON.stringify(data),{status:code,headers});
- if(req.headers.get("origin")!==SITE)return respond(403,{error:"Origen no autorizado"});
+ if(!ORIGINS.has(origin))return respond(403,{error:"Origen no autorizado"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return respond(405,{error:"Método inválido"});
  const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),secret=Deno.env.get("TURNSTILE_SECRET_KEY");
@@ -36,7 +37,7 @@ Deno.serve(async (req: Request) => {
   const form=new FormData();form.append("secret",secret);form.append("response",input.captcha);if(ip)form.append("remoteip",ip);
   const check=await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",body:form});
   const verdict=check.ok?await check.json():null;
-  if(verdict?.success!==true||verdict.hostname!==HOST)return respond(403,{error:"No se pudo comprobar la verificación de seguridad. Recarga la página e inténtalo de nuevo."});
+  if(verdict?.success!==true||!HOSTS.has(verdict.hostname))return respond(403,{error:"No se pudo comprobar la verificación de seguridad. Recarga la página e inténtalo de nuevo."});
   // Esta clave nunca se devuelve ni se usa en el navegador.
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const {error}=await admin.rpc("erp_solicitud_publica_crear",{p_razon:v.razon_social,p_nombre:v.nombre_comercial,p_nit:v.nit,p_representante:v.representante,p_email:v.email,p_telefono:v.telefono,p_plan:input.plan});

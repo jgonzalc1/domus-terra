@@ -1,5 +1,8 @@
+const SITE="https://erp.domusterra.net";
+const ORIGINS=new Set(["https://erp.domusterra.net","https://jgonzalc1.github.io"]);
 Deno.serve(async(req)=>{
-const headers={"Access-Control-Allow-Origin":"https://jgonzalc1.github.io","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Content-Type":"application/json"};
+const origin=req.headers.get("origin")??"";
+const headers={"Access-Control-Allow-Origin":ORIGINS.has(origin)?origin:SITE,"Vary":"Origin","Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Content-Type":"application/json"};
 const out=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
 if(req.method!=="POST")return out(405,{error:"Método no permitido"});
@@ -38,7 +41,7 @@ const uuid=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 if(!uuid(user.id)||claims.sub!==user.id||claims.aal!=="aal2"||!uuid(claims.session_id))return out(403,{error:"Sesión no autorizada"});
 const pr=await rpc("erp_recurrente_checkout_preparar",{p_referencia:r.referencia,p_precio:price,p_usuario:user.id,p_sesion:claims.session_id},true);if(!pr.ok)return out(409,{error:"Reserva no disponible; requiere revisión"});
 const prepared=await pr.json();if(prepared.estado==="creado"&&prepared.url)return out(200,{url:prepared.url,referencia:r.referencia});
-const payload={items:[{price_id:price,quantity:1}],metadata:{domus_referencia:r.referencia},success_url:"https://jgonzalc1.github.io/domus-terra/contratar.html?resultado=recibido",cancel_url:"https://jgonzalc1.github.io/domus-terra/contratar.html?resultado=cancelado",expires_at:new Date(Date.parse(prepared.intento_en)+3600000).toISOString()};
+const payload={items:[{price_id:price,quantity:1}],metadata:{domus_referencia:r.referencia},success_url:SITE+"/contratar.html?resultado=recibido",cancel_url:SITE+"/contratar.html?resultado=cancelado",expires_at:new Date(Date.parse(prepared.intento_en)+3600000).toISOString()};
 if(Date.parse(payload.expires_at)<=Date.now())return out(409,{error:"Reserva vencida; requiere revisión"});
 const cr=await fetch("https://app.recurrente.com/api/checkouts",{method:"POST",headers:{"X-SECRET-KEY":key,"Idempotency-Key":r.referencia,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(15000)});
 if(!cr.ok)return out(502,{error:"Recurrente no creó el checkout",estado_api:cr.status});
