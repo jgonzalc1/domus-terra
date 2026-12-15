@@ -7,7 +7,7 @@
 const $=id=>document.getElementById(id),cfg=window.DOMUS_TERRA_PRODUCTION;
 const PORTAL=location.origin+location.pathname;
 const INACTIVIDAD_MS=30*60*1000;
-const hash=new URLSearchParams(location.hash.slice(1)),tipoEnlace=hash.get('type'),access=hash.get('access_token'),refresh=hash.get('refresh_token');
+const hash=new URLSearchParams(location.hash.slice(1)),tipoEnlace=hash.get('type'),access=hash.get('access_token'),refresh=hash.get('refresh_token'),errorEnlace=hash.get('error_code')||hash.get('error');
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 if(cfg?.enabled!==true||cfg.url!=='https://fzbevtsxdqzskqfqanyi.supabase.co'||!cfg.publishableKey?.startsWith('sb_publishable_')||!window.supabase){$('acceso-mensaje').textContent='Configuración de producción no disponible.';return;}
 const sb=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,storage:window.sessionStorage,storageKey:'dt-portal-arquitectos',autoRefreshToken:true,detectSessionInUrl:false}});
@@ -297,10 +297,15 @@ setInterval(()=>{if(!$('app').hidden&&Date.now()-ultimaActividad>INACTIVIDAD_MS)
 
 // ── Inicio ────────────────────────────────────────────────────────────────────────────────────────────
 (async()=>{
+ // Enlace de invitación o recuperación vencido o ya usado (Supabase devuelve #error_code=otp_expired).
+ if(errorEnlace){
+  acceso('El enlace venció','El enlace de activación venció o ya se usó. Por seguridad dura poco tiempo. Pida al administrador de Domus Terra que le reenvíe la invitación y ábrala en cuanto la reciba. Si ya creó su contraseña, ingrese abajo.','f-login');
+  return;
+ }
  if((tipoEnlace==='invite'||tipoEnlace==='recovery')&&access&&refresh){
   try{await ok(sb.auth.setSession({access_token:access,refresh_token:refresh}));const u=await ok(sb.auth.getUser());if(!u.user?.id)throw Error();
    acceso(tipoEnlace==='invite'?'Bienvenido':'Nueva contraseña',tipoEnlace==='invite'?'Su correo está verificado. Elija una contraseña exclusiva para Domus Terra (mínimo 12 caracteres).':'Elija una contraseña nueva (mínimo 12 caracteres).','f-clave');}
-  catch(_){await salir('El enlace no es válido o ya venció. Ingrese con su contraseña o pida una invitación nueva.');}
+  catch(_){await salir('El enlace no es válido o ya venció. Si ya creó su contraseña, ingrese con ella; si no, pida al administrador que le reenvíe la invitación.');}
   return;
  }
  try{const s=await ok(sb.auth.getSession());if(s.session){await paso(segundoFactor);return;}}catch(_){}
