@@ -15,7 +15,7 @@
   <script src="assets/project-docs.js?v=1"></script>
   <script src="assets/tenant-production-config.js"></script>
   <script src="assets/legacy-tenant-bridge.js?v=compras-inv-20261205"></script>
-  <script defer src="assets/equipo-obra.js?v=20261215-reportes"></script>
+  <script defer src="assets/equipo-obra.js?v=20261215-automatico"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -768,6 +768,14 @@
 .cfg-equipo-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:6px 0}
 .cfg-equipo-foto{aspect-ratio:1;border-radius:6px;overflow:hidden;background:#f1f5f9;display:grid;place-items:center;font-size:12px;color:#64748b;text-decoration:none}
 .cfg-equipo-foto img{width:100%;height:100%;object-fit:cover}
+.bit-portal-avances{border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.bit-portal-avance{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #dbeafe;font-size:12px;flex-wrap:wrap}
+.bit-portal-avance:first-of-type{border-top:0}
+.bit-portal-avances .cfg-equipo-sub{margin:0 0 4px}
+.bit-portal-badge{font-size:11px;background:#e0e7ff;color:#3730a3;padding:1px 7px;border-radius:12px;font-weight:600;margin-left:8px}
+.bit-portal-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:8px}
+.bit-portal-foto{aspect-ratio:1;border-radius:6px;overflow:hidden;background:#f1f5f9;display:grid;place-items:center;text-decoration:none}
+.bit-portal-foto img{width:100%;height:100%;object-fit:cover}
 </style>
 <style id="erp-responsive-style">
 /* Adaptación general ERP — sin alterar la distribución de escritorio. */
@@ -1932,6 +1940,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           </select>
           <input type="month" id="bit-filtro-mes" class="search-bar" style="width:150px;font-size:12px;" onchange="renderBitacora()">
         </div>
+        <div id="bitacora-portal-avances" class="bit-portal-avances" style="display:none;"></div>
         <div id="bitacora-lista"></div>
         <div id="bitacora-empty" style="text-align:center;padding:40px;color:#9ca3af;display:none;">Sin entradas en la bitácora. Comience con <strong>+ Entrada</strong>.</div>
       </div>
@@ -3605,9 +3614,8 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
     <div id="cfg-tab-equipo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:860px;">
       <div class="card cfg-profile-card">
-        <div class="cfg-profile-role-row"><div class="cfg-card-title" style="margin:0;">📋 Reportes de obra</div><button id="cfg-equipo-reportes-recargar" class="btn btn-sm" type="button">Actualizar</button></div>
-        <p class="cfg-profile-note">Avances y bitácoras enviados desde el Portal del Arquitecto. No cambian nada en el ERP hasta que usted los aplique.</p>
-        <div id="cfg-equipo-reportes"></div>
+        <div class="cfg-card-title">📲 Reportes desde la obra</div>
+        <p class="cfg-profile-note">Los avances y las bitácoras con fotos que envía el arquitecto se incorporan solos al proyecto mientras el ERP está abierto. Si alguno no corresponde, anúlelo desde el proyecto, en la pestaña Bitácora.</p>
       </div>
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">👷 Invitar al Portal del Arquitecto</div>
@@ -27509,11 +27517,14 @@ function guardarBitacora() {
 }
 
 function eliminarBitacora(id) {
-  if (!confirm('¿Eliminar esta entrada de la bitácora?')) return;
-  const todos = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]').filter(b=>b.id!==id);
+  const previas = JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]');
+  const portalId = previas.find(b=>b.id===id)?.portalId;
+  if (!confirm(portalId ? '¿Anular esta entrada recibida del Portal del Arquitecto? Se quitará de la bitácora del proyecto.' : '¿Eliminar esta entrada de la bitácora?')) return;
+  const todos = previas.filter(b=>b.id!==id);
   setBitacoraAll(todos);
+  if (portalId && typeof window.erpPortalAnularBitacora === 'function') window.erpPortalAnularBitacora(portalId);
   renderBitacora();
-  mostrarToast('Entrada eliminada','info');
+  mostrarToast(portalId ? 'Entrada del portal anulada' : 'Entrada eliminada','info');
 }
 
 function renderBitacora() {
@@ -27526,6 +27537,7 @@ function renderBitacora() {
   const listaEl = document.getElementById('bitacora-lista');
   const emptyEl = document.getElementById('bitacora-empty');
   if (!listaEl) return;
+  if (typeof window.erpPortalAvancesProyecto === 'function') window.erpPortalAvancesProyecto(proyectoActualId);
   if (entradas.length===0) { listaEl.innerHTML=''; if(emptyEl) emptyEl.style.display='block'; return; }
   if (emptyEl) emptyEl.style.display='none';
 
@@ -27541,19 +27553,22 @@ function renderBitacora() {
           <strong style="font-size:13px;margin-left:6px;">${fecha}</strong>
           ${b.clima ? `<span style="margin-left:8px;font-size:13px;">${erpIdentityHtml(climaIcon[b.clima]||'')}</span>` : ''}
           ${b.residente ? `<span style="font-size:11px;color:#64748b;margin-left:8px;">👷 ${erpIdentityHtml(b.residente)}</span>` : ''}
+          ${b.portalId ? `<span class="bit-portal-badge">📲 Portal del Arquitecto</span>` : ''}
           ${b.avance!=null ? `<span style="font-size:11px;background:#dbeafe;color:#1d4ed8;padding:1px 7px;border-radius:12px;font-weight:600;margin-left:8px;">${erpIdentityHtml(b.avance)}%</span>` : ''}
         </div>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;" onclick="abrirModalBitacora('${erpSecurityJsArg(b.id)}')">✏️</button>
-          <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;color:#dc2626;" onclick="eliminarBitacora('${erpSecurityJsArg(b.id)}')">✕</button>
+          <button class="btn btn-secondary" style="padding:2px 7px;font-size:10px;color:#dc2626;" onclick="eliminarBitacora('${erpSecurityJsArg(b.id)}')">${b.portalId ? 'Anular' : '✕'}</button>
         </div>
       </div>
       <div style="font-size:13px;color:#1e293b;margin-bottom:6px;line-height:1.5;">${erpIdentityHtml(b.descripcion)}</div>
       ${b.incidencias ? `<div style="font-size:12px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px;color:#991b1b;margin-bottom:6px;"><strong>⚠️ Incidencia:</strong> ${erpIdentityHtml(b.incidencias)}</div>` : ''}
       ${b.personal ? `<div style="font-size:11px;color:#64748b;">👥 Personal: ${erpIdentityHtml(b.personal)}</div>` : ''}
       ${b.linkFotos ? `<div style="margin-top:6px;"><a href="${erpSecurityLinkAttr(b.linkFotos)}" target="_blank" style="font-size:11px;color:#2563eb;text-decoration:none;">📷 Ver fotos →</a></div>` : ''}
+      ${Array.isArray(b.portalFotos) && b.portalFotos.length ? `<div class="bit-portal-fotos">${b.portalFotos.slice(0,10).map(r=>`<a class="bit-portal-foto" data-portal-ruta="${erpIdentityHtml(r)}" target="_blank" rel="noopener noreferrer">📷</a>`).join('')}</div>` : ''}
     </div>`;
   }).join('');
+  if (typeof window.erpPortalFotosEn === 'function') window.erpPortalFotosEn(listaEl);
 }
 
 /* ══════════════════════════════════════════
