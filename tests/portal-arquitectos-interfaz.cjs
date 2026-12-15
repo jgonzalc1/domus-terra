@@ -56,7 +56,7 @@ assert.doesNotMatch(mig,/create policy[^;]*storage\.objects/i,'sin políticas de
 assert.doesNotMatch(mig,/update erp_multi\.(proyectos|bitacora_obra)|insert into erp_multi\.(proyectos|bitacora_obra)/,'el portal no escribe en tablas sincronizadas por el ERP');
 assert.match(eq,/erp_equipo_revisar_reporte/);
 // Reportes automáticos: se aplican en los datos locales del ERP, sin duplicar, y luego se marcan en el servidor.
-const mig5=leer('supabase/migrations/20261215050000_portal_reportes_automaticos.sql');
+const mig5=leer('supabase/migrations/20261215043136_portal_reportes_automaticos.sql');
 assert.doesNotMatch(mig5,/erp_multi\.(proyectos|bitacora_obra)\b/,'la migración no toca tablas sincronizadas por el ERP');
 assert.match(mig5,/estado=case when p_estado='anulado' then 'aplicado' else 'reportado' end/);
 const imp=eq.slice(eq.indexOf('async function importarReportes'),eq.indexOf('async function anularAvance'));

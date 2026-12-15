@@ -1,3 +1,4 @@
+-- Aplicada en producción el 15-dic-2026 (versión 20261215043136) con autorización del propietario.
 -- SEC-011 · Fase 2 · PR 5: los reportes del portal se incorporan automáticamente al proyecto y se pueden anular.
 -- Pedido por el propietario el 14-dic-2026 («estando en el proyecto lo borro o lo anulo … si no todo lo termino haciendo manual»).
 --
