@@ -18,5 +18,6 @@ const inv=read('supabase/functions/erp-invitar-cliente/index.ts');
 assert.ok(inv.includes('const REDIRECT=SITE+"/activar-cliente.html";')&&inv.includes('const SITE="https://erp.domusterra.net";'));
 const chk=read('supabase/functions/erp-recurrente-checkout/index.ts');
 assert.ok(chk.includes('success_url:SITE+"/contratar.html?resultado=recibido"')&&chk.includes('cancel_url:SITE+"/contratar.html?resultado=cancelado"'));
-for(const p of ['assets/superadmin.js','panel-pruebas/assets/superadmin.js'])assert.ok(!read(p).includes('github.io'),p);
+// Sin URL fija de GitHub Pages: la recuperación vuelve a la página actual.
+for(const p of ['assets/superadmin.js','panel-pruebas/assets/superadmin.js']){const src=read(p);assert.equal(src.match(/https:\/\/[a-z0-9.-]+\/domus-terra\//g),null,p);assert.ok(src.includes('redirectTo:location.origin+location.pathname'),p);}
 console.log('OK: dominio corporativo (CNAME, orígenes y enlaces).');
