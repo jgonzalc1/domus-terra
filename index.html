@@ -15,7 +15,7 @@
   <script src="assets/project-docs.js?v=1"></script>
   <script src="assets/tenant-production-config.js"></script>
   <script src="assets/legacy-tenant-bridge.js?v=compras-inv-20261205"></script>
-  <script defer src="assets/equipo-obra.js?v=20261215"></script>
+  <script defer src="assets/equipo-obra.js?v=20261215-reportes"></script>
 <style>
   :root {
     --tierra: #0A0A0A;
@@ -763,6 +763,11 @@
 .cfg-equipo-badge{border-radius:6px;padding:4px 9px;font-size:12px;font-weight:600;background:#f1f5f9;color:#334155}
 .cfg-equipo-badge.ok{background:#dcfce7;color:#166534}.cfg-equipo-badge.off{background:#fee2e2;color:#991b1b}
 .cfg-equipo-peligro{color:#b91c1c}
+.cfg-equipo-sub{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:14px 0 4px}
+.cfg-equipo-texto{font-size:13px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cfg-equipo-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;margin:6px 0}
+.cfg-equipo-foto{aspect-ratio:1;border-radius:6px;overflow:hidden;background:#f1f5f9;display:grid;place-items:center;font-size:12px;color:#64748b;text-decoration:none}
+.cfg-equipo-foto img{width:100%;height:100%;object-fit:cover}
 </style>
 <style id="erp-responsive-style">
 /* Adaptación general ERP — sin alterar la distribución de escritorio. */
@@ -3599,6 +3604,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
     </div>
 
     <div id="cfg-tab-equipo" class="cfg-tab-panel" style="display:none;padding:24px 4px;max-width:860px;">
+      <div class="card cfg-profile-card">
+        <div class="cfg-profile-role-row"><div class="cfg-card-title" style="margin:0;">📋 Reportes de obra</div><button id="cfg-equipo-reportes-recargar" class="btn btn-sm" type="button">Actualizar</button></div>
+        <p class="cfg-profile-note">Avances y bitácoras enviados desde el Portal del Arquitecto. No cambian nada en el ERP hasta que usted los aplique.</p>
+        <div id="cfg-equipo-reportes"></div>
+      </div>
       <div class="card cfg-profile-card">
         <div class="cfg-card-title">👷 Invitar al Portal del Arquitecto</div>
         <p class="cfg-profile-note">El arquitecto o residente entra en <strong>erp.domusterra.net/arquitectos.html</strong> con su correo, contraseña y doble factor. Solo ve los proyectos que usted le asigne: presupuesto, avance, compras y bitácora. No ve bancos, contabilidad, nómina ni configuración, y no puede entrar al ERP.</p>
