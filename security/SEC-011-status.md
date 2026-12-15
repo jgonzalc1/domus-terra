@@ -103,6 +103,28 @@ Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol
   - `erp-invitar-equipo` v1 desplegada (verify_jwt=true; el código desplegado coincide con el del repositorio);
   - rol `proyectos` habilitado, con su registro en la auditoría.
 
+## PR 3 — Avance y bitácora con fotos desde la obra
+- **Diseño:** el portal no escribe en las tablas que sincroniza el ERP (`proyectos`, `bitacora_obra`). Si lo hiciera, la sincronización CAS del ERP se pausaría por conflicto. Los reportes quedan en tablas propias:
+  - `erp_multi.portal_avances`
+  - `erp_multi.portal_bitacora`
+  - `erp_multi.portal_fotos`
+- **Revisión en el ERP:** el administrador revisa en Configuración → Equipo de obra → «Reportes de obra».
+  - «Aplicar en el proyecto» cambia el avance de la actividad en el ERP, que se sincroniza normalmente.
+  - «Agregar a la bitácora» crea la entrada local.
+  - La decisión queda auditada (`erp_equipo_revisar_reporte`).
+- **Fotos:**
+  - Se guardan en el bucket privado `portal-obra`: 5 MB máximo; JPEG, PNG o WebP. El navegador reduce cada foto a 1600 px en JPEG al 80 %, unos 300 KB.
+  - No hay políticas de Storage para clientes. La Edge Function `erp-portal-fotos` (verify_jwt=true) emite URL firmadas solo después de que la base de datos autoriza con la sesión del usuario: `erp_portal_reservar_foto` para subir y `erp_portal_autorizar_fotos` para ver, durante 10 minutos.
+  - Ruta de cada archivo: `<empresa>/<proyecto>/<usuario>/<uuid>.jpg`.
+- **Límites:**
+  - 60 fotos por día por persona y 300 por día por empresa;
+  - 100 avances y 30 bitácoras por día por persona;
+  - la fecha de la bitácora debe estar dentro de los últimos 30 días;
+  - cada foto se usa una sola vez y debe existir en Storage.
+- **Pruebas:** `tests/portal-arquitectos/pruebas-avance.sql`, que se ejecuta con `run.sh` y en CI. Además, revisión visual a 1440 px y 390 px: sin errores y sin desbordamiento (se corrigió un desborde que causaba el campo de archivo oculto).
+- **Activación (15-dic-2026, autorizada por el propietario en la tarjeta «Sí, activar el paso 3»):** migración aplicada como versión `20261215041454` (md5 de las 7 funciones igual a la compilación local; bucket privado, 0 políticas de Storage, 0 permisos de tabla para anon/authenticated); `erp-portal-fotos` v1 desplegada (verify_jwt=true, fuente idéntica a la del repositorio).
+- **Reversión del PR 3:** eliminar las 7 funciones nuevas y la Edge Function `erp-portal-fotos`. Las tablas y el bucket se conservan como evidencia; si el propietario decide borrarlos, vaciar antes el bucket desde el panel.
+
 ### Riesgos conocidos
 - **Plan gratuito de Supabase sin respaldos diarios.** Antes de los PR 3 y 4 (fotos y documentos) conviene que el propietario confirme si acepta ese riesgo o prefiere el plan Pro. No se contrata nada sin su autorización.
 - **Límite de usuarios del plan.** Cada arquitecto cuenta como usuario. El disparador `cuota_membresia` hace cumplir ese límite.

@@ -12,7 +12,9 @@ if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 if(cfg?.enabled!==true||cfg.url!=='https://fzbevtsxdqzskqfqanyi.supabase.co'||!cfg.publishableKey?.startsWith('sb_publishable_')||!window.supabase){$('acceso-mensaje').textContent='Configuración de producción no disponible.';return;}
 const sb=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,storage:window.sessionStorage,storageKey:'dt-portal-arquitectos',autoRefreshToken:true,detectSessionInUrl:false}});
 
-let ocupado=false,factor=null,proyectos=[],actual=null,datos=null,vista='resumen',generacion=0,ultimaActividad=Date.now();
+let ocupado=false,factor=null,proyectos=[],actual=null,datos=null,reportes=null,vista='resumen',generacion=0,ultimaActividad=Date.now(),enviando=false,fotosElegidas=[];
+const VISTAS=['resumen','reportar','presupuesto','cronograma','compras','bitacora'];
+const urlsFotos=new Map();
 
 // ── Utilidades ────────────────────────────────────────────────────────────────────────────────────────
 function el(tag,props={},...hijos){
@@ -90,16 +92,16 @@ async function entrar(){
  $('acceso').hidden=true;$('app').hidden=false;
  await abrir(proyectos[idx]);
 }
-function limpiarVistas(){for(const v of ['resumen','presupuesto','cronograma','compras','bitacora'])$('vista-'+v).replaceChildren();}
+function limpiarVistas(){for(const v of VISTAS)$('vista-'+v).replaceChildren();for(const f of fotosElegidas)URL.revokeObjectURL(f.vista);fotosElegidas=[];urlsFotos.clear();}
 async function abrir(p){
- const g=++generacion;actual=p;datos=null;limpiarVistas();
+ const g=++generacion;actual=p;datos=null;reportes=null;limpiarVistas();
  try{sessionStorage.setItem('dt-portal-proyecto',JSON.stringify({e:p.empresa_id,p:p.proyecto_id}));}catch(_){}
  $('estado').textContent='Cargando '+p.nombre+'…';
  try{
-  const d=await ok(sb.rpc('erp_portal_proyecto',{p_empresa:p.empresa_id,p_proyecto:p.proyecto_id}));
+  const [d,r]=await Promise.all([ok(sb.rpc('erp_portal_proyecto',{p_empresa:p.empresa_id,p_proyecto:p.proyecto_id})),ok(sb.rpc('erp_portal_reportes',{p_empresa:p.empresa_id,p_proyecto:p.proyecto_id}))]);
   if(g!==generacion)return;
   if(!d||!d.proyecto||d.proyecto.id!==p.proyecto_id||d.proyecto.empresa_id!==p.empresa_id)throw Error();
-  datos=d;$('estado').textContent='';pintar();
+  datos=d;reportes=r&&Array.isArray(r.avances)&&Array.isArray(r.bitacora)?r:{avances:[],bitacora:[]};$('estado').textContent='';pintar();cargarFotos(g);
  }catch(e){
   if(g!==generacion)return;
   if(e?.code==='42501'){await salir('Su acceso a este proyecto cambió o la sesión venció. Ingrese de nuevo.');return;}
@@ -111,12 +113,12 @@ $('actualizar').addEventListener('click',()=>{if(actual)abrir(actual);});
 for(const b of document.querySelectorAll('[data-vista]'))b.addEventListener('click',()=>mostrar(b.dataset.vista));
 function mostrar(v){
  vista=v;for(const b of document.querySelectorAll('[data-vista]'))b.classList.toggle('activo',b.dataset.vista===v);
- for(const s of ['resumen','presupuesto','cronograma','compras','bitacora'])$('vista-'+s).hidden=s!==v;
+ for(const s of VISTAS)$('vista-'+s).hidden=s!==v;
  window.scrollTo({top:0});
 }
 
 // ── Vistas ────────────────────────────────────────────────────────────────────────────────────────────
-function pintar(){pintarResumen();pintarPresupuesto();pintarCronograma();pintarCompras();pintarBitacora();mostrar(vista);}
+function pintar(){pintarResumen();pintarReportar();pintarPresupuesto();pintarCronograma();pintarCompras();pintarBitacora();mostrar(vista);}
 function titulo(texto,sub){return el('div',{class:'titulo'},el('h1',{text:texto}),sub?el('p',{text:sub}):null);}
 function kpi(etiqueta,valor,nota,clase){return el('div',{class:'kpi'+(clase?' '+clase:'')},el('span',{text:etiqueta}),el('strong',{text:valor}),nota?el('small',{text:nota}):null);}
 function barra(etiqueta,valor,clase){const v=Math.max(0,Math.min(100,num(valor)));
@@ -160,7 +162,9 @@ function pintarPresupuesto(){
 }
 function pintarCronograma(){
  const acts=datos.actividades||[];
- const filas=acts.map(a=>el('div',{class:'actividad'},el('div',{class:'actividad-cab'},el('strong',{text:a.nombre||'Actividad'}),el('span',{text:fecha(a.inicio)+' → '+fecha(a.fin)})),barra('Avance',num(a.avance),'fisico')));
+ const pend=new Map();for(const r of (reportes?.avances||[]))if(r.estado==='reportado'&&!pend.has(r.actividad_id))pend.set(r.actividad_id,r);
+ const filas=acts.map(a=>{const r=pend.get(a.id);return el('div',{class:'actividad'},el('div',{class:'actividad-cab'},el('strong',{text:a.nombre||'Actividad'}),el('span',{text:fecha(a.inicio)+' → '+fecha(a.fin)})),barra('Avance aprobado',num(a.avance),'fisico'),
+  r?el('p',{class:'pendiente',text:'Reportado '+pct(r.avance)+' el '+fecha(r.creado_en)+' · pendiente de aprobación'}):null);});
  $('vista-cronograma').replaceChildren(titulo('Cronograma','Avance físico ponderado: '+pct(datos.cifras?.avance_fisico)),...(filas.length?filas:[vacio('El proyecto aún no tiene actividades en el cronograma.')]));
 }
 function pintarCompras(){
@@ -174,7 +178,117 @@ function pintarBitacora(){
  const notas=bs.map(b=>el('article',{class:'nota'},el('div',{class:'nota-cab'},el('strong',{text:fecha(b.fecha)}),el('span',{text:[b.tipo,b.clima].filter(Boolean).join(' · ')})),
   el('p',{text:b.descripcion||'—'}),b.incidencias?el('p',{class:'incidencia',text:'Incidencias: '+b.incidencias}):null,
   el('small',{text:[b.residente?'Residente: '+b.residente:'',b.personal?'Personal: '+b.personal:'',b.avance!=null?'Avance: '+pct(b.avance):''].filter(Boolean).join(' · ')})));
- $('vista-bitacora').replaceChildren(titulo('Bitácora de obra','Últimos '+bs.length+' registros'),...(notas.length?notas:[vacio('Sin registros de bitácora.')]));
+ const propios=(reportes?.bitacora||[]).filter(b=>b.estado!=='incorporado').map(notaPortal);
+ $('vista-bitacora').replaceChildren(titulo('Bitácora de obra','Registros del ERP y reportes enviados desde la obra'),
+  ...(propios.length?[el('h2',{class:'subtitulo',text:'Enviados desde el portal'}),...propios]:[]),
+  el('h2',{class:'subtitulo',text:'Bitácora oficial (ERP)'}),...(notas.length?notas:[vacio('Sin registros de bitácora.')]));
+}
+
+// ── Reportes desde la obra ───────────────────────────────────────────────────────────────────────────
+const ESTADO_REP={reportado:'Pendiente de aprobación',aplicado:'Aplicado en el ERP',descartado:'Descartado',nuevo:'Pendiente de revisión',incorporado:'Incorporado a la bitácora'};
+function insignia(e){return el('span',{class:'insignia '+e,text:ESTADO_REP[e]||e});}
+function hoy(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function notaPortal(b){
+ const galeria=el('div',{class:'galeria'},...(b.fotos||[]).map(r=>el('a',{class:'foto','data-ruta':r,target:'_blank',rel:'noopener noreferrer'},el('span',{text:'Foto'}))));
+ return el('article',{class:'nota portal'},el('div',{class:'nota-cab'},el('strong',{text:fecha(b.fecha)}),insignia(b.estado)),
+  el('p',{text:b.descripcion}),b.incidencias?el('p',{class:'incidencia',text:'Incidencias: '+b.incidencias}):null,
+  (b.fotos||[]).length?galeria:null,
+  el('small',{text:[b.clima,b.personal!=null?'Personal: '+b.personal:'',b.autor||''].filter(Boolean).join(' · ')}));
+}
+async function cargarFotos(g){
+ const rutas=[...new Set((reportes?.bitacora||[]).flatMap(b=>b.fotos||[]))].filter(r=>!urlsFotos.has(r)).slice(0,50);
+ if(rutas.length){
+  try{const r=await sb.functions.invoke('erp-portal-fotos',{body:{accion:'ver',rutas}});if(g!==generacion)return;
+   for(const [k,v] of Object.entries(r.data?.urls||{}))if(typeof v==='string'&&v.startsWith(cfg.url+'/storage/'))urlsFotos.set(k,v);}catch(_){}
+ }
+ for(const a of document.querySelectorAll('a.foto[data-ruta]')){const u=urlsFotos.get(a.dataset.ruta);if(!u||a.querySelector('img'))continue;
+  a.href=u;a.replaceChildren(el('img',{src:u,alt:'Foto de obra',loading:'lazy'}));}
+}
+function pintarReportar(){
+ const acts=datos.actividades||[];
+ // Avance por actividad
+ const selAct=el('select',{id:'rep-actividad',required:true},el('option',{value:'',text:'Elija una actividad…'}),...acts.map(a=>el('option',{value:a.id,text:(a.nombre||'Actividad')+' · aprobado '+pct(a.avance)})));
+ const rango=el('input',{id:'rep-avance',type:'range',min:'0',max:'100',step:'5',value:'0'}),valor=el('output',{id:'rep-avance-valor',text:'0 %'});
+ rango.addEventListener('input',()=>{valor.textContent=rango.value+' %';});
+ selAct.addEventListener('change',()=>{const a=acts.find(x=>x.id===selAct.value);if(a){rango.value=String(Math.round(num(a.avance)));valor.textContent=rango.value+' %';}});
+ const fAvance=el('form',{class:'panel formulario'},el('h2',{text:'Reportar avance'}),
+  el('label',{},'Actividad',selAct),el('label',{},el('span',{class:'fila-valor'},'Avance real',valor),rango),
+  el('label',{},'Nota (opcional)',el('textarea',{id:'rep-nota',rows:'2',maxlength:'1000',placeholder:'Ej.: zapatas fundidas, falta curado'})),
+  el('button',{class:'primario',type:'submit',text:'Enviar avance'}));
+ fAvance.addEventListener('submit',enviarAvance);
+ if(!acts.length){fAvance.replaceChildren(el('h2',{text:'Reportar avance'}),vacio('El proyecto aún no tiene actividades en el cronograma.'));}
+ // Bitácora con fotos
+ const archivo=el('input',{id:'rep-fotos',type:'file',accept:'image/*',multiple:true,class:'oculto'});
+ archivo.addEventListener('change',()=>agregarFotos(archivo));
+ const fBit=el('form',{class:'panel formulario'},el('h2',{text:'Bitácora del día'}),
+  el('div',{class:'dos'},el('label',{},'Fecha',el('input',{id:'rep-fecha',type:'date',value:hoy(),max:hoy(),required:true})),
+   el('label',{},'Clima',el('select',{id:'rep-clima'},...['','Soleado','Nublado','Lluvia ligera','Lluvia fuerte','Viento'].map(c=>el('option',{value:c,text:c||'—'}))))),
+  el('label',{},'Personal en obra',el('input',{id:'rep-personal',type:'number',min:'0',max:'2000',inputmode:'numeric'})),
+  el('label',{},'¿Qué se hizo hoy? *',el('textarea',{id:'rep-descripcion',rows:'4',maxlength:'4000',required:true})),
+  el('label',{},'Incidencias (opcional)',el('textarea',{id:'rep-incidencias',rows:'2',maxlength:'2000'})),
+  el('div',{class:'fotos-cab'},el('span',{text:'Fotos (máximo 10)'}),el('label',{class:'boton-foto',for:'rep-fotos',text:'📷 Agregar fotos'}),archivo),
+  el('div',{id:'rep-fotos-vista',class:'galeria'}),
+  el('p',{id:'rep-progreso',class:'estado'}),
+  el('button',{class:'primario',type:'submit',text:'Enviar bitácora'}));
+ fBit.addEventListener('submit',enviarBitacora);
+ // Mis reportes
+ const avs=(reportes?.avances||[]).slice(0,10);
+ const lista=el('div',{class:'panel'},el('h2',{text:'Avances reportados'}),...(avs.length?avs.map(r=>el('div',{class:'nota'},el('div',{class:'nota-cab'},el('strong',{text:(r.actividad||'Actividad')+' · '+pct(r.avance)}),insignia(r.estado)),
+  el('small',{text:fecha(r.creado_en)+(r.autor?' · '+r.autor:'')+(r.nota?' · '+r.nota:'')}))):[vacio('Aún no hay avances reportados.')]));
+ $('vista-reportar').replaceChildren(titulo('Reportar desde obra','Lo que envíe queda pendiente hasta que el administrador lo apruebe en el ERP.'),el('div',{class:'rejilla'},fAvance,fBit),lista);
+ pintarFotosElegidas();
+}
+async function enviarAvance(e){
+ e.preventDefault();if(enviando||!actual)return;
+ const act=$('rep-actividad').value,av=Number($('rep-avance').value),nota=$('rep-nota').value.trim();
+ if(!act){$('estado').textContent='Elija una actividad.';return;}
+ enviando=true;e.submitter&&(e.submitter.disabled=true);
+ try{await ok(sb.rpc('erp_portal_reportar_avance',{p_empresa:actual.empresa_id,p_proyecto:actual.proyecto_id,p_actividad:act,p_avance:av,p_nota:nota||null}));
+  $('estado').textContent='Avance enviado. Queda pendiente de aprobación.';await abrir(actual);mostrar('reportar');}
+ catch(err){$('estado').textContent=err?.message&&err.code!=='42501'?err.message:'No se pudo enviar el avance.';if(err?.code==='42501')await salir('Su acceso a este proyecto cambió. Ingrese de nuevo.');}
+ finally{enviando=false;if(e.submitter)e.submitter.disabled=false;}
+}
+function pintarFotosElegidas(){
+ const cont=$('rep-fotos-vista');if(!cont)return;
+ cont.replaceChildren(...fotosElegidas.map((f,i)=>{const quitar=el('button',{type:'button',class:'quitar','aria-label':'Quitar foto',text:'×'});
+  quitar.addEventListener('click',()=>{URL.revokeObjectURL(f.vista);fotosElegidas.splice(i,1);pintarFotosElegidas();});
+  return el('div',{class:'foto'},el('img',{src:f.vista,alt:'Foto seleccionada'}),quitar);}));
+}
+// Reduce la foto a 1600 px y JPEG 0,8 en el teléfono: ahorra datos y espacio (≈ 300 KB por foto).
+async function comprimir(file){
+ const img=await createImageBitmap(file).catch(()=>null);if(!img)throw {message:'No se pudo leer una de las imágenes.'};
+ const escala=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+ c.width=Math.round(img.width*escala);c.height=Math.round(img.height*escala);c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close?.();
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.8));if(!blob||blob.size>5*1024*1024)throw {message:'Una imagen es demasiado grande.'};
+ return blob;
+}
+async function agregarFotos(input){
+ const nuevos=[...(input.files||[])].filter(f=>f.type.startsWith('image/'));input.value='';
+ for(const f of nuevos){if(fotosElegidas.length>=10){$('estado').textContent='Máximo 10 fotos por registro.';break;}
+  try{const blob=await comprimir(f);fotosElegidas.push({blob,vista:URL.createObjectURL(blob)});}catch(err){$('estado').textContent=err.message||'No se pudo procesar una foto.';}}
+ pintarFotosElegidas();
+}
+async function enviarBitacora(e){
+ e.preventDefault();if(enviando||!actual)return;
+ const desc=$('rep-descripcion').value.trim();if(!desc){$('estado').textContent='Describa lo que se hizo hoy.';return;}
+ enviando=true;const btn=e.submitter;if(btn)btn.disabled=true;const prog=$('rep-progreso');
+ try{
+  const rutas=[];
+  for(let i=0;i<fotosElegidas.length;i++){
+   prog.textContent='Subiendo foto '+(i+1)+' de '+fotosElegidas.length+'…';
+   const r=await sb.functions.invoke('erp-portal-fotos',{body:{accion:'subir',empresa_id:actual.empresa_id,proyecto_id:actual.proyecto_id,tipo:'image/jpeg'}});
+   if(r.error||typeof r.data?.ruta!=='string'||typeof r.data?.token!=='string'){let m='';try{m=(await r.error?.context?.json())?.error||'';}catch(_){}throw {message:m||'No se pudo preparar la subida de fotos.'};}
+   await ok(sb.storage.from('portal-obra').uploadToSignedUrl(r.data.ruta,r.data.token,fotosElegidas[i].blob,{contentType:'image/jpeg'}));
+   rutas.push(r.data.ruta);
+  }
+  prog.textContent='Guardando bitácora…';
+  const per=$('rep-personal').value;
+  await ok(sb.rpc('erp_portal_registrar_bitacora',{p_empresa:actual.empresa_id,p_proyecto:actual.proyecto_id,p_fecha:$('rep-fecha').value,p_clima:$('rep-clima').value||null,
+   p_personal:per===''?null:Math.max(0,Math.min(2000,parseInt(per,10)||0)),p_descripcion:desc,p_incidencias:$('rep-incidencias').value.trim()||null,p_fotos:rutas}));
+  for(const f of fotosElegidas)URL.revokeObjectURL(f.vista);fotosElegidas=[];
+  $('estado').textContent='Bitácora enviada. Queda pendiente de revisión.';await abrir(actual);mostrar('bitacora');
+ }catch(err){prog.textContent='';$('estado').textContent=err?.message&&err.code!=='42501'?err.message:'No se pudo enviar la bitácora.';if(err?.code==='42501')await salir('Su acceso a este proyecto cambió. Ingrese de nuevo.');}
+ finally{enviando=false;if(btn)btn.disabled=false;}
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────────────────────────────────

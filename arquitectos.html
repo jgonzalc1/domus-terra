@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="apple-touch-icon" href="logo-dark.png"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0F1623"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://fzbevtsxdqzskqfqanyi.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Domus Terra | Portal del Arquitecto</title><link rel="stylesheet" href="assets/arquitectos.css?v=20261215"><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script><script defer src="assets/tenant-production-config.js"></script><script defer src="assets/arquitectos.js?v=20261215"></script></head>
+<html lang="es"><head><meta charset="utf-8"><link rel="icon" type="image/x-icon" href="favicon.ico"><link rel="apple-touch-icon" href="logo-dark.png"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0F1623"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://fzbevtsxdqzskqfqanyi.supabase.co; connect-src https://fzbevtsxdqzskqfqanyi.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Domus Terra | Portal del Arquitecto</title><link rel="stylesheet" href="assets/arquitectos.css?v=20261215-reportes"><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script><script defer src="assets/tenant-production-config.js"></script><script defer src="assets/arquitectos.js?v=20261215-reportes"></script></head>
 <body>
 <section id="acceso" class="acceso">
  <div class="acceso-card">
@@ -19,6 +19,7 @@
   <div class="marca"><img src="logo-transparent.png" alt="" width="36" height="36"><div><strong>DOMUS TERRA</strong><small>Portal del Arquitecto</small></div></div>
   <nav id="menu" aria-label="Secciones">
    <button data-vista="resumen" class="activo">Resumen</button>
+   <button data-vista="reportar">Reportar desde obra</button>
    <button data-vista="presupuesto">Presupuesto</button>
    <button data-vista="cronograma">Cronograma</button>
    <button data-vista="compras">Compras y facturas</button>
@@ -33,6 +34,7 @@
   </header>
   <p id="estado" class="estado" role="status" aria-live="polite"></p>
   <section id="vista-resumen" class="vista"></section>
+  <section id="vista-reportar" class="vista" hidden></section>
   <section id="vista-presupuesto" class="vista" hidden></section>
   <section id="vista-cronograma" class="vista" hidden></section>
   <section id="vista-compras" class="vista" hidden></section>
@@ -40,6 +42,7 @@
  </main>
  <nav id="menu-movil" class="menu-movil" aria-label="Secciones">
   <button data-vista="resumen" class="activo">Inicio</button>
+  <button data-vista="reportar">Reportar</button>
   <button data-vista="presupuesto">Presupuesto</button>
   <button data-vista="cronograma">Avance</button>
   <button data-vista="compras">Compras</button>

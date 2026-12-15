@@ -39,3 +39,10 @@ end $$;
 grant select on erp_saas.empresas,erp_saas.membresias,erp_saas.roles_catalogo to authenticated;
 alter table erp_saas.membresias enable row level security;
 create policy propia on erp_saas.membresias for select to authenticated using (usuario_id=auth.uid());
+-- Storage mínimo (sin políticas: los clientes no leen ni escriben objetos directamente).
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,owner uuid,created_at timestamptz default now());
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated;
+grant select,insert on storage.objects to authenticated;

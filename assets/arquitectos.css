@@ -60,7 +60,7 @@ p{margin:0 0 12px}
 .kpi strong{font-size:22px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .kpi small{font-size:12px;color:var(--suave)}
 .kpi.alerta strong{color:var(--rojo)}
-.rejilla{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-bottom:16px}
+.rejilla{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-bottom:16px}
 .panel{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:18px;margin-bottom:16px;min-width:0}
 .rejilla .panel{margin-bottom:0}
 .barra-avance{margin-bottom:14px}
@@ -95,6 +95,31 @@ th{text-align:left;font-size:12px;color:var(--suave);font-weight:600;text-transf
 td{padding:10px 12px;border-bottom:1px solid var(--linea);vertical-align:top;overflow-wrap:anywhere}
 tr:last-child td{border-bottom:0}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.formulario{display:grid;gap:12px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.formulario>*,.dos>*{min-width:0}
+.formulario label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--suave)}
+.formulario input,.formulario select,.formulario textarea{border:1px solid var(--linea);border-radius:8px;padding:10px 12px;font:inherit;font-size:15px;background:#fff;color:var(--texto);width:100%}
+.formulario textarea{resize:vertical}
+.formulario input[type=range]{padding:0;accent-color:var(--azul)}
+.formulario input:focus,.formulario select:focus,.formulario textarea:focus{border-color:var(--azul);outline:none;box-shadow:0 0 0 3px rgba(26,86,219,.15)}
+.fila-valor{display:flex;justify-content:space-between}
+.fila-valor output{color:var(--texto);font-weight:700}
+.dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.fotos-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;font-weight:600;color:var(--suave)}
+.boton-foto{display:inline-flex!important;align-items:center;background:#EEF3FD;color:var(--azul)!important;border-radius:8px;padding:8px 12px;cursor:pointer}
+.oculto,.formulario .oculto{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:8px 0}
+.galeria:empty{display:none}
+.galeria .foto{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--fondo);display:grid;place-items:center;color:var(--suave);font-size:12px;text-decoration:none}
+.galeria .foto img{width:100%;height:100%;object-fit:cover;display:block}
+.galeria .quitar{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(15,22,35,.75);color:#fff;font-size:16px;line-height:1}
+.insignia{font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:#F1F5F9;color:#334155;white-space:nowrap}
+.insignia.reportado,.insignia.nuevo{background:#FEF3C7;color:#92400E}
+.insignia.aplicado,.insignia.incorporado{background:#DCFCE7;color:#166534}
+.insignia.descartado{background:#FEE2E2;color:#991B1B}
+.pendiente{font-size:13px;color:#92400E;margin:8px 0 0}
+.subtitulo{font-size:14px;color:var(--suave);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 10px}
+article.nota.portal{border-left:3px solid #F59E0B}
 .menu-movil{display:none}
 
 /* Teléfono */
@@ -108,10 +133,12 @@ tr:last-child td{border-bottom:0}
  .contenido{padding:16px 16px 96px}
  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
  .kpi strong{font-size:18px}
- .rejilla{grid-template-columns:1fr}
+ .rejilla{grid-template-columns:minmax(0,1fr)}
+ .rejilla .panel{margin-bottom:0}
+ .dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  h1{font-size:20px}
- .menu-movil{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--linea);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
- .menu-movil button{background:none;border:0;padding:8px 2px;font-size:12px;font-weight:600;color:var(--suave);border-radius:8px}
+ .menu-movil{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--linea);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
+ .menu-movil button{background:none;border:0;padding:8px 1px;font-size:11px;font-weight:600;color:var(--suave);border-radius:8px}
  .menu-movil button.activo{color:var(--azul);background:#EEF3FD}
  /* Tablas como tarjetas en pantallas pequeñas */
  .tabla-envoltura table,.tabla-envoltura tbody,.tabla-envoltura tr,.tabla-envoltura td{display:block;width:100%}

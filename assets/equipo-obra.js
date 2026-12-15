@@ -5,7 +5,7 @@
 // solo muestra lo que el servidor devuelve y nunca escribe en las tablas del ERP.
 (()=>{
 const $=id=>document.getElementById(id);
-let cargando=false,enviando=false,estado=null;
+let cargando=false,enviando=false,estado=null,reportes=null;
 
 function el(tag,props={},...hijos){
  const n=document.createElement(tag);
@@ -115,6 +115,80 @@ async function invitar(ev){
  finally{enviando=false;btn.disabled=false;btn.textContent='Enviar invitación';await cargar();}
 }
 
-window.erpEquipoRender=function(){pintar();cargar();};
-document.addEventListener('DOMContentLoaded',()=>{$('cfg-equipo-form')?.addEventListener('submit',invitar);$('cfg-equipo-recargar')?.addEventListener('click',()=>cargar());});
+// ── Reportes de obra (avance y bitácora enviados desde el portal) ──────────────────────────────────────────
+// El portal nunca escribe en los datos del ERP: aquí el administrador decide. «Aplicar» cambia el avance en el
+// proyecto local y lo sincroniza como cualquier edición del ERP; «Agregar a la bitácora» crea la entrada local.
+async function cargarReportes(){
+ const ctx=contexto(),cont=$('cfg-equipo-reportes');if(!cont)return;
+ if(!ctx){cont.replaceChildren(el('p',{class:'cfg-profile-note',text:'Se requiere una sesión segura con doble factor.'}));return;}
+ try{
+  const r=await ctx.sb.rpc('erp_equipo_reportes',{p_empresa:ctx.empresa});
+  if(r.error||!r.data||!Array.isArray(r.data.avances)||!Array.isArray(r.data.bitacora))throw Error();
+  reportes=r.data;pintarReportes();fotos(ctx);
+ }catch(_){cont.replaceChildren(el('p',{class:'cfg-profile-note',text:'No se pudieron consultar los reportes de obra.'}));}
+}
+const ESTADOS={reportado:'Pendiente',nuevo:'Pendiente',aplicado:'Aplicado',incorporado:'Incorporado',descartado:'Descartado'};
+function pintarReportes(){
+ const cont=$('cfg-equipo-reportes');if(!cont||!reportes)return;
+ const pend=reportes.avances.filter(r=>r.estado==='reportado').length+reportes.bitacora.filter(b=>b.estado==='nuevo').length;
+ const btn=$('cfg-tab-btn-equipo');if(btn)btn.textContent='👷 Equipo de obra'+(pend?' ('+pend+')':'');
+ const av=reportes.avances.map(r=>el('div',{class:'cfg-equipo-miembro'},
+  el('div',{class:'cfg-profile-role-row'},el('strong',{text:String(r.proyecto||r.proyecto_id)+' · '+String(r.actividad||r.actividad_id)}),el('span',{class:'cfg-equipo-badge'+(r.estado==='reportado'?'':' ok'),text:ESTADOS[r.estado]||r.estado})),
+  el('p',{class:'cfg-profile-note',text:'Avance reportado: '+Number(r.avance)+' % (en el ERP: '+(r.avance_erp==null?'—':Number(r.avance_erp)+' %')+') · '+String(r.autor||'')+' · '+fecha(r.creado_en)+(r.nota?' · '+r.nota:'')}),
+  r.estado==='reportado'?el('div',{class:'cfg-equipo-acciones'},
+   el('button',{class:'btn btn-primary btn-sm',type:'button',text:'Aplicar en el proyecto',on:{click:()=>aplicarAvance(r)}}),
+   el('button',{class:'btn btn-sm',type:'button',text:'Descartar',on:{click:()=>revisar('avance',r.id,'descartado','Reporte descartado.')}})):null));
+ const bi=reportes.bitacora.map(b=>el('div',{class:'cfg-equipo-miembro'},
+  el('div',{class:'cfg-profile-role-row'},el('strong',{text:String(b.proyecto||b.proyecto_id)+' · '+fecha(b.fecha)}),el('span',{class:'cfg-equipo-badge'+(b.estado==='nuevo'?'':' ok'),text:ESTADOS[b.estado]||b.estado})),
+  el('p',{class:'cfg-equipo-texto',text:String(b.descripcion||'')}),
+  b.incidencias?el('p',{class:'cfg-profile-note',text:'Incidencias: '+b.incidencias}):null,
+  Array.isArray(b.fotos)&&b.fotos.length?el('div',{class:'cfg-equipo-fotos'},...b.fotos.map(f=>el('a',{class:'cfg-equipo-foto','data-ruta':f,target:'_blank',rel:'noopener noreferrer',text:'Foto'}))):null,
+  el('p',{class:'cfg-profile-note',text:[b.clima,b.personal!=null?'Personal: '+b.personal:'',b.autor||'',fecha(b.creado_en)].filter(Boolean).join(' · ')}),
+  b.estado==='nuevo'?el('div',{class:'cfg-equipo-acciones'},
+   el('button',{class:'btn btn-primary btn-sm',type:'button',text:'Agregar a la bitácora',on:{click:()=>incorporarBitacora(b)}}),
+   el('button',{class:'btn btn-sm',type:'button',text:'Descartar',on:{click:()=>revisar('bitacora',b.id,'descartado','Registro descartado.')}})):null));
+ cont.replaceChildren(
+  el('h4',{class:'cfg-equipo-sub',text:'Avance por actividad'}),...(av.length?av:[el('p',{class:'cfg-profile-note',text:'Sin reportes de avance.'})]),
+  el('h4',{class:'cfg-equipo-sub',text:'Bitácora con fotos'}),...(bi.length?bi:[el('p',{class:'cfg-profile-note',text:'Sin registros de bitácora.'})]));
+}
+async function fotos(ctx){
+ const rutas=[...new Set(reportes.bitacora.flatMap(b=>Array.isArray(b.fotos)?b.fotos:[]))].slice(0,50);if(!rutas.length)return;
+ try{
+  const r=await ctx.sb.functions.invoke('erp-portal-fotos',{body:{accion:'ver',rutas}});const urls=r.data?.urls||{};
+  for(const a of document.querySelectorAll('#cfg-equipo-reportes a[data-ruta]')){const u=urls[a.dataset.ruta];
+   if(typeof u==='string'&&u.startsWith('https://fzbevtsxdqzskqfqanyi.supabase.co/storage/')){a.href=u;a.replaceChildren(el('img',{src:u,alt:'Foto de obra',loading:'lazy'}));}}
+ }catch(_){}
+}
+async function revisar(tipo,id,estadoNuevo,ok){
+ const ctx=contexto();if(!ctx){aviso('Se requiere una sesión segura con doble factor.','error');return false;}
+ const r=await ctx.sb.rpc('erp_equipo_revisar_reporte',{p_tipo:tipo,p_id:id,p_estado:estadoNuevo});
+ if(r.error||r.data!==true){aviso('No se pudo actualizar el reporte; quizá ya fue revisado.','error');await cargarReportes();return false;}
+ if(ok)aviso(ok,'success');await cargarReportes();return true;
+}
+function aplicarAvance(r){
+ /* global getProyectos, setProyectos */
+ const lista=typeof getProyectos==='function'?getProyectos():[];
+ const p=lista.find(x=>x.id===r.proyecto_id),act=Array.isArray(p?.actividades)?p.actividades.find(a=>a.id===r.actividad_id):null;
+ if(!act){aviso('La actividad ya no existe en el proyecto del ERP.','error');return;}
+ if(!confirm('¿Cambiar el avance de «'+String(act.nombre||'actividad')+'» de '+(Number(act.avance)||0)+' % a '+Number(r.avance)+' %?'))return;
+ act.avance=Math.min(100,Math.max(0,Number(r.avance)||0));
+ if(typeof setProyectos!=='function'){aviso('No se pudo guardar el proyecto.','error');return;}
+ setProyectos(lista);
+ return revisar('avance',r.id,'aplicado','Avance aplicado. Se sincronizará con la nube.');
+}
+function incorporarBitacora(b){
+ /* global erpLocalStorage, setBitacoraAll */
+ if(typeof erpLocalStorage==='undefined'||typeof setBitacoraAll!=='function'){aviso('No se pudo abrir la bitácora.','error');return;}
+ if(!(typeof getProyectos==='function'?getProyectos():[]).some(p=>p.id===b.proyecto_id)){aviso('El proyecto ya no existe en el ERP.','error');return;}
+ let todos=[];try{todos=JSON.parse(erpLocalStorage.getItem('dt_bitacora')||'[]');}catch(_){todos=[];}
+ const n=Array.isArray(b.fotos)?b.fotos.length:0;
+ todos.push({id:'bit_'+Date.now(),proyectoId:b.proyecto_id,fecha:String(b.fecha||''),tipo:n?'foto':'avance',clima:String(b.clima||''),
+  residente:String(b.autor||''),descripcion:String(b.descripcion||''),incidencias:String(b.incidencias||''),
+  linkFotos:n?'Portal del Arquitecto: '+n+' foto(s) (Configuración → Equipo de obra)':'',personal:b.personal==null?'':String(b.personal),avance:null,creadoEn:new Date().toISOString()});
+ setBitacoraAll(todos);
+ return revisar('bitacora',b.id,'incorporado','Agregado a la bitácora del proyecto.');
+}
+
+window.erpEquipoRender=function(){pintar();cargar();cargarReportes();};
+document.addEventListener('DOMContentLoaded',()=>{$('cfg-equipo-form')?.addEventListener('submit',invitar);$('cfg-equipo-recargar')?.addEventListener('click',()=>cargar());$('cfg-equipo-reportes-recargar')?.addEventListener('click',()=>cargarReportes());});
 })();
