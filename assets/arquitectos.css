@@ -116,7 +116,7 @@ tr:last-child td{border-bottom:0}
 .insignia{font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:#F1F5F9;color:#334155;white-space:nowrap}
 .insignia.reportado,.insignia.nuevo{background:#FEF3C7;color:#92400E}
 .insignia.aplicado,.insignia.incorporado{background:#DCFCE7;color:#166534}
-.insignia.descartado{background:#FEE2E2;color:#991B1B}
+.insignia.descartado,.insignia.anulado{background:#FEE2E2;color:#991B1B}
 .pendiente{font-size:13px;color:#92400E;margin:8px 0 0}
 .subtitulo{font-size:14px;color:var(--suave);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 10px}
 article.nota.portal{border-left:3px solid #F59E0B}

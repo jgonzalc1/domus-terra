@@ -128,3 +128,16 @@ Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol
 ### Riesgos conocidos
 - **Plan gratuito de Supabase sin respaldos diarios.** Antes de los PR 3 y 4 (fotos y documentos) conviene que el propietario confirme si acepta ese riesgo o prefiere el plan Pro. No se contrata nada sin su autorización.
 - **Límite de usuarios del plan.** Cada arquitecto cuenta como usuario. El disparador `cuota_membresia` hace cumplir ese límite.
+
+## PR 5 — Reportes automáticos y correo propio del arquitecto
+- **Pedido del propietario (14-dic-2026):** no revisar los reportes en una bandeja aparte; deben entrar solos al proyecto y anularse desde ahí.
+- **Incorporación automática** (`assets/equipo-obra.js`): con el ERP abierto en una sesión de administrador con doble factor, cada 2 minutos (y al volver a la pestaña) se consultan los reportes pendientes (`erp_equipo_reportes`):
+  - el avance se aplica a la actividad, del más antiguo al más reciente, y queda registrado en `actividad.portalHistorial` con el valor anterior;
+  - la bitácora se agrega como entrada local `bit_portal_<id>` con `portalId`, `portalAutor` y `portalFotos` (solo rutas válidas);
+  - los cambios viajan por la sincronización normal del ERP; después se marca cada reporte en el servidor. Una importación repetida no duplica nada.
+  - Un reporte de un proyecto o actividad que no existe en ese ERP queda pendiente.
+- **Anulación dentro del proyecto** (pestaña Bitácora): «Anular» en un avance devuelve la actividad al valor anterior si nadie lo cambió después; en una entrada del portal la quita de la bitácora. Ambos marcan el reporte como `anulado` (nuevo estado; migración `20261215050000`, solo desde aplicado/incorporado, auditado).
+- **Bandeja de Configuración retirada.** El portal muestra «En camino al ERP», «Aplicado en el proyecto», «En la bitácora del proyecto» o «Anulado por el administrador».
+- **Correo de invitación propio** (`erp-invitar-equipo`): ya no usa la plantilla «invite» de Supabase. `generateLink` crea el enlace de activación y el correo sale por Resend con la plantilla del Portal del Arquitecto. Si el envío falla, la cuenta recién creada se borra para que el reintento funcione. Una cuenta ya activada recibe el aviso de proyectos asignados.
+- **Pruebas:** `tests/portal-arquitectos/pruebas-automaticos.sql` (transiciones y permisos de anulación), `tests/portal-reportes-automaticos.cjs` (importación, sin duplicados, anulación y reimportación), guardas en `tests/portal-arquitectos-interfaz.cjs`.
+- **Reversión:** volver a la versión anterior de `assets/equipo-obra.js`, `index.html`, `assets/arquitectos.js` y `erp-invitar-equipo`; la migración se revierte como indica su encabezado.

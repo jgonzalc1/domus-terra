@@ -163,8 +163,8 @@ function pintarPresupuesto(){
 function pintarCronograma(){
  const acts=datos.actividades||[];
  const pend=new Map();for(const r of (reportes?.avances||[]))if(r.estado==='reportado'&&!pend.has(r.actividad_id))pend.set(r.actividad_id,r);
- const filas=acts.map(a=>{const r=pend.get(a.id);return el('div',{class:'actividad'},el('div',{class:'actividad-cab'},el('strong',{text:a.nombre||'Actividad'}),el('span',{text:fecha(a.inicio)+' → '+fecha(a.fin)})),barra('Avance aprobado',num(a.avance),'fisico'),
-  r?el('p',{class:'pendiente',text:'Reportado '+pct(r.avance)+' el '+fecha(r.creado_en)+' · pendiente de aprobación'}):null);});
+ const filas=acts.map(a=>{const r=pend.get(a.id);return el('div',{class:'actividad'},el('div',{class:'actividad-cab'},el('strong',{text:a.nombre||'Actividad'}),el('span',{text:fecha(a.inicio)+' → '+fecha(a.fin)})),barra('Avance en el ERP',num(a.avance),'fisico'),
+  r?el('p',{class:'pendiente',text:'Reportado '+pct(r.avance)+' el '+fecha(r.creado_en)+' · se aplicará al abrir el ERP'}):null);});
  $('vista-cronograma').replaceChildren(titulo('Cronograma','Avance físico ponderado: '+pct(datos.cifras?.avance_fisico)),...(filas.length?filas:[vacio('El proyecto aún no tiene actividades en el cronograma.')]));
 }
 function pintarCompras(){
@@ -174,18 +174,18 @@ function pintarCompras(){
   el('div',{class:'panel'},el('h2',{text:'Facturas y gastos registrados'}),gs.length?tabla([{t:'Fecha'},{t:'Documento'},{t:'Concepto'},{t:'Proveedor'},{t:'Estado'},{t:'Total',num:true}],gs.map(g=>[fecha(g.fecha),g.documento||'—',g.concepto||'—',g.proveedor||'—',ESTADOS_GASTO[g.estado]||g.estado||'—',q(g.total)])):vacio('Sin facturas registradas.')));
 }
 function pintarBitacora(){
- const bs=datos.bitacora||[];
+ const bs=(datos.bitacora||[]).filter(b=>!String(b.id||'').startsWith('bit_portal_')); // las del portal se muestran arriba, con fotos
  const notas=bs.map(b=>el('article',{class:'nota'},el('div',{class:'nota-cab'},el('strong',{text:fecha(b.fecha)}),el('span',{text:[b.tipo,b.clima].filter(Boolean).join(' · ')})),
   el('p',{text:b.descripcion||'—'}),b.incidencias?el('p',{class:'incidencia',text:'Incidencias: '+b.incidencias}):null,
   el('small',{text:[b.residente?'Residente: '+b.residente:'',b.personal?'Personal: '+b.personal:'',b.avance!=null?'Avance: '+pct(b.avance):''].filter(Boolean).join(' · ')})));
- const propios=(reportes?.bitacora||[]).filter(b=>b.estado!=='incorporado').map(notaPortal);
+ const propios=(reportes?.bitacora||[]).filter(b=>b.estado!=='descartado').map(notaPortal);
  $('vista-bitacora').replaceChildren(titulo('Bitácora de obra','Registros del ERP y reportes enviados desde la obra'),
   ...(propios.length?[el('h2',{class:'subtitulo',text:'Enviados desde el portal'}),...propios]:[]),
   el('h2',{class:'subtitulo',text:'Bitácora oficial (ERP)'}),...(notas.length?notas:[vacio('Sin registros de bitácora.')]));
 }
 
 // ── Reportes desde la obra ───────────────────────────────────────────────────────────────────────────
-const ESTADO_REP={reportado:'Pendiente de aprobación',aplicado:'Aplicado en el ERP',descartado:'Descartado',nuevo:'Pendiente de revisión',incorporado:'Incorporado a la bitácora'};
+const ESTADO_REP={reportado:'En camino al ERP',aplicado:'Aplicado en el proyecto',descartado:'Descartado',anulado:'Anulado por el administrador',nuevo:'En camino al ERP',incorporado:'En la bitácora del proyecto'};
 function insignia(e){return el('span',{class:'insignia '+e,text:ESTADO_REP[e]||e});}
 function hoy(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function notaPortal(b){
@@ -235,7 +235,7 @@ function pintarReportar(){
  const avs=(reportes?.avances||[]).slice(0,10);
  const lista=el('div',{class:'panel'},el('h2',{text:'Avances reportados'}),...(avs.length?avs.map(r=>el('div',{class:'nota'},el('div',{class:'nota-cab'},el('strong',{text:(r.actividad||'Actividad')+' · '+pct(r.avance)}),insignia(r.estado)),
   el('small',{text:fecha(r.creado_en)+(r.autor?' · '+r.autor:'')+(r.nota?' · '+r.nota:'')}))):[vacio('Aún no hay avances reportados.')]));
- $('vista-reportar').replaceChildren(titulo('Reportar desde obra','Lo que envíe queda pendiente hasta que el administrador lo apruebe en el ERP.'),el('div',{class:'rejilla'},fAvance,fBit),lista);
+ $('vista-reportar').replaceChildren(titulo('Reportar desde obra','Lo que envíe se incorpora al proyecto en cuanto el ERP esté abierto. El administrador puede anularlo si no corresponde.'),el('div',{class:'rejilla'},fAvance,fBit),lista);
  pintarFotosElegidas();
 }
 async function enviarAvance(e){
@@ -244,7 +244,7 @@ async function enviarAvance(e){
  if(!act){$('estado').textContent='Elija una actividad.';return;}
  enviando=true;e.submitter&&(e.submitter.disabled=true);
  try{await ok(sb.rpc('erp_portal_reportar_avance',{p_empresa:actual.empresa_id,p_proyecto:actual.proyecto_id,p_actividad:act,p_avance:av,p_nota:nota||null}));
-  $('estado').textContent='Avance enviado. Queda pendiente de aprobación.';await abrir(actual);mostrar('reportar');}
+  $('estado').textContent='Avance enviado. Se aplicará al proyecto en cuanto el ERP esté abierto.';await abrir(actual);mostrar('reportar');}
  catch(err){$('estado').textContent=err?.message&&err.code!=='42501'?err.message:'No se pudo enviar el avance.';if(err?.code==='42501')await salir('Su acceso a este proyecto cambió. Ingrese de nuevo.');}
  finally{enviando=false;if(e.submitter)e.submitter.disabled=false;}
 }
