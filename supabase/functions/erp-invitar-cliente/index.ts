@@ -1,13 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-const SITE="https://jgonzalc1.github.io";
-const REDIRECT=SITE+"/domus-terra/activar-cliente.html";
+const SITE="https://erp.domusterra.net";
+const ORIGINS=new Set(["https://erp.domusterra.net","https://jgonzalc1.github.io"]);
+const REDIRECT=SITE+"/activar-cliente.html";
 const URL="https://fzbevtsxdqzskqfqanyi.supabase.co";
 // Correo "Continúa tu contratación" para clientes que ya crearon su cuenta. Usa Resend (secreto RESEND_API_KEY;
 // remitente opcional CORREO_REMITENTE). Sin la clave, se responde como antes ("confirmada").
 async function continuar(email:string,id:string):Promise<boolean>{
  const key=Deno.env.get("RESEND_API_KEY");if(!key)return false;
  const from=Deno.env.get("CORREO_REMITENTE")||"Domus Terra <cuentas@notificaciones.domusterra.net>";
- const link=SITE+"/domus-terra/contratar.html?solicitud="+encodeURIComponent(id);
+ const link=SITE+"/contratar.html?solicitud="+encodeURIComponent(id);
  const html='<div style="font-family:Arial,Helvetica,sans-serif;background:#F0F2F5;padding:24px 12px;color:#0A0A0A"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px"><tr><td style="background:#0F1623;padding:24px 32px;color:#FFFFFF;font-size:20px;font-weight:bold;letter-spacing:2px">DOMUS TERRA</td></tr><tr><td style="padding:32px;font-size:15px;line-height:1.6"><h1 style="margin:0 0 16px;font-size:22px;color:#0F1623">Continúa tu contratación</h1><p>Tu cuenta ya está creada. Para activar tu empresa solo falta que inicies sesión, aceptes las condiciones del servicio y pagues con tarjeta en la página segura de Recurrente.</p><p style="margin:24px 0"><a href="'+link+'" style="display:inline-block;background:#1A56DB;color:#FFFFFF;padding:14px 28px;border-radius:6px;font-weight:bold;text-decoration:none">Continuar mi contratación</a></p><p style="font-size:14px;color:#4A5262">Inicia sesión con este correo y tu contraseña. Domus Terra nunca te pedirá tu contraseña ni los datos de tu tarjeta por correo o WhatsApp. Si no solicitaste este servicio, ignora este mensaje.</p></td></tr><tr><td style="padding:20px 32px;background:#F0F2F5;font-size:12px;color:#6B7280">Desarrollo Empresarial G&amp;G, S.A. · ¿Dudas? <a href="mailto:info@domusterragt.com" style="color:#1A56DB">info@domusterragt.com</a></td></tr></table></div>';
  try{
   const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),8000);
@@ -17,9 +18,9 @@ async function continuar(email:string,id:string):Promise<boolean>{
 }
 Deno.serve(async (req: Request) => {
  const origin=req.headers.get("origin");
- const headers={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
+ const headers={"Access-Control-Allow-Origin":origin&&ORIGINS.has(origin)?origin:SITE,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
  const respond=(code:number,data:unknown)=>new Response(JSON.stringify(data),{status:code,headers});
- if(origin && origin!==SITE)return respond(403,{error:"Origen no autorizado"});
+ if(origin && !ORIGINS.has(origin))return respond(403,{error:"Origen no autorizado"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return respond(405,{error:"Método inválido"});
  const token=req.headers.get("Authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];

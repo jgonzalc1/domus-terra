@@ -2,13 +2,14 @@
 // La base de datos decide (erp_admin_rechazar_solicitud, operador con doble factor reciente) y las llaves
 // foráneas RESTRICT impiden borrar cuentas con empresa, aceptaciones legales o pagos.
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-const SITE="https://jgonzalc1.github.io";
+const SITE="https://erp.domusterra.net";
+const ORIGINS=new Set(["https://erp.domusterra.net","https://jgonzalc1.github.io"]);
 const URL="https://fzbevtsxdqzskqfqanyi.supabase.co";
 Deno.serve(async (req: Request) => {
  const origin=req.headers.get("origin");
- const headers={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
+ const headers={"Access-Control-Allow-Origin":origin&&ORIGINS.has(origin)?origin:SITE,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Content-Type":"application/json","Cache-Control":"no-store"};
  const respond=(code:number,data:unknown)=>new Response(JSON.stringify(data),{status:code,headers});
- if(origin && origin!==SITE)return respond(403,{error:"Origen no autorizado"});
+ if(origin && !ORIGINS.has(origin))return respond(403,{error:"Origen no autorizado"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return respond(405,{error:"Método inválido"});
  const token=req.headers.get("Authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
