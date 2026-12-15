@@ -10,4 +10,4 @@ trap cleanup EXIT
 run "'$bin/initdb' -D '$data' -A trust -U postgres" >/dev/null
 run "'$bin/pg_ctl' -D '$data' -o \"-k '$sock' -c listen_addresses=''\" -w start" >/dev/null
 psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -f "$here/stub.sql" postgres
-psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion="$root/supabase/migrations/20261215040000_portal_arquitectos_acceso.sql" -f "$here/pruebas.sql" postgres
+psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion="$root/supabase/migrations/20261215035609_portal_arquitectos_acceso.sql" -f "$here/pruebas.sql" postgres

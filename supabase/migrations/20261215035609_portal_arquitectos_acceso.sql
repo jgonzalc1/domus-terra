@@ -1,3 +1,4 @@
+-- Aplicada en producción el 15-dic-2026 (versión 20261215035609) con autorización del propietario.
 -- SEC-011 · Fase 2 · PR 1: acceso del arquitecto por proyecto (rol «Proyectos y obra»).
 -- Autorizado por el propietario el 14-dic-2026 (alcance V1 aprobado; sin gastos ni pagos).
 --

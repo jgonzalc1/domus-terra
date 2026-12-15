@@ -10,7 +10,7 @@ Fecha de inicio: 14 de diciembre de 2026 (Guatemala). Diagnóstico de la Fase 1:
 - El ERP se publica en https://erp.domusterra.net (PR #37).
 
 ## Plan de la Fase 2 (un PR por paso; ninguno se aplica en producción sin autorización)
-1. **Acceso por proyecto** (este PR): migración `20261215040000_portal_arquitectos_acceso.sql`, pruebas en `tests/portal-arquitectos/`.
+1. **Acceso por proyecto** (este PR): migración `20261215035609_portal_arquitectos_acceso.sql`, pruebas en `tests/portal-arquitectos/`.
 2. Invitación del arquitecto desde el ERP (Edge Function `erp-invitar-equipo`, sección «Equipo de obra» en Configuración) y página `arquitectos.html` en modo consulta.
 3. Registro de avance con historial y bitácora con fotos (Storage privado por empresa/proyecto).
 4. Carga de facturas y cotizaciones con bandeja de revisión manual en el ERP.
@@ -98,10 +98,10 @@ Las membresías `proyectos` que existan quedan sin efecto al deshabilitar el rol
   - Vistas: resumen, presupuesto, cronograma, compras y facturas, y bitácora.
   - Al cambiar de proyecto, la vista se vacía antes de cargar el nuevo.
 - Pruebas: `node tests/portal-arquitectos-interfaz.cjs` (en CI). Además, revisión visual con datos simulados a 1440 px y 390 px: sin errores de consola y sin desbordamiento horizontal.
-- Despliegue pendiente de autorización:
-  - aplicar la migración del PR 1;
-  - desplegar `erp-invitar-equipo`;
-  - fusionar ambos PR.
+- **Activado el 15-dic-2026** (decisión del propietario, 21:51 Guatemala):
+  - migración aplicada como versión `20261215035609`, con el md5 de las 14 funciones verificado contra la copia local;
+  - `erp-invitar-equipo` v1 desplegada (verify_jwt=true; el código desplegado coincide con el del repositorio);
+  - rol `proyectos` habilitado, con su registro en la auditoría.
 
 ### Riesgos conocidos
 - **Plan gratuito de Supabase sin respaldos diarios.** Antes de los PR 3 y 4 (fotos y documentos) conviene que el propietario confirme si acepta ese riesgo o prefiere el plan Pro. No se contrata nada sin su autorización.
