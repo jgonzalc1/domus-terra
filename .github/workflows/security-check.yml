@@ -41,6 +41,8 @@ jobs:
         run: node tests/saldo-banco-mes.cjs
       - name: Test bank reconciliation month close
         run: node tests/cierre-conciliacion.cjs
+      - name: Test meetings in project schedule
+        run: node tests/reuniones.cjs
       - name: Test corporate domain origins and links
         run: node tests/dominio-corporativo.cjs
       - name: Test architect portal access rules (local PostgreSQL)

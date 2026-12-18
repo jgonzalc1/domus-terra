@@ -1891,7 +1891,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <div id="proy-tab-gantt" class="cfg-tab-panel" style="display:none;padding:20px 4px;max-width:1100px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
           <div style="font-size:14px;font-weight:600;">Cronograma de actividades</div>
-          <button class="btn btn-primary" onclick="abrirModalActividad()" style="font-size:12px;">+ Actividad</button>
+          <div style="display:flex;gap:8px;"><button class="btn btn-primary" onclick="abrirModalActividad()" style="font-size:12px;">+ Actividad</button><button class="btn btn-secondary" onclick="abrirModalReunion({proyectoId:proyectoActualId})" style="font-size:12px;">📅 + Reunión</button></div>
         </div>
         <!-- Vista de actividades con barra Gantt simplificada -->
         <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;">
@@ -1910,6 +1910,15 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             <tbody id="gantt-tbody"></tbody>
           </table>
           <div id="gantt-empty" style="text-align:center;padding:32px;color:#9ca3af;display:none;">Sin actividades. Agregue la primera con <strong>+ Actividad</strong>.</div>
+        </div>
+        <!-- Reuniones del proyecto (no cuentan en el avance) -->
+        <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;">
+          <div style="padding:12px 16px;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #e2e8f0;">Reuniones y citas</div>
+          <table class="table">
+            <thead><tr><th style="width:130px;">Fecha y hora</th><th>Asunto</th><th style="width:160px;">Lugar</th><th style="width:150px;">Estado</th><th style="width:90px;"></th></tr></thead>
+            <tbody id="reuniones-tbody"></tbody>
+          </table>
+          <div id="reuniones-empty" style="text-align:center;padding:20px;color:#9ca3af;display:none;">Sin reuniones. Agregue una con <strong>📅 + Reunión</strong>.</div>
         </div>
         <!-- Gantt visual -->
         <div class="card" style="overflow-x:auto;">
@@ -2251,6 +2260,38 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="cerrarModal('modal-actividad')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarActividad()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Reunión / cita (se guarda en el cronograma del proyecto) -->
+  <div id="modal-reunion" class="modal-overlay">
+    <div class="modal" style="max-width:560px;width:95%;">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-reu-titulo">📅 Nueva reunión</div>
+        <button class="modal-close" onclick="cerrarModal('modal-reunion')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="reu-id"><input type="hidden" id="reu-proyecto-orig">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div style="grid-column:1/-1;">
+            <label class="form-label" style="display:block;margin-bottom:4px;">Asunto *</label>
+            <input class="form-control" style="width:100%;box-sizing:border-box;" id="reu-asunto" maxlength="160" placeholder="Ej: Revisión de planos con el cliente">
+          </div>
+          <div><label class="form-label" style="display:block;margin-bottom:4px;">Fecha *</label><input class="form-control" style="width:100%;box-sizing:border-box;" type="date" id="reu-fecha"></div>
+          <div><label class="form-label" style="display:block;margin-bottom:4px;">Hora *</label><input class="form-control" style="width:100%;box-sizing:border-box;" type="time" id="reu-hora" value="10:00"></div>
+          <div><label class="form-label" style="display:block;margin-bottom:4px;">Duración</label>
+            <select class="form-control" style="width:100%;box-sizing:border-box;" id="reu-duracion"><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="90">1 hora 30 min</option><option value="120">2 horas</option><option value="180">3 horas</option></select></div>
+          <div><label class="form-label" style="display:block;margin-bottom:4px;">Lugar</label><input class="form-control" style="width:100%;box-sizing:border-box;" id="reu-lugar" maxlength="160" placeholder="Oficina, obra, videollamada..."></div>
+          <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Cliente</label><select class="form-control" style="width:100%;box-sizing:border-box;" id="reu-cliente" onchange="erpReunionProyectosCliente()"><option value="">— Sin cliente —</option></select></div>
+          <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Proyecto (cronograma donde queda registrada)</label><select class="form-control" style="width:100%;box-sizing:border-box;" id="reu-proyecto"><option value="">— Sin proyecto (solo calendario) —</option></select></div>
+          <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Participantes y notas</label><textarea class="form-control" style="width:100%;box-sizing:border-box;" id="reu-notas" rows="3" maxlength="2000" placeholder="Asistentes, temas a tratar..."></textarea></div>
+          <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="reu-outlook" checked> Abrir Outlook para enviar la invitación</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="cerrarModal('modal-reunion')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarReunion()">💾 Guardar reunión</button>
       </div>
     </div>
   </div>
@@ -7121,10 +7162,15 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         <div id="ficha-obs" style="font-size:13px;color:#555;white-space:pre-wrap;"></div>
       </div>
 
+      <div id="ficha-reuniones-wrap" style="padding:14px 20px;border-bottom:1px solid var(--borde);display:none;">
+        <div style="font-size:11px;font-weight:600;color:var(--gris);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Próximas reuniones</div>
+        <div id="ficha-reuniones" style="font-size:13px;"></div>
+      </div>
+
       <!-- ACCIONES -->
       <div style="padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="ficha-btn-editar" onclick="editarCliente(this.dataset.clienteId)">✏️ Editar</button>
-        <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar Cita</button>
+        <button class="btn btn-secondary btn-sm" id="ficha-btn-cita" onclick="agendarCitaCliente()">📅 Agendar reunión</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-wa" onclick="whatsappCliente()" style="background:#25D366;color:#fff;border-color:#25D366;display:inline-flex;align-items:center;gap:6px;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-archivo" onclick="cambiarArchivoCliente(this.dataset.clienteId)">Archivar</button>
         <button class="btn btn-secondary btn-sm" id="ficha-btn-cots" onclick="cerrarModal('modal-ficha-cliente');verCotizaciones(this.dataset.clienteId)">📋 Cotizaciones</button>
@@ -13321,6 +13367,7 @@ function abrirCliente(id) {
   document.getElementById('ficha-obs').textContent = c.observaciones||'';
   document.getElementById('ficha-btn-editar').dataset.clienteId = id;
   document.getElementById('ficha-btn-cots').dataset.clienteId = id;
+  erpFichaReunionesCliente(id);
   abrirModal('modal-ficha-cliente');
 }
 
@@ -13382,19 +13429,122 @@ function abrirWhatsApp(tel,nombre){
 
 function agendarCitaCliente() {
   const id = document.getElementById('modal-ficha-cliente').dataset.id;
-  const c = getClientes().find(x=>x.id===id);
-  if (!c) return;
-  // Fecha sugerida: mañana a las 10am
-  const manana = new Date(); manana.setDate(manana.getDate()+1);
-  manana.setHours(10,0,0,0);
-  const fin = new Date(manana); fin.setHours(11,0,0,0);
-  const pad = n => String(n).padStart(2,'0');
-  const fmtDT = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-  const asunto = encodeURIComponent(`Reunión con ${c.nombre}${c.empresa?' – '+c.empresa:''} | DOMUS TERRA`);
-  const cuerpo = encodeURIComponent(`Reunión de proyecto: ${c.proyecto||'—'}\nCliente: ${c.nombre}\nTeléfono: ${c.tel||'—'}`);
-  const to = c.email ? encodeURIComponent(c.email) : '';
-  const url = `https://outlook.office.com/calendar/action/compose?subject=${asunto}&body=${cuerpo}&startdt=${fmtDT(manana)}&enddt=${fmtDT(fin)}&to=${to}`;
-  window.open(url, '_blank');
+  if (!getClientes().some(x=>x.id===id)) return;
+  cerrarModal('modal-ficha-cliente');
+  abrirModalReunion({clienteId:id});
+}
+
+// ── Reuniones / citas: se guardan en proyecto.reuniones (cronograma); no afectan el avance ──
+function erpReunionOpciones(sel, items, vacio, valor){
+  if(!sel)return;sel.textContent='';
+  const o0=document.createElement('option');o0.value='';o0.textContent=vacio;sel.appendChild(o0);
+  for(const [v,txt] of items){const o=document.createElement('option');o.value=v;o.textContent=txt;sel.appendChild(o);}
+  sel.value=items.some(([v])=>v===valor)?valor:'';
+}
+function erpReunionProyectosCliente(valor){
+  const cli=document.getElementById('reu-cliente')?.value||'';
+  const actual=valor!==undefined?valor:(document.getElementById('reu-proyecto')?.value||'');
+  const proys=(typeof erpPlanCanModule!=='function'||erpPlanCanModule('proyectos'))?getProyectos():[];
+  const lista=proys.filter(p=>!cli||p.clienteId===cli||p.id===actual).filter(p=>p.estado!=='cerrado'||p.id===actual);
+  erpReunionOpciones(document.getElementById('reu-proyecto'),lista.map(p=>[p.id,(p.codigo?p.codigo+' · ':'')+(p.nombre||'Proyecto')]),'— Sin proyecto (solo calendario) —',actual);
+}
+function abrirModalReunion(opts={}){
+  const proy=opts.proyectoId?getProyectos().find(p=>p.id===opts.proyectoId):null;
+  const r=proy&&opts.reunionId?(proy.reuniones||[]).find(x=>x.id===opts.reunionId):null;
+  const clienteId=r?.clienteId||opts.clienteId||proy?.clienteId||'';
+  const manana=new Date();manana.setDate(manana.getDate()+1);
+  const pad=n=>String(n).padStart(2,'0');
+  document.getElementById('modal-reu-titulo').textContent=r?'✏️ Editar reunión':'📅 Nueva reunión';
+  document.getElementById('reu-id').value=r?.id||'';
+  document.getElementById('reu-proyecto-orig').value=r?proy.id:'';
+  document.getElementById('reu-asunto').value=r?.asunto||'';
+  document.getElementById('reu-fecha').value=r?.fecha||`${manana.getFullYear()}-${pad(manana.getMonth()+1)}-${pad(manana.getDate())}`;
+  document.getElementById('reu-hora').value=r?.hora||'10:00';
+  document.getElementById('reu-duracion').value=String(r?.duracion||60);
+  document.getElementById('reu-lugar').value=r?.lugar||'';
+  document.getElementById('reu-notas').value=r?.notas||'';
+  document.getElementById('reu-outlook').checked=!r;
+  const clientes=getClientes().filter(c=>c.estado!=='archivado'||c.id===clienteId);
+  erpReunionOpciones(document.getElementById('reu-cliente'),clientes.map(c=>[c.id,c.nombre+(c.empresa?' – '+c.empresa:'')]),'— Sin cliente —',clienteId);
+  let proyIni=proy?.id||'';
+  if(!proyIni&&clienteId){const deCliente=getProyectos().filter(p=>p.clienteId===clienteId&&p.estado!=='cerrado');if(deCliente.length===1)proyIni=deCliente[0].id;}
+  erpReunionProyectosCliente(proyIni);
+  abrirModal('modal-reunion');
+}
+function erpReunionOutlook(r, cliente, proy){
+  const ini=new Date(`${r.fecha}T${r.hora}:00`),fin=new Date(ini.getTime()+(Number(r.duracion)||60)*60000);
+  const pad=n=>String(n).padStart(2,'0');
+  const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+  const cuerpo=[cliente?'Cliente: '+cliente.nombre:'',proy?'Proyecto: '+(proy.nombre||''):'',r.notas||''].filter(Boolean).join('\n');
+  const q=new URLSearchParams({subject:r.asunto+' | DOMUS TERRA',startdt:fmt(ini),enddt:fmt(fin),location:r.lugar||'',body:cuerpo});
+  if(cliente?.email)q.set('to',cliente.email);
+  window.open('https://outlook.office.com/calendar/action/compose?'+q.toString(),'_blank','noopener,noreferrer');
+}
+function guardarReunion(){
+  const val=id=>document.getElementById(id).value.trim();
+  const asunto=val('reu-asunto'),fecha=val('reu-fecha'),hora=val('reu-hora');
+  if(!asunto){mostrarToast('Ingrese el asunto de la reunión','error');return;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||!/^\d{2}:\d{2}$/.test(hora)){mostrarToast('Ingrese fecha y hora válidas','error');return;}
+  const id=val('reu-id')||('reu_'+Date.now()),origen=val('reu-proyecto-orig'),proyectoId=val('reu-proyecto'),clienteId=val('reu-cliente');
+  const r={id,asunto,fecha,hora,duracion:parseInt(val('reu-duracion'),10)||60,lugar:val('reu-lugar'),notas:val('reu-notas'),clienteId:clienteId||'',estado:'programada'};
+  const cliente=clienteId?getClientes().find(c=>c.id===clienteId):null;
+  const lista=getProyectos();
+  let proy=null;
+  if(origen||proyectoId){
+    if(origen){const po=lista.find(p=>p.id===origen);const prev=po?.reuniones?.find(x=>x.id===id);if(prev){r.estado=prev.estado||'programada';r.creadoEn=prev.creadoEn;}if(po)po.reuniones=(po.reuniones||[]).filter(x=>x.id!==id);}
+    if(proyectoId){proy=lista.find(p=>p.id===proyectoId);if(!proy){mostrarToast('Proyecto no encontrado','error');return;}
+      r.creadoEn=r.creadoEn||new Date().toISOString();proy.reuniones=[...(proy.reuniones||[]),r].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));}
+    setProyectos(lista);
+  }
+  cerrarModal('modal-reunion');
+  if(document.getElementById('reu-outlook').checked)erpReunionOutlook(r,cliente,proy);
+  mostrarToast(proy?'📅 Reunión registrada en el cronograma de '+(proy.nombre||'el proyecto'):'📅 Reunión enviada al calendario (sin proyecto, no queda en un cronograma)','success');
+  if(proyectoActualId&&(proyectoActualId===proyectoId||proyectoActualId===origen))renderReunionesProyecto();
+}
+function erpReunionEstado(r){
+  if(r.estado==='realizada')return ['✔ Realizada','#dcfce7','#15803d'];
+  if(r.estado==='cancelada')return ['✕ Cancelada','#f1f5f9','#64748b'];
+  const t=new Date(`${r.fecha}T${r.hora||'00:00'}:00`).getTime();
+  return t<Date.now()?['⚠ Pendiente de marcar','#fef3c7','#92400e']:['○ Programada','#dbeafe','#1d4ed8'];
+}
+function renderReunionesProyecto(){
+  const p=getProyecto(proyectoActualId),tb=document.getElementById('reuniones-tbody'),em=document.getElementById('reuniones-empty');
+  if(!p||!tb)return;
+  const rs=[...(p.reuniones||[])].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+  tb.textContent='';if(em)em.style.display=rs.length?'none':'block';
+  for(const r of rs){
+    const tr=document.createElement('tr'),[lbl,bg,fg]=erpReunionEstado(r);
+    const td=(txt,st)=>{const c=document.createElement('td');if(st)c.style.cssText=st;c.textContent=txt;tr.appendChild(c);return c;};
+    td(new Date(`${r.fecha}T12:00:00`).toLocaleDateString('es-GT',{day:'2-digit',month:'short',year:'numeric'})+' · '+(r.hora||''),'font-size:12px;white-space:nowrap;');
+    const ta=td(r.asunto||'—');ta.style.fontWeight='600';if(r.notas){const d=document.createElement('div');d.style.cssText='font-size:11px;color:#94a3b8;font-weight:400;';d.textContent=r.notas;ta.appendChild(d);}
+    td(r.lugar||'—','font-size:12px;');
+    const te=document.createElement('td'),sel=document.createElement('select');sel.className='form-control';sel.style.cssText=`font-size:11px;padding:2px 6px;background:${bg};color:${fg};`;
+    for(const [v,t2] of [['programada',lbl.includes('Pendiente')?lbl:'○ Programada'],['realizada','✔ Realizada'],['cancelada','✕ Cancelada']]){const o=document.createElement('option');o.value=v;o.textContent=t2;sel.appendChild(o);}
+    sel.value=r.estado||'programada';sel.addEventListener('change',()=>erpReunionCambiarEstado(r.id,sel.value));te.appendChild(sel);tr.appendChild(te);
+    const tacc=document.createElement('td');tacc.style.textAlign='center';
+    const b1=document.createElement('button');b1.className='btn btn-secondary';b1.style.cssText='padding:2px 8px;font-size:11px;';b1.textContent='✏️';b1.addEventListener('click',()=>abrirModalReunion({proyectoId:p.id,reunionId:r.id}));
+    const b2=document.createElement('button');b2.className='btn btn-secondary';b2.style.cssText='padding:2px 8px;font-size:11px;color:#dc2626;margin-left:4px;';b2.textContent='✕';b2.addEventListener('click',()=>eliminarReunion(r.id));
+    tacc.append(b1,b2);tr.appendChild(tacc);tb.appendChild(tr);
+  }
+}
+function erpReunionCambiarEstado(id,estado){
+  if(!['programada','realizada','cancelada'].includes(estado))return;
+  const lista=getProyectos(),p=lista.find(x=>x.id===proyectoActualId),r=p?.reuniones?.find(x=>x.id===id);if(!r)return;
+  r.estado=estado;setProyectos(lista);renderReunionesProyecto();
+}
+function eliminarReunion(id){
+  if(!confirm('¿Eliminar esta reunión del cronograma?\n\nSi ya envió la invitación por Outlook, cancélela también en su calendario.'))return;
+  const lista=getProyectos(),p=lista.find(x=>x.id===proyectoActualId);if(!p)return;
+  p.reuniones=(p.reuniones||[]).filter(x=>x.id!==id);setProyectos(lista);renderReunionesProyecto();mostrarToast('Reunión eliminada','success');
+}
+function erpFichaReunionesCliente(clienteId){
+  const wrap=document.getElementById('ficha-reuniones-wrap'),box=document.getElementById('ficha-reuniones');if(!wrap||!box)return;
+  const hoy=new Date().toISOString().slice(0,10);
+  const rs=getProyectos().flatMap(p=>(p.reuniones||[]).filter(r=>(r.clienteId===clienteId||p.clienteId===clienteId)&&r.estado!=='cancelada'&&r.fecha>=hoy).map(r=>({r,p})))
+    .sort((a,b)=>(a.r.fecha+a.r.hora).localeCompare(b.r.fecha+b.r.hora)).slice(0,5);
+  box.textContent='';wrap.style.display=rs.length?'':'none';
+  for(const {r,p} of rs){const d=document.createElement('div');d.style.marginBottom='4px';
+    d.textContent=`📅 ${new Date(r.fecha+'T12:00:00').toLocaleDateString('es-GT',{day:'2-digit',month:'short'})} ${r.hora} · ${r.asunto} — ${p.nombre||'Proyecto'}`;box.appendChild(d);}
 }
 
 function cambiarArchivoCliente(id){
@@ -26997,6 +27147,7 @@ function renderGanttProyecto() {
 
   /* Select renglones en modal */
   poblarSelectRenglones('act-renglon');
+  renderReunionesProyecto();
 
   if (acts.length === 0) {
     tbody.innerHTML = '';
