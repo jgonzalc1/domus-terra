@@ -43,6 +43,8 @@ jobs:
         run: node tests/reuniones.cjs
       - name: Test meeting invitations by email
         run: node tests/invitaciones-reunion.cjs
+      - name: Test dashboard budget from projects
+        run: node tests/dashboard-proyectos.cjs
       - name: Test corporate domain origins and links
         run: node tests/dominio-corporativo.cjs
       - name: Test architect portal access rules (local PostgreSQL)

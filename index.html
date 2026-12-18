@@ -11843,8 +11843,13 @@ function dashRenderPanels(){
 function renderDashboard() {
   const clientes = getClientes();
   const mats = allMateriales();
-  const totalPres = mats.reduce((s,m) => s + (parseFloat(m.presupuesto)||0), 0);
-  const totalUsado = mats.reduce((s,m) => s + (parseFloat(m.usado)||0), 0);
+  // Presupuesto y uso salen de los proyectos, con los mismos cálculos de la pantalla Proyectos.
+  const proyectos = getProyectos();
+  const presProy = new Map(proyectos.map(p => [p.id, calcPresupTotal(p.id)]));
+  const usoProy = new Map(proyectos.map(p => [p.id, calcCostoReal(p.id)]));
+  const totalPres = [...presProy.values()].reduce((s,v) => s + v, 0);
+  const totalUsado = [...usoProy.values()].reduce((s,v) => s + v, 0);
+  const proyCliente = id => proyectos.filter(p => p.clienteId === id);
   const saldo = totalPres - totalUsado;
   const pct = totalPres > 0 ? Math.round(totalUsado/totalPres*100) : 0;
 
@@ -11860,9 +11865,9 @@ function renderDashboard() {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--gris);padding:30px;">Sin clientes registrados</td></tr>`;
   } else {
     tbody.innerHTML = clientes.slice(0,5).map(c => {
-      const cm = getMateriales(c.id);
-      const cp = cm.reduce((s,m)=>s+(parseFloat(m.presupuesto)||0),0);
-      const cu = cm.reduce((s,m)=>s+(parseFloat(m.usado)||0),0);
+      const cps = proyCliente(c.id);
+      const cp = cps.reduce((s,p)=>s+(presProy.get(p.id)||0),0);
+      const cu = cps.reduce((s,p)=>s+(usoProy.get(p.id)||0),0);
       const pct2 = cp>0?Math.round(cu/cp*100):0;
       const [label,st]=clienteEstadoInfo(c);
       return `<tr>
@@ -11881,9 +11886,9 @@ function renderDashboard() {
   }
 
   // Charts ejecución y distribución
-  const labels = clientes.map(c => c.nombre.split(' ')[0]);
-  const dataPres = clientes.map(c => getMateriales(c.id).reduce((s,m)=>s+(parseFloat(m.presupuesto)||0),0));
-  const dataUsado = clientes.map(c => getMateriales(c.id).reduce((s,m)=>s+(parseFloat(m.usado)||0),0));
+  const labels = proyectos.map(p => String(p.nombre || 'Proyecto').slice(0, 24));
+  const dataPres = proyectos.map(p => presProy.get(p.id) || 0);
+  const dataUsado = proyectos.map(p => usoProy.get(p.id) || 0);
 
   if (chartEjecucion) chartEjecucion.destroy();
   const ctx1 = document.getElementById('chart-ejecucion').getContext('2d');
