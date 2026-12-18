@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     const cuerpo = (titulo1: string, intro: string) => '<div style="margin:0;padding:24px 12px;background:#F0F2F5;font-family:Arial,Helvetica,sans-serif;color:#0A0A0A">'
       + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px;overflow:hidden">'
       + '<tr><td style="background:#0F1623;padding:24px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
-      + (logo ? '<td style="padding:0 16px 0 0;vertical-align:middle"><div style="background:#FFFFFF;border-radius:6px;padding:8px 10px;display:inline-block"><img src="cid:logo-empresa" alt="' + html(empresaNombre) + '" height="56" style="display:block;height:56px;width:auto;max-width:180px;border:0"></div></td>' : "")
+      + (logo ? '<td style="padding:0 16px 0 0;vertical-align:middle"><img src="cid:logo-empresa" alt="' + html(empresaNombre) + '" height="64" style="display:block;height:64px;width:auto;max-width:180px;border:0"></td>' : "")
       + '<td style="vertical-align:middle"><p style="margin:0;color:#FFFFFF;font-size:20px;font-weight:bold;letter-spacing:2px">' + html(empresaNombre.toUpperCase()) + "</p>"
       + '<p style="margin:4px 0 0;color:#C9CED8;font-size:13px">' + (cancelar ? "Reunión cancelada" : "Invitación a reunión") + "</p></td></tr></table></td></tr>"
       + '<tr><td style="padding:32px"><h1 style="margin:0 0 16px;font-size:22px;color:#0F1623">' + html(titulo1) + "</h1>"
