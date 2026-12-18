@@ -4,7 +4,7 @@ const js=[...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script
 new vm.Script(js);
 const dir=path.resolve(__dirname,'../supabase/functions/erp-enviar-reunion');
 const fn=fs.readFileSync(path.join(dir,'index.ts'),'utf8');
-const sql=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261218210000_invitaciones_reunion.sql'),'utf8');
+const sql=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261218202537_invitaciones_reunion.sql'),'utf8');
 // Navegador: solo ids y acción; nunca correo ni contenido.
 assert.ok(js.includes("functions.invoke('erp-enviar-reunion',{body:{accion,empresa_id:empresa,proyecto_id:proyectoId,reunion_id:reunionId}})"));
 assert.ok(js.includes("erpReunionEnviarInvitacion(p.id,r.id,'cancelar')"));
