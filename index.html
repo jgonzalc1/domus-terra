@@ -27376,7 +27376,8 @@ function generarHTMLReporte(p) {
   /* — datos base — */
   const moneda  = p.moneda || 'Q';
   const estado  = {planificacion:'📋 Planificación',activo:'🟢 Activo',pausado:'🟡 Pausado',finalizado:'✅ Finalizado',cancelado:'🔴 Cancelado'}[p.estado] || p.estado;
-  const avance  = parseFloat(p.avance||0);
+  // Mismo avance que muestran Proyectos y el Cronograma: ponderado por la duración de las actividades.
+  const avance  = (p.actividades||[]).length ? calcAvanceGantt(p.id) : Math.round(parseFloat(p.avance||0));
   const avColor = avance>=80?'#166534':avance>=50?'#0369a1':avance>=25?'#b45309':'#64748b';
 
   /* — presupuesto (misma lógica que calcPresupTotal) — */
@@ -27396,7 +27397,7 @@ function generarHTMLReporte(p) {
 
   /* — cronograma — */
   const acts    = (p.actividades||[]);
-  const avProm  = acts.length ? Math.round(acts.reduce((s,a)=>s+(parseFloat(a.avance)||0),0)/acts.length) : avance;
+  const avProm  = avance;
 
   /* — reuniones del cronograma (no afectan el avance) — */
   const reus = [...(p.reuniones||[])].sort((x,y)=>((x.fecha||'')+(x.hora||'')).localeCompare((y.fecha||'')+(y.hora||'')));
