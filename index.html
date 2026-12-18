@@ -2286,7 +2286,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Cliente</label><select class="form-control" style="width:100%;box-sizing:border-box;" id="reu-cliente" onchange="erpReunionProyectosCliente()"><option value="">— Sin cliente —</option></select></div>
           <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Proyecto (cronograma donde queda registrada)</label><select class="form-control" style="width:100%;box-sizing:border-box;" id="reu-proyecto"><option value="">— Sin proyecto (solo calendario) —</option></select></div>
           <div style="grid-column:1/-1;"><label class="form-label" style="display:block;margin-bottom:4px;">Participantes y notas</label><textarea class="form-control" style="width:100%;box-sizing:border-box;" id="reu-notas" rows="3" maxlength="2000" placeholder="Asistentes, temas a tratar..."></textarea></div>
-          <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="reu-outlook" checked> Abrir Outlook para enviar la invitación</label>
+          <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="reu-outlook" checked> Enviar invitación de calendario por correo (al cliente y copia a usted)</label>
         </div>
       </div>
       <div class="modal-footer">
@@ -13489,15 +13489,39 @@ function guardarReunion(){
   const lista=getProyectos();
   let proy=null;
   if(origen||proyectoId){
-    if(origen){const po=lista.find(p=>p.id===origen);const prev=po?.reuniones?.find(x=>x.id===id);if(prev){r.estado=prev.estado||'programada';r.creadoEn=prev.creadoEn;}if(po)po.reuniones=(po.reuniones||[]).filter(x=>x.id!==id);}
+    if(origen){const po=lista.find(p=>p.id===origen);const prev=po?.reuniones?.find(x=>x.id===id);if(prev){r.estado=prev.estado||'programada';r.creadoEn=prev.creadoEn;if(prev.invitacion)r.invitacion=prev.invitacion;}if(po)po.reuniones=(po.reuniones||[]).filter(x=>x.id!==id);}
     if(proyectoId){proy=lista.find(p=>p.id===proyectoId);if(!proy){mostrarToast('Proyecto no encontrado','error');return;}
       r.creadoEn=r.creadoEn||new Date().toISOString();proy.reuniones=[...(proy.reuniones||[]),r].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));}
     setProyectos(lista);
   }
   cerrarModal('modal-reunion');
-  if(document.getElementById('reu-outlook').checked)erpReunionOutlook(r,cliente,proy);
-  mostrarToast(proy?'📅 Reunión registrada en el cronograma de '+(proy.nombre||'el proyecto'):'📅 Reunión enviada al calendario (sin proyecto, no queda en un cronograma)','success');
+  const enviar=document.getElementById('reu-outlook').checked;
+  if(enviar&&!proy)erpReunionOutlook(r,cliente,proy);
+  mostrarToast(proy?'📅 Reunión registrada en el cronograma de '+(proy.nombre||'el proyecto'):'📅 Sin proyecto, la reunión no queda en un cronograma: se abrió Outlook para enviarla','success');
   if(proyectoActualId&&(proyectoActualId===proyectoId||proyectoActualId===origen))renderReunionesProyecto();
+  if(enviar&&proy)erpReunionEnviarInvitacion(proy.id,r.id,'enviar');
+}
+let erpReunionEnviando=false;
+async function erpReunionEnviarInvitacion(proyectoId,reunionId,accion){
+  const empresa=erpTenantBridge.current()?.empresa;
+  if(erpReunionEnviando){mostrarToast('Ya se está enviando una invitación, espere un momento.','error');return false;}
+  if(!_sbClient||erpIdentityAal!=='aal2'||!empresa){mostrarToast('La reunión quedó guardada, pero enviar la invitación requiere una sesión segura con doble factor.','error');return false;}
+  erpReunionEnviando=true;
+  try{
+    if(typeof DB._pendingKeys==='function'&&DB._pendingKeys().length&&!erpAutoBusy&&!erpSyncManualBusy&&!erpSyncEnabling){
+      try{await erpSafeSyncAll({automatic:true});}catch(_){}
+    }
+    const res=await _sbClient.functions.invoke('erp-enviar-reunion',{body:{accion,empresa_id:empresa,proyecto_id:proyectoId,reunion_id:reunionId}});
+    let msg='';if(res.error){try{msg=(await res.error.context?.json())?.error||'';}catch(_){}throw Error(msg||'No se pudo enviar la invitación.');}
+    if(res.data?.estado!=='enviado')throw Error('No se pudo enviar la invitación.');
+    const lista=getProyectos(),p=lista.find(x=>x.id===proyectoId),r=p?.reuniones?.find(x=>x.id===reunionId);
+    if(r){r.invitacion={enviada:new Date().toISOString(),secuencia:Number(res.data.secuencia)||0,accion};setProyectos(lista);}
+    const quien=[res.data.cliente,res.data.copia_enviada?res.data.copia:''].filter(Boolean).map(String).join(' y ');
+    mostrarToast((accion==='cancelar'?'✉ Cancelación enviada a ':'✉ Invitación enviada a ')+(quien||'los destinatarios'),'success');
+    if(proyectoActualId===proyectoId)renderReunionesProyecto();
+    return true;
+  }catch(e){mostrarToast('La reunión quedó guardada, pero la invitación no se envió: '+e.message,'error');return false;}
+  finally{erpReunionEnviando=false;}
 }
 function erpReunionEstado(r){
   if(r.estado==='realizada')return ['✔ Realizada','#dcfce7','#15803d'];
@@ -13528,10 +13552,15 @@ function renderReunionesProyecto(){
 function erpReunionCambiarEstado(id,estado){
   if(!['programada','realizada','cancelada'].includes(estado))return;
   const lista=getProyectos(),p=lista.find(x=>x.id===proyectoActualId),r=p?.reuniones?.find(x=>x.id===id);if(!r)return;
+  const avisar=estado==='cancelada'&&r.estado!=='cancelada'&&r.invitacion&&r.invitacion.accion!=='cancelar'
+    &&confirm('Esta reunión ya tiene invitación enviada.\n\n¿Enviar la cancelación por correo al cliente y a usted?');
   r.estado=estado;setProyectos(lista);renderReunionesProyecto();
+  if(avisar)erpReunionEnviarInvitacion(p.id,r.id,'cancelar');
 }
 function eliminarReunion(id){
-  if(!confirm('¿Eliminar esta reunión del cronograma?\n\nSi ya envió la invitación por Outlook, cancélela también en su calendario.'))return;
+  const pr=getProyecto(proyectoActualId),ri=pr?.reuniones?.find(x=>x.id===id);
+  if(ri?.invitacion&&ri.estado!=='cancelada'){mostrarToast('Esta reunión tiene invitación enviada: márquela como Cancelada primero para avisar al cliente.','error');return;}
+  if(!confirm('¿Eliminar esta reunión del cronograma?\n\nSi envió la invitación desde Outlook, cancélela también en su calendario.'))return;
   const lista=getProyectos(),p=lista.find(x=>x.id===proyectoActualId);if(!p)return;
   p.reuniones=(p.reuniones||[]).filter(x=>x.id!==id);setProyectos(lista);renderReunionesProyecto();mostrarToast('Reunión eliminada','success');
 }
