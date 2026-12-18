@@ -37,6 +37,8 @@ jobs:
         run: node tests/sincronizacion-auto.cjs
       - name: Test journal entries in bank reconciliation
         run: node tests/diario-conciliacion.cjs
+      - name: Test meetings in project report
+        run: node tests/reporte-reuniones.cjs
       - name: Test monthly bank statement balance
         run: node tests/saldo-banco-mes.cjs
       - name: Test meetings in project schedule
