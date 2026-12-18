@@ -13,3 +13,4 @@ psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -f "$here/stub.sql" postgres
 psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion="$root/supabase/migrations/20261215035609_portal_arquitectos_acceso.sql" -f "$here/pruebas.sql" postgres
 psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion2="$root/supabase/migrations/20261215041454_portal_avance_bitacora.sql" -f "$here/pruebas-avance.sql" postgres
 psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion3="$root/supabase/migrations/20261215043136_portal_reportes_automaticos.sql" -f "$here/pruebas-automaticos.sql" postgres
+psql -h "$sock" -U postgres -v ON_ERROR_STOP=1 -q -o /dev/null -v migracion4="$root/supabase/migrations/20261218214934_portal_sin_doble_factor.sql" -f "$here/pruebas-sin-doble-factor.sql" postgres
