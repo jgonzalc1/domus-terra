@@ -149,3 +149,10 @@ article.nota.portal{border-left:3px solid #F59E0B}
  .tabla-envoltura td.num{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){.barra-relleno{transition:none}}
+/* Doble factor desde el teléfono */
+.boton-app{display:block;text-align:center;background:#1A56DB;color:#fff;text-decoration:none;font-weight:600;border-radius:8px;padding:12px 14px;margin:8px 0 12px}
+.clave-manual{font-size:13px;margin:6px 0 2px;word-break:break-all}
+.clave-manual code{font-size:14px;letter-spacing:.06em;user-select:all}
+.acceso-card .ayuda{font-size:13px;color:#475569;margin:6px 0 10px}
+.solo-movil{display:none}
+@media (max-width:760px),(pointer:coarse){.solo-movil{display:block}.solo-escritorio{display:none}.acceso-card #qr{width:140px;height:140px}}

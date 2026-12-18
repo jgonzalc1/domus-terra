@@ -48,8 +48,14 @@ async function segundoFactor(){
  if(nivel.currentLevel==='aal2'){await entrar();return;}
  const lista=await ok(sb.auth.mfa.listFactors());factor=lista.totp.find(f=>f.status==='verified')?.id||null;
  if(!factor){
+  // Un intento anterior sin terminar deja un factor «unverified» con el mismo nombre y bloquea el nuevo registro.
+  for(const f of (lista.all||[]))if(f.factor_type==='totp'&&f.status==='unverified')await sb.auth.mfa.unenroll({factorId:f.id}).catch(()=>null);
   const a=await ok(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra Portal'}));
-  factor=a.id;$('secreto').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;$('enrolar').hidden=false;
+  factor=a.id;$('secreto').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;
+  // En el teléfono no se puede escanear la propia pantalla: enlace que abre la app de autenticación y botón para copiar la clave.
+  const uri=typeof a.totp.uri==='string'&&a.totp.uri.startsWith('otpauth://totp/')?a.totp.uri:'';
+  $('abrir-app').hidden=!uri;if(uri)$('abrir-app').href=uri;
+  $('enrolar').hidden=false;
   acceso('Proteja su cuenta','Configure el doble factor. Lo pediremos cada vez que ingrese.','f-mfa');return;
  }
  acceso('Doble factor','Escriba el código de 6 dígitos de su aplicación de autenticación.','f-mfa');
@@ -292,6 +298,9 @@ async function enviarBitacora(e){
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────────────────────────────────
+$('copiar-clave')?.addEventListener('click',async()=>{const s=$('secreto').textContent.trim();if(!s)return;
+ try{await navigator.clipboard.writeText(s);$('copiar-clave').textContent='✓ Clave copiada';}catch(_){const r=document.createRange();r.selectNodeContents($('secreto'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('copiar-clave').textContent='Clave seleccionada: cópiela';}
+ setTimeout(()=>{$('copiar-clave').textContent='Copiar clave';},4000);});
 for(const ev of ['pointerdown','keydown','scroll','touchstart'])addEventListener(ev,()=>{ultimaActividad=Date.now();},{passive:true});
 setInterval(()=>{if(!$('app').hidden&&Date.now()-ultimaActividad>INACTIVIDAD_MS)salir('La sesión se cerró por inactividad.');},60000);
 
