@@ -35,7 +35,17 @@ const ESTADOS_OC={aprobada:'Aprobada',recibida_parcial:'Recibida parcial',recibi
 const ESTADOS_GASTO={pagado:'Pagado',pendiente:'Por pagar'};
 
 // ── Acceso ────────────────────────────────────────────────────────────────────────────────────────────
-function formulario(nombre){for(const id of ['f-login','f-clave','f-mfa','f-recuperar'])$(id).hidden=id!==nombre;}
+function formulario(nombre){for(const id of ['f-login','f-clave','f-mfa','f-recuperar'])$(id).hidden=id!==nombre;$('captcha').hidden=!['f-login','f-recuperar'].includes(nombre);if(!$('captcha').hidden)cargarCaptcha();}
+// Verificación de Cloudflare Turnstile: Supabase Auth la exige para ingresar con contraseña y para recuperar la contraseña.
+const TURNSTILE='0x4AAAAAAGpNAS7MHTXp14_c';let captchaToken='',captchaWidget=null,captchaCargando=false;
+function cargarCaptcha(){
+ if(captchaWidget!==null||captchaCargando)return;captchaCargando=true;
+ const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;
+ s.onload=()=>{try{captchaWidget=window.turnstile.render($('captcha'),{sitekey:TURNSTILE,size:'flexible',language:'es',callback:t=>{captchaToken=t;},'expired-callback':()=>{captchaToken='';},'error-callback':()=>{captchaToken='';}});}catch(_){$('acceso-error').textContent='No se pudo cargar la verificación de seguridad. Recargue la página.';}};
+ s.onerror=()=>{captchaCargando=false;$('acceso-error').textContent='No se pudo cargar la verificación de seguridad. Revise su conexión y recargue la página.';};
+ document.head.append(s);
+}
+function tomarCaptcha(){const t=captchaToken;if(!t)throw {mensaje:'Espere a que termine la verificación de seguridad (el recuadro de Cloudflare) e intente de nuevo.'};captchaToken='';if(captchaWidget!==null)window.turnstile?.reset(captchaWidget);return t;}
 function acceso(titulo,mensaje,form){$('app').hidden=true;$('acceso').hidden=false;$('acceso-titulo').textContent=titulo;$('acceso-mensaje').textContent=mensaje;formulario(form);}
 function limpiar(){for(const id of ['clave1','clave2','login-clave','codigo'])$(id).value='';$('secreto').textContent='';$('qr').removeAttribute('src');$('enrolar').hidden=true;}
 async function paso(fn){
@@ -48,8 +58,14 @@ async function segundoFactor(){
  if(nivel.currentLevel==='aal2'){await entrar();return;}
  const lista=await ok(sb.auth.mfa.listFactors());factor=lista.totp.find(f=>f.status==='verified')?.id||null;
  if(!factor){
+  // Un intento anterior sin terminar deja un factor «unverified» con el mismo nombre y bloquea el nuevo registro.
+  for(const f of (lista.all||[]))if(f.factor_type==='totp'&&f.status==='unverified')await sb.auth.mfa.unenroll({factorId:f.id}).catch(()=>null);
   const a=await ok(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra Portal'}));
-  factor=a.id;$('secreto').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;$('enrolar').hidden=false;
+  factor=a.id;$('secreto').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;
+  // En el teléfono no se puede escanear la propia pantalla: enlace que abre la app de autenticación y botón para copiar la clave.
+  const uri=typeof a.totp.uri==='string'&&a.totp.uri.startsWith('otpauth://totp/')?a.totp.uri:'';
+  $('abrir-app').hidden=!uri;if(uri)$('abrir-app').href=uri;
+  $('enrolar').hidden=false;
   acceso('Proteja su cuenta','Configure el doble factor. Lo pediremos cada vez que ingrese.','f-mfa');return;
  }
  acceso('Doble factor','Escriba el código de 6 dígitos de su aplicación de autenticación.','f-mfa');
@@ -61,7 +77,7 @@ async function salir(mensaje){
 }
 
 $('f-login').addEventListener('submit',e=>{e.preventDefault();paso(async()=>{
- await ok(sb.auth.signInWithPassword({email:$('login-email').value.trim(),password:$('login-clave').value}));limpiar();await segundoFactor();});});
+ const captchaTok=tomarCaptcha();await ok(sb.auth.signInWithPassword({email:$('login-email').value.trim(),password:$('login-clave').value,options:{captchaToken:captchaTok}}));limpiar();await segundoFactor();});});
 $('f-clave').addEventListener('submit',e=>{e.preventDefault();paso(async()=>{
  const a=$('clave1').value,b=$('clave2').value;
  if(a.length<12||a!==b)throw {mensaje:'Use al menos 12 caracteres y escriba la misma contraseña dos veces.'};
@@ -70,7 +86,7 @@ $('f-mfa').addEventListener('submit',e=>{e.preventDefault();paso(async()=>{
  if(!factor)throw Error();const c=await ok(sb.auth.mfa.challenge({factorId:factor}));
  await ok(sb.auth.mfa.verify({factorId:factor,challengeId:c.id,code:$('codigo').value.trim()}));limpiar();await entrar();});});
 $('f-recuperar').addEventListener('submit',e=>{e.preventDefault();paso(async()=>{
- await ok(sb.auth.resetPasswordForEmail($('rec-email').value.trim(),{redirectTo:PORTAL}));
+ const captchaTok=tomarCaptcha();await ok(sb.auth.resetPasswordForEmail($('rec-email').value.trim(),{redirectTo:PORTAL,captchaToken:captchaTok}));
  acceso('Revise su correo','Si el correo está registrado, recibirá un enlace para elegir una contraseña nueva.','f-login');});});
 $('olvide').addEventListener('click',()=>{$('rec-email').value=$('login-email').value;acceso('Recuperar contraseña','Le enviaremos un enlace a su correo.','f-recuperar');});
 $('volver').addEventListener('click',()=>acceso('Ingresar','Ingrese con su correo, su contraseña y su código de doble factor.','f-login'));
@@ -292,6 +308,9 @@ async function enviarBitacora(e){
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────────────────────────────────
+$('copiar-clave')?.addEventListener('click',async()=>{const s=$('secreto').textContent.trim();if(!s)return;
+ try{await navigator.clipboard.writeText(s);$('copiar-clave').textContent='✓ Clave copiada';}catch(_){const r=document.createRange();r.selectNodeContents($('secreto'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('copiar-clave').textContent='Clave seleccionada: cópiela';}
+ setTimeout(()=>{$('copiar-clave').textContent='Copiar clave';},4000);});
 for(const ev of ['pointerdown','keydown','scroll','touchstart'])addEventListener(ev,()=>{ultimaActividad=Date.now();},{passive:true});
 setInterval(()=>{if(!$('app').hidden&&Date.now()-ultimaActividad>INACTIVIDAD_MS)salir('La sesión se cerró por inactividad.');},60000);
 
