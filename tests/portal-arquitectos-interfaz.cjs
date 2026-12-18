@@ -74,5 +74,5 @@ assert.doesNotMatch(idx,/id="cfg-equipo-reportes"/,'la bandeja manual ya no exis
 assert.match(js,/signInWithPassword\(\{email:[^}]*password:[^}]*,options:\{captchaToken:captchaTok\}\}\)/);
 assert.ok(js.includes("{redirectTo:PORTAL,captchaToken:captchaTok}"));
 // Un factor TOTP sin verificar se elimina antes de registrar otro (evita el choque de nombre).
-assert.ok(js.indexOf("status==='unverified'")>0&&js.indexOf("status==='unverified'")<js.indexOf('sb.auth.mfa.enroll('));
+assert.ok(js.includes('async function segundoFactor(){await entrar();}'),'portal sin doble factor');
 console.log('OK: portal de arquitectos (interfaz, equipo de obra e invitación).');

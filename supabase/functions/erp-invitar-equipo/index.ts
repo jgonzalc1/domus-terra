@@ -33,17 +33,15 @@ function plantilla(nueva:boolean,enlace:string):string{
  const pasos=[
   nueva?paso(1,"Active su cuenta","Presione el botón <strong>«Activar mi cuenta»</strong> de este correo y cree una contraseña de al menos 12 caracteres. Use una contraseña exclusiva para Domus Terra."):
    paso(1,"Ingrese al portal","Presione <strong>«Abrir el portal»</strong> e ingrese con su correo y su contraseña."),
-  nueva?paso(2,"Configure el doble factor","Instale en su teléfono una app de autenticación gratuita (Google Authenticator o Microsoft Authenticator). En la app, elija <em>Agregar cuenta</em> y escanee el código QR que muestra el portal; si está en el mismo teléfono, copie el código de texto. Escriba en el portal los 6 dígitos que muestra la app. Desde entonces, cada vez que ingrese le pedirá su contraseña y el código de la app."):
-   paso(2,"Escriba su código de seguridad","Abra su app de autenticación y escriba los 6 dígitos que muestra para Domus Terra."),
-  paso(3,"Elija su proyecto","Verá solo los proyectos que el administrador le asignó. En <strong>Resumen</strong>, <strong>Presupuesto</strong>, <strong>Cronograma</strong>, <strong>Compras</strong> y <strong>Bitácora</strong> consulta la información del proyecto."),
-  paso(4,"Reporte el avance","Abra <strong>Reportar</strong>, elija la actividad, mueva la barra hasta el porcentaje real de avance y, si hace falta, agregue una nota. Presione <strong>«Enviar avance»</strong>."),
-  paso(5,"Registre la bitácora con fotos","En <strong>Reportar</strong>, complete la fecha, el clima, el personal presente, lo que se hizo y las incidencias. Presione <strong>«📷 Agregar fotos»</strong> para tomar fotos con la cámara o elegirlas de la galería (hasta 10 por registro; se reducen solas para que suban rápido aunque la señal sea débil). Presione <strong>«Enviar bitácora»</strong> y espere el mensaje de confirmación."),
-  paso(6,"Listo","Lo que envía se incorpora al proyecto en el ERP de Domus Terra. En la sección <strong>Reportar</strong> ve el estado de cada envío; si el administrador anula alguno, también lo verá ahí."),
+  paso(2,"Elija su proyecto","Verá solo los proyectos que el administrador le asignó. En <strong>Resumen</strong>, <strong>Presupuesto</strong>, <strong>Cronograma</strong>, <strong>Compras</strong> y <strong>Bitácora</strong> consulta la información del proyecto."),
+  paso(3,"Reporte el avance","Abra <strong>Reportar</strong>, elija la actividad, mueva la barra hasta el porcentaje real de avance y, si hace falta, agregue una nota. Presione <strong>«Enviar avance»</strong>."),
+  paso(4,"Registre la bitácora con fotos","En <strong>Reportar</strong>, complete la fecha, el clima, el personal presente, lo que se hizo y las incidencias. Presione <strong>«📷 Agregar fotos»</strong> para tomar fotos con la cámara o elegirlas de la galería (hasta 10 por registro; se reducen solas para que suban rápido aunque la señal sea débil). Presione <strong>«Enviar bitácora»</strong> y espere el mensaje de confirmación."),
+  paso(5,"Listo","Lo que envía se incorpora al proyecto en el ERP de Domus Terra. En la sección <strong>Reportar</strong> ve el estado de cada envío; si el administrador anula alguno, también lo verá ahí."),
  ].join("");
  const consejos=lista([
   "En el teléfono, abra el portal y use <em>Compartir → Agregar a pantalla de inicio</em> (iPhone) o <em>⋮ → Agregar a la pantalla principal</em> (Android) para abrirlo como una app.",
   "Por seguridad, la sesión se cierra sola tras 30 minutos sin uso.",
-  "La cuenta es personal: no la comparta. Si cambia de teléfono o pierde el acceso a la app de autenticación, avise al administrador de Domus Terra.",
+  "La cuenta es personal: no la comparta. Si olvida su contraseña, use «Olvidé mi contraseña» en el portal.",
  ]);
  const titulo=nueva?"Le invitamos al Portal del Arquitecto":"Tiene proyectos asignados";
  const intro=nueva?"Domus Terra le dio acceso a uno o más proyectos de construcción en el Portal del Arquitecto, una herramienta para dar seguimiento a la obra desde la computadora o el teléfono."
