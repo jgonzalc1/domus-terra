@@ -15226,6 +15226,7 @@ function eliminarMovBanco(id) {
   if(mov.igssPagoId){mostrarToast('Pago IGSS vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.planillaId){mostrarToast('Pago de nómina vinculado: requiere reversión bancaria validada','error');return;}
   if(mov.reciboId){mostrarToast('Cobro vinculado: revierta desde el recibo en Ingresos.','error');return;}
+  if(mov.origen==='diario'){mostrarToast('Movimiento generado desde una partida de diario: anúlela o edítela en el Libro Diario.','error');return;}
 
   const tieneGasto        = !!mov.referenciaGastoId;
   const esTransferencia   = !!mov.transferenciaId;
@@ -15572,6 +15573,7 @@ function desmarcarTodosConciliados() {
 }
 
 function renderConciliacion() {
+  erpSincronizarDiarioBancos();
   const bancoId = bancoPanelActualId;
   if (!bancoId) return;
   const banco = getBancos().find(b => b.id === bancoId);
@@ -15885,6 +15887,7 @@ function imprimirConciliacion() {
 }
 
 function renderDetalleBanco() {
+  erpSincronizarDiarioBancos();
   const bancoId = bancoPanelActualId;
   if (!bancoId) return;
   const banco = getBancos().find(b => b.id === bancoId);
@@ -20013,6 +20016,58 @@ function abrirModalAsiento(id) {
   abrirModal('modal-asiento');
 }
 
+// Partidas de diario manuales que usan la cuenta contable de un banco: generan su
+// movimiento bancario (origen 'diario') para que aparezcan en la conciliación.
+// No crea asientos ni cambia importes; solo refleja la partida en el auxiliar de bancos.
+function erpDiarioEsManual(a){
+  return !!a&&typeof a.id==='string'&&a.id.startsWith('asi_')&&!a.origen&&!a.movBancoId&&!a.tipo&&
+    !a.planillaId&&!a.igssPagoId&&!a.isrPagoId&&!a.honPagoId&&!a.reciboId&&!a.gastoId&&!a.ingresoId;
+}
+function erpDiarioBancoDeCuenta(cuentaId,cuentas,bancos){
+  const c=(cuentas||[]).find(x=>x.id===cuentaId||x.codigo===cuentaId);
+  if(!c)return null;
+  const hits=(bancos||[]).filter(b=>{const k=b.cuentaContable||b.cuentaContableId;return k&&(k===c.codigo||k===c.id);});
+  return hits.length===1?hits[0]:null;
+}
+function erpDiarioMovimientosEsperados(a,cuentas,bancos){
+  if(!erpDiarioEsManual(a)||a.anulado)return [];
+  const monto=Number(a.monto)||0;if(monto<=0)return [];
+  const bD=erpDiarioBancoDeCuenta(a.debitoId,cuentas,bancos),bC=erpDiarioBancoDeCuenta(a.creditoId,cuentas,bancos);
+  const out=[];
+  if(bD)out.push({banco:bD,tipo:'deposito'});
+  if(bC&&(!bD||bC.id!==bD.id))out.push({banco:bC,tipo:'egreso'});
+  return out.map(x=>({id:'diario_'+a.id+'_'+x.banco.id,bancoId:x.banco.id,tipo:x.tipo,fecha:a.fecha,monto,
+    descripcion:'Partida de diario #'+(a.numero||'')+': '+(a.descripcion||''),referencia:a.referencia||'',
+    asientoId:a.id,origen:'diario',generadoAuto:true}));
+}
+// Devuelve el movimiento bancario conciliado que bloquea cambiar la partida, si existe.
+function erpDiarioMovConciliado(asientoId){
+  return getMovBancos().find(m=>m.origen==='diario'&&m.asientoId===asientoId&&!m.anulado&&m.conciliado)||null;
+}
+function erpSincronizarDiarioBancos(){
+  try{
+    const bancos=getBancos();if(!bancos.length)return false;
+    const cuentas=getCuentas()||[],asientos=getAsientos(),movs=getMovBancos();
+    const porId=new Map(movs.map(m=>[m.id,m]));
+    const esperados=new Map();
+    for(const a of asientos)for(const e of erpDiarioMovimientosEsperados(a,cuentas,bancos))esperados.set(e.id,e);
+    let cambios=false;
+    for(const e of esperados.values()){
+      const m=porId.get(e.id);
+      if(!m){movs.push({...e,notas:'Generado automáticamente desde el Libro Diario',conciliado:false,anulado:false,creadoEn:new Date().toISOString()});cambios=true;continue;}
+      if(m.conciliado)continue; // conciliado: no se toca
+      const campos=['bancoId','tipo','fecha','monto','descripcion','referencia'];
+      if(m.anulado||campos.some(k=>m[k]!==e[k])){Object.assign(m,e,{anulado:false});cambios=true;}
+    }
+    for(const m of movs){
+      if(m.origen!=='diario'||m.anulado||m.conciliado||esperados.has(m.id))continue;
+      m.anulado=true;m.fechaAnulacion=new Date().toISOString();cambios=true;
+    }
+    if(cambios)setMovBancos(movs);
+    return cambios;
+  }catch(e){console.warn('Sincronización diario-bancos omitida',e);return false;}
+}
+
 function guardarAsiento() {
   if(!erpPlanRequire('contabilidad'))return;
   const id          = document.getElementById('asiento-id').value.trim();
@@ -20044,6 +20099,7 @@ function guardarAsiento() {
 
   const asientos = getAsientos();
   if(id&&asientos.some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId||a.honPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: no se permite editar la partida por separado.','error');return;}
+  if(id&&erpDiarioMovConciliado(id)){mostrarToast('Esta partida ya está conciliada en el banco. Desmarque la conciliación antes de editarla.','error');return;}
   if (id) {
     const idx = asientos.findIndex(a => a.id === id);
     if (idx !== -1) {
@@ -20066,6 +20122,7 @@ function guardarAsiento() {
   }
 
   setAsientos(asientos);
+  erpSincronizarDiarioBancos();
   cerrarModal('modal-asiento');
   renderDiario();
 }
@@ -20080,6 +20137,7 @@ function anularAsiento(id) {
   if(a.isrPagoId){mostrarToast('Pago ISR laboral vinculado: no anule su partida por separado. Requiere reversión autorizada.','error');return;}
   if(a.igssPagoId){mostrarToast('Pago IGSS vinculado: no anule sus partidas por separado. Requiere reversión autorizada.','error');return;}
   if(a.planillaId){mostrarToast('Use el flujo de planilla; no anule asientos individuales de nómina','error');return;}
+  if(erpDiarioMovConciliado(a.id)){mostrarToast('Esta partida ya está conciliada en el banco. Desmarque la conciliación antes de anularla.','error');return;}
   // Control período cerrado en anulación
   if (a.fecha) {
     const periodo = a.fecha.substring(0, 7);
@@ -20093,6 +20151,7 @@ function anularAsiento(id) {
     x.id === id ? { ...x, anulado: true, fechaAnulacion: new Date().toISOString() } : x
   );
   setAsientos(actualizados);
+  erpSincronizarDiarioBancos();
   renderDiario();
   mostrarToast('⊘ Asiento anulado y conservado en historial', 'info');
 }
