@@ -53,27 +53,13 @@ async function paso(fn){
  try{await fn();}catch(e){$('acceso-error').textContent=e?.mensaje||'No se pudo completar el paso. Verifique los datos e intente de nuevo.';}
  finally{ocupado=false;document.querySelectorAll('#acceso button').forEach(b=>b.disabled=false);}
 }
-async function segundoFactor(){
- const nivel=await ok(sb.auth.mfa.getAuthenticatorAssuranceLevel());
- if(nivel.currentLevel==='aal2'){await entrar();return;}
- const lista=await ok(sb.auth.mfa.listFactors());factor=lista.totp.find(f=>f.status==='verified')?.id||null;
- if(!factor){
-  // Un intento anterior sin terminar deja un factor «unverified» con el mismo nombre y bloquea el nuevo registro.
-  for(const f of (lista.all||[]))if(f.factor_type==='totp'&&f.status==='unverified')await sb.auth.mfa.unenroll({factorId:f.id}).catch(()=>null);
-  const a=await ok(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Domus Terra Portal'}));
-  factor=a.id;$('secreto').textContent=a.totp.secret;if(a.totp.qr_code?.startsWith('data:image/svg+xml'))$('qr').src=a.totp.qr_code;
-  // En el teléfono no se puede escanear la propia pantalla: enlace que abre la app de autenticación y botón para copiar la clave.
-  const uri=typeof a.totp.uri==='string'&&a.totp.uri.startsWith('otpauth://totp/')?a.totp.uri:'';
-  $('abrir-app').hidden=!uri;if(uri)$('abrir-app').href=uri;
-  $('enrolar').hidden=false;
-  acceso('Proteja su cuenta','Configure el doble factor. Lo pediremos cada vez que ingrese.','f-mfa');return;
- }
- acceso('Doble factor','Escriba el código de 6 dígitos de su aplicación de autenticación.','f-mfa');
-}
+// El portal de arquitectos entra con correo, contraseña y captcha (decisión del propietario, 18-dic-2026).
+// El doble factor sigue obligatorio para el administrador en el ERP.
+async function segundoFactor(){await entrar();}
 async function salir(mensaje){
  generacion++;proyectos=[];actual=null;datos=null;limpiarVistas();
  try{await sb.auth.signOut({scope:'local'});}catch(_){}
- limpiar();acceso('Ingresar',mensaje||'Ingrese con su correo, su contraseña y su código de doble factor.','f-login');
+ limpiar();acceso('Ingresar',mensaje||'Ingrese con su correo y su contraseña.','f-login');
 }
 
 $('f-login').addEventListener('submit',e=>{e.preventDefault();paso(async()=>{
@@ -89,7 +75,7 @@ $('f-recuperar').addEventListener('submit',e=>{e.preventDefault();paso(async()=>
  const captchaTok=tomarCaptcha();await ok(sb.auth.resetPasswordForEmail($('rec-email').value.trim(),{redirectTo:PORTAL,captchaToken:captchaTok}));
  acceso('Revise su correo','Si el correo está registrado, recibirá un enlace para elegir una contraseña nueva.','f-login');});});
 $('olvide').addEventListener('click',()=>{$('rec-email').value=$('login-email').value;acceso('Recuperar contraseña','Le enviaremos un enlace a su correo.','f-recuperar');});
-$('volver').addEventListener('click',()=>acceso('Ingresar','Ingrese con su correo, su contraseña y su código de doble factor.','f-login'));
+$('volver').addEventListener('click',()=>acceso('Ingresar','Ingrese con su correo y su contraseña.','f-login'));
 $('salir').addEventListener('click',()=>salir());
 
 // ── Portal ────────────────────────────────────────────────────────────────────────────────────────────
@@ -328,6 +314,6 @@ setInterval(()=>{if(!$('app').hidden&&Date.now()-ultimaActividad>INACTIVIDAD_MS)
   return;
  }
  try{const s=await ok(sb.auth.getSession());if(s.session){await paso(segundoFactor);return;}}catch(_){}
- acceso('Ingresar','Ingrese con su correo, su contraseña y su código de doble factor.','f-login');
+ acceso('Ingresar','Ingrese con su correo y su contraseña.','f-login');
 })();
 })();
