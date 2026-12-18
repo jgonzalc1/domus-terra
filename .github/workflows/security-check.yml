@@ -35,6 +35,8 @@ jobs:
         run: node tests/envio-documentos.cjs
       - name: Test automatic sync resume
         run: node tests/sincronizacion-auto.cjs
+      - name: Test journal entries in bank reconciliation
+        run: node tests/diario-conciliacion.cjs
       - name: Test corporate domain origins and links
         run: node tests/dominio-corporativo.cjs
       - name: Test architect portal access rules (local PostgreSQL)
