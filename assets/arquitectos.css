@@ -156,3 +156,4 @@ article.nota.portal{border-left:3px solid #F59E0B}
 .acceso-card .ayuda{font-size:13px;color:#475569;margin:6px 0 10px}
 .solo-movil{display:none}
 @media (max-width:760px),(pointer:coarse){.solo-movil{display:block}.solo-escritorio{display:none}.acceso-card #qr{width:140px;height:140px}}
+.captcha{margin:10px 0 4px;min-height:65px}

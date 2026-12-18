@@ -5,7 +5,7 @@ const leer=f=>fs.readFileSync(f,'utf8');
 const html=leer('arquitectos.html'),js=leer('assets/arquitectos.js'),eq=leer('assets/equipo-obra.js'),fn=leer('supabase/functions/erp-invitar-equipo/index.ts'),idx=leer('index.html');
 
 // Portal: CSP estricta, SRI en la librería, solo clave publicable y solo RPC del portal.
-assert.match(html,/Content-Security-Policy" content="default-src 'self'; script-src 'self' https:\/\/cdn\.jsdelivr\.net; style-src 'self';/);
+assert.match(html,/Content-Security-Policy" content="default-src 'self'; script-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/challenges\.cloudflare\.com; frame-src https:\/\/challenges\.cloudflare\.com; style-src 'self';/);
 assert.match(html,/supabase-js@2\.120\.0\/dist\/umd\/supabase\.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV\/x7cWDxfdXmNBaNj1lio1MV"/);
 assert.doesNotMatch(html,/<script>(?!<\/script>)/,'sin scripts en línea');
 for(const src of [js,eq]){
@@ -70,4 +70,9 @@ assert.match(idx,/id="bitacora-portal-avances"/);
 assert.match(idx,/window\.erpPortalAnularBitacora\(portalId\)/);
 assert.match(idx,/data-portal-ruta="\$\{erpIdentityHtml\(r\)\}"/);
 assert.doesNotMatch(idx,/id="cfg-equipo-reportes"/,'la bandeja manual ya no existe');
+// Supabase Auth exige captcha: el ingreso y la recuperación envían el token de Turnstile.
+assert.match(js,/signInWithPassword\(\{email:[^}]*password:[^}]*,options:\{captchaToken:captchaTok\}\}\)/);
+assert.ok(js.includes("{redirectTo:PORTAL,captchaToken:captchaTok}"));
+// Un factor TOTP sin verificar se elimina antes de registrar otro (evita el choque de nombre).
+assert.ok(js.indexOf("status==='unverified'")>0&&js.indexOf("status==='unverified'")<js.indexOf('sb.auth.mfa.enroll('));
 console.log('OK: portal de arquitectos (interfaz, equipo de obra e invitación).');
