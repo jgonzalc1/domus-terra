@@ -3700,7 +3700,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" id="cfg-auto-enable" onclick="erpEnableAutoSync()">Activar guardado automático</button>
             <button class="btn btn-secondary" id="cfg-auto-save-now" onclick="erpSaveNow()" disabled>Guardar cambios ahora</button>
-            <button class="btn btn-secondary" onclick="erpDisableAutoSync()">Pausar</button>
+            <button class="btn btn-secondary" onclick="erpDisableAutoSync('user')">Pausar</button>
             <button class="btn btn-secondary" id="cfg-quote-repair" onclick="erpRepairQuotesFromBackup()">Conciliar cotizaciones</button>
           </div>
           <p id="cfg-auto-result" role="status" aria-live="polite" style="font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap;margin:10px 0 0;"></p>
@@ -7524,8 +7524,8 @@ async function erpTenantHydrate(actor,version){
    if(Object.hasOwn(ERP_F4_SNAPSHOTS,k)){if(local.length>1)throw Error('Configuración contable duplicada');for(const key of ERP_F4_SNAPSHOTS[k])writes[key]=null;if(local.length){if(k==='cierres_contables'){writes.dt_cierres=JSON.stringify(local[0].periodos);writes.dt_periodos_cerrados=JSON.stringify(Object.keys(local[0].periodos).filter(x=>local[0].periodos[x].cerrado).sort());}else{writes.dt_presupuesto_contable=JSON.stringify(local[0].presupuesto);writes.dt_presupuesto_bloqueado=String(local[0].bloqueado);}}}
    else{writes['dt_'+k]=JSON.stringify(local);if(ERP_LEGACY_KEYS[k])writes[ERP_LEGACY_KEYS[k]]=JSON.stringify(local);}
  }
- const control=['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_production_hydrated','dt_production_plan_scope'],previous=Object.fromEntries([...Object.keys(writes),...control].map(k=>[k,erpLocalStorage.getItem(k)]));
- try{if(version!==erpAuthGeneration||await erpCloudActor()!==actor)throw Error('La sesión cambió');for(const [k,v] of Object.entries(writes))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);for(const k of ERP_SYNC_ORDER)verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));erpLocalStorage.setItem('dt_sync_pending','[]');erpLocalStorage.setItem('dt_sync_auto','false');erpLocalStorage.setItem('dt_sync_owner',actor);erpLocalStorage.setItem('dt_production_hydrated',scope.empresa);erpLocalStorage.setItem('dt_production_plan_scope',planFingerprint);}
+ const control=['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_sync_paused','dt_production_hydrated','dt_production_plan_scope'],previous=Object.fromEntries([...Object.keys(writes),...control].map(k=>[k,erpLocalStorage.getItem(k)]));
+ try{if(version!==erpAuthGeneration||await erpCloudActor()!==actor)throw Error('La sesión cambió');for(const [k,v] of Object.entries(writes))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);for(const k of ERP_SYNC_ORDER)verified[k]=erpFingerprint(erpReadLocalStrict(k));erpLocalStorage.setItem('dt_sync_remote',JSON.stringify(bases));erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));erpLocalStorage.setItem('dt_sync_pending','[]');erpLocalStorage.setItem('dt_sync_auto','true');erpLocalStorage.removeItem('dt_sync_paused');erpLocalStorage.setItem('dt_sync_owner',actor);erpLocalStorage.setItem('dt_production_hydrated',scope.empresa);erpLocalStorage.setItem('dt_production_plan_scope',planFingerprint);}
  catch(e){if(erpTenantBridge.current())for(const [k,v] of Object.entries(previous))v===null?erpLocalStorage.removeItem(k):erpLocalStorage.setItem(k,v);throw e;}
 }
 
@@ -7998,7 +7998,7 @@ async function erpAcceptSession(session){
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
     if(typeof cdLoadForUser==='function')void cdLoadForUser(user.data.user.id,level.data.currentLevel);
     erpProfileApplyStartup(user.data.user.id);
-    erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);erpQueueAutoSave();
+    erpRefreshAutoControls();if(!erpAutoTimer)erpAutoTimer=setInterval(erpAutoTick,30000);erpAutoResume();erpQueueAutoSave();
     actualizarIndicadorConexion();return true;
   }catch(e){
     if(version!==erpAuthGeneration)return false;
@@ -10319,7 +10319,7 @@ async function erpVerifyCloudRecovery() {
 }
 
 function erpUnsupportedKeys() {
-  const recognized=new Set(['dt_production_hydrated','dt_production_plan_scope',...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
+  const recognized=new Set(['dt_production_hydrated','dt_production_plan_scope',...ERP_SYNC_ORDER.map(k=>'dt_'+k),...Object.values(ERP_LEGACY_KEYS),...Object.values(ERP_F4_SNAPSHOTS).flat(),'dt_config','dt_logo','dt_sp_folder_id','dt_ultimo_respaldo','dt_sync_pending','dt_sync_remote','dt_sync_verified','dt_sync_owner','dt_sync_auto','dt_sync_paused','dt_cloud_backup_date','dt_cloud_backup_auto_date']);
   const result=[];
   for(let i=0;i<erpLocalStorage.length;i++){
     const key=erpLocalStorage.key(i);
@@ -10776,7 +10776,7 @@ async function erpEnableAutoSync(){
       erpLocalStorage.setItem('dt_sync_verified',JSON.stringify(verified));
       erpLocalStorage.setItem('dt_sync_pending','[]');
       erpLocalStorage.setItem('dt_sync_owner',actor);
-      erpLocalStorage.setItem('dt_sync_auto','true');
+      erpLocalStorage.setItem('dt_sync_auto','true');erpLocalStorage.removeItem('dt_sync_paused');
       erpSyncReportIssue(false,version);
       erpAutoState((n?n+' registro(s) nuevos confirmados por Supabase. ':'')+'Guardado automático activado para este usuario y navegador.');
     });
@@ -10788,9 +10788,18 @@ function erpQueueAutoSave(){
   clearTimeout(erpAutoDebounce);
   erpAutoDebounce=setTimeout(()=>{erpAutoDebounce=null;void erpAutoTick();},1600);
 }
-function erpDisableAutoSync(){
-  erpLocalStorage.setItem('dt_sync_auto','false');actualizarIndicadorConexion();
-  erpAutoState('Sincronización automática pausada. Los cambios permanecen localmente.');
+function erpDisableAutoSync(motivo){
+  erpLocalStorage.setItem('dt_sync_auto','false');erpLocalStorage.setItem('dt_sync_paused',motivo==='user'?'user':'error');actualizarIndicadorConexion();
+  erpAutoState(motivo==='user'?'Sincronización automática pausada por el usuario. Los cambios permanecen localmente.':'Sincronización automática en pausa por un problema; se reintentará sola. Los cambios permanecen localmente.');
+}
+// Reanuda sola la sincronización automática salvo que el usuario la haya pausado. Usa la misma
+// verificación de erpEnableAutoSync (no sobrescribe ni elimina datos) y reintenta como máximo cada 10 minutos.
+var erpAutoResumeAt=0;
+function erpAutoResume(){
+  if(!_sbConnected||erpLocalStorage.getItem('dt_sync_auto')==='true'||erpLocalStorage.getItem('dt_sync_paused')==='user')return;
+  if(erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||document.visibilityState==='hidden'||Date.now()<erpAutoResumeAt)return;
+  erpAutoResumeAt=Date.now()+600000;
+  void erpEnableAutoSync();
 }
 function erpRefreshAutoControls(){
   const active=erpLocalStorage.getItem('dt_sync_auto')==='true';
@@ -10943,6 +10952,7 @@ async function erpSaveNow(){
 }
 async function erpAutoTick(){
   erpBackupTick();
+  erpAutoResume();
   if(!_sbConnected||erpAutoBusy||erpSyncEnabling||erpSyncManualBusy||document.visibilityState==='hidden'||erpLocalStorage.getItem('dt_sync_auto')!=='true')return;
   if(!DB._pendingKeys().length)return;
   const version=erpAuthGeneration;
@@ -11001,7 +11011,7 @@ async function erpDecryptBackup(text,password){
 async function erpCollectBackup(){
   const actor=await erpCloudActor();
   if(erpAutoOwner()&&erpAutoOwner()!==actor)throw new Error('La caché pertenece a otra cuenta.');
-  const readLocal=()=>{const d={};for(let i=0;i<erpLocalStorage.length;i++){const k=erpLocalStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto'].includes(k))d[k]=erpLocalStorage.getItem(k);}return d;};
+  const readLocal=()=>{const d={};for(let i=0;i<erpLocalStorage.length;i++){const k=erpLocalStorage.key(i);if(k?.startsWith('dt_')&&!['dt_sync_remote','dt_sync_verified','dt_sync_pending','dt_sync_owner','dt_sync_auto','dt_sync_paused'].includes(k))d[k]=erpLocalStorage.getItem(k);}return d;};
   const before=readLocal();
   const r=await erpTenantRPC('erp_backup_snapshot',{p_actor:actor});
   if(r.error)throw new Error(r.error.message);
