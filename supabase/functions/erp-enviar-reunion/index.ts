@@ -55,13 +55,16 @@ Deno.serve(async (req: Request) => {
     if (!envio || !correoValido(copia)) { await cerrar("fallido"); return respond(400, { error: "Destinatario no válido" }); }
     const cliente = correoValido(d.cliente) ? d.cliente : null;
 
-    const ident = await admin.from("identidad_empresa").select("datos").eq("empresa_id", empresa).maybeSingle();
+    const ident = await admin.from("identidad_empresa").select("datos,logo").eq("empresa_id", empresa).maybeSingle();
     const cfg = (ident.data?.datos && typeof ident.data.datos === "object" ? ident.data.datos : {}) as Fila;
     const mail = (cfg.correoNotificaciones && typeof cfg.correoNotificaciones === "object" ? cfg.correoNotificaciones : {}) as Fila;
     const empresaNombre = texto(cfg.nombreEmpresa, 150) || texto(cfg.razonSocial, 150) || "Empresa";
     const nombreRemitente = (texto(mail.remitente, 120) || empresaNombre).replace(/[<>"\\\n\r,;:]/g, " ").trim().slice(0, 80) || "Empresa";
     const asunto = texto(r.asunto, 160), fecha = texto(r.fecha, 10), hora = texto(r.hora, 5), lugar = texto(r.lugar, 160), notas = texto(r.notas, 2000), proyNombre = texto(d.proyecto, 200);
     const cancelar = accion === "cancelar";
+    // Logo de la empresa como imagen en línea (cid:), porque Gmail y Outlook bloquean imágenes data:.
+    const mLogo = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(typeof ident.data?.logo === "string" ? ident.data.logo : "");
+    const logo = mLogo && mLogo[2].length <= 700000 ? { tipo: "image/" + mLogo[1], b64: mLogo[2], archivo: "logo." + (mLogo[1] === "png" ? "png" : "jpg") } : null;
     const ics = crearIcs({
       uid: reunionId + "." + proyecto + "@" + empresa + ".erp.domusterra.net", secuencia: Number(d.secuencia) || 0, metodo: cancelar ? "CANCEL" : "REQUEST",
       asunto: asunto + (proyNombre ? " — " + proyNombre : ""), descripcion: [proyNombre ? "Proyecto: " + proyNombre : "", notas].filter(Boolean).join("\n"),
@@ -76,8 +79,10 @@ Deno.serve(async (req: Request) => {
     const fila = (k: string, v: string) => v ? '<tr><td style="padding:6px 0;font-size:13px;color:#6B7280;width:90px;vertical-align:top">' + k + '</td><td style="padding:6px 0;font-size:15px;color:#0A0A0A">' + html(v) + "</td></tr>" : "";
     const cuerpo = (titulo1: string, intro: string) => '<div style="margin:0;padding:24px 12px;background:#F0F2F5;font-family:Arial,Helvetica,sans-serif;color:#0A0A0A">'
       + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px;overflow:hidden">'
-      + '<tr><td style="background:#0F1623;padding:24px 32px"><p style="margin:0;color:#FFFFFF;font-size:20px;font-weight:bold;letter-spacing:2px">' + html(empresaNombre.toUpperCase()) + "</p>"
-      + '<p style="margin:4px 0 0;color:#C9CED8;font-size:13px">' + (cancelar ? "Reunión cancelada" : "Invitación a reunión") + "</p></td></tr>"
+      + '<tr><td style="background:#0F1623;padding:24px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+      + (logo ? '<td style="padding:0 16px 0 0;vertical-align:middle"><img src="cid:logo-empresa" alt="' + html(empresaNombre) + '" height="64" style="display:block;height:64px;width:auto;max-width:180px;border:0"></td>' : "")
+      + '<td style="vertical-align:middle"><p style="margin:0;color:#FFFFFF;font-size:20px;font-weight:bold;letter-spacing:2px">' + html(empresaNombre.toUpperCase()) + "</p>"
+      + '<p style="margin:4px 0 0;color:#C9CED8;font-size:13px">' + (cancelar ? "Reunión cancelada" : "Invitación a reunión") + "</p></td></tr></table></td></tr>"
       + '<tr><td style="padding:32px"><h1 style="margin:0 0 16px;font-size:22px;color:#0F1623">' + html(titulo1) + "</h1>"
       + '<p style="margin:0 0 20px;font-size:15px;line-height:1.6">' + html(intro) + "</p>"
       + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 20px;border-left:4px solid ' + (cancelar ? "#B91C1C" : "#1A56DB") + ';background:#F8FAFC"><tr><td style="padding:16px 20px"><table role="presentation" cellpadding="0" cellspacing="0">'
@@ -93,7 +98,8 @@ Deno.serve(async (req: Request) => {
         method: "POST", signal: ctl.signal,
         headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json", "Idempotency-Key": "envio-reunion-" + envio + "-" + sufijo },
         body: JSON.stringify({ from: nombreRemitente + " <" + REMITENTE + ">", to: [para], reply_to: copia, subject: titulo.slice(0, 200), html: cuerpo(titulo1, intro),
-          attachments: [{ filename: cancelar ? "cancelacion.ics" : "invitacion.ics", content: b64, content_type: "text/calendar; charset=utf-8; method=" + metodo }] }),
+          attachments: [{ filename: cancelar ? "cancelacion.ics" : "invitacion.ics", content: b64, content_type: "text/calendar; charset=utf-8; method=" + metodo }]
+            .concat(logo ? [{ filename: logo.archivo, content: logo.b64, content_type: logo.tipo, content_id: "logo-empresa" }] : []) }),
       }).finally(() => clearTimeout(timer));
       const res = await resp.json().catch(() => ({}));
       return resp.ok ? (typeof res?.id === "string" ? res.id : "ok") : null;

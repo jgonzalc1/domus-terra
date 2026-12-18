@@ -36,5 +36,8 @@ for(const s of ['erp_multi.es_admin_empresa(p_empresa)',"interval '2 minutes'",'
   for(const l of req.split('\r\n'))assert.ok(Buffer.byteLength(l)<=75,l);
   const can=crearIcs({...base,metodo:'CANCEL',secuencia:1});
   assert.ok(can.includes('METHOD:CANCEL')&&can.includes('STATUS:CANCELLED')&&can.includes('SEQUENCE:1'));
+  { const fn=require('fs').readFileSync(require('path').join(__dirname,'..','supabase/functions/erp-enviar-reunion/index.ts'),'utf8');
+    assert.ok(fn.includes('select("datos,logo")')&&fn.includes('content_id: "logo-empresa"')&&fn.includes('cid:logo-empresa'),'logo en línea');
+    assert.ok(!/src="data:image/.test(fn),'sin data: en el HTML'); }
   console.log('OK: invitaciones de reunión (cliente, servidor, base de datos e ICS).');
 })().catch(e=>{console.error(e);process.exit(1);});
