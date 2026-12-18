@@ -24,7 +24,7 @@ const ctx=vm.createContext({
  MESES_NOMBRES:['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
  getRetenciones:()=>[{fecha:'2026-01-01',tipo:'iva',montoRetenido:10},{fecha:'2026-02-01',tipo:'isr',montoRetenido:20}]
 });
-for(const n of ['erpIdentityHtml','fmt','fmtMoney','actualizarPreviewAsientoMB','imprimirConciliacion','renderEstadoResultadosMultimes','renderReporteSAT']){
+for(const n of ['erpIdentityHtml','fmt','fmtMoney','actualizarPreviewAsientoMB','erpSaldoEstadoMes','imprimirConciliacion','renderEstadoResultadosMultimes','renderReporteSAT']){
  const start=src.indexOf('function '+n+'(');assert.ok(start>=0,n);
  const end=src.indexOf('\nfunction ',start+1);
  let code=src.slice(start,end);
