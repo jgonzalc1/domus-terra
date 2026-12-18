@@ -31472,3 +31472,77 @@ function erpSecurityRenderAfterAuth(){
 }
 </script>
   
+<script>
+// Ventanas minimizables: ocultan el formulario sin borrarlo y lo dejan en una barra inferior.
+// También evita que reabrir la misma ventana limpie lo que estaba minimizado y pregunta antes
+// de cerrar una ventana con cambios sin guardar. No modifica la lógica de guardado de cada módulo.
+(function(){
+  const overlays=()=>Array.from(document.querySelectorAll('.modal-overlay[id]'));
+  const minimizadas=new Map(),inicial=new Map(),restaurando=new Set();
+  const visible=el=>!!el&&getComputedStyle(el).display!=='none';
+  function huella(el){
+    const campos=Array.from(el.querySelectorAll('input,select,textarea')).filter(x=>!['file','button','submit','reset','hidden'].includes(x.type));
+    return campos.map(x=>x.type==='checkbox'||x.type==='radio'?(x.checked?'1':'0'):String(x.value)).join('\u0001')+'\u0002'+el.querySelectorAll('tbody tr').length;
+  }
+  function titulo(el){const t=el.querySelector('.modal-title');return ((t&&t.textContent)||'Ventana').replace(/\s+/g,' ').trim().slice(0,60);}
+  function barra(){
+    let b=document.getElementById('erp-min-tray');
+    if(!b){b=document.createElement('div');b.id='erp-min-tray';b.setAttribute('role','toolbar');b.setAttribute('aria-label','Ventanas minimizadas');
+      b.style.cssText='position:fixed;left:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:150;display:none;flex-wrap:wrap;gap:8px;max-width:calc(100vw - 24px);';
+      document.body.appendChild(b);}
+    b.replaceChildren();
+    for(const [id,t] of minimizadas){
+      const btn=document.createElement('button');btn.type='button';btn.className='btn btn-primary';
+      btn.style.cssText='box-shadow:0 4px 14px rgba(15,22,35,.25);font-size:13px;padding:8px 14px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      btn.textContent='▲ '+t;btn.title='Restaurar: '+t;btn.addEventListener('click',()=>erpRestaurarModal(id));b.appendChild(btn);
+    }
+    b.style.display=minimizadas.size?'flex':'none';
+  }
+  window.erpMinimizarModal=function(id){
+    const el=document.getElementById(id);if(!el||!visible(el))return;
+    minimizadas.set(id,titulo(el));el.classList.remove('open');el.style.display='none';barra();
+  };
+  window.erpRestaurarModal=function(id){
+    const el=document.getElementById(id);if(!el)return;
+    restaurando.add(id);minimizadas.delete(id);el.style.display='';el.classList.add('open');barra();
+  };
+  // Al mostrarse una ventana se guarda su estado inicial; al ocultarse (guardar o cerrar) deja de estar minimizada.
+  const obs=new MutationObserver(ms=>{for(const m of ms){const el=m.target,id=el.id,vis=visible(el);
+    if(vis&&!el.dataset.erpVisible){el.dataset.erpVisible='1';if(restaurando.delete(id))continue;setTimeout(()=>{if(visible(el))inicial.set(id,huella(el));},60);}
+    else if(!vis&&el.dataset.erpVisible){delete el.dataset.erpVisible;if(!minimizadas.has(id))inicial.delete(id);}
+  }});
+  for(const el of overlays()){
+    obs.observe(el,{attributes:true,attributeFilter:['class','style']});
+    const h=el.querySelector('.modal-header');if(!h||h.querySelector('.modal-min'))continue;
+    const b=document.createElement('button');b.type='button';b.className='modal-close modal-min';b.textContent='—';b.title='Minimizar (no borra lo escrito)';b.setAttribute('aria-label','Minimizar ventana');
+    b.style.marginLeft='auto';b.addEventListener('click',()=>erpMinimizarModal(el.id));
+    const c=h.querySelector('.modal-close');if(c){c.before(b);c.style.marginLeft='6px';}else h.appendChild(b);
+  }
+  // Si una ventana está minimizada, las funciones que la abrirían de nuevo la restauran en lugar de limpiarla.
+  const ids=overlays().map(e=>e.id);
+  for(const nombre of Object.getOwnPropertyNames(window)){
+    if(nombre==='abrirModal'||nombre==='cerrarModal'||nombre.startsWith('erpMinimizar')||nombre.startsWith('erpRestaurar'))continue;
+    let f;try{f=window[nombre];}catch{continue;}
+    if(typeof f!=='function'||f.erpMinGuard)continue;
+    let src;try{src=Function.prototype.toString.call(f);}catch{continue;}
+    if(src.includes('[native code]'))continue;
+    const abre=ids.filter(id=>src.includes("abrirModal('"+id+"')")||src.includes('abrirModal("'+id+'")')||(src.includes("'"+id+"'")&&/style\.display\s*=\s*['"]flex['"]/.test(src)));
+    if(!abre.length)continue;
+    const envuelta=function(){const id=abre.find(x=>minimizadas.has(x));
+      if(id){erpRestaurarModal(id);if(typeof mostrarToast==='function')mostrarToast('Esta ventana estaba minimizada con datos. Guárdela o ciérrela antes de abrir otra.','info');return;}
+      return f.apply(this,arguments);};
+    envuelta.erpMinGuard=true;try{window[nombre]=envuelta;}catch{}
+  }
+  // Antes de cerrar con ✕, "Cerrar"/"Cancelar" o clic fuera, avisar si hay cambios sin guardar.
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!(t instanceof Element))return;
+    let el=null;
+    if(t.classList.contains('modal-overlay'))el=t;
+    else{const b=t.closest('button');if(!b||b.classList.contains('modal-min'))return;
+      const oc=b.getAttribute('onclick')||'';
+      if(b.classList.contains('modal-close')||/^\s*cerrarModal\(/.test(oc))el=b.closest('.modal-overlay');}
+    if(!el||!inicial.has(el.id)||huella(el)===inicial.get(el.id))return;
+    if(!confirm('Esta ventana tiene datos sin guardar.\n\n¿Cerrarla y descartarlos?\n\n(Para conservarlos, cancele y use "—" para minimizarla.)')){e.preventDefault();e.stopImmediatePropagation();}
+  },true);
+})();
+</script>
