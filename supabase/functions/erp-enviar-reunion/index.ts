@@ -72,16 +72,27 @@ Deno.serve(async (req: Request) => {
     const metodo = cancelar ? "CANCEL" : "REQUEST";
     const titulo = (cancelar ? "Cancelada: " : "Invitación: ") + asunto + " — " + fechaLarga(fecha, hora);
     const firma = texto(mail.firma, 2000) || ["Atentamente,", empresaNombre].join("\n");
-    const cuerpo = (intro: string) => '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#0A0A0A;max-width:600px">'
-      + "<p>" + html(intro) + "</p><p><strong>" + html(asunto) + "</strong><br>" + html(fechaLarga(fecha, hora)) + (lugar ? "<br>Lugar: " + html(lugar) : "") + (proyNombre ? "<br>Proyecto: " + html(proyNombre) : "") + "</p>"
-      + (notas && !cancelar ? '<p style="white-space:pre-line">' + html(notas) + "</p>" : "")
-      + '<p style="white-space:pre-line">' + html(firma) + "</p></div>";
-    const enviar = async (para: string, intro: string, sufijo: string) => {
+    // Mismo diseño de marca que los correos de cuenta (encabezado oscuro, tarjeta blanca, pie gris).
+    const fila = (k: string, v: string) => v ? '<tr><td style="padding:6px 0;font-size:13px;color:#6B7280;width:90px;vertical-align:top">' + k + '</td><td style="padding:6px 0;font-size:15px;color:#0A0A0A">' + html(v) + "</td></tr>" : "";
+    const cuerpo = (titulo1: string, intro: string) => '<div style="margin:0;padding:24px 12px;background:#F0F2F5;font-family:Arial,Helvetica,sans-serif;color:#0A0A0A">'
+      + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px;overflow:hidden">'
+      + '<tr><td style="background:#0F1623;padding:24px 32px"><p style="margin:0;color:#FFFFFF;font-size:20px;font-weight:bold;letter-spacing:2px">' + html(empresaNombre.toUpperCase()) + "</p>"
+      + '<p style="margin:4px 0 0;color:#C9CED8;font-size:13px">' + (cancelar ? "Reunión cancelada" : "Invitación a reunión") + "</p></td></tr>"
+      + '<tr><td style="padding:32px"><h1 style="margin:0 0 16px;font-size:22px;color:#0F1623">' + html(titulo1) + "</h1>"
+      + '<p style="margin:0 0 20px;font-size:15px;line-height:1.6">' + html(intro) + "</p>"
+      + '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 20px;border-left:4px solid ' + (cancelar ? "#B91C1C" : "#1A56DB") + ';background:#F8FAFC"><tr><td style="padding:16px 20px"><table role="presentation" cellpadding="0" cellspacing="0">'
+      + fila("Asunto", asunto) + fila("Fecha", fechaLarga(fecha, hora)) + fila("Duración", (Number(r.duracion) || 60) + " minutos") + fila("Lugar", lugar) + fila("Proyecto", proyNombre)
+      + "</table></td></tr></table>"
+      + (notas && !cancelar ? '<p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#4A5262;white-space:pre-line">' + html(notas) + "</p>" : "")
+      + '<p style="margin:0;font-size:14px;line-height:1.6;color:#4A5262;white-space:pre-line">' + html(firma) + "</p></td></tr>"
+      + '<tr><td style="padding:20px 32px;background:#F0F2F5;font-size:12px;line-height:1.6;color:#6B7280">' + html(empresaNombre)
+      + '<br>¿Dudas? Responda este correo o escríbanos a <a href="mailto:' + html(copia) + '" style="color:#1A56DB">' + html(copia) + "</a></td></tr></table></div>";
+    const enviar = async (para: string, titulo1: string, intro: string, sufijo: string) => {
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
       const resp = await fetch("https://api.resend.com/emails", {
         method: "POST", signal: ctl.signal,
         headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json", "Idempotency-Key": "envio-reunion-" + envio + "-" + sufijo },
-        body: JSON.stringify({ from: nombreRemitente + " <" + REMITENTE + ">", to: [para], reply_to: copia, subject: titulo.slice(0, 200), html: cuerpo(intro),
+        body: JSON.stringify({ from: nombreRemitente + " <" + REMITENTE + ">", to: [para], reply_to: copia, subject: titulo.slice(0, 200), html: cuerpo(titulo1, intro),
           attachments: [{ filename: cancelar ? "cancelacion.ics" : "invitacion.ics", content: b64, content_type: "text/calendar; charset=utf-8; method=" + metodo }] }),
       }).finally(() => clearTimeout(timer));
       const res = await resp.json().catch(() => ({}));
@@ -89,10 +100,10 @@ Deno.serve(async (req: Request) => {
     };
     let idCliente: string | null = null;
     if (cliente) {
-      idCliente = await enviar(cliente, cancelar ? "Le informamos que la siguiente reunión fue cancelada:" : "Le invitamos a la siguiente reunión. Puede aceptarla desde su correo para agregarla a su calendario:", "cliente");
+      idCliente = await enviar(cliente, cancelar ? "Reunión cancelada" : "Le invitamos a una reunión", cancelar ? "Le informamos que la siguiente reunión fue cancelada. Disculpe las molestias." : "Será un gusto reunirnos con usted. Puede aceptar la invitación desde su correo para agregarla a su calendario.", "cliente");
       if (!idCliente) { await cerrar("fallido"); return respond(502, { error: "El proveedor de correo no aceptó la invitación. Intente de nuevo en unos minutos." }); }
     }
-    const idCopia = await enviar(copia, (cancelar ? "Copia de la cancelación" : "Copia de la invitación") + (cliente ? " enviada a " + cliente : " (el cliente no tiene correo registrado)") + ". Abra el archivo adjunto para guardarla en su calendario.", "copia");
+    const idCopia = await enviar(copia, cancelar ? "Copia de la cancelación" : "Copia de la invitación", (cliente ? "Se envió al cliente (" + cliente + ")" : "El cliente no tiene correo registrado; no se le envió") + ". Abra el archivo adjunto para guardarla en su calendario.", "copia");
     if (!idCliente && !idCopia) { await cerrar("fallido"); return respond(502, { error: "El proveedor de correo no aceptó la invitación. Intente de nuevo en unos minutos." }); }
     await cerrar("enviado", idCliente || idCopia);
     return respond(200, { estado: "enviado", cliente, copia, copia_enviada: !!idCopia, secuencia: Number(d.secuencia) || 0 });
