@@ -13502,15 +13502,26 @@ function guardarReunion(){
   if(enviar&&proy)erpReunionEnviarInvitacion(proy.id,r.id,'enviar');
 }
 let erpReunionEnviando=false;
+// Espera a que la sincronización automática suba el proyecto antes de enviar. No sincroniza por su cuenta:
+// solo programa la sincronización automática normal, para no competir con ella.
+async function erpReunionEsperarNube(maxMs=45000){
+  const fin=Date.now()+maxMs;
+  while(Date.now()<fin){
+    const pendiente=DB._pendingKeys().includes('proyectos')||DB._queues.size>0;
+    const ocupado=erpAutoBusy||erpSyncManualBusy||erpSyncEnabling;
+    if(!pendiente&&!ocupado)return true;
+    if(pendiente&&!ocupado&&!erpAutoDebounce)erpQueueAutoSave();
+    await new Promise(r=>setTimeout(r,1000));
+  }
+  return false;
+}
 async function erpReunionEnviarInvitacion(proyectoId,reunionId,accion){
   const empresa=erpTenantBridge.current()?.empresa;
   if(erpReunionEnviando){mostrarToast('Ya se está enviando una invitación, espere un momento.','error');return false;}
   if(!_sbClient||erpIdentityAal!=='aal2'||!empresa){mostrarToast('La reunión quedó guardada, pero enviar la invitación requiere una sesión segura con doble factor.','error');return false;}
   erpReunionEnviando=true;
   try{
-    if(typeof DB._pendingKeys==='function'&&DB._pendingKeys().length&&!erpAutoBusy&&!erpSyncManualBusy&&!erpSyncEnabling){
-      try{await erpSafeSyncAll({automatic:true});}catch(_){}
-    }
+    if(!await erpReunionEsperarNube())throw Error('la reunión aún no termina de guardarse en la nube. Revise que la sincronización esté activa y use ✉ en la tabla de reuniones para enviarla.');
     const res=await _sbClient.functions.invoke('erp-enviar-reunion',{body:{accion,empresa_id:empresa,proyecto_id:proyectoId,reunion_id:reunionId}});
     let msg='';if(res.error){try{msg=(await res.error.context?.json())?.error||'';}catch(_){}throw Error(msg||'No se pudo enviar la invitación.');}
     if(res.data?.estado!=='enviado')throw Error('No se pudo enviar la invitación.');
@@ -13546,7 +13557,11 @@ function renderReunionesProyecto(){
     const tacc=document.createElement('td');tacc.style.textAlign='center';
     const b1=document.createElement('button');b1.className='btn btn-secondary';b1.style.cssText='padding:2px 8px;font-size:11px;';b1.textContent='✏️';b1.addEventListener('click',()=>abrirModalReunion({proyectoId:p.id,reunionId:r.id}));
     const b2=document.createElement('button');b2.className='btn btn-secondary';b2.style.cssText='padding:2px 8px;font-size:11px;color:#dc2626;margin-left:4px;';b2.textContent='✕';b2.addEventListener('click',()=>eliminarReunion(r.id));
-    tacc.append(b1,b2);tr.appendChild(tacc);tb.appendChild(tr);
+    tacc.append(b1);
+    if(r.estado!=='cancelada'){const b3=document.createElement('button');b3.className='btn btn-secondary';b3.style.cssText='padding:2px 8px;font-size:11px;margin-left:4px;';
+      b3.textContent=r.invitacion?'✉✓':'✉';b3.title=r.invitacion?'Invitación enviada '+new Date(r.invitacion.enviada).toLocaleString('es-GT')+'. Pulse para reenviarla.':'Enviar invitación por correo';
+      b3.addEventListener('click',()=>{if(!r.invitacion||confirm('¿Reenviar la invitación de esta reunión?'))erpReunionEnviarInvitacion(p.id,r.id,'enviar');});tacc.appendChild(b3);}
+    tacc.append(b2);tr.appendChild(tacc);tb.appendChild(tr);
   }
 }
 function erpReunionCambiarEstado(id,estado){
