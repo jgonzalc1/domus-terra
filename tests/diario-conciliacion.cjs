@@ -9,6 +9,7 @@ const bancos=[{id:'b1',nombre:'BI',cuentaContable:'1102'},{id:'b2',nombre:'Banru
 const ctx=vm.createContext({console,Map,Date,getBancos:()=>bancos,getCuentas:()=>cuentas,getAsientos:()=>asientos,
   getMovBancos:()=>movs,setMovBancos:a=>{movs=a;writes++;}});
 vm.runInContext(src,ctx);
+vm.runInContext(grab('function erpBancoMesCerrado(','function erpConcilEstado('),ctx);
 const S=()=>ctx.erpSincronizarDiarioBancos();
 // egreso: débito gasto, crédito banco
 asientos=[{id:'asi_1',numero:1,fecha:'2026-12-10',descripcion:'Pago luz',debitoId:'c3',creditoId:'c1',monto:150}];
@@ -33,5 +34,9 @@ S();assert.equal(movs.length,0,'solo partidas manuales');
 // banco ambiguo (dos bancos con la misma cuenta) no genera
 bancos.push({id:'b3',cuentaContable:'1102'});asientos=[{id:'asi_4',fecha:'2026-12-01',debitoId:'c3',creditoId:'c1',monto:5}];
 S();assert.equal(movs.length,0,'cuenta compartida: no adivina banco');
+// mes de conciliación cerrado: no se crean ni cambian movimientos
+bancos.pop();movs=[];bancos[0].mesesCerrados=['2026-12'];
+asientos=[{id:'asi_5',fecha:'2026-12-05',debitoId:'c3',creditoId:'c1',monto:5}];S();assert.equal(movs.length,0,'mes cerrado no recibe movimientos');
+bancos[0].mesesCerrados=[];S();assert.equal(movs.length,1);bancos[0].mesesCerrados=['2026-12'];asientos[0].anulado=true;S();assert.equal(movs[0].anulado,false,'mes cerrado no se altera');
 assert(t.includes("if(mov.origen==='diario')"),'no se anula desde Bancos');
 console.log('OK: partidas de diario reflejadas en la conciliación bancaria.');

@@ -4654,6 +4654,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
         </div>
 
         <!-- Resumen conciliación -->
+        <div id="concil-estado" role="status" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;font-size:13px;"></div>
         <div id="concil-resumen" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px;"></div>
 
         <!-- Tabla conciliación -->
@@ -4676,11 +4677,12 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
         <!-- Acciones conciliación -->
         <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="marcarTodosConciliados()">✔ Marcar todos como conciliados</button>
-          <button class="btn btn-secondary" onclick="desmarcarTodosConciliados()">✕ Desmarcar todos</button>
+          <button class="btn btn-primary" id="concil-btn-marcar" onclick="marcarTodosConciliados()">✔ Marcar todos como conciliados</button>
+          <button class="btn btn-secondary" id="concil-btn-desmarcar" onclick="desmarcarTodosConciliados()">✕ Desmarcar todos</button>
           <button class="btn btn-secondary" onclick="imprimirConciliacion()">🖨 Imprimir resumen</button>
-          <button class="btn" style="background:#166534;color:#fff;border:none;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;"
-            onclick="cerrarConciliacionMes()" title="Cierra el mes solo si la diferencia es Q 0.00">🔒 Cerrar mes</button>
+          <button class="btn" id="concil-btn-cerrar" style="background:#166534;color:#fff;border:none;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;"
+            onclick="cerrarConciliacionMes()" title="Cierra la conciliación del mes solo si la diferencia es Q 0.00">🔒 Cerrar conciliación del mes</button>
+          <button class="btn btn-secondary" id="concil-btn-reabrir" style="display:none;" onclick="reabrirConciliacionMes()">🔓 Reabrir mes</button>
         </div>
       </div>
     </div>
@@ -15051,12 +15053,14 @@ function guardarMovBanco() {
   if (monto<=0) { mostrarToast('El monto debe ser mayor a 0', 'error'); return; }
 
   const editId          = document.getElementById('modal-mov-banco').dataset.editId;
+  if(editId&&getMovBancos().some(m=>m.id===editId&&erpBancoMesCerrado(m.bancoId,m.fecha))){mostrarToast('El movimiento pertenece a un mes de conciliación cerrado.','error');return;}
   if(editId&&getMovBancos().some(m=>m.id===editId&&m.honPagoId)){mostrarToast('Pago de honorarios vinculado: no se puede editar directamente.','error');return;}
   const bancoDestinoId  = tipo === 'transferencia' ? document.getElementById('mb-banco-destino').value : null;
   if (tipo === 'transferencia' && (!bancoDestinoId || bancoDestinoId === bancoId || !getBancos().some(b=>b.id===bancoDestinoId))) {
     mostrarToast('Seleccione un banco destino distinto y válido.', 'error'); return;
   }
   if (getPeriodosCerrados().includes(fecha.substring(0,7))) { mostrarToast('Período contable cerrado.', 'error'); return; }
+  if (erpBancoMesCerrado(bancoId, fecha) || (bancoDestinoId && erpBancoMesCerrado(bancoDestinoId, fecha))) { mostrarToast('La conciliación bancaria de ' + fecha.substring(0,7) + ' está cerrada para este banco. Reabra el mes en Conciliación.', 'error'); return; }
   const cuentaContable  = tipo !== 'transferencia'
     ? (document.getElementById('mb-cuenta-contable')?.value || '') : '';
 
@@ -15224,6 +15228,7 @@ function eliminarMovBanco(id) {
   const mov = movs.find(m => m.id === id);
   if (!mov) return;
   if (mov.anulado) { mostrarToast('Este movimiento ya está anulado', 'info'); return; }
+  if (erpBancoMesCerrado(mov.bancoId, mov.fecha)) { mostrarToast('El movimiento pertenece a un mes de conciliación cerrado. Reabra el mes en Conciliación.', 'error'); return; }
   if(mov.honPagoId){mostrarToast('Pago de honorarios vinculado: utilice la reversión del pago en Cuentas por pagar.','error');return;}
   if(mov.isrPagoId){mostrarToast('Pago ISR laboral vinculado: requiere reversión contable y bancaria autorizada','error');return;}
   if(mov.igssPagoId){mostrarToast('Pago IGSS vinculado: requiere reversión contable y bancaria autorizada','error');return;}
@@ -15504,10 +15509,11 @@ function marcarTodosConciliados() {
   const bancoId = bancoPanelActualId;
   if (!bancoId) return;
   const mes = document.getElementById('concil-mes')?.value || '';
+  if (mes && erpBancoMesCerrado(bancoId, mes)) { mostrarToast('La conciliación de ' + mes + ' está cerrada.', 'error'); return; }
   const movs = getMovBancos();
   movs.forEach(m => {
     // Solo marcar no-anulados
-    if (!m.anulado && m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
+    if (!m.anulado && m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes)) && !erpBancoMesCerrado(bancoId, m.fecha)) {
       m.conciliado = true;
       m.fechaConciliacion = new Date().toISOString().split('T')[0];
     }
@@ -15541,6 +15547,30 @@ function erpGuardarSaldoEstadoMes(){
   setBancos(lista);mostrarToast('Saldo del estado de cuenta guardado para '+mes,'success');renderConciliacion();
 }
 
+// Meses de conciliación bancaria cerrados (no es el cierre del período contable).
+function erpBancoMesCerrado(bancoId,fechaOMes){
+  const mes=String(fechaOMes||'').slice(0,7);if(!bancoId||!mes)return false;
+  const b=getBancos().find(x=>x.id===bancoId);return !!b&&(b.mesesCerrados||[]).includes(mes);
+}
+function erpConcilEstado(tipo,html){
+  const el=document.getElementById('concil-estado');if(!el)return;
+  const c={ok:['#dcfce7','#bbf7d0','#166534'],error:['#fef2f2','#fecaca','#b91c1c'],info:['#f1f5f9','#e2e8f0','#334155']}[tipo]||null;
+  if(!c){el.style.display='none';el.textContent='';return;}
+  el.style.display='block';el.style.background=c[0];el.style.border='1px solid '+c[1];el.style.color=c[2];el.textContent=html;
+}
+function reabrirConciliacionMes(){
+  if(!erpPlanRequire('bancos'))return;
+  const bancoId=bancoPanelActualId,mes=document.getElementById('concil-mes')?.value||'';
+  if(!bancoId||!MES_CONCIL_RE.test(mes))return;
+  if(getPeriodosCerrados().includes(mes)){mostrarToast('El período contable '+mes+' está cerrado. Reábralo en Contabilidad antes de reabrir la conciliación.','error');return;}
+  if(!confirm('¿Reabrir la conciliación bancaria de '+mes+'?\n\nPodrá volver a marcar o desmarcar movimientos y cambiar el saldo del estado de cuenta.'))return;
+  const bancos=getBancos(),idx=bancos.findIndex(b=>b.id===bancoId);if(idx<0)return;
+  bancos[idx]={...bancos[idx],mesesCerrados:(bancos[idx].mesesCerrados||[]).filter(x=>x!==mes),
+    reaperturas:[...(bancos[idx].reaperturas||[]),{mes,fecha:new Date().toISOString()}]};
+  setBancos(bancos);mostrarToast('Conciliación de '+mes+' reabierta','info');renderConciliacion();
+}
+const MES_CONCIL_RE=/^\d{4}-(0[1-9]|1[0-2])$/;
+
 function cerrarConciliacionMes() {
   if(!erpPlanRequire('bancos'))return;
   // Bloquea el cierre si la diferencia entre saldo conciliado y saldo banco es > Q 0.01
@@ -15549,6 +15579,8 @@ function cerrarConciliacionMes() {
   const banco = getBancos().find(b => b.id === bancoId);
   if (!banco) return;
   const mes = document.getElementById('concil-mes')?.value || '';
+  if (!MES_CONCIL_RE.test(mes)) { erpConcilEstado('error','Seleccione el período (mes) que desea cerrar.'); mostrarToast('Seleccione el período a cerrar.', 'warning'); return; }
+  if ((banco.mesesCerrados || []).includes(mes)) { mostrarToast('La conciliación de ' + mes + ' ya está cerrada.', 'info'); renderConciliacion(); return; }
   const movs = getMovBancos().filter(m => m.bancoId === bancoId && !m.anulado);
   const movsDelMes = mes ? movs.filter(m => (m.fecha||'').startsWith(mes)) : movs;
 
@@ -15566,15 +15598,17 @@ function cerrarConciliacionMes() {
   });
   const saldoConciliado = saldoInicio + totalConcCredito - totalConcDebito;
   const saldoBancoMes = erpSaldoEstadoMes(banco, mes);
-  if (saldoBancoMes === null) { mostrarToast('Ingrese el saldo del estado de cuenta de este mes antes de cerrar.', 'error'); return; }
+  if (saldoBancoMes === null) { erpConcilEstado('error','No se cerró: ingrese el saldo del estado de cuenta de este mes (campo "Saldo según banco").'); mostrarToast('Ingrese el saldo del estado de cuenta de este mes antes de cerrar.', 'error'); return; }
   const saldoBanco = saldoBancoMes;
   const diferencia = Math.abs(saldoConciliado - saldoBanco);
 
   if (diferencia > 0.01) {
+    erpConcilEstado('error', `No se cerró: el saldo conciliado difiere del saldo según banco en Q ${diferencia.toLocaleString('es-GT',{minimumFractionDigits:2})}. Marque los movimientos que aparecen en el estado de cuenta o revise el saldo ingresado.`);
     mostrarToast(`No se puede cerrar la conciliación con diferencia de Q ${diferencia.toLocaleString('es-GT',{minimumFractionDigits:2})}. Revisa los movimientos pendientes o actualiza el saldo del banco.`, 'error');
     return;
   }
 
+  if (!confirm(`¿Cerrar la conciliación bancaria de ${mes}?\n\nNo se podrán marcar, desmarcar ni registrar movimientos de este banco en ese mes hasta reabrirlo.`)) return;
   // Marcar el mes como cerrado en el banco
   const bancos = getBancos();
   const idx = bancos.findIndex(b => b.id === bancoId);
@@ -15591,9 +15625,10 @@ function desmarcarTodosConciliados() {
   const bancoId = bancoPanelActualId;
   if (!bancoId) return;
   const mes = document.getElementById('concil-mes')?.value || '';
+  if (mes && erpBancoMesCerrado(bancoId, mes)) { mostrarToast('La conciliación de ' + mes + ' está cerrada.', 'error'); return; }
   const movs = getMovBancos();
   movs.forEach(m => {
-    if (m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes))) {
+    if (m.bancoId === bancoId && (!mes || (m.fecha||'').startsWith(mes)) && !erpBancoMesCerrado(bancoId, m.fecha)) {
       m.conciliado = false;
       delete m.fechaConciliacion;
     }
@@ -15689,6 +15724,12 @@ function renderConciliacion() {
 
   // Indicador de mes cerrado
   const mesCerrado = mes && (banco.mesesCerrados || []).includes(mes);
+  if (!mes) erpConcilEstado('info', 'Seleccione un período para conciliar o cerrar el mes.');
+  else if (mesCerrado) erpConcilEstado('ok', `🔒 Conciliación de ${mes} cerrada. Los movimientos de este banco en ese mes están bloqueados. Use "Reabrir mes" si necesita corregir algo.`);
+  else erpConcilEstado(null);
+  const showBtn = (id, v) => { const b = document.getElementById(id); if (b) b.style.display = v ? '' : 'none'; };
+  showBtn('concil-btn-cerrar', !mesCerrado); showBtn('concil-btn-reabrir', !!mesCerrado);
+  showBtn('concil-btn-marcar', !mesCerrado); showBtn('concil-btn-desmarcar', !mesCerrado);
 
   // Tabla de movimientos
   const tbody = document.getElementById('concil-tbody');
@@ -20079,6 +20120,12 @@ function erpDiarioMovimientosEsperados(a,cuentas,bancos){
     descripcion:'Partida de diario #'+(a.numero||'')+': '+(a.descripcion||''),referencia:a.referencia||'',
     asientoId:a.id,origen:'diario',generadoAuto:true}));
 }
+// ¿La partida (antes o después del cambio) cae en un mes de conciliación bancaria cerrado?
+function erpDiarioTocaMesCerrado(asientoId,nuevo){
+  const previos=getMovBancos().some(m=>m.origen==='diario'&&m.asientoId===asientoId&&!m.anulado&&erpBancoMesCerrado(m.bancoId,m.fecha));
+  const nuevos=nuevo?erpDiarioMovimientosEsperados(nuevo,getCuentas()||[],getBancos()).some(e=>erpBancoMesCerrado(e.bancoId,e.fecha)):false;
+  return previos||nuevos;
+}
 // Devuelve el movimiento bancario conciliado que bloquea cambiar la partida, si existe.
 function erpDiarioMovConciliado(asientoId){
   return getMovBancos().find(m=>m.origen==='diario'&&m.asientoId===asientoId&&!m.anulado&&m.conciliado)||null;
@@ -20093,13 +20140,14 @@ function erpSincronizarDiarioBancos(){
     let cambios=false;
     for(const e of esperados.values()){
       const m=porId.get(e.id);
+      if(erpBancoMesCerrado(e.bancoId,e.fecha)||(m&&erpBancoMesCerrado(m.bancoId,m.fecha)))continue; // mes de conciliación cerrado
       if(!m){movs.push({...e,notas:'Generado automáticamente desde el Libro Diario',conciliado:false,anulado:false,creadoEn:new Date().toISOString()});cambios=true;continue;}
       if(m.conciliado)continue; // conciliado: no se toca
       const campos=['bancoId','tipo','fecha','monto','descripcion','referencia'];
       if(m.anulado||campos.some(k=>m[k]!==e[k])){Object.assign(m,e,{anulado:false});cambios=true;}
     }
     for(const m of movs){
-      if(m.origen!=='diario'||m.anulado||m.conciliado||esperados.has(m.id))continue;
+      if(m.origen!=='diario'||m.anulado||m.conciliado||esperados.has(m.id)||erpBancoMesCerrado(m.bancoId,m.fecha))continue;
       m.anulado=true;m.fechaAnulacion=new Date().toISOString();cambios=true;
     }
     if(cambios)setMovBancos(movs);
@@ -20139,6 +20187,7 @@ function guardarAsiento() {
   const asientos = getAsientos();
   if(id&&asientos.some(a=>a.id===id&&(a.igssPagoId||a.isrPagoId||a.honPagoId))){mostrarToast('Pago vinculado de impuestos o cuotas: no se permite editar la partida por separado.','error');return;}
   if(id&&erpDiarioMovConciliado(id)){mostrarToast('Esta partida ya está conciliada en el banco. Desmarque la conciliación antes de editarla.','error');return;}
+  if(erpDiarioTocaMesCerrado(id||'',{id:id||'asi_nuevo',fecha,debitoId,creditoId,monto})){mostrarToast('La partida afecta un banco cuyo mes de conciliación está cerrado. Reabra el mes en Conciliación bancaria.','error');return;}
   if (id) {
     const idx = asientos.findIndex(a => a.id === id);
     if (idx !== -1) {
@@ -20177,6 +20226,7 @@ function anularAsiento(id) {
   if(a.igssPagoId){mostrarToast('Pago IGSS vinculado: no anule sus partidas por separado. Requiere reversión autorizada.','error');return;}
   if(a.planillaId){mostrarToast('Use el flujo de planilla; no anule asientos individuales de nómina','error');return;}
   if(erpDiarioMovConciliado(a.id)){mostrarToast('Esta partida ya está conciliada en el banco. Desmarque la conciliación antes de anularla.','error');return;}
+  if(erpDiarioTocaMesCerrado(a.id,null)){mostrarToast('La partida afecta un banco cuyo mes de conciliación está cerrado. Reabra el mes en Conciliación bancaria.','error');return;}
   // Control período cerrado en anulación
   if (a.fecha) {
     const periodo = a.fecha.substring(0, 7);
