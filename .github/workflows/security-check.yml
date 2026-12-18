@@ -41,6 +41,8 @@ jobs:
         run: node tests/saldo-banco-mes.cjs
       - name: Test meetings in project schedule
         run: node tests/reuniones.cjs
+      - name: Test meeting invitations by email
+        run: node tests/invitaciones-reunion.cjs
       - name: Test corporate domain origins and links
         run: node tests/dominio-corporativo.cjs
       - name: Test architect portal access rules (local PostgreSQL)
