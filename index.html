@@ -4647,7 +4647,9 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
           <div style="display:flex;gap:10px;align-items:center;">
             <label style="font-size:13px;color:#64748b;">Período:</label>
             <input type="month" id="concil-mes" class="form-control" style="width:150px;" onchange="renderConciliacion()">
-            <button class="btn btn-secondary" onclick="cerrarConciliacion()">✕ Cerrar</button>
+            <label for="concil-saldo-banco" style="font-size:13px;color:#64748b;white-space:nowrap;">Saldo según banco (Q):</label>
+            <input type="number" id="concil-saldo-banco" class="form-control" style="width:150px;" step="0.01" placeholder="0.00" onchange="erpGuardarSaldoEstadoMes()">
+            <button class="btn btn-secondary" style="white-space:nowrap;" onclick="cerrarConciliacion()">✕ Cerrar</button>
           </div>
         </div>
 
@@ -4804,9 +4806,9 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
             <div style="font-size:11px;color:var(--gris);margin-top:4px;">Se mostrará una alerta cuando el saldo caiga por debajo de este monto. Dejar vacío para no alertar.</div>
           </div>
           <div class="form-group" style="grid-column:1/-1;">
-            <label class="form-label">Saldo Según Banco (último estado de cuenta)</label>
+            <label class="form-label">Saldo Según Banco al abrir la cuenta</label>
             <input type="number" id="banco-saldo-banco-input" class="form-control" placeholder="0.00" step="0.01" value="0">
-            <div style="font-size:11px;color:var(--gris);margin-top:4px;">Se actualiza manualmente al recibir el estado de cuenta bancario.</div>
+            <div style="font-size:11px;color:var(--gris);margin-top:4px;">Después, el saldo de cada mes se ingresa en Conciliación bancaria, junto al período.</div>
           </div>
           <div class="form-group" style="grid-column:1/-1;">
             <label class="form-label">Cuenta Contable <span style="color:#e53e3e;">*</span></label>
@@ -14302,6 +14304,7 @@ function abrirModalBanco(id) {
   modal.dataset.editId = id || '';modal.dataset.planSetup=setup?'true':'false';
   document.getElementById('modal-banco-titulo').textContent = setup?'Cuenta bancaria de soporte':id ? 'Editar Banco' : 'Nuevo Banco';
   for(const k of ['banco-moneda','banco-saldo-inicial','banco-saldo-banco-input','banco-alerta-saldo'])document.getElementById(k).disabled=setup;
+  document.getElementById('banco-saldo-banco-input').disabled=setup||!!id;
   for(const opt of document.getElementById('banco-tipo-cuenta').options)opt.disabled=setup&&!['corriente','ahorro'].includes(opt.value);
 
   // Cargar cuentas tipo Activo (1xxx) en el selector de cuenta contable
@@ -15513,6 +15516,31 @@ function marcarTodosConciliados() {
   renderConciliacion();
 }
 
+// Saldo del estado de cuenta bancario por mes (YYYY-MM). Cada mes conserva el suyo.
+function erpSaldoEstadoMes(banco,mes){
+  const m=banco&&banco.saldosEstado&&typeof banco.saldosEstado==='object'?banco.saldosEstado:{};
+  if(mes&&Object.prototype.hasOwnProperty.call(m,mes))return Number(m[mes])||0;
+  if(!Object.keys(m).length||!mes)return Number(banco?.saldoBanco)||0; // dato anterior a esta función
+  return null; // mes sin saldo capturado
+}
+function erpGuardarSaldoEstadoMes(){
+  if(!erpPlanRequire('bancos'))return;
+  const bancoId=bancoPanelActualId,mes=document.getElementById('concil-mes')?.value||'';
+  const inp=document.getElementById('concil-saldo-banco');if(!bancoId||!inp)return;
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){mostrarToast('Seleccione primero el período a conciliar.','warning');renderConciliacion();return;}
+  const lista=getBancos(),idx=lista.findIndex(b=>b.id===bancoId);if(idx<0)return;
+  if((lista[idx].mesesCerrados||[]).includes(mes)){mostrarToast('El mes está cerrado: no se puede cambiar su saldo.','error');renderConciliacion();return;}
+  const v=parseFloat(inp.value);if(inp.value===''||!isFinite(v)){mostrarToast('Ingrese un saldo válido.','warning');return;}
+  const saldos={...(lista[idx].saldosEstado||{})};
+  // Primer uso: el saldo único anterior se asigna al último mes cerrado, para no alterar ese cierre.
+  if(!Object.keys(saldos).length&&lista[idx].saldoBanco){
+    const cerr=(lista[idx].mesesCerrados||[]).slice().sort();if(cerr.length&&cerr[cerr.length-1]!==mes)saldos[cerr[cerr.length-1]]=Number(lista[idx].saldoBanco)||0;}
+  saldos[mes]=Math.round(v*100)/100;
+  const ultimo=Object.keys(saldos).sort().pop();
+  lista[idx]={...lista[idx],saldosEstado:saldos,saldoBanco:saldos[ultimo]};
+  setBancos(lista);mostrarToast('Saldo del estado de cuenta guardado para '+mes,'success');renderConciliacion();
+}
+
 function cerrarConciliacionMes() {
   if(!erpPlanRequire('bancos'))return;
   // Bloquea el cierre si la diferencia entre saldo conciliado y saldo banco es > Q 0.01
@@ -15537,7 +15565,9 @@ function cerrarConciliacionMes() {
     if (m.tipo === 'deposito') totalConcCredito += mt; else totalConcDebito += mt;
   });
   const saldoConciliado = saldoInicio + totalConcCredito - totalConcDebito;
-  const saldoBanco = banco.saldoBanco || 0;
+  const saldoBancoMes = erpSaldoEstadoMes(banco, mes);
+  if (saldoBancoMes === null) { mostrarToast('Ingrese el saldo del estado de cuenta de este mes antes de cerrar.', 'error'); return; }
+  const saldoBanco = saldoBancoMes;
   const diferencia = Math.abs(saldoConciliado - saldoBanco);
 
   if (diferencia > 0.01) {
@@ -15618,8 +15648,17 @@ function renderConciliacion() {
     const monto = parseFloat(m.monto) || 0;
     return acc + (m.tipo === 'deposito' ? monto : -monto);
   }, 0));
-  const saldoBanco = banco.saldoBanco || 0;
+  const saldoBancoMes = erpSaldoEstadoMes(banco, mes);
+  const sinSaldoMes = saldoBancoMes === null;
+  const saldoBanco = saldoBancoMes || 0;
   const diferencia = saldoConciliado - saldoBanco;
+  const inpSaldo = document.getElementById('concil-saldo-banco');
+  if (inpSaldo) {
+    const cerradoMes = !!mes && (banco.mesesCerrados || []).includes(mes);
+    if (document.activeElement !== inpSaldo) inpSaldo.value = sinSaldoMes ? '' : saldoBanco.toFixed(2);
+    inpSaldo.disabled = !mes || cerradoMes;
+    inpSaldo.title = !mes ? 'Seleccione un período' : cerradoMes ? 'Mes cerrado' : 'Saldo final del estado de cuenta de este mes';
+  }
 
   // Resumen KPIs
   const resumenEl = document.getElementById('concil-resumen');
@@ -15639,7 +15678,7 @@ function renderConciliacion() {
       <div style="${kpiStyle}">
         <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Saldo según banco</div>
         <div style="font-size:20px;font-weight:800;color:#1e3a5f;">Q ${saldoBanco.toLocaleString('es-GT',{minimumFractionDigits:2})}</div>
-        <div style="font-size:11px;color:#64748b;margin-top:2px;">Editar en datos del banco</div>
+        <div style="font-size:11px;color:${erpIdentityHtml(sinSaldoMes?'#dc2626':'#64748b')};margin-top:2px;">${erpIdentityHtml(sinSaldoMes?'Ingrese el saldo de este mes':'Estado de cuenta del mes')}</div>
       </div>
       <div style="${kpiStyle};border-color:${erpIdentityHtml(Math.abs(diferencia)<0.01?'#bbf7d0':'#fecaca')};">
         <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Diferencia</div>
@@ -15719,7 +15758,7 @@ function imprimirConciliacion() {
   let totalConcDebito=0, totalConcCredito=0, totalPendDebito=0, totalPendCredito=0;
   conciliados.forEach(m=>{ const mt=parseFloat(m.monto)||0; m.tipo==='deposito'?totalConcCredito+=mt:totalConcDebito+=mt; });
   pendientes.forEach(m=>{ const mt=parseFloat(m.monto)||0; m.tipo==='deposito'?totalPendCredito+=mt:totalPendDebito+=mt; });
-  const saldoBanco = banco.saldoBanco || 0;
+  const saldoBanco = erpSaldoEstadoMes(banco, mes) || 0;
   const saldoInicial = banco.saldoInicial || 0;
   const movsAnteriores = mes ? getMovBancos().filter(m=>m.bancoId===bancoId&&(m.fecha||'')<mes+'-01') : [];
   let saldoInicioPeriodo = saldoInicial;
