@@ -17902,55 +17902,130 @@ function imprimirIngresoActual() {
   const ing = getIngresos().find(i => i.id === _verIngresoId);
   if (!ing) return;
   const cfg = getConfig();
+  const esc = erpIdentityHtml;
   const sym = cfg.simboloMoneda || 'Q';
-  const tipoLabel = { factura:'FACTURA', recibo:'RECIBO DE CAJA', nota_credito:'NOTA DE CRÉDITO' };
-  const lineasHTML = (ing.lineas||[]).map(l => `
+  const fmt = n => esc(sym)+' '+(Number(n)||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const tipoLabel = { factura:'Factura', recibo:'Recibo de caja', nota_credito:'Nota de crédito' };
+  const titulo = tipoLabel[ing.tipo] || 'Documento';
+  const empresa = cfg.nombreEmpresa || 'Empresa';
+  const cli = (typeof getClientes==='function' ? getClientes() : []).find(c => c.id === ing.clienteId) || {};
+  const headerDatos = [cfg.razonSocial && cfg.razonSocial!==empresa ? esc(cfg.razonSocial) : '', cfg.nit ? 'NIT: '+esc(cfg.nit) : '', esc(cfg.direccion||''), esc([cfg.telefono,cfg.email].filter(Boolean).join(' · '))].filter(Boolean).join('<br>');
+  const celda = (k,v) => `<div class="cliente-cell"><div class="cell-label">${k}</div><div class="cell-value">${esc(v||'—')}</div></div>`;
+  const filas = (ing.lineas||[]).map(l => `
     <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #eee;">${erpIdentityHtml(l.desc||'—')}</td>
-      <td style="padding:6px 8px;text-align:center;border-bottom:1px solid #eee;">${erpIdentityHtml(l.cant)}</td>
-      <td style="padding:6px 8px;text-align:right;border-bottom:1px solid #eee;">${erpIdentityHtml(sym)} ${(l.precio||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-      <td style="padding:6px 8px;text-align:right;font-weight:600;border-bottom:1px solid #eee;">${erpIdentityHtml(sym)} ${((l.cant||0)*(l.precio||0)).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
-    </tr>
-  `).join('');
-  const win = window.open('','_blank','width=800,height:900');
-  win.document.write(`<!doctype html><html><head><meta charset="UTF-8"><title>${erpIdentityHtml(tipoLabel[ing.tipo]||'DOC')} ${erpIdentityHtml(ing.numero)}</title>
-  <style>body{font-family:Arial,sans-serif;font-size:13px;color:#1a1a1a;margin:0;padding:32px;}
-  .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1A56DB;padding-bottom:16px;margin-bottom:20px;}
-  .logo-name{font-size:22px;font-weight:800;color:#0F1623;letter-spacing:1px;}
-  .logo-tag{font-size:11px;color:#666;}
-  .doc-title{text-align:right;}.doc-num{font-size:20px;font-weight:800;color:#1A56DB;}.doc-tipo{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:1px;}
-  table{width:100%;border-collapse:collapse;}th{background:#f5f7fa;padding:8px 10px;text-align:left;font-size:12px;}
-  .footer{margin-top:30px;border-top:1px solid #eee;padding-top:12px;font-size:11px;color:#999;text-align:center;}
-  @media print{body{padding:16px;}}</style></head><body>
+      <td>${esc(l.desc||'—')}</td>
+      <td class="c">${esc(l.cant)}</td>
+      <td class="r">${fmt(l.precio)}</td>
+      <td class="r"><strong>${fmt((l.cant||0)*(l.precio||0))}</strong></td>
+    </tr>`).join('');
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${esc(titulo)} ${esc(ing.numero)}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500;600&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', Arial, sans-serif; color: #0A0A0A; background: #fff; }
+  .page { max-width: 800px; margin: 0 auto; padding: 40px 48px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 18px; border-bottom: 3px solid #0F1623; margin-bottom: 28px; }
+  .logo-block { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+  .logo-block > img { flex-shrink: 0; }
+  .logo-block > div { min-width: 0; overflow-wrap: anywhere; }
+  .empresa-datos { font-size: 11px; line-height: 1.5; color: #475569; margin-top: 7px; }
+  .logo-name { font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 600; color: #0F1623; letter-spacing: 0.5px; line-height: 1; }
+  .logo-tagline { font-size: 11px; color: #64748B; font-weight: 300; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px; }
+  .doc-id-block { text-align: right; flex-shrink: 0; }
+  .doc-label { font-size: 11px; font-weight: 500; color: #64748B; text-transform: uppercase; letter-spacing: 2px; }
+  .doc-num { font-size: 20px; font-weight: 700; color: #1A56DB; letter-spacing: 0.5px; margin-top: 2px; }
+  .doc-fecha { font-size: 12px; color: #64748B; margin-top: 4px; }
+  .section-title { font-size: 10px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 10px; }
+  .cliente-section { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 28px; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
+  .cliente-cell { padding: 14px 18px; }
+  .cliente-cell:nth-child(odd) { background: #F8FAFC; border-right: 1px solid #E2E8F0; }
+  .cliente-cell:nth-child(1), .cliente-cell:nth-child(2) { border-bottom: 1px solid #E2E8F0; }
+  .cell-label { font-size: 10px; font-weight: 500; color: #94A3B8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .cell-value { font-size: 13px; font-weight: 500; color: #0F1623; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: #0F1623; }
+  thead th { color: #FFFFFF; padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; }
+  tbody td { padding: 10px 12px; border-bottom: 1px solid #EEF2F7; vertical-align: top; overflow-wrap: anywhere; }
+  tbody tr:nth-child(even) td { background: #F8FAFC; }
+  th.r, td.r { text-align: right; } th.c, td.c { text-align: center; }
+  .totales-row { display: flex; justify-content: flex-end; margin-top: 2px; }
+  .totales-inner { width: 300px; border: 1px solid #E2E8F0; border-top: none; }
+  .tot-row { display: flex; justify-content: space-between; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid #EEF2F7; }
+  .tot-row:last-child { background: #0F1623; color: #FFFFFF; padding: 12px 16px; border-bottom: none; }
+  .tot-row:last-child .tot-label { color: #FFFFFF; font-weight: 600; }
+  .tot-row:last-child .tot-val { font-weight: 700; font-size: 16px; color: #60A5FA; }
+  .tot-label { color: #64748B; } .tot-val { font-weight: 600; }
+  .notas-box { margin-top: 24px; padding: 16px 18px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; }
+  .notas-box .section-title { color: #92400E; }
+  .notas-box p { font-size: 12px; color: #78350F; line-height: 1.6; white-space: pre-wrap; }
+  .firma-section { break-inside: avoid; margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .firma-box { border-top: 1.5px solid #0F1623; padding-top: 10px; }
+  .firma-line { height: 48px; border-bottom: 1px dashed #CBD5E1; margin: 8px 0; }
+  .firma-label { font-size: 11px; font-weight: 500; color: #64748B; text-transform: uppercase; letter-spacing: 1px; }
+  .firma-name { font-size: 12px; color: #94A3B8; margin-top: 2px; }
+  .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .footer-left { font-size: 10px; color: #94A3B8; line-height: 1.6; }
+  .footer-right { font-size: 10px; color: #94A3B8; text-align: right; }
+  @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .page { padding: 24px 32px; } }
+  @page { margin: 1cm; size: A4; }
+</style></head><body>
+<div class="page">
   <div class="header">
-    <div>
-      <div class="logo-name">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.nombreEmpresa||'Empresa');})()}</div>
-      <div class="logo-tag">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml(c.lema||'Arquitectura & Construcción');})()}</div>
-      <div style="margin-top:8px;font-size:12px;color:#555;">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.direccion,c.telefono,c.email].filter(Boolean).join(' · '));})()}</div>
-      ${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return c.nit?`<div style="font-size:12px;color:#555;">NIT: ${erpIdentityHtml(c.nit)}</div>`:'';})()}
+    <div class="logo-block">
+      ${erpDocumentLogo(80,220)}
+      <div>
+        <div class="logo-name">${esc(empresa)}</div>
+        ${cfg.lema?`<div class="logo-tagline">${esc(cfg.lema)}</div>`:''}
+        <div class="empresa-datos">${headerDatos}</div>
+      </div>
     </div>
-    <div class="doc-title">
-      <div class="doc-tipo">${erpIdentityHtml(tipoLabel[ing.tipo]||'DOCUMENTO')}</div>
-      <div class="doc-num">${erpIdentityHtml(ing.numero)}</div>
-      <div style="font-size:12px;margin-top:4px;">Fecha: ${erpIdentityHtml(ing.fecha)}</div>
-      ${ing.vencimiento ? `<div style="font-size:12px;">Vencimiento: ${erpIdentityHtml(ing.vencimiento)}</div>` : ''}
+    <div class="doc-id-block">
+      <div class="doc-label">${esc(titulo)}</div>
+      <div class="doc-num">${esc(ing.numero||'S/N')}</div>
+      <div class="doc-fecha">Fecha: ${esc(ing.fecha||'—')}</div>
+      ${ing.vencimiento?`<div class="doc-fecha">Vencimiento: ${esc(ing.vencimiento)}</div>`:''}
     </div>
   </div>
-  <div style="margin-bottom:16px;padding:12px;background:#f9fafb;border-radius:6px;">
-    <strong>Cliente:</strong> ${erpIdentityHtml(ing.clienteNombre||'—')}
+
+  <div class="section-title">${ing.tipo==='recibo'?'Recibimos de':'Información del cliente'}</div>
+  <div class="cliente-section">
+    ${celda('Cliente', ing.clienteNombre || cli.nombre)}
+    ${celda('NIT', cli.nit || 'C/F')}
+    ${celda('Dirección', cli.direccion)}
+    ${celda('Email / Teléfono', [cli.email, cli.telefono || cli.tel].filter(Boolean).join(' · '))}
   </div>
-  <table style="margin-bottom:16px;">
-    <thead><tr><th>Descripción</th><th style="width:60px;text-align:center;">Cant.</th><th style="width:110px;text-align:right;">Precio unit.</th><th style="width:110px;text-align:right;">Total</th></tr></thead>
-    <tbody>${lineasHTML}</tbody>
+
+  <div class="section-title">${ing.tipo==='recibo'?'Concepto':'Detalle'}</div>
+  <table>
+    <thead><tr><th>Descripción</th><th class="c" style="width:70px;">Cant.</th><th class="r" style="width:130px;">Precio unit.</th><th class="r" style="width:130px;">Total</th></tr></thead>
+    <tbody>${filas}</tbody>
   </table>
-  <div style="text-align:right;margin-bottom:24px;">
-    <div style="margin-bottom:4px;">Subtotal: <strong>${erpIdentityHtml(sym)} ${(ing.subtotal||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div>
-    <div style="margin-bottom:4px;">IVA (12%): <strong>${erpIdentityHtml(sym)} ${(ing.iva||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div>
-    <div style="font-size:16px;font-weight:800;color:#1A56DB;border-top:2px solid #1A56DB;padding-top:8px;margin-top:8px;">TOTAL: ${erpIdentityHtml(sym)} ${(ing.total||0).toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+  <div class="totales-row"><div class="totales-inner">
+    <div class="tot-row"><span class="tot-label">Subtotal</span><span class="tot-val">${fmt(ing.subtotal)}</span></div>
+    ${(Number(ing.iva)||0)>0?`<div class="tot-row"><span class="tot-label">IVA</span><span class="tot-val">${fmt(ing.iva)}</span></div>`:''}
+    <div class="tot-row"><span class="tot-label">${ing.tipo==='recibo'?'TOTAL RECIBIDO':'TOTAL'}</span><span class="tot-val">${fmt(ing.total)}</span></div>
+  </div></div>
+
+  ${ing.notas?`<div class="notas-box"><div class="section-title">Notas</div><p>${esc(ing.notas)}</p></div>`:''}
+
+  <div class="firma-section">
+    <div class="firma-box"><div class="firma-line"></div><div class="firma-label">${ing.tipo==='recibo'?'Recibido por':'Emitido por'}</div><div class="firma-name">${esc(empresa)}</div></div>
+    <div class="firma-box"><div class="firma-line"></div><div class="firma-label">${ing.tipo==='recibo'?'Entregado por':'Cliente'}</div><div class="firma-name">${esc(ing.clienteNombre||cli.nombre||'')}</div></div>
   </div>
-  ${ing.notas ? `<div style="padding:10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;font-size:12px;margin-bottom:16px;"><strong>Notas:</strong> ${erpIdentityHtml(ing.notas)}</div>` : ''}
-  <div class="footer">${(()=>{const c=JSON.parse(erpLocalStorage.getItem('dt_config')||'{}');return erpIdentityHtml([c.nombreEmpresa||'Empresa',c.direccion,c.email].filter(Boolean).join(' · '));})()}<br>Generado por Sistema de Gestión Domus Terra · ${new Date().toLocaleDateString('es-GT')}</div>
-  <script>window.onload=function(){window.print();}<\/script></body></html>`);
+
+  <div class="footer">
+    <div class="footer-left">
+      <strong style="color:#0F1623;font-size:11px;">${esc(empresa)}</strong>${cfg.direccion?' · '+esc(cfg.direccion):''}<br>
+      ${esc([cfg.telefono,cfg.email,cfg.sitioWeb].filter(Boolean).join(' · '))}
+    </div>
+    <div class="footer-right"><div style="color:#64748B;">${esc(titulo)} ${esc(ing.numero||'')}</div>${ing.tipo==='factura'?'<div>No sustituye la factura electrónica (FEL) certificada ante la SAT.</div>':''}</div>
+  </div>
+</div>
+<script>window.onload = () => { setTimeout(() => window.print(), 400); };<\/script>
+</body></html>`;
+  const win = window.open('','_blank');
+  if (!win) { alert('Por favor permite ventanas emergentes para imprimir.'); return; }
+  win.document.write(html);
   win.document.close();
 }
 
