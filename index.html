@@ -975,6 +975,11 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 <style>
 #auth-overlay .dt-auth-link{display:block;margin:15px auto 0;border:0;background:transparent;color:#93c5fd;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;text-underline-offset:3px;padding:5px 0;}
 #auth-overlay .dt-auth-link:hover{color:#dbeafe;}
+#auth-overlay #erp-trial-ended[hidden],#auth-overlay #erp-trial-switch[hidden],.erp-trial-banner[hidden]{display:none!important;}
+#auth-overlay #erp-trial-ended:focus{outline:none;}
+.erp-trial-banner{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;background:#eaf3ff;border:1px solid #bfd5fa;color:#102b63;border-radius:10px;padding:10px 16px;margin-bottom:16px;font-size:13px;line-height:1.45;}
+.erp-trial-banner.por-vencer{background:#fff6df;border-color:#e5ab34;color:#513500;}
+@media print{.erp-trial-banner{display:none!important;}}
 #auth-overlay #auth-password-recovery[hidden],#auth-overlay #auth-password-recovery form[hidden],#auth-overlay #auth-recovery-status[hidden]{display:none!important;}
 #auth-overlay .dt-recovery-title{font-size:21px;font-weight:650;color:#fff;margin-bottom:8px;}
 #auth-overlay .dt-recovery-help{font-size:13px;line-height:1.5;color:#a8b6c8;margin-bottom:18px;}
@@ -1120,6 +1125,14 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
       <button type="button" class="btn btn-secondary" onclick="authLogout()">Cerrar sesión</button>
     </form>
       <section id="erp-tenant-picker" hidden aria-label="Selección de empresa" style="text-align:left;color:#cbd5e1"><h3>Seleccione una empresa</h3><p>Solo se muestran empresas autorizadas para su cuenta.</p><label for="erp-tenant-select">Empresa activa</label><select id="erp-tenant-select" class="form-control"></select><button type="button" class="btn btn-primary" style="margin-top:12px" onclick="erpConfirmarEmpresa()">Continuar</button><button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="authLogout()">Cerrar sesión</button></section>
+      <section id="erp-trial-ended" hidden aria-label="Prueba gratuita finalizada" tabindex="-1">
+        <h3 class="dt-recovery-title">Tu prueba gratuita terminó</h3>
+        <p id="erp-trial-ended-dates" class="dt-recovery-status"></p>
+        <p class="dt-recovery-help">El acceso está pausado y tus datos se conservan. No se hizo ningún cobro ni se activó una suscripción. Para prorrogar la prueba o contratar un plan, escribe a <a href="mailto:info@domusterragt.com" style="color:#93c5fd">info@domusterragt.com</a>.</p>
+        <button type="button" class="dt-recovery-primary" onclick="location.reload()">Verificar de nuevo</button>
+        <button type="button" id="erp-trial-switch" class="dt-auth-link" onclick="erpTrialOtherCompany()" hidden>Entrar a otra empresa</button>
+        <button type="button" class="dt-auth-link" onclick="authLogout()">Cerrar sesión</button>
+      </section>
       <section id="auth-password-recovery" hidden aria-label="Recuperación de contraseña">
         <h3 id="auth-recovery-title" class="dt-recovery-title">Recuperar contraseña</h3>
         <p id="auth-recovery-help" class="dt-recovery-help"></p>
@@ -1254,6 +1267,7 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
 
 <!-- MAIN -->
 <main class="main" tabindex="-1">
+  <div id="erp-trial-banner" class="erp-trial-banner" role="status" hidden></div>
 
   <!-- DASHBOARD -->
   <div id="view-dashboard" class="view active">
@@ -7477,11 +7491,30 @@ async function erpPlanLoad(actor,version){
  if(r.error||r.data?.empresa_id!==sc.empresa||typeof r.data.vigente!=='boolean'||!Array.isArray(r.data.modulos)||r.data.modulos.some(m=>typeof m!=='string')||(r.data.vigente&&!Number.isFinite(Date.parse(r.data.fin)))){erpPlanContext=null;throw Error('No se pudo verificar el plan de esta empresa');}
  erpPlanContext={actor,empresa:sc.empresa,version,data:r.data,checked:Date.now()};
 }
+// Prueba gratuita: fechas y días los calcula el servidor (calendario de Guatemala); vencida, no se abre la empresa.
+function erpTrialDate(v){return new Date(v).toLocaleDateString('es-GT',{timeZone:'America/Guatemala',day:'numeric',month:'long',year:'numeric'});}
+function erpTrialDays(t){return t.dias_restantes===0?'vence hoy':t.dias_restantes===1?'queda 1 día':'quedan '+t.dias_restantes+' días';}
+function erpTrialRender(){
+ const box=document.getElementById('erp-trial-banner'),t=erpPlanData()?.prueba;if(!box)return;
+ box.hidden=!t;box.replaceChildren();if(!t)return;
+ box.classList.toggle('por-vencer',t.dias_restantes<=7);
+ for(const [tag,txt] of [['strong','Prueba gratuita: '+erpTrialDays(t)],['span','Inicio: '+erpTrialDate(t.inicio)],['span','Vence: '+erpTrialDate(t.fin)],['span','Sin cobros ni renovación automática']]){const n=document.createElement(tag);n.textContent=txt;box.append(n);}
+}
+function erpTrialBlock(){
+ const t=erpPlanData()?.prueba;if(!t?.vencida)return false;
+ const others=erpTenantChoices.length>1;
+ _sbConnected=false;erpAuthProgress();authMostrarError('');erpPlanContext=null;erpTenantBridge.lock();
+ document.getElementById('auth-form').style.display='none';document.getElementById('auth-mfa-form').style.display='none';
+ document.getElementById('erp-trial-ended-dates').textContent='Inició el '+erpTrialDate(t.inicio)+' y venció el '+erpTrialDate(t.fin)+'.';
+ document.getElementById('erp-trial-switch').hidden=!others;
+ const panel=document.getElementById('erp-trial-ended');panel.hidden=false;panel.focus({preventScroll:true});actualizarIndicadorConexion();return true;
+}
+function erpTrialOtherCompany(){try{sessionStorage.removeItem(ERP_TENANT_SELECTION);}catch(_){}location.reload();}
 function erpPlanBasic(){return erpPlanData()?.plan==='basico';}
 function erpPlanContaTab(t){return erpPlanCanModule('contabilidad')&&(t==='costos'?erpCostoPuede('inventario'):t==='activos'?erpPlanCanModule('activos_fijos'):erpPlanBasic()?['cuentas','diario','mayor','estados','cierre'].includes(t):CONTA_TABS.includes(t));}
 function erpPlanDashAllowed(id){const c=DASH_CATALOG[id];return !!c&&(id==='resumen'||id==='ejecucion'||id==='distribucion'?erpPlanCanModule('proyectos'):id==='clientes'||id==='cotizaciones'?erpPlanCanModule('crm'):erpPlanCanView(c[5]));}
 function erpPlanRenderNav(){
- erpCostoPlanUI();
+ erpCostoPlanUI();erpTrialRender();
  const d=erpPlanData(),status=document.getElementById('erp-plan-status');
  const setup=document.getElementById('cfg-plan-bank-setup');if(setup)setup.hidden=!erpPlanBankSetupAllowed();
  const vigente=!!(d?.vigente&&Date.parse(d.fin)>Date.now());
@@ -7994,6 +8027,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // MFA: no mostrar datos ni permitir escrituras hasta validar sesión y nivel de autenticación.
 let erpAuthGeneration=0,erpMfaFactor='',erpEnrollmentFactor='';
 function erpMfaPrompt(factor){
+  document.getElementById('erp-trial-ended').hidden=true;
   erpAuthProgress();
   document.getElementById('erp-tenant-picker').hidden=true;
   if(erpRecoveryMode==='request'){
@@ -8038,9 +8072,12 @@ async function erpAcceptSession(session){
     if(version!==erpAuthGeneration)return false;
     if(!erpProfileRole?.habilitado||!erpIdentityRow||erpIdentityRow.empresa_id!==erpTenantBridge.current()?.empresa){_sbConnected=false;throw new Error('No se pudo validar identidad y rol de la empresa.');}
     await erpPlanLoad(user.data.user.id,version);
+    if(erpTrialBlock())return false;
     erpAuthProgress('Cargando información de tu empresa…');
     await erpTenantHydrate(user.data.user.id,version);
     if(version!==erpAuthGeneration)return false;
+    // Empresa de prueba recién creada: Bancos y Nómina necesitan el catálogo contable inicial desde el primer ingreso.
+    if(erpPlanData()?.prueba)initCuentasIfEmpty();
     if(!erpSecurityDidRender){erpSecurityRenderAfterAuth();erpSecurityDidRender=true;}
     erpPlanRenderNav();authMostrarOverlay(false);authMostrarLogout(user.data.user.email);
     if(typeof dashLoadForUser==='function')void dashLoadForUser(user.data.user.id,level.data.currentLevel);
@@ -18292,7 +18329,7 @@ function erpSubscriptionRender(){
  const data=erpPlanData(),aliases={intermedio:'profesional',avanzado:'empresarial'},code=aliases[data?.plan]||data?.plan;
  const current=DT_SUB_CARDS.find(p=>p.code===code);
  document.getElementById('dt-sub-current').textContent=current?.name||(code==='empresarial_interno'?'Empresarial interno':'No disponible');
- document.getElementById('dt-sub-state').textContent=data?.vigente?'Vigente':'No verificado';
+ document.getElementById('dt-sub-state').textContent=data?.prueba?'Prueba gratuita · inició el '+erpTrialDate(data.prueba.inicio)+' · '+erpTrialDays(data.prueba):data?.vigente?'Vigente':'No verificado';
  const end=data?.fin?new Date(data.fin):null;
  document.getElementById('dt-sub-end').textContent=end&&Number.isFinite(end.getTime())?end.toLocaleDateString('es-GT',{timeZone:'America/Guatemala',day:'numeric',month:'long',year:'numeric'}):'—';
  const cards=document.getElementById('dt-sub-cards');cards.replaceChildren();document.getElementById('dt-sub-detail').hidden=true;
