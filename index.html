@@ -5941,8 +5941,9 @@ body[data-erp-locked] > #auth-overlay{display:flex!important;}
                 <label style="color:var(--gris);font-size:13px;display:flex;align-items:center;gap:6px;">
                   <input type="checkbox" id="ing-aplica-iva" onchange="calcularTotalesIngreso()"> <span id="ing-iva-label">IVA (12%)</span>
                 </label>
-                <span id="ing-tot-iva" style="font-weight:600;">Q 0.00</span>
+                <span id="ing-tot-iva" style="font-weight:600;white-space:nowrap;">Q 0.00</span>
               </div>
+              <div id="ing-peq-nota" role="status" hidden style="font-size:12px;line-height:1.45;color:#0369a1;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;padding:8px 10px;margin-bottom:10px;"></div>
               <div style="border-top:2px solid var(--azul);padding-top:12px;display:flex;justify-content:space-between;">
                 <span style="font-weight:700;font-size:15px;">TOTAL</span>
                 <span id="ing-tot-total" style="font-weight:700;font-size:15px;color:var(--azul);">Q 0.00</span>
@@ -11333,6 +11334,8 @@ function setConfig(cfg) {
 
 // Identidad y perfil: datos de empresa separados de las credenciales y preferencias personales.
 const ERP_IDENTITY_FIELDS=['nombreEmpresa','subtituloPanel','razonSocial','nit','lema','descripcion','mision','vision','direccion','telefono','email','sitioWeb'];
+// Datos fiscales de la empresa que también se guardan en la nube. La contraseña de cierre queda fuera a propósito: la base de datos no admite guardarla.
+const ERP_FISCAL_FIELDS={regimen:v=>['pequeno','general'].includes(v),moneda:v=>['GTQ','USD','EUR','MXN'].includes(v),simboloMoneda:v=>v.length>0&&v.length<=10,limiteRegimen:v=>/^\d+(\.\d+)?$/.test(v),contador:v=>v.length<=200,nitContador:v=>v.length<=50,colegiadoContador:v=>v.length<=50,contactoContador:v=>v.length<=200};
 let erpIdentityActor='',erpIdentityRow=null,erpIdentityUser=null,erpIdentityAal='',erpIdentityDraftLogo='',erpIdentityLoaded=false,erpIdentitySaving=false,erpProfileSaving=false,erpProfileReady=false;
 let erpProfileData={nombre:'',apellido:'',cargo:'',foto:null,preferencias:{}},erpProfileDraftPhoto='',erpProfileRole=null,erpProfileStartActor='';
 const ERP_PROFILE_COLUMNS='nombre,apellido,cargo,foto,preferencias';
@@ -11428,6 +11431,12 @@ function erpApplyCloudIdentity(row,actor){
     if(typeof row.datos[key]!=='string')continue;
     if(Object.hasOwn(old,key)&&old[key]!==row.datos[key])previous[key]=old[key];
     next[key]=row.datos[key];
+  }
+  for(const [key,valido] of Object.entries(ERP_FISCAL_FIELDS)){
+    const valor=row.datos[key];if(typeof valor!=='string'||!valido(valor))continue;
+    const nuevo=key==='limiteRegimen'?Number(valor):valor;
+    if(Object.hasOwn(old,key)&&old[key]!==nuevo)previous[key]=old[key];
+    next[key]=nuevo;
   }
   const logo=erpSafeLogo(row.logo);if(row.logo&&!logo)throw Error('El logo almacenado tiene un formato no compatible.');
   if(oldLogo&&oldLogo!==logo)previous.logo=oldLogo;
@@ -11565,6 +11574,7 @@ async function erpSaveCompany(cfg,logo){
   if(!row||erpIdentityAal!=='aal2'||await erpCloudActor()!==actor)throw Error('Identidad sin conexión autorizada; recarga desde la nube.');
   if(version!==erpAuthGeneration)throw Error('La sesión cambió.');
   const data={...row.datos};for(const key of ERP_IDENTITY_FIELDS)data[key]=String(cfg[key]??'');
+  for(const [key,valido] of Object.entries(ERP_FISCAL_FIELDS)){const valor=String(cfg[key]??'');if(!valido(valor))throw Error('Revisa los datos de moneda, régimen fiscal y contador.');data[key]=valor;}
   const updated=new Date().toISOString();
   const result=await erpTenantFrom('identidad_empresa').update({datos:data,logo:logo||'',updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
   if(result.error||!result.data)throw Error('No se pudo guardar la identidad; comprueba tus permisos o recarga si cambió en otro dispositivo.');
@@ -17036,12 +17046,7 @@ function ajustarOpcionesEstadoIngreso(tipo) {
     if (boletaRow) boletaRow.style.display = 'none';
     if (bancoRow)  bancoRow.style.display  = 'none';
   }
-  // Actualizar etiqueta IVA según régimen activo
-  const ivaLbl = document.getElementById('ing-iva-label');
-  if (ivaLbl) {
-    const reg = getRegimen();
-    ivaLbl.textContent = reg === 'pequeno' ? 'Impuesto (5% pequeño contribuyente)' : 'IVA (12%)';
-  }
+  erpIngresoIvaRegimen();
 }
 
 function cargarFacturasPendientesRecibo() {
@@ -17192,6 +17197,7 @@ function calcularTotalesIngreso() {
     const td = tr.querySelector('.linea-total');
     if (td) td.textContent = `${sym} ${total.toLocaleString('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
   });
+  erpIngresoIvaRegimen();
   const aplicaIva = document.getElementById('ing-aplica-iva')?.checked;
   const iva   = aplicaIva ? subtotal * 0.12 : 0;
   const total = subtotal + iva;
@@ -17199,6 +17205,27 @@ function calcularTotalesIngreso() {
   document.getElementById('ing-tot-subtotal').textContent = fmt(subtotal);
   document.getElementById('ing-tot-iva').textContent      = fmt(iva);
   document.getElementById('ing-tot-total').textContent    = fmt(total);
+  const nota = document.getElementById('ing-peq-nota');
+  if (nota) {
+    nota.hidden = !(erpIngresoSinIva() && document.getElementById('ing-tipo')?.value === 'factura');
+    nota.textContent = nota.hidden ? '' : `Impuesto a declarar por esta factura (5%): ${fmt(erpImpuestoPequeno(total))}. Lo paga la empresa; no se suma al cliente.`;
+  }
+}
+
+// Pequeño Contribuyente: la factura no lleva IVA. El 5% se calcula sobre lo facturado y lo declara la empresa.
+const ERP_TASA_PEQUENO = 0.05;
+function erpImpuestoPequeno(monto) { return Math.round((Number(monto) || 0) * ERP_TASA_PEQUENO * 100) / 100; }
+// Una factura ya guardada con IVA conserva su importe aunque el régimen actual sea otro.
+function erpIngresoSinIva() {
+  if (getRegimen() !== 'pequeno') return false;
+  const previo = _ingresoEditandoId ? getIngresos().find(i => i.id === _ingresoEditandoId) : null;
+  return !(previo && previo.tipo === 'factura' && previo.aplicaIva !== false);
+}
+function erpIngresoIvaRegimen() {
+  const check = document.getElementById('ing-aplica-iva'), etiqueta = document.getElementById('ing-iva-label');
+  const sinIva = erpIngresoSinIva();
+  if (check && sinIva) { check.checked = false; check.disabled = true; }
+  if (etiqueta) etiqueta.textContent = sinIva ? 'IVA: no se cobra (Pequeño Contribuyente)' : 'IVA (12%)';
 }
 
 function cargarClientesSelectIngreso() {
@@ -17283,7 +17310,8 @@ function previsualizarCotizacion() {
       <td style="padding:3px 6px;text-align:right;font-weight:600;">Q${lineaTotal.toFixed(2)}</td>
     </tr>`;
   }).join('');
-  const ivaCot   = subCot * 0.12;
+  const sinIvaCot = erpIngresoSinIva();
+  const ivaCot   = sinIvaCot ? 0 : subCot * 0.12;
   const totCot   = subCot + ivaCot;
 
   preview.innerHTML = `
@@ -17297,7 +17325,7 @@ function previsualizarCotizacion() {
       <tbody>${lineas}</tbody>
       <tfoot style="border-top:1px solid #bbf7d0;">
         <tr><td colspan="3" style="padding:3px 6px;text-align:right;color:#166534;">Subtotal:</td><td style="padding:3px 6px;text-align:right;">Q${subCot.toFixed(2)}</td></tr>
-        <tr><td colspan="3" style="padding:3px 6px;text-align:right;color:#166534;">IVA (12%):</td><td style="padding:3px 6px;text-align:right;">Q${ivaCot.toFixed(2)}</td></tr>
+        <tr><td colspan="3" style="padding:3px 6px;text-align:right;color:#166534;">${sinIvaCot ? 'IVA (no se cobra)' : 'IVA (12%)'}:</td><td style="padding:3px 6px;text-align:right;">Q${ivaCot.toFixed(2)}</td></tr>
         <tr><td colspan="3" style="padding:3px 6px;text-align:right;font-weight:700;color:#166534;">TOTAL:</td><td style="padding:3px 6px;text-align:right;font-weight:700;">Q${totCot.toFixed(2)}</td></tr>
       </tfoot>
     </table>`;
@@ -17398,6 +17426,7 @@ function abrirModalIngreso(id = null) {
     // IVA por defecto según régimen: pequeño contribuyente NO cobra 12%
     const regimenActual = getRegimen();
     document.getElementById('ing-aplica-iva').checked = (regimenActual === 'general');
+    document.getElementById('ing-aplica-iva').disabled = false; // calcularTotalesIngreso lo bloquea si el régimen no cobra IVA
     ajustarOpcionesEstadoIngreso('factura');
     document.getElementById('ing-estado').value      = 'pendiente';
     document.getElementById('ing-notas').value       = '';
@@ -17597,7 +17626,7 @@ function guardarIngreso() {
   const fecha        = document.getElementById('ing-fecha').value;
   const vencimiento  = document.getElementById('ing-vencimiento').value;
   const clienteId    = document.getElementById('ing-cliente').value;
-  const aplicaIva    = document.getElementById('ing-aplica-iva').checked;
+  const aplicaIva    = document.getElementById('ing-aplica-iva').checked && !erpIngresoSinIva();
   const estado       = document.getElementById('ing-estado').value;
   const notas        = document.getElementById('ing-notas').value.trim();
   const boletaDeposito  = tipo === 'recibo' ? (document.getElementById('ing-boleta')?.value.trim() || '') : '';
@@ -25256,6 +25285,25 @@ function actualizarResumenIVA(mesFiltro) {
   const cfg = getConfig ? getConfig() : {};
   const regimen = cfg.regimen || 'pequeno';
 
+  const periodo = new Date(mesFiltro+'-02').toLocaleDateString('es-GT',{month:'long',year:'numeric'});
+  if (regimen === 'pequeno') {
+    const vendido = (getIngresos ? getIngresos() : [])
+      .filter(i => i.tipo==='factura' && i.estado!=='anulado' && i.fecha?.startsWith(mesFiltro))
+      .reduce((s,i) => s + (parseFloat(i.total)||0), 0);
+    div.style.display = 'block';
+    div.innerHTML = `
+    <div style="font-size:13px;font-weight:700;color:#1e40af;margin-bottom:10px;">📊 Pequeño Contribuyente — ${periodo}</div>
+    <div style="display:flex;gap:32px;flex-wrap:wrap;">
+      <div><div style="font-size:11px;color:#64748b;margin-bottom:2px;">Total facturado</div>
+        <div style="font-size:18px;font-weight:700;color:#1e3a5f;">Q ${fmt(vendido)}</div></div>
+      <div style="border-left:2px solid #bae6fd;padding-left:24px;">
+        <div style="font-size:11px;color:#64748b;margin-bottom:2px;">Impuesto a declarar (5%)</div>
+        <div style="font-size:22px;font-weight:800;color:#991b1b;">Q ${fmt(erpImpuestoPequeno(vendido))}</div></div>
+    </div>
+    <div style="font-size:11px;color:#64748b;margin-top:8px;">Calculado sobre las facturas no anuladas del mes. No descuenta notas de crédito ni incluye crédito fiscal de compras. Confirme el importe con su contador.</div>`;
+    return;
+  }
+
   // IVA Débito Fiscal (ventas)
   let ivaDebito = 0;
   if (regimen !== 'pequeno' && regimen !== 'exento') {
@@ -25276,7 +25324,7 @@ function actualizarResumenIVA(mesFiltro) {
 
   div.style.display = 'block';
   div.innerHTML = `
-    <div style="font-size:13px;font-weight:700;color:#1e40af;margin-bottom:10px;">📊 Resumen IVA — ${new Date(mesFiltro+'-02').toLocaleDateString('es-GT',{month:'long',year:'numeric'})}</div>
+    <div style="font-size:13px;font-weight:700;color:#1e40af;margin-bottom:10px;">📊 Resumen IVA — ${periodo}</div>
     <div style="display:flex;gap:32px;flex-wrap:wrap;">
       <div><div style="font-size:11px;color:#64748b;margin-bottom:2px;">IVA Débito Fiscal (ventas)</div>
         <div style="font-size:18px;font-weight:700;color:#991b1b;">Q ${fmt(ivaDebito)}</div></div>

@@ -49,6 +49,8 @@ jobs:
         run: node tests/configuracion-sin-logo.cjs
       - name: Test first inventory reception and fixed asset status
         run: node tests/recepcion-inventario.cjs
+      - name: Test cloud tax settings and small taxpayer invoices
+        run: node tests/regimen-pequeno.cjs
       - name: Test meetings in project schedule
         run: node tests/reuniones.cjs
       - name: Test meeting invitations by email
