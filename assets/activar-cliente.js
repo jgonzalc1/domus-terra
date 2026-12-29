@@ -6,23 +6,43 @@ if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 if(cfg?.enabled!==true||cfg.url!=='https://fzbevtsxdqzskqfqanyi.supabase.co'||!cfg.publishableKey?.startsWith('sb_publishable_')||!window.supabase){$('message').textContent='Configuración de producción no disponible.';return}
 const sb=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
 let busy=false,factor=null,legalState=null,solicitudHint=null;
+// Cloudflare Turnstile en el ingreso (Supabase exige el token). Clave pública del sitio.
+const turnstileKey='0x4AAAAAAGpNAS7MHTXp14_c';let captchaWidget=null,captchaToken='',captchaLoading=false;
+function captchaStatus(t){$('client-captcha-status').textContent=t}
+function initCaptcha(){if(captchaLoading)return;captchaLoading=true;captchaStatus('Cargando verificación de seguridad…');const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;
+s.onload=()=>{try{captchaWidget=window.turnstile.render($('client-captcha'),{sitekey:turnstileKey,appearance:'always',size:'flexible',callback:t=>{captchaToken=t;captchaStatus('')},'expired-callback':()=>{captchaToken='';captchaStatus('Verificación vencida. Espera la nueva comprobación.')},'timeout-callback':()=>{captchaToken='';captchaStatus('Tiempo agotado. Recarga la página.')},'error-callback':()=>{captchaToken='';captchaStatus('No se pudo verificar. Recarga la página.');return true}})}catch(_){captchaStatus('No se pudo iniciar la verificación. Recarga la página.')}};
+s.onerror=()=>captchaStatus('No se pudo cargar la verificación de Cloudflare.');document.head.appendChild(s)}
+function resetCaptcha(){captchaToken='';if(captchaWidget!==null)window.turnstile?.reset(captchaWidget)}
 // Referencia de navegación guardada en la invitación de una solicitud comercial; el servidor vuelve a autorizar cada paso.
 function hint(u){const v=u?.user?.user_metadata?.domus_solicitud;solicitudHint=typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)?v:null}
 // El backend decide la vigencia legal; no hay un segundo interruptor en el navegador.
-function form(name){for(const id of ['password-form','login-form','mfa-form','legal-form'])if($(id))$(id).hidden=id!==name}
+function form(name){for(const id of ['password-form','login-form','mfa-form','legal-form'])if($(id))$(id).hidden=id!==name;if(name==='login-form')initCaptcha()}
 function setBusy(value){busy=value;document.querySelectorAll('button').forEach(b=>b.disabled=value)}
 async function check(p){const r=await p;if(r.error)throw r.error;return r.data}
 function clear(){for(const id of ['password','confirm','login-password','code'])$(id).value='';$('secret').textContent='';$('qr').removeAttribute('src');$('enrollment').hidden=true;factor=null}
-async function finishActivation(){form(null);clear();legalState=null;$('legal-documents')?.replaceChildren();const next=solicitudHint;$('message').textContent=next?'Tu cuenta está verificada y protegida con doble factor. Te llevamos a tu solicitud de contratación para aceptar las condiciones y pagar con tarjeta.':'Tu cuenta está verificada y protegida con doble factor. El administrador de Domus Terra finalizará la habilitación de tu empresa. Este es el entorno de producción.';await sb.auth.signOut({scope:'local'});if(next)location.assign('contratar.html?solicitud='+encodeURIComponent(next))}
+// Prueba gratuita: la marca y los días los decide el servidor; aquí solo se muestran.
+const fecha=v=>new Intl.DateTimeFormat('es-GT',{dateStyle:'long',timeZone:'America/Guatemala'}).format(new Date(v));
+let trials=[];
+async function loadTrials(){const r=await check(sb.rpc('erp_pruebas_por_activar'));if(!Array.isArray(r))throw Error();trials=r;const n=$('trial-notice');n.replaceChildren();n.hidden=!trials.length;if(trials.length)n.append(legalNode('strong','Prueba gratuita de '+trials[0].dias+' días · plan Empresarial'),legalNode('span','Sin costo, sin tarjeta y sin renovación automática. Los días empiezan a contar cuando aceptas las condiciones. Al terminar, el acceso se pausa y tus datos se conservan.'))}
+async function activateTrials(){let last=null;for(const t of trials)last=await check(sb.rpc('erp_prueba_activar',{p_id:t.id}));return last}
+async function finishActivation(){
+ if(trials.length){const p=await activateTrials();if(!p?.empresa_id||!p.fin)throw Error();form(null);clear();legalState=null;trials=[];$('legal-documents')?.replaceChildren();
+  const n=$('trial-notice');n.replaceChildren(legalNode('strong',p.nombre),legalNode('span','Inicio: '+fecha(p.inicio)),legalNode('span','Vence: '+fecha(p.fin)+' (al final del día)'),legalNode('span','Días restantes: '+p.dias_restantes));n.hidden=false;
+  $('message').textContent='¡Listo! Tu empresa de prueba está activa y eres su Administrador. Ingresa con tu correo, tu contraseña y el código de tu autenticador.';$('enter-erp').hidden=false;await sb.auth.signOut({scope:'local'});return}
+ form(null);clear();legalState=null;$('legal-documents')?.replaceChildren();const next=solicitudHint;$('message').textContent=next?'Tu cuenta está verificada y protegida con doble factor. Te llevamos a tu solicitud de contratación para aceptar las condiciones y pagar con tarjeta.':'Tu cuenta está verificada y protegida con doble factor. El administrador de Domus Terra finalizará la habilitación de tu empresa. Este es el entorno de producción.';await sb.auth.signOut({scope:'local'});if(next)location.assign('contratar.html?solicitud='+encodeURIComponent(next))}
 function legalNode(tag,txt){const node=document.createElement(tag);if(txt!==undefined)node.textContent=txt;return node}
 async function done(){
  clear();
  form(null);$('message').textContent='Consultando los documentos legales vigentes…';
  try{
+  await loadTrials();
   const data=await check(sb.rpc('erp_legal_pendientes'));
   if(!data||typeof data.obligatorio!=='boolean'||!Array.isArray(data.altas)||!Array.isArray(data.documentos))throw Error('Respuesta inválida');
   if(!data.obligatorio){await finishActivation();return}
-  if(!data.altas.length){await finishActivation();return}
+  if(!data.altas.length){
+   const own=await check(sb.rpc('erp_identidad_membresias'));
+   if(!solicitudHint&&Array.isArray(own)&&own.length){form(null);$('message').textContent='Tu cuenta ya está activa. Ingresa al ERP con tu correo, tu contraseña y el código de tu autenticador.';$('enter-erp').hidden=false;await sb.auth.signOut({scope:'local'});return}
+   await finishActivation();return}
   const required=['TC-001','PP-001','PS-001','PR-001','PSC-001'];
   if(data.listo!==true){await sb.auth.signOut({scope:'local'});$('message').textContent='La documentación legal aún no está completamente publicada. Tu cuenta está verificada, pero el alta de la empresa no puede finalizarse todavía. Contacta a Domus Terra.';form('login-form');return}
   if(data.documentos.length!==5||required.some(c=>data.documentos.filter(d=>d.codigo===c).length!==1)||new Set(data.documentos.map(d=>d.id)).size!==5||data.documentos.some(d=>typeof d.id!=='string'||!d.version||!d.titulo||typeof d.contenido!=='string'||!d.contenido.trim()))throw Error('Documentos no vigentes');
@@ -59,7 +79,7 @@ async function prepare(){hint(await check(sb.auth.getUser()));const l=await chec
  $('message').textContent='Configura el segundo factor y escribe el código de tu autenticador.';form('mfa-form')}
 async function run(fn){if(busy)return;setBusy(true);$('auth-status').textContent='';try{await fn()}catch(_){$('auth-status').textContent='No se pudo completar el paso. Verifica los datos o vuelve a intentar.'}finally{setBusy(false)}}
 $('password-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const a=$('password').value,b=$('confirm').value;if(a.length<12||a!==b){$('auth-status').textContent='Usa al menos 12 caracteres y confirma la misma contraseña.';return}const u=await check(sb.auth.getUser());if(!u.user?.id)throw Error();await check(sb.auth.updateUser({password:a}));clear();await prepare()})});
-$('login-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{await check(sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('login-password').value}));clear();await prepare()})});
+$('login-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(!captchaToken){$('auth-status').textContent='Completa la verificación de seguridad.';return}try{await check(sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('login-password').value,options:{captchaToken}}))}finally{resetCaptcha()}clear();await prepare()})});
 $('mfa-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(!factor)throw Error();const c=await check(sb.auth.mfa.challenge({factorId:factor}));await check(sb.auth.mfa.verify({factorId:factor,challengeId:c.id,code:$('code').value}));await done()})});
 (async()=>{if(type==='invite'&&access&&refresh){setBusy(true);try{await check(sb.auth.setSession({access_token:access,refresh_token:refresh}));const u=await check(sb.auth.getUser());if(!u.user?.id)throw Error();hint(u);$('message').textContent='Correo verificado. Elige una contraseña exclusiva de Domus Terra.';form('password-form')}catch(_){await sb.auth.signOut({scope:'local'});$('message').textContent='La invitación no es válida o ha vencido. Contacta al administrador.';form('login-form')}finally{setBusy(false)}}else{$('message').textContent='Si ya estableciste tu contraseña, ingresa para finalizar la activación. Si no, abre la invitación enviada a tu correo.';form('login-form')}})();
 })();

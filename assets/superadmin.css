@@ -19,3 +19,6 @@
   dialog{padding:16px}
   .actions{flex-wrap:wrap}
 }
+
+.trial-note{display:grid;gap:4px;background:#eaf3ff;border:1px solid #bfd5fa;border-radius:8px;padding:14px 16px;margin:0 0 16px;font-size:13px;line-height:1.5}.trial-note[hidden]{display:none}.trial-note strong{font-size:15px;color:#10243a}.primary-link{display:block;text-align:center;background:#1e705f;color:#fff;border-radius:7px;padding:12px;font-weight:600;text-decoration:none}.login p a:not(.primary-link){color:#1e705f}
+#legal-form label{display:flex;gap:10px;align-items:flex-start}#legal-form input[type=checkbox]{width:auto;flex:none;margin:3px 0 0}
