@@ -11566,7 +11566,7 @@ async function erpSaveCompany(cfg,logo){
   if(version!==erpAuthGeneration)throw Error('La sesión cambió.');
   const data={...row.datos};for(const key of ERP_IDENTITY_FIELDS)data[key]=String(cfg[key]??'');
   const updated=new Date().toISOString();
-  const result=await erpTenantFrom('identidad_empresa').update({datos:data,logo:logo||null,updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
+  const result=await erpTenantFrom('identidad_empresa').update({datos:data,logo:logo||'',updated_at:updated}).eq('empresa_id',row.empresa_id).eq('updated_at',row.updated_at).select('empresa_id,datos,logo,updated_at').maybeSingle();
   if(result.error||!result.data)throw Error('No se pudo guardar la identidad; comprueba tus permisos o recarga si cambió en otro dispositivo.');
   if(version!==erpAuthGeneration||erpIdentityActor!==actor)throw Error('La sesión cambió. Vuelve a consultar la identidad.');
   erpIdentityRow=result.data;
