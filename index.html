@@ -19024,7 +19024,7 @@ function renderActivos() {
       <td style="text-align:right;font-family:monospace;">${erpIdentityHtml(moneda)} ${fmt(a.valorCompra||0)}</td>
       <td style="text-align:right;font-family:monospace;color:#dc2626;">${erpIdentityHtml(moneda)} ${fmt(depAcum)}</td>
       <td style="text-align:right;font-family:monospace;font-weight:700;color:#1e3a5f;">${erpIdentityHtml(moneda)} ${fmt(valorLibros)}</td>
-      <td style="text-align:center;">${erpIdentityHtml(ESTADO_ACTIVO_BADGE[a.estado]||a.estado)}</td>
+      <td style="text-align:center;">${Object.hasOwn(ESTADO_ACTIVO_BADGE,a.estado)?ESTADO_ACTIVO_BADGE[a.estado]:erpIdentityHtml(a.estado)}</td>
       <td style="text-align:center;">
         <div style="display:flex;gap:4px;justify-content:center;">
           <button class="btn btn-sm btn-secondary" onclick="abrirModalActivo('${erpSecurityJsArg(a.id)}')" title="Editar">✏️</button>
@@ -20124,10 +20124,10 @@ function setPeriodosCerrados(arr) {
  * @param {string} [fecha]   Fecha del asiento para control de período cerrado.
  * @throws {Error}  Si debe ≠ haber o el período está cerrado.
  */
-function _cuentaOperativa(id) {
-  return (getCuentas() || []).find(c => (c.id === id || c.codigo === id) && !c.grupo && c.activa !== false);
+function _cuentaOperativa(id, catalogo) {
+  return (catalogo || getCuentas() || []).find(c => (c.id === id || c.codigo === id) && !c.grupo && c.activa !== false);
 }
-function _validarPartidaDoble(entries, modulo, fecha) {
+function _validarPartidaDoble(entries, modulo, fecha, catalogo) {
   if (!Array.isArray(entries) || !entries.length) throw new Error('No hay asientos para contabilizar.');
 
   // Control de período cerrado
@@ -20150,7 +20150,7 @@ function _validarPartidaDoble(entries, modulo, fecha) {
       const monto = Number(e.monto);
       if (!Number.isFinite(monto) || monto <= 0 || !e.debitoId || !e.creditoId || e.debitoId === e.creditoId)
         throw new Error('Asiento sin cuentas válidas o importe positivo.');
-      const d = _cuentaOperativa(e.debitoId), c = _cuentaOperativa(e.creditoId);
+      const d = _cuentaOperativa(e.debitoId, catalogo), c = _cuentaOperativa(e.creditoId, catalogo);
       if (!d || !c || d.id === c.id) throw new Error('Cuenta inexistente, inactiva o repetida.');
       // Normalizar códigos a IDs para que los auxiliares encuentren la cuenta.
       e.debitoId=d.id; e.creditoId=c.id;
@@ -24014,7 +24014,7 @@ function erpCompraConfirmarRecepcion(id){
     if(r.nuevos.length){
       const puente=erpCompraCuentaPuente(cuentas),inv=cuentas.find(c=>c.codigo==='1120'&&c.activa!==false&&!c.grupo&&c.tipo==='1');
       const asientos=r.nuevos.map(m=>erpCompraAsiento('asiento_inv_'+m.id,fecha,'Recepción '+oc.numero+' — '+m.articuloNombre,inv,puente,erpCompraRed(m.cantidad*m.costoUnit),{origen:'inventario',refMovId:m.id,compraRecepcionId:r.recepcion.id,referencia:oc.numero}));
-      _validarPartidaDoble(asientos,'Recepción de inventario',fecha);
+      _validarPartidaDoble(asientos,'Recepción de inventario',fecha,cuentas); // incluye la cuenta 2103 recién creada, aún sin guardar
       cambios.cuentas=cuentas;cambios.inv_movimientos=movs.concat(r.nuevos);cambios.diario=diario.concat(asientos);
     }
     erpCompraCommit(cambios);cerrarModal('modal-oc-ver');renderOC();mostrarToast('Recepción registrada; existencias y costo actualizados.','success');
