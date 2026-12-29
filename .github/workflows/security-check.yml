@@ -45,6 +45,8 @@ jobs:
         run: node tests/reporte-reuniones.cjs
       - name: Test monthly bank statement balance
         run: node tests/saldo-banco-mes.cjs
+      - name: Test saving settings without a company logo
+        run: node tests/configuracion-sin-logo.cjs
       - name: Test meetings in project schedule
         run: node tests/reuniones.cjs
       - name: Test meeting invitations by email
